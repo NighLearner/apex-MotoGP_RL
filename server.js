@@ -5,6 +5,7 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 5390;
 const PUB = path.join(__dirname, 'public');
 const THREE_DIR = path.join(__dirname, 'node_modules', 'three', 'build');
+const JSM_DIR = path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm');
 const REC_FILE = path.join(__dirname, 'records.json');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
@@ -17,8 +18,9 @@ const server = http.createServer((req, res) => {
   if (u === '/') u = '/index.html';
   let file;
   if (u.startsWith('/vendor/three/')) file = path.join(THREE_DIR, path.basename(u));
+  else if (u.startsWith('/vendor/jsm/')) file = path.join(JSM_DIR, path.normalize(u.slice(12)));
   else file = path.join(PUB, path.normalize(u));
-  if (!file.startsWith(PUB) && !file.startsWith(THREE_DIR)) { res.writeHead(403); return res.end(); }
+  if (!file.startsWith(PUB) && !file.startsWith(THREE_DIR) && !file.startsWith(JSM_DIR)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });

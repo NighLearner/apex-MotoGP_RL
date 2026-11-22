@@ -140,6 +140,7 @@ export function stepCar(c, inp, dt, T, cars) {
     yaw = (tireLat + gb) / v;
     if (!c.rev && v > 0) aDrive = Math.min(aDrive, Math.max(Math.sqrt(Math.max(0, amax * amax - tireLat * tireLat)), 0.3 * amax));
   }
+  c.slip = under;
   const sgn = v >= 0 ? 1 : -1;
   let aLong = aDrive - sgn * (aBrake + aRes) - P.g * T.slope[i] * cosr;
   if (under > 1) aLong -= sgn * Math.min(5, (under - 1) * 4);

@@ -100,3 +100,15 @@ tr.me td{background:#1c2233;font-weight:700}
 #touch button[data-k=drs]{margin-left:auto}
 body.touch #touch{display:flex}body.touch #help,body.touch .side,body.touch .tyres{display:none}
 @media(max-width:900px){#dash{transform:translateX(-50%) scale(.8);transform-origin:bottom center}#tl{transform:scale(.8);transform-origin:top left}#tr{transform:scale(.8);transform-origin:top right}#btns{display:none}}
+
+/* showroom menu: the panel sits on the left, the car turntable shows on the right */
+#menu,#lobby{place-items:center start;background:linear-gradient(90deg,rgba(8,10,15,.88) 0,rgba(8,10,15,.55) 34%,rgba(8,10,15,0) 60%);padding:24px 4vw}
+#menu .panel.wide{width:min(430px,100%)}
+#menu .cols{grid-template-columns:1fr;gap:10px}
+#menu .panel,#lobby .panel{background:rgba(15,18,26,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:rgba(255,255,255,.09)}
+#card{background:rgba(8,10,15,.6)}
+h1{font-size:52px;text-shadow:0 4px 30px rgba(255,59,59,.35)}
+.big.red{box-shadow:0 8px 26px rgba(224,38,47,.35)}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 55%,rgba(0,0,0,.42) 100%)}
+@media(max-width:900px){#menu,#lobby{place-items:center;background:rgba(8,10,15,.7);padding:12px}}
+#menu .col{display:flex;flex-direction:column}#menu #card{order:9;margin-top:12px}
