@@ -19,3 +19,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0d10;color:#fff;fon
 #lap span{font-size:11px;letter-spacing:.2em;opacity:.7}
 #lap b{font-size:26px;font-weight:700}
 #help{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:12px;opacity:.6;transition:opacity 1s}
+#radio{position:absolute;left:50%;top:34px;transform:translateX(-50%);max-width:60vw;padding:10px 18px;border-radius:10px;background:rgba(10,12,16,.62);font-size:16px;font-style:italic;text-align:center;opacity:0;transition:opacity .25s}
+#radio.on{opacity:1}
+#radio::before{content:'RADIO';display:block;font-style:normal;font-size:10px;letter-spacing:.25em;color:#ff3b30;margin-bottom:3px}

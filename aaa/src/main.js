@@ -114,16 +114,31 @@ function sim(dt) {
   if (auto) autoDrive(car, T, prof, inp, 0.93); else readInput(dt);
   stepCar(car, inp, dt, T);
   if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
-    if (lapStart >= 0) { lastLap = raceT - lapStart; if (!best || lastLap < best) best = lastLap; }
+    if (lapStart >= 0) {
+      lastLap = raceT - lapStart; const first = !best, pb = first || lastLap < best; if (pb) best = lastLap;
+      say(first ? 'lap_first' : pb ? 'pb' : 'slow', true);
+    } else say('push');
     lapStart = raceT;
   }
+}
+// team radio: what the engineer says, and when
+let capT = 0, offT = -99, hitT = -99, wasOff = false;
+function say(prefix, urgent) {
+  const r = audio.radio(prefix, urgent); if (!r) return;
+  $('radio').textContent = '“' + r.text + '”'; $('radio').classList.add('on'); capT = performance.now() + r.seconds * 1000 + 600;
+}
+function radioWatch(now) {
+  if (car.hit > 0.55 && raceT - hitT > 12) { hitT = raceT; offT = raceT; say('hit', true); }
+  else if (car.off && !wasOff && Math.abs(car.vx) > 20 && raceT - offT > 15) { offT = raceT; say('off'); }
+  wasOff = car.off;
+  if (capT && now > capT) { $('radio').classList.remove('on'); capT = 0; }
 }
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   frames++; if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; }
   if (driving) { acc += dt; let n = 0; while (acc >= H && n++ < 14) { sim(H); acc -= H; } if (acc > H) acc = 0; }
   view.update(car, T, dt); updateCamera(dt); world.follow(car.x, car.y, car.z);
-  if (driving) { audio.update(car, dt); hud(now); }
+  if (driving) { audio.update(car, dt); hud(now); radioWatch(now); }
   composer.render(dt);
 }
 function hud(now) {
@@ -140,7 +155,7 @@ $('load').classList.add('hidden'); $('go').classList.remove('hidden');
 $('go').onclick = () => {
   driving = true; cam.h = car.h; updateCamera(0, true);
   $('start').classList.add('hidden'); $('hud').classList.remove('hidden');
-  if (!Q.has('mute')) audio.start(); setTimeout(() => $('help').style.opacity = 0, 12000);
+  if (!Q.has('mute')) { audio.start(); setTimeout(() => say('start'), 1500); } setTimeout(() => $('help').style.opacity = 0, 12000);
 };
 renderer.setAnimationLoop(frame);
 
