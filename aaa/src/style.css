@@ -243,13 +243,14 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 /* multiplayer room */
 #s-multi .lead{margin:0 0 2.4vh;max-width:46ch;font-size:17px;line-height:1.45}
 #s-multi label{display:block;margin:2.2vh 0 6px;font-size:14px;color:var(--dim)}
+#mpInviteRow{display:flex;align-items:center;gap:14px;margin:-1.4vh 0 2.4vh;min-height:40px}#mpInvite{padding:9px 16px;border:2px solid rgba(255,255,255,.35);border-radius:9px;background:rgba(14,14,20,.82);color:var(--ink);font:inherit;font-size:14px;font-weight:800;cursor:pointer}#mpInvite:hover,#mpInvite:focus-visible{border-color:var(--ink);outline:none}#mpInviteMsg{font-size:14px;color:var(--dim);user-select:all}
 #mpRoom{margin-left:8px;font-size:34px;font-weight:900;font-stretch:118%;letter-spacing:.12em;user-select:all}
 #mpPlayers{width:min(520px,80vw);margin:0 0 2.4vh;padding:8px 16px;box-sizing:border-box;background:rgba(14,14,20,.82);border-radius:10px}
 #mpPlayers div{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.1);font-size:16px;font-weight:700}
 #mpPlayers div:first-child{border-top:0}
 #mpPlayers u{width:4px;height:18px;text-decoration:none}
 #mpPlayers span{margin-left:auto;font-size:13px;font-weight:500;color:var(--dim)}
-#mpPlayers .ping{min-width:60px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+#mpPlayers .ping{min-width:60px;white-space:nowrap;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 #mpPlayers em{font-style:normal;font-size:12px;font-weight:800;padding:2px 7px;border-radius:4px;background:rgba(255,255,255,.16)}
 #mpList{width:min(520px,80vw)}
 #mpList .primary{margin:10px 0 4px}

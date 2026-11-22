@@ -1,10 +1,12 @@
 // Multiplayer rooms. Runs inside the game's own server (see vite.config.js) on the address /mp, over WebSocket.
 // A room is up to 8 players and a four-letter code. The first player in is the host: the host picks the circuit and
 // the number of laps and starts the race. The server does not run any physics: every player's own browser drives their
-// own car and sends where it is 30 times a second, and the server passes that on to the others.
+// own car and sends where it is 30 times a second. Players send that straight to each other where they can (a direct
+// link, set up with the 'sig' messages below); the server passes it on only for pairs with no direct link.
 //
 // To the server:  { t: 'team', team } · host only: { t: 'setup', circuit, laps } { t: 'start' } { t: 'lobby' }
-//                 { t: 'pose', p: [numbers] } · { t: 'finish', time } · { t: 'ping', c, ms } (answered with the server's clock)
+//                 { t: 'sig', to, d } (passed to that player as { t: 'sig', from, d }: how two players set up a direct link)
+//                 { t: 'pose', p: [numbers], to?: [ids] } · { t: 'finish', time } · { t: 'ping', c, ms } (answered with the server's clock)
 // From the server: { t: 'hello', id, now, ...room } · { t: 'room', ...room } · { t: 'start', at, grid, circuit, laps }
 //                 { t: 'pose', id, p } · { t: 'finish', id, time } · { t: 'pong', c, now, pings: [[id, ms]] } · { t: 'bye', why }
 // room = { room, host, state: 'lobby' | 'race', circuit, laps, players: [{ id, name, team }] }
@@ -14,7 +16,7 @@ const MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ',
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
 
 export function makeRooms() {
-  const rooms = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
+  const rooms = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
   const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but && p.ws.readyState === 1) p.ws.send(s); };
@@ -39,7 +41,12 @@ export function makeRooms() {
         if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) me.ping = Math.max(-1, Math.min(9999, Math.round(m.ms)));
         send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });
       }
-      else if (m.t === 'pose') { if (R.state === 'race' && Array.isArray(m.p) && m.p.length <= 16 && m.p.every(Number.isFinite)) all(R, { t: 'pose', id, p: m.p }, id); }
+      else if (m.t === 'pose') { // to everyone else, or only to the players named in "to" (the ones this player has no direct link with)
+        if (R.state !== 'race' || !Array.isArray(m.p) || m.p.length > 16 || !m.p.every(Number.isFinite)) return;
+        if (!Array.isArray(m.to)) return all(R, { t: 'pose', id, p: m.p }, id);
+        const s = JSON.stringify({ t: 'pose', id, p: m.p }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); }
+      }
+      else if (m.t === 'sig') { const p = R.players.get(m.to); if (p && p.id !== id && m.d && typeof m.d === 'object') send(p.ws, { t: 'sig', from: id, d: m.d }); } // two players setting up their direct link
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'start' && host && R.state === 'lobby') {

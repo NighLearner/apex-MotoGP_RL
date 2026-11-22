@@ -444,21 +444,86 @@ const MP_LAPS = [1, 3, 5, 10], STALE = 0.4; // a car that has not reported for 0
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
 // A there-and-back message to the room: a few quickly on joining (to set the clock), then one every 2 s for as long as
 // the connection lasts. Each carries this player's ping so far, and the answer brings everyone's.
-function mpPing(m, n) { if (m.ws.readyState !== 1) return; m.ws.send(JSON.stringify({ t: 'ping', c: clock(), ms: Math.round(m.ping) })); setTimeout(() => mpPing(m, n - 1), n > 1 ? 250 : 2000); }
+function mpPing(m, n) {
+  if (m.ws.readyState !== 1) return; m.ws.send(JSON.stringify({ t: 'ping', c: clock(), ms: Math.round(m.ping) }));
+  for (const L of m.links.values()) if (L.open) { try { L.ch.send(JSON.stringify({ t: 'pp', c: clock() })); } catch { /* closing */ } } // and the same straight to each player
+  setTimeout(() => mpPing(m, n - 1), n > 1 ? 250 : 2000);
+}
 const pingClass = ms => !(ms >= 0) ? '' : ms < 80 ? 'good' : ms < 160 ? 'fair' : 'poor';
+// How long a message takes to another player and back: [ms, direct?]. Over the direct link when it is up; otherwise both
+// players' pings to the room added together, since the message goes through the room.
+const linkMs = (m, id) => { const L = m.links.get(id); if (L && L.open && L.ping >= 0) return [Math.round(L.ping), true]; const b = m.pings.get(id); return [m.ping >= 0 && b >= 0 ? Math.round(m.ping + b) : -1, false]; };
 // ping on screen: beside each player in the room, and under the race tower
 function mpNet() {
   const m = mp; if (!m) return;
-  for (const el of document.querySelectorAll('#mpPlayers [data-ping]')) { const ms = m.pings.get(+el.dataset.ping); el.textContent = ms >= 0 ? ms + ' ms' : ''; el.className = 'ping ' + pingClass(ms); }
-  const ms = Math.round(m.ping), quiet = performance.now() - m.pongAt > 6000;
-  $('towerNet').innerHTML = quiet ? '<b class="poor">No answer from the room</b>' : `<b class="${pingClass(ms)}">Ping ${ms} ms</b><span>Room ${m.room || ''}</span>`;
+  for (const el of document.querySelectorAll('#mpPlayers [data-ping]')) {
+    const id = +el.dataset.ping, [ms, direct] = id === m.id ? [Math.round(m.ping), false] : linkMs(m, id);
+    el.textContent = !(ms >= 0) ? '' : id === m.id ? ms + ' ms to the room' : ms + ' ms ' + (direct ? 'direct' : 'through the room'); el.className = 'ping ' + pingClass(ms);
+  }
+  const quiet = performance.now() - m.pongAt > 6000, others = m.players.filter(p => p.id !== m.id).map(p => linkMs(m, p.id));
+  const ms = others.length ? Math.max(...others.map(o => o[0])) : Math.round(m.ping), how = !others.length ? '' : others.every(o => o[1]) ? ' direct' : ' through the room';
+  $('towerNet').innerHTML = quiet ? '<b class="poor">No answer from the room</b>' : `<b class="${pingClass(ms)}">Ping ${ms >= 0 ? ms : '–'} ms${how}</b><span>Room ${m.room || ''}</span>`;
+}
+// ── direct links between players (WebRTC), as in Toot Raft ──
+// The room introduces the players to each other; after that each pair talks straight to each other, which is quicker
+// than going through the room. Where a direct link cannot be made (some networks block it) or has not come up yet, that
+// pair's messages go through the room as before. Of each pair, the player with the lower number makes the call.
+// A link: { pc, ch (the channel: fast, nothing re-sent, any order), open, ping, pending, remote }.
+const RTC_CFG = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }, NO_DIRECT = Q.has('relay') || !window.RTCPeerConnection; // ?relay: everything through the room, for tests
+const sig = (m, to, d) => { if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'sig', to, d })); };
+function mpLink(m, id) {
+  const pc = new RTCPeerConnection(RTC_CFG), L = { pc, ch: null, open: false, ping: -1, pending: [], remote: false };
+  m.links.set(id, L);
+  pc.onicecandidate = e => { if (e.candidate) sig(m, id, { c: e.candidate.toJSON() }); };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState !== 'failed' && pc.connectionState !== 'closed') return;
+    L.open = false; mpNet(); // the room carries this pair again; the caller tries a fresh link in a moment
+    if (m.links.get(id) === L && m.id < id) setTimeout(() => { if (mp === m && m.links.get(id) === L && m.players.some(p => p.id === id)) mpCall(m, id); }, 2000);
+  };
+  return L;
+}
+function mpWire(m, id, L, ch) {
+  L.ch = ch;
+  ch.onopen = () => { L.open = true; mpNet(); };
+  ch.onclose = () => { L.open = false; mpNet(); };
+  ch.onmessage = e => {
+    let d; try { d = JSON.parse(e.data); } catch { return; }
+    if (d.t === 'pose') { const r = m.remotes.get(id); if (r && Array.isArray(d.p) && d.p.length <= 16 && d.p.every(Number.isFinite)) mpHeard(m, r, d.p); }
+    else if (d.t === 'pp') { try { ch.send(JSON.stringify({ t: 'pq', c: d.c })); } catch { /* closing */ } }
+    else if (d.t === 'pq') { const rtt = clock() - d.c; if (rtt >= 0 && rtt < 5000) { L.ping = L.ping < 0 ? rtt : L.ping + (rtt - L.ping) * 0.3; } }
+  };
+  if (ch.readyState === 'open') ch.onopen();
+}
+function mpDrop(m, id) { const L = m.links.get(id); m.links.delete(id); if (L) { try { L.pc.close(); } catch { /* closed */ } } }
+async function mpCall(m, id) {
+  mpDrop(m, id); if (NO_DIRECT) return;
+  const L = mpLink(m, id); mpWire(m, id, L, L.pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 }));
+  try { await L.pc.setLocalDescription(await L.pc.createOffer()); sig(m, id, { sdp: L.pc.localDescription.toJSON() }); } catch { /* the room carries this pair */ }
+}
+async function mpSignal(m, from, d) {
+  try {
+    if (d && d.sdp) {
+      let L = m.links.get(from);
+      if (d.sdp.type === 'offer') {
+        if (NO_DIRECT) return; if (L) mpDrop(m, from);
+        L = mpLink(m, from); L.pc.ondatachannel = e => mpWire(m, from, L, e.channel);
+        await L.pc.setRemoteDescription(d.sdp); await L.pc.setLocalDescription(await L.pc.createAnswer()); sig(m, from, { sdp: L.pc.localDescription.toJSON() });
+      } else if (L) await L.pc.setRemoteDescription(d.sdp);
+      if (L) { L.remote = true; for (const c of L.pending.splice(0)) await L.pc.addIceCandidate(c).catch(() => {}); }
+    } else if (d && d.c) { const L = m.links.get(from); if (!L) return; if (L.remote) await L.pc.addIceCandidate(d.c).catch(() => {}); else L.pending.push(d.c); }
+  } catch { /* a link that cannot be made is not an error: the room carries that pair */ }
+}
+// the list of players has changed: call the new ones this player is due to call, forget the ones who left
+function mpLinks(m) {
+  for (const id of [...m.links.keys()]) if (!m.players.some(p => p.id === id)) mpDrop(m, id);
+  for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
 function mpConnect(code) {
   if (mp) return; $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: account.me ? account.me.handle : 'Player', team: carId }); if (code) q.set('room', code);
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now() };
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map() };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } mpGot(m, d); };
-  ws.onclose = () => { if (m.left) return; if (mp === m) mpGone('The connection to the room was lost.'); else $('mpMsg').textContent = m.why || 'The room server could not be reached.'; };
+  ws.onclose = () => { for (const id of [...m.links.keys()]) mpDrop(m, id); if (m.left) return; if (mp === m) mpGone('The connection to the room was lost.'); else $('mpMsg').textContent = m.why || 'The room server could not be reached.'; };
 }
 function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
@@ -471,8 +536,9 @@ function mpGot(m, d) {
   if (d.t === 'hello' || d.t === 'room') {
     Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: d.circuit, laps: m.racing ? m.laps : d.laps, lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === id)) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race
-    drawLobby(); if (d.t === 'hello') { show('multi'); $('mpStart').focus(); }
+    mpLinks(m); drawLobby(); if (d.t === 'hello') { show('multi'); $('mpStart').focus(); }
   } else if (d.t === 'start') mpStart(d);
+  else if (d.t === 'sig') mpSignal(m, d.from, d.d);
   else if (d.t === 'pose') { const r = m.remotes.get(d.id); if (r) mpHeard(m, r, d.p); }
   else if (d.t === 'finish') { m.finish.set(d.id, d.time); if (state === 'results') drawResults(); }
 }
@@ -480,6 +546,13 @@ function mpClear() { if (!mp) return; for (const r of mp.remotes.values()) { r.v
 function mpGone(msg) { mpClear(); mp = null; race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); }
 function mpLeave() { const m = mp; if (!m) return; m.left = true; m.ws.close(); mpGone(''); }
 function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; mpClear(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
+// A link that opens the game straight into this room: copied, or handed to the phone's share sheet.
+const inviteLink = () => location.origin + '/?room=' + mp.room;
+$('mpInvite').onclick = async () => {
+  const url = inviteLink(), say = t => { $('mpInviteMsg').textContent = t; setTimeout(() => { if ($('mpInviteMsg').textContent === t) $('mpInviteMsg').textContent = ''; }, 4000); };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Apex GP', text: 'Race me in Apex GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
+  try { await navigator.clipboard.writeText(url); say('Link copied. Send it to your friends.'); } catch { say(url); }
+};
 function openMulti() { drawLobby(); show('multi'); (mp ? $('mpStart') : $('mpCreate')).focus(); }
 function drawLobby() {
   $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); if (!mp) return;
@@ -530,6 +603,7 @@ function mpWhere(r, ts, o) {
 // shown (ex, ey, ez, eh) is kept and faded out over a few frames.
 function mpHeard(m, r, p) {
   const ts = clock() + m.offset, q = r.last;
+  if (q && p[13] <= q[13]) return; // a report that arrives after a newer one (the direct link does not keep them in order)
   if (p.length < 14) { p[10] = Math.sin(p[3]) * p[6]; p[11] = Math.cos(p[3]) * p[6]; p[12] = 0; p[13] = ts - 60; }
   let ox = 0, oy = 0, oz = 0, oh = 0; if (q) { const w = mpWhere(r, ts, W); ox = w.x; oy = w.y; oz = w.z; oh = w.h; }
   r.last = p; r.s = p[8]; r.crossings = p[9];
@@ -542,7 +616,10 @@ function mpHeard(m, r, p) {
 // every frame of a race: tell the room where this car is (30 times a second) and draw the others where they are now
 function mpFrame(now, dt) {
   const m = mp, c = S.car, ts = clock() + m.offset;
-  if (now - m.sendT > 32) { m.sendT = now; const v = S.tc.sim.simu.DynGCg.vel; m.ws.send(JSON.stringify({ t: 'pose', p: [+c.x.toFixed(2), +c.y.toFixed(3), +c.z.toFixed(2), +c.h.toFixed(4), +c.roll.toFixed(3), +c.pitch.toFixed(3), +c.vx.toFixed(2), +c.delta.toFixed(3), +c.s.toFixed(1), race ? race.crossings : 0, +v.y.toFixed(2), +v.x.toFixed(2), +v.az.toFixed(3), Math.round(ts)] })); }
+  if (now - m.sendT > 32) { m.sendT = now; const v = S.tc.sim.simu.DynGCg.vel; const p = [+c.x.toFixed(2), +c.y.toFixed(3), +c.z.toFixed(2), +c.h.toFixed(4), +c.roll.toFixed(3), +c.pitch.toFixed(3), +c.vx.toFixed(2), +c.delta.toFixed(3), +c.s.toFixed(1), race ? race.crossings : 0, +v.y.toFixed(2), +v.x.toFixed(2), +v.az.toFixed(3), Math.round(ts)], msg = JSON.stringify({ t: 'pose', p }), via = [];
+    for (const id of m.remotes.keys()) { const L = m.links.get(id); if (L && L.open) { try { L.ch.send(msg); continue; } catch { /* closing: use the room */ } } via.push(id); } // straight to each player where the link is up
+    if (via.length) m.ws.send(JSON.stringify({ t: 'pose', p, to: via })); // the rest through the room
+  }
   const fade = Math.exp(-dt / 0.1), k = Math.min(1, dt * 20);
   for (const r of m.remotes.values()) {
     if (!r.last) continue;
@@ -852,6 +929,9 @@ await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get(
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
 show('title'); loader.close();
+// opened from an invite link (/?room=ABCD): straight into that room
+{ const code = (Q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code); } }
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { get S() { return S; }, get view() { return view; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,

@@ -110,10 +110,15 @@ export class Room extends DurableObject {
     send(ws, { t: 'hello', id, now: Date.now(), ...info() }); all({ t: 'room', ...info() }, id);
 
     ws.addEventListener('message', e => {
-      if (typeof e.data !== 'string' || e.data.length > 2048) return;
+      if (typeof e.data !== 'string' || e.data.length > 8192) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       const host = R.host === id;
-      if (m.t === 'pose') { if (R.state === 'race' && Array.isArray(m.p) && m.p.length <= 16 && m.p.every(Number.isFinite)) all({ t: 'pose', id, p: m.p }, id); }
+      if (m.t === 'pose') {
+        if (R.state !== 'race' || !Array.isArray(m.p) || m.p.length > 16 || !m.p.every(Number.isFinite)) return;
+        if (!Array.isArray(m.to)) return all({ t: 'pose', id, p: m.p }, id);
+        const s = JSON.stringify({ t: 'pose', id, p: m.p }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id) send(p.ws, s); }
+      }
+      else if (m.t === 'sig') { const p = R.players.get(m.to); if (p && p.id !== id && m.d && typeof m.d === 'object') send(p.ws, { t: 'sig', from: id, d: m.d }); }
       else if (m.t === 'ping') {
         if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) me.ping = Math.max(-1, Math.min(9999, Math.round(m.ms)));
         send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });

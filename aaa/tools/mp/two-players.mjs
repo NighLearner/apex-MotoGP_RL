@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 const BASE = process.env.BASE || 'http://localhost:5391/', SECS = +(process.env.SECS || 40), OUT = process.argv[2];
 const sleep = ms => new Promise(r => setTimeout(r, ms)), kids = [];
 process.on('exit', () => { for (const k of kids) k.kill(); });
-async function open(port, tag) {
+async function open(port, tag, extra = '') { // extra: more of the address, e.g. '&room=ABCD' as an invite link has
   const prof = `${tmpdir()}/apex-mp-${tag}`; rmSync(prof, { recursive: true, force: true });
   kids.push(spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--use-angle=metal', '--window-size=640,360', 'about:blank'], { stdio: 'ignore' }));
   await sleep(2500);
@@ -22,14 +22,17 @@ async function open(port, tag) {
   const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(tag + ': ' + expr.slice(0, 90) + ' -> ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text)); return r.result?.result?.value; };
   const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error(tag + ': timed out waiting for ' + what + (errors.length ? '\n' + errors.join('\n') : '')); };
   await cmd('Runtime.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await cmd('Page.navigate', { url: BASE + '?mute&circuit=monza&pr=0.5' });
-  await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
+  await cmd('Page.navigate', { url: BASE + '?mute&circuit=monza&pr=0.5' + (process.env.RELAY ? '&relay' : '') + extra }); // RELAY=1: no direct links, everything through the room
+  await until(`window.__apx && (window.__apx.state === 'title' || window.__apx.state === 'multi')`, 180, 'the game to load');
   return { ev, until, errors, tag };
 }
-const [A, B] = await Promise.all([open(9631, 'a'), open(9632, 'b')]);
+// A makes a room; B arrives by A's invite link, as a friend would
+const A = await open(9631, 'a');
 await A.ev(`document.getElementById('mpCreate').click(); 1`); await A.until(`__apx.mp && __apx.mp.room`, 20, 'a room');
 const code = await A.ev(`__apx.mp.room`);
-await B.ev(`document.getElementById('mpCode').value = '${code}'; document.getElementById('mpJoin').click(); 1`);
+await A.ev(`document.getElementById('mpInvite').click(); 1`); await sleep(400);
+const invite = await A.ev(`(async () => { try { return await navigator.clipboard.readText(); } catch { return document.getElementById('mpInviteMsg').textContent; } })()`);
+const B = await open(9632, 'b', '&room=' + code);
 await A.until(`__apx.mp.players.length === 2`, 20, 'the second player'); await sleep(2500); // the clock messages
 await A.ev(`document.getElementById('mpStart').click(); 1`);
 await Promise.all([A.until(`__apx.state === 'drive'`, 60, 'the lights'), B.until(`__apx.state === 'drive'`, 60, 'the lights')]);
@@ -39,7 +42,8 @@ await A.ev(LOG); await B.ev(LOG);
 const take = async P => { const l = await P.ev(`(() => { const l = window.__log.slice(); window.__log.length = 0; return l; })()`); return l; };
 const both = f => Promise.all([f(A), f(B)]);
 const clocks = await both(P => P.ev(`({ offset: +__apx.mp.offset.toFixed(1), thereAndBack: +__apx.mp.rtt.toFixed(1) })`));
-const res = { base: BASE, clocks }, logs = {};
+const links = async () => both(P => P.ev(`[...__apx.mp.links.values()].map(L => ({ open: L.open, state: L.pc.connectionState, ping: +L.ping.toFixed(1) }))`));
+const res = { base: BASE, inviteButtonGave: String(invite).replace(code, 'XXXX'), joinedByLink: await B.ev(`!!(__apx.mp && __apx.mp.room === '${code}') && __apx.state !== 'title' && !location.search.includes('room')`), clocks, directLinksAtStart: await links() }, logs = {};
 const keysOff = P => P.ev(`for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) __apx.key(k, false); __apx.auto(false); 1`);
 // where the other car really was at time t, from its own log
 const at = (log, t) => { let i = 1; while (i < log.length - 1 && log[i][0] < t) i++; const a = log[i - 1], b = log[i], u = Math.min(1.5, Math.max(-0.5, (t - a[0]) / (b[0] - a[0] || 1))); return a.map((v, k) => v + (b[k] - v) * u); };
@@ -71,6 +75,7 @@ await sleep(SECS * 1000);
   res.picture = { seconds: SECS, samples: err.length, framesPerSecondA: +(a.length / SECS).toFixed(0), framesPerSecondB: +(b.length / SECS).toFixed(0), topSpeed: +Math.max(...a.map(r => r[4])).toFixed(0), errorMetres: { middle: q(0.5), p95: q(0.95), worst: q(0.999) }, aheadOrBehindMetres: +(along.reduce((x, y) => x + y, 0) / along.length).toFixed(2), bumpsWhileDriving: [a[a.length - 1][5] - a[0][5], b[b.length - 1][5] - b[0][5]] };
   logs.picture = { a, b }; if (OUT) writeFileSync(OUT, JSON.stringify({ res, logs }));
 }
+res.directLinksAtEnd = await links(); res.onScreen = await A.ev(`document.getElementById('towerNet').innerText`);
 res.errors = [...A.errors, ...B.errors];
 console.log(JSON.stringify(res, null, 1));
 process.exit(0);
