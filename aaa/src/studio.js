@@ -16,13 +16,13 @@ export function makeStudio() {
   const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(3.5, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -4.5, right: 4.5, top: 4, bottom: -4, near: 1, far: 30 }); key.shadow.bias = -0.0004; scene.add(key);
   const rim = new THREE.PointLight(0xffffff, 26, 24); rim.position.set(-3, 3.4, -4.5); scene.add(rim); // light off the coloured wall onto the car's far side
-  // The team's driver, standing behind the nose of his car: one rigged figure (public/driver/driver.glb, with an Idle
-  // animation) that wears a different suit-and-helmet picture for each team (public/driver/skins/<team>.webp).
+  // The team's driver, standing behind the nose of his car: one rigged figure (public/driver/driver.glb, playing its
+  // Formal stance) that wears a different suit-and-helmet picture for each team (public/driver/skins/<team>.webp).
   const man = { root: null, mesh: null, mixer: null, team: '', skins: new Map() };
   new GLTFLoader().loadAsync('/driver/driver.glb').then(g => {
     man.root = g.scene; man.root.position.set(3.25, 0, -1.25); man.root.rotation.y = -0.32;
     man.root.traverse(o => { if (o.isSkinnedMesh) { man.mesh = o; o.castShadow = true; o.frustumCulled = false; } });
-    man.mixer = new THREE.AnimationMixer(man.root); const idle = g.animations.find(a => a.name === 'Idle') || g.animations[0]; if (idle) man.mixer.clipAction(idle).play();
+    man.mixer = new THREE.AnimationMixer(man.root); const clip = g.animations.find(a => a.name === 'Formal') || g.animations.find(a => a.name === 'Idle') || g.animations[0]; if (clip) man.mixer.clipAction(clip).play(); // Formal: upright, arms at his sides, breathing
     scene.add(man.root); if (man.team) dress(man.team);
   }).catch(() => { /* no driver file: the car is shown alone */ });
   function dress(id) {
