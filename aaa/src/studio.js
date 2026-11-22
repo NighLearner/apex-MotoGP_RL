@@ -1,0 +1,107 @@
+// The room the team select screen shows a car in: the car side-on on a dark floor, in front of a wall in the team's
+// colour with the team's name across it in very large outlined letters.
+import * as THREE from 'three';
+
+const WALL_W = 44, WALL_H = 14, WALL_Z = -6.5;
+
+export function makeStudio() {
+  const scene = new THREE.Scene(), t = { time: 0 };
+  const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(2048 * WALL_H / WALL_W);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(WALL_W, WALL_H), new THREE.MeshBasicMaterial({ map: tex, fog: false }));
+  wall.position.set(0, WALL_H / 2 - 1.2, WALL_Z); scene.add(wall);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 40), new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.62, metalness: 0 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.z = 8; floor.receiveShadow = true; scene.add(floor);
+  const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(3.5, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -4.5, right: 4.5, top: 4, bottom: -4, near: 1, far: 30 }); key.shadow.bias = -0.0004; scene.add(key);
+  const rim = new THREE.PointLight(0xffffff, 26, 24); rim.position.set(-3, 3.4, -4.5); scene.add(rim); // light off the coloured wall onto the car's far side
+  let car = null, stand = null, wipe = 1;
+  // Changing car. The car on show turns into a glowing see-through shape in the new team's colour (every car here has
+  // close to the same outline) and stays like that while the new car's file arrives, filling from tail to nose. When the
+  // new car is ready it is drawn in from tail to nose behind a bright edge that runs along the body itself: the real car
+  // is cut off ahead of the edge, the shape is cut off behind it, and the edge throws light on the floor as it goes.
+  const X0 = -3.5, X1 = 3.5, WIPE = 0.62; // the car's length along the room, and how long the change takes in seconds
+  const behind = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6), ahead = new THREE.Plane(new THREE.Vector3(1, 0, 0), 1e6); // keep what is behind / ahead of the edge
+  const glow = new THREE.ShaderMaterial({
+    uniforms: { uC: { value: new THREE.Color() }, uT: { value: 0 }, uP: { value: 0 }, uF: { value: -1e3 }, uB: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec3 vN, vV, vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    // uP = how much of the car's file has arrived: brighter and fuller from the tail up to that point, with a bright line at it.
+    // uF = where the edge is while the real car is drawn in (nothing of the shape is left behind it); uB = 1 while that happens.
+    fragmentShader: `uniform vec3 uC; uniform float uT, uP, uF, uB; varying vec3 vN, vV, vW;
+      void main(){ float d = vW.x - uF; if (d < 0.0) discard;
+        float edge = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0), lines = 0.62 + 0.38 * sin(vW.y * 110.0 - uT * 6.0), pulse = 0.85 + 0.15 * sin(uT * 3.0 + vW.x * 1.3);
+        float at = mix(-3.05, 3.05, uP), full = 1.0 - smoothstep(at - 0.05, at + 0.05, vW.x), mark = (1.0 - smoothstep(0.0, 0.07, abs(vW.x - at))) * step(0.004, uP) * step(uP, 0.996);
+        float a = ((0.05 + 1.0 * edge) * mix(0.5, 1.35, full) + 0.11 * full) * lines * pulse + mark * 0.9;
+        float hot = exp(-d * 26.0) * uB, near = exp(-d * 5.0) * uB;                  // the edge itself, and the glow just ahead of it
+        a += near * (0.35 + 1.6 * edge) + hot * 2.2;
+        gl_FragColor = vec4(uC * a * 1.7 + vec3(1.0) * hot * 1.6, a); }`
+  });
+  const glowSkin = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, clippingPlanes: [ahead] }); // the driver: a skinned mesh needs a built-in material
+  const glowOn = v => v.root.traverse(o => { if (!o.isMesh || o.name === 'ground-shade' || o.userData.realMat) return; o.userData.realMat = o.material; o.userData.realShadow = o.castShadow; o.material = o.isSkinnedMesh ? glowSkin : glow; o.castShadow = false; });
+  const glowOff = v => v.root.traverse(o => { if (!o.userData.realMat) return; o.material = o.userData.realMat; o.castShadow = o.userData.realShadow; delete o.userData.realMat; delete o.userData.realShadow; });
+  // a car's own materials cut off at the edge (on = true), or whole again
+  const cut = (v, on) => v.root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.userData.realMat || o.material)) if (m !== glow && m !== glowSkin) { m.clippingPlanes = on ? [behind] : null; m.clipShadows = on; } });
+  // the light the edge throws on the floor
+  const fc = document.createElement('canvas'); fc.width = fc.height = 128;
+  { const x = fc.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+  const spill = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 4.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  spill.rotation.x = -Math.PI / 2; spill.position.set(0, 0.012, 0.25); spill.visible = false; scene.add(spill);
+  const dropStand = () => { if (!stand) return; glowOff(stand); if (stand !== car) { cut(stand, false); if (stand.root.parent === scene) scene.remove(stand.root); } stand = null; };
+  const whole = () => { wipe = 1; behind.constant = 1e6; ahead.constant = 1e6; glow.uniforms.uF.value = -1e3; glow.uniforms.uB.value = 0; spill.visible = false; };
+
+  // team = an entry of /teams.json
+  function paint(team) {
+    const x = cv.getContext('2d'), w = cv.width, h = cv.height, c = new THREE.Color(team.colour), hsl = {}; c.getHSL(hsl);
+    const tone = (l, s = hsl.s) => '#' + new THREE.Color().setHSL(hsl.h, Math.min(s, 0.92), l).getHexString(), mid = Math.min(0.42, Math.max(0.3, hsl.l * 0.8));
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, tone(mid * 0.55)); g.addColorStop(0.62, tone(mid)); g.addColorStop(1, tone(mid * 0.5)); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const slab = (x0, wd, fill) => { x.fillStyle = fill; x.beginPath(); x.moveTo(x0, h); x.lineTo(x0 + h * 0.36, 0); x.lineTo(x0 + h * 0.36 + wd, 0); x.lineTo(x0 + wd, h); x.fill(); };
+    slab(w * 0.56, w * 0.2, tone(mid * 1.25)); slab(w * 0.2, w * 0.07, tone(mid * 0.72)); slab(w * 0.83, w * 0.03, 'rgba(255,255,255,.16)');
+    x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineWidth = 2; for (const [x0, wd] of [[w * 0.3, w * 0.12], [w * 0.69, w * 0.05]]) { x.beginPath(); x.moveTo(x0, h); x.lineTo(x0 + h * 0.36, 0); x.moveTo(x0 + wd, h); x.lineTo(x0 + wd + h * 0.36, 0); x.stroke(); }
+    // the name: outlined capitals as wide as the part of the wall the camera sees
+    const word = team.word.toUpperCase(); x.font = '900 300px Archivo, Helvetica, Arial, sans-serif'; try { x.fontStretch = 'extra-expanded'; } catch { /* older browsers: normal width */ }
+    const size = Math.min(300, 300 * (w * 0.235) / x.measureText(word).width); x.font = `900 ${size}px Archivo, Helvetica, Arial, sans-serif`;
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = Math.max(3, size * 0.014); x.strokeStyle = 'rgba(255,255,255,.62)'; x.strokeText(word, w / 2, h * 0.745); // just above the car's roof line
+    tex.needsUpdate = true;
+    scene.background = new THREE.Color(tone(mid * 0.5)); scene.fog = new THREE.Fog(scene.background, 14, 34);
+    floor.material.color.set(tone(0.035, 0.5)); rim.color.set(team.colour);
+    glow.uniforms.uC.value.set(tone(0.6, 1)); glowSkin.color.set(tone(0.6, 1)); spill.material.color.set(tone(0.62, 1));
+  }
+
+  return {
+    scene,
+    // put a loaded car (carview.js) in the room, in the given team's colours
+    show(view, team, env) {
+      if (stand === view) dropStand();                                                      // came back to the car that was standing in: it is simply shown
+      else if (!stand && car && car !== view) { stand = car; glowOn(stand); }               // the car on show becomes the shape the new one is drawn in over
+      if (car && car !== view && car !== stand) { cut(car, false); if (car.root.parent === scene) scene.remove(car.root); } // a car that was itself still being drawn in
+      car = view; scene.add(view.root); scene.environment = env; scene.environmentIntensity = 0.7; paint(team);
+      if (stand) { wipe = 0; cut(view, true); behind.constant = X0; ahead.constant = -X0; glow.uniforms.uF.value = X0; glow.uniforms.uB.value = 1; glow.uniforms.uP.value = 1; } else whole();
+    },
+    // the given team's car is not loaded yet: the car on show becomes the glowing shape, in that team's colours
+    wait(team) {
+      if (stand && car !== stand) { cut(car, false); if (car.root.parent === scene) scene.remove(car.root); car = stand; } // moved on again while the last car was still being drawn in
+      if (!stand && car) { stand = car; glowOn(stand); }
+      whole(); glow.uniforms.uP.value = 0; paint(team);
+    },
+    // leaving the screen: every car back to its own paint, whole
+    leave() { dropStand(); if (car) cut(car, false); whole(); },
+    // base = the game car's state, used for everything but where the car is and which way it faces
+    // arrived = how much of the awaited car's file is here, 0..1 (null when nothing is awaited)
+    frame(camera, base, groundY, dt, arrived) {
+      t.time += dt; glow.uniforms.uT.value = t.time; const c = Object.create(base);
+      if (wipe < 1) { // the real car is being drawn in: move the edge from tail to nose, slow at both ends
+        wipe = Math.min(1, wipe + dt / WIPE); const e = wipe * wipe * (3 - 2 * wipe), at = X0 + (X1 - X0) * e;
+        behind.constant = at; ahead.constant = -at; glow.uniforms.uF.value = at; spill.visible = true; spill.position.x = at; spill.material.opacity = 0.55 * Math.sin(Math.PI * wipe);
+        if (wipe >= 1) { dropStand(); whole(); }
+      } else glow.uniforms.uP.value += ((arrived == null ? 1 : arrived) - glow.uniforms.uP.value) * Math.min(1, dt * 10);
+      c.x = 0; c.z = 0; c.y = base.y - groundY; c.pitch = c.roll = 0; c.delta = 0; c.ay = c.ax = c.vx = 0;
+      c.h = Math.PI / 2 + Math.sin(t.time * 0.32) * 0.2; // nose to the right, turning slowly a little each way
+      c.wsteer = [0, 0, 0, 0]; c.wz = [0, 0, 0, 0];
+      if (car) car.update(c, null, dt);
+      if (stand && stand !== car) stand.update(c, null, dt);
+      const wide = camera.aspect < 1.5 ? 1.5 / camera.aspect : 1; // a narrow window stands further back
+      camera.position.set(-0.05, 1.2, 9.9 * wide); camera.lookAt(-0.55, 1.02, 0); // the car sits right of the middle and low, clear of the words top left
+      if (Math.abs(camera.fov - 28) > 0.01) { camera.fov = 28; camera.updateProjectionMatrix(); }
+    }
+  };
+}

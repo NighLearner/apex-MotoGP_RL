@@ -1,0 +1,87 @@
+// The game's track, answered in the form the ported TORCS physics asks for it (see src/torcs/index.js).
+// Axes: TORCS X = game z, TORCS Y = game x, TORCS Z = game y. TORCS yaw is the same angle as the game's heading.
+import { locate, fitRunoff } from './track.js';
+import { TR_STR, TR_LFT, TR_RGT, TR_LPOS_MAIN, TR_LPOS_TRACK, TR_SIDE_LFT, TR_SIDE_RGT } from './torcs/interfaces.js';
+
+// Surface values of TORCS's e-track-3, as its track module loads them (tools/torcs-ref/js/surfaces-dump.mjs prints them).
+const surf = (kFriction, kRollRes, kRoughness, kRoughWaveLen) => ({ kFriction, kRollRes, kRoughness, kRoughWaveLen, kDammage: 10, kRebound: 0.5 });
+const ROAD = surf(1.1, 0.02, 0.00025, Math.PI), KERB = surf(1.0, 0.02, 0.01, 2 * Math.PI), GRASS = surf(0.4, 0.04, 0.005, 4 * Math.PI), BARRIER = surf(0.0, 0.001, 0.015, Math.PI / 2);
+export const KERB_W = 1.3, KERB_H = 0.05; // e-track-3's kerbs are 5 cm high; 1.3 m is the width of the kerbs drawn in world.js
+const FAR = 1e4;
+
+export function makeGround(T, runoff) {
+  if (!T.runL) fitRunoff(T, runoff);
+  const W = T.halfW, N = T.N, NOWALL = 1e4;
+  // the barrier's face on each side at a sample, metres from the middle of the road (very far where there is no barrier)
+  const wallL = i => T.runL[i] > 0.3 ? W + T.runL[i] - 0.15 : NOWALL, wallR = i => T.runR[i] > 0.3 ? W + T.runR[i] - 0.15 : NOWALL;
+  const corner = new Uint8Array(N); // same rule as the kerbs drawn in world.js: through corners, where there is room for one
+  for (let i = 0; i < N; i++) corner[i] = Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % N]) > 0.0035 || Math.abs(T.k[(i + N - 12) % N]) > 0.0035 ? 1 : 0;
+  const kerbL = i => corner[i] && T.runL[i] > KERB_W + 0.3, kerbR = i => corner[i] && T.runR[i] > KERB_W + 0.3;
+
+  const band = (name, surface) => ({ name, type: TR_STR, surface, width: 0, side: [null, null] });
+  const road = band('road', ROAD), segKerbL = band('kerb', KERB), segKerbR = band('kerb', KERB), grassL = band('grass', GRASS), grassR = band('grass', GRASS);
+  road.width = 2 * W; segKerbL.width = segKerbR.width = KERB_W; grassL.width = grassR.width = FAR;
+  const barL = { normal: { x: 0, y: 0 }, surface: BARRIER }, barR = { normal: { x: 0, y: 0 }, surface: BARRIER };
+  const main = { name: 'main', type: TR_STR, surface: ROAD, width: 2 * W, radius: 0, angle: [0, 0, 0, 0, 0, 0, 0], side: [null, null], barrier: [null, null] };
+  main.barrier[TR_SIDE_LFT] = barL; main.barrier[TR_SIDE_RGT] = barR;
+
+  const L = {}; let hint = -1, lastKL = 0, lastKR = 0;
+  function find(X, Y) {
+    locate(T, Y, X, hint, L); hint = L.idx;
+    let along = L.s - L.idx * T.ds; if (along > T.len / 2) along -= T.len; else if (along < -T.len / 2) along += T.len;
+    L.along = along; return L;
+  }
+  // which strip a sideways position is on, and that strip's right and left edges
+  function strip(d, i, out) {
+    const kl = kerbL(i) ? KERB_W : 0, kr = kerbR(i) ? KERB_W : 0;
+    if (d > W + kl) { out.seg = grassL; out.lo = W + kl; out.hi = FAR; }
+    else if (d > W) { out.seg = segKerbL; out.lo = W; out.hi = W + kl; }
+    else if (d >= -W) { out.seg = road; out.lo = -W; out.hi = W; }
+    else if (d >= -W - kr) { out.seg = segKerbR; out.lo = -W - kr; out.hi = -W; }
+    else { out.seg = grassR; out.lo = -FAR; out.hi = -W - kr; }
+    return out;
+  }
+  const B = {};
+  function global2Local(seg, X, Y, p, type) {
+    const l = find(X, Y), i = l.idx, d = l.d;
+    p._i = i; p._d = d; p._s = l.s; p._y = l.y;
+    p.type = type; p.toMiddle = d;
+    if (type === TR_LPOS_MAIN) {
+      const k = T.k[i];
+      main.type = k > 0.002 ? TR_LFT : k < -0.002 ? TR_RGT : TR_STR; main.radius = main.type === TR_STR ? 0 : 1 / Math.abs(k);
+      main.angle[0] = T.th[i]; // heading where this short piece of track starts; curves add toStart (an arc angle) to it
+      p.seg = main; p.toStart = main.type === TR_STR ? l.along : l.along * Math.abs(k); p.toRight = d + W; p.toLeft = W - d;
+    } else if (type === TR_LPOS_TRACK) {
+      barR.normal.x = T.nz[i]; barR.normal.y = T.nx[i]; barL.normal.x = -T.nz[i]; barL.normal.y = -T.nx[i]; // each points back towards the track
+      p.seg = main; p.toStart = l.along; p.toRight = d + wallR(i); p.toLeft = wallL(i) - d;
+    } else {
+      strip(d, i, B); lastKL = kerbL(i); lastKR = kerbR(i);
+      p.seg = B.seg; p.toStart = l.s; p.toRight = d - B.lo; p.toLeft = B.hi - d;
+    }
+  }
+  // height rule of TORCS's RtTrackHeightL: a kerb ramps up to its height across its width, other surfaces ripple
+  function heightAt(d, i, s, y) {
+    strip(d, i, B); const sf = B.seg.surface;
+    if (B.seg === segKerbL || B.seg === segKerbR) { const alpha = B.seg === segKerbL ? d - B.lo : B.hi - d; return y + alpha * (KERB_H + sf.kRoughness * Math.sin(sf.kRoughWaveLen * s)) / KERB_W; }
+    return y + sf.kRoughness * Math.sin(sf.kRoughWaveLen * d) * Math.sin(sf.kRoughWaveLen * s);
+  }
+  return {
+    reset() { hint = -1; },
+    wallL, wallR,
+    RtTrackGlobal2Local: global2Local,
+    RtTrackGlobal2LocalD: global2Local,
+    RtTrackHeightL: p => heightAt(p._d, p._i, p._s, p._y),
+    RtTrackHeightG(seg, X, Y) { const l = find(X, Y); return heightAt(l.d, l.idx, l.s, l.y); },
+    RtTrackSurfaceNormalL(p, n) { const i = p._i, sl = T.slope[i], inv = 1 / Math.hypot(sl, 1); n.x = -sl * T.tz[i] * inv; n.y = -sl * T.tx[i] * inv; n.z = inv; },
+    RtTrackSideTgAngleL: p => T.th[p._i],
+    RtTrackGetSideNeighbourSeg(mainSeg, cur, side) {
+      const left = side === TR_SIDE_LFT;
+      if (cur === road) return left ? (lastKL ? segKerbL : grassL) : (lastKR ? segKerbR : grassR);
+      if (cur === segKerbL) return left ? grassL : road;
+      if (cur === segKerbR) return left ? road : grassR;
+      if (cur === grassL) return left ? null : (lastKL ? segKerbL : road);
+      if (cur === grassR) return left ? (lastKR ? segKerbR : road) : null;
+      return null;
+    }
+  };
+}

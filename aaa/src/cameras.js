@@ -1,0 +1,106 @@
+// Driving cameras (the set the official F1 game offers) and the cameras used around the menus and before a start.
+import * as THREE from 'three';
+import { wrapPi, locate } from './track.js';
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+// The cameras and their order are the official F1 game's (F1 25): TV pod, TV pod offset, near chase, far chase, wing,
+// nose, nose (alt), cockpit. The game publishes no positions; tools/reference/cameras.md has the numbers measured from
+// its footage and from the FIA camera rules, and how sure each one is.
+// Positions are in metres: x to the car's left, y above the ground, z forward of the point midway between the axles,
+// for a real-size car with a 3.6 m wheelbase. driveCams() fits them to the car model in use: z is scaled to the model's
+// wheelbase and each onboard camera is lifted until it clears the bodywork under it.
+const ONBOARD = [ // id, name, [x, y, z], tilt down in degrees, motion blur share
+  ['tvpod', 'TV pod', [0, 1.02, -0.15], 9, 0.5],
+  ['tvpod-offset', 'TV pod offset', [0.22, 1.02, -0.25], 9, 0.5],
+  ['wing', 'Wing', [0, 0.45, 3.1], 0, 0.7],
+  ['nose', 'Nose', [0, 0.5, 2.4], 1.5, 0.6],
+  ['nose-alt', 'Nose (alt)', [0, 0.82, 1.0], 2.5, 0.6],
+  ['cockpit', 'Cockpit', [0, 0.84, 0.2], 1, 0.45] // the driver's eyes: inside the cockpit opening, so it is not lifted clear of anything
+];
+const CHASE = [['chase', 'Near chase', 3.6, 1.45, 6, 6], ['far-chase', 'Far chase', 5.0, 1.66, 4, 8]]; // id, name, metres behind the rear axle, height, tilt down in degrees, how far ahead of the car it looks
+const ORDER = ['tvpod', 'tvpod-offset', 'chase', 'far-chase', 'wing', 'nose', 'nose-alt', 'cockpit'];
+export const CAM_NAMES = Object.fromEntries([...ONBOARD, ...CHASE].map(c => [c[0], c[1]]));
+
+// info = the car model's measurements (carview.js)
+export function driveCams(info) {
+  const k = info.wheelbase / 3.6, mid = (info.frontAxleZ + info.rearAxleZ) / 2, rad = d => d * Math.PI / 180, cams = {};
+  for (const [id, name, [x, y, z], tilt, blur] of ONBOARD) {
+    let zz = mid + z * k; if (id === 'wing') zz = Math.max(zz, info.frontZ + 0.06);
+    let yy = id === 'cockpit' ? y : Math.max(y, info.topAt(x, zz) + 0.08);
+    if (id === 'cockpit' && info.eye) { yy = info.eye[1]; zz = info.eye[2] + 0.06; } // a car with a driver: at his eyes (his helmet is hidden for this camera)
+    cams[id] = { id, name, rigid: true, pos: [x, yy, zz], pitch: -rad(tilt), fov: 52, fovSpeed: 5, blur };
+  }
+  for (const [id, name, behind, height, tilt, ahead] of CHASE) {
+    cams[id] = { id, name, behind, height, ahead, tan: Math.tan(rad(tilt)), fov: 46, fovSpeed: 8, blur: 1 };
+  }
+  return ORDER.map(id => cams[id]);
+}
+
+export function makeCameras(camera, lens) {
+  const st = { h: 0, dist: 6.4, fov: 55, t: 0, lift: 0 }, at = {}, look = new THREE.Vector3(), off = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
+  const setFov = (f, snap, dt) => { st.fov += (f - st.fov) * (snap ? 1 : Math.min(1, dt * 3)); if (Math.abs(camera.fov - st.fov) > 0.02) { camera.fov = st.fov; camera.updateProjectionMatrix(); } };
+
+  // car = the game's car state, view = the car model (already placed for this frame)
+  function drive(cam, car, T, view, dt, snap) {
+    const sp = Math.hypot(car.vx, car.vy), s01 = clamp(sp / 95, 0, 1);
+    st.t += dt;
+    const shake = (car.kerb ? 0.03 : 0) + car.hit * 0.25;
+    const jx = (Math.sin(st.t * 71) + Math.sin(st.t * 113)) * 0.5 * shake, jy = (Math.sin(st.t * 89) + Math.sin(st.t * 131)) * 0.5 * shake;
+    if (cam.rigid) {
+      view.root.updateMatrixWorld();
+      off.set(cam.pos[0] + jx * 0.3, cam.pos[1] + jy * 0.3, cam.pos[2]).applyMatrix4(view.rig.matrixWorld); camera.position.copy(off);
+      e.set(cam.pitch, Math.PI, 0); camera.quaternion.copy(view.root.quaternion).multiply(q.setFromEuler(e)); // pitch below zero looks down
+      st.h = car.h;
+    } else {
+      const drift = sp > 6 ? Math.atan2(car.vy, Math.abs(car.vx)) : 0;
+      st.h += wrapPi(car.h + drift * 0.55 - st.h) * (snap ? 1 : Math.min(1, dt * 5.5));
+      const fx = Math.sin(st.h), fz = Math.cos(st.h);
+      const back = cam.behind - car.axleR; // metres behind the car's position
+      st.dist += (back + clamp(car.ax, -45, 16) * 0.022 + s01 * 0.9 - st.dist) * (snap ? 1 : Math.min(1, dt * 4));
+      const lift = T.slope[car.idx] * Math.cos(wrapPi(car.h - T.th[car.idx])) * st.dist;
+      let cx = car.x - fx * st.dist, cz = car.z - fz * st.dist, up = 0;
+      // Keep the camera on the track side of the barrier. When the car is against it there is no room behind the car,
+      // so the camera slides along the barrier and rises to look down over the car, and never ends up behind the boards.
+      if (T.runL) {
+        const pull = () => { locate(T, cx, cz, car.idx, at); const s = Math.sign(at.d) || 1, r = s > 0 ? T.runL[at.idx] : T.runR[at.idx]; if (r < 0.3) return; const over = Math.abs(at.d) - (T.halfW + r - 0.95); if (over > 0) { cx -= T.nx[at.idx] * over * s; cz -= T.nz[at.idx] * over * s; } };
+        pull();
+        const room = Math.hypot(cx - car.x, cz - car.z) / st.dist;
+        up = room < 1 ? (1 - room) * 3.2 : 0;
+        if (room < 0.45) { const k = 0.45 * st.dist / (Math.hypot(cx - car.x, cz - car.z) || 1); cx = car.x + (cx - car.x) * k; cz = car.z + (cz - car.z) * k; pull(); }
+      }
+      st.lift += (up - st.lift) * (snap ? 1 : Math.min(1, dt * 5));
+      camera.position.set(cx + fz * jx, car.y + cam.height + st.lift - lift * 0.6 + jy, cz - fx * jx);
+      look.set(car.x + fx * cam.ahead, car.y + cam.height - cam.tan * (back + cam.ahead) + lift, car.z + fz * cam.ahead); camera.lookAt(look);
+    }
+    setFov(cam.fov + s01 * cam.fovSpeed, snap, dt);
+    lens.uniforms.amt.value = clamp((sp - 35) / 60, 0, 1) * cam.blur;
+  }
+
+  // slow walk around the parked car (title screen and menus). side shifts the car off-centre to leave room for a menu.
+  function orbit(car, dt, side = 0) {
+    st.t += dt;
+    const a = st.t * 0.11 + 2.4, r = 6.9;
+    camera.position.set(car.x + Math.sin(car.h + a) * r, car.y + 1.15 + Math.sin(st.t * 0.09) * 0.3, car.z + Math.cos(car.h + a) * r);
+    look.set(car.x, car.y + 0.55, car.z);
+    if (side) { off.subVectors(look, camera.position); look.x += -off.z / r * side; look.z += off.x / r * side; }
+    camera.lookAt(look); setFov(36, true, dt); lens.uniforms.amt.value = 0;
+  }
+
+  // helicopter pass along a stretch of the circuit; u runs 0..1 over the shot
+  function flyover(T, shot, u) {
+    const n = T.N, i0 = Math.floor(shot.from * n), span = shot.span * n, i = (i0 + Math.floor(u * span)) % n, j = (i + Math.floor(shot.lead * n)) % n;
+    const side = shot.side, hgt = shot.height + shot.rise * u;
+    camera.position.set(T.x[i] + T.nx[i] * side, T.y[i] + hgt, T.z[i] + T.nz[i] * side);
+    look.set(T.x[j], T.y[j], T.z[j]); camera.lookAt(look); setFov(shot.fov, true, 0); lens.uniforms.amt.value = 0;
+  }
+
+  // low shot from in front of the grid slot, looking back at the car and the lights
+  function grid(car, T, u) {
+    const fx = Math.sin(car.h), fz = Math.cos(car.h), d = 9 - 4.5 * u, s = 3.2 - 2.4 * u;
+    camera.position.set(car.x - fx * d + fz * s, car.y + 0.7 + 0.9 * u, car.z - fz * d - fx * s);
+    look.set(car.x + fx * 12, car.y + 1.6, car.z + fz * 12); camera.lookAt(look); setFov(42 + 10 * u, true, 0); lens.uniforms.amt.value = 0;
+    st.h = car.h;
+  }
+  return { drive, orbit, flyover, grid, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
+}

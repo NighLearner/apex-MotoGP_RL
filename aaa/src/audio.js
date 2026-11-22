@@ -61,3 +61,11 @@ export function update(c, dt) {
   set(eng.dirt.g.gain, c.off ? Math.min(0.6, sp / 30) : 0, 0.05);
   set(eng.kerbG.gain, c.kerb && !c.off ? 0.1 : 0, 0.015); set(eng.kerbO.frequency, Math.max(20, sp * 0.9), 0.02);
 }
+// silence between sessions and while paused; update() brings the level back
+export function quiet() { if (ctx) master.gain.setTargetAtTime(0, ctx.currentTime, 0.05); }
+export function beep(freq, len) {
+  if (!ctx || !on) return;
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.1, t + 0.01); g.gain.setValueAtTime(0.1, t + len); g.gain.linearRampToValueAtTime(0, t + len + 0.04);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + 0.06);
+}

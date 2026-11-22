@@ -1,6 +1,9 @@
-// Loads the car model, splits each axle into two wheels that can steer and spin, and moves the body with the forces.
+// Loads a car model and moves it with the physics: body lean, and each wheel's spin, steer and suspension travel.
+// Two kinds of file: the game cars in /cars/<team>.glb (nodes body, wheel_FL, wheel_FR, wheel_RL, wheel_RR, optional
+// steering_wheel; +z forward, +x the car's left, origin on the ground between the axles), and the old placeholder /car.glb.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { makeDriver } from './driver.js';
 
 function splitSides(geo) { // +x is the car's left
   const g = geo.index ? geo.toNonIndexed() : geo, out = { L: {}, R: {} }, names = Object.keys(g.attributes);
@@ -14,9 +17,10 @@ function splitSides(geo) { // +x is the car's left
   return { L: mk('L'), R: mk('R') };
 }
 
-export async function loadCar() {
-  const src = (await new GLTFLoader().loadAsync('/car.glb')).scene; src.updateMatrixWorld(true);
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); root.rotation.order = 'YXZ';
+const KEYS = ['FL', 'FR', 'RL', 'RR'];
+
+function placeholder(src, root, body) {
+  src.updateMatrixWorld(true);
   const sets = { FL: [], FR: [], RL: [], RR: [] }, mats = new Map();
   const fix = m => {
     if (mats.has(m)) return mats.get(m);
@@ -33,36 +37,81 @@ export async function loadCar() {
     if (!axle) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; body.add(m); return; }
     const sp = splitSides(geo); sets[axle + 'L'].push([sp.L, mat]); sets[axle + 'R'].push([sp.R, mat]);
   });
-  const wheels = [];
-  for (const key of ['FL', 'FR', 'RL', 'RR']) {
+  return KEYS.map(key => {
     const box = new THREE.Box3(); for (const [g] of sets[key]) { g.computeBoundingBox(); box.union(g.boundingBox); }
     const c = box.getCenter(new THREE.Vector3()), steer = new THREE.Group(), spin = new THREE.Group();
     steer.position.copy(c); steer.add(spin); root.add(steer);
     for (const [g, mat] of sets[key]) { g.translate(-c.x, -c.y, -c.z); const m = new THREE.Mesh(g, mat); m.castShadow = true; spin.add(m); }
-    wheels.push({ steer, spin, front: key[0] === 'F', radius: (box.max.y - box.min.y) / 2, baseY: c.y });
-  }
+    return { steer, spin, front: key[0] === 'F', radius: (box.max.y - box.min.y) / 2, baseY: c.y };
+  });
+}
+
+function gameCar(src, root, body) {
+  const get = n => src.getObjectByName(n), parts = { wheel: KEYS.map(k => get('wheel_' + k)), body: get('body'), sw: get('steering_wheel'), driver: get('driver'), helmet: get('helmet') };
+  for (const o of [parts.body, parts.sw, parts.driver, parts.helmet]) if (o) body.add(o);
+  if (parts.sw) body.userData.steeringWheel = { node: parts.sw, rest: parts.sw.quaternion.clone() }; // its column runs along the node's own Y axis
+  body.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+  return KEYS.map((key, i) => {
+    const node = parts.wheel[i], steer = new THREE.Group(), spin = new THREE.Group(), box = new THREE.Box3().setFromObject(node);
+    steer.position.copy(node.position); node.position.set(0, 0, 0); spin.add(node); steer.add(spin); root.add(steer);
+    node.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    return { steer, spin, front: key[0] === 'F', radius: (box.max.y - box.min.y) / 2, baseY: steer.position.y };
+  });
+}
+
+// What the cameras need to know about a car's shape: where the axles and the front end are, and how high the body is
+// at any point seen from above (so a camera can be put just outside the bodywork).
+function measure(body, wheels) {
+  const CELL = 0.1, top = new Map(), v = new THREE.Vector3(); let frontZ = -9, rearZ = 9;
+  body.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), m = new THREE.Matrix4();
+  body.traverse(o => {
+    if (!o.isMesh || o.isSkinnedMesh) return; const p = o.geometry.attributes.position; m.multiplyMatrices(inv, o.matrixWorld); // the bodywork only, not the driver
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m); frontZ = Math.max(frontZ, v.z); rearZ = Math.min(rearZ, v.z);
+      const k = Math.round(v.x / CELL) + ',' + Math.round(v.z / CELL); if (!(top.get(k) >= v.y)) top.set(k, v.y);
+    }
+  });
+  const topAt = (x, z, r = 0.15) => { let y = 0; const n = Math.ceil(r / CELL); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) y = Math.max(y, top.get((Math.round(x / CELL) + a) + ',' + (Math.round(z / CELL) + b)) || 0); return y; };
+  const frontAxleZ = (wheels[0].steer.position.z + wheels[1].steer.position.z) / 2, rearAxleZ = (wheels[2].steer.position.z + wheels[3].steer.position.z) / 2;
+  return { frontZ, rearZ, frontAxleZ, rearAxleZ, wheelbase: frontAxleZ - rearAxleZ, topAt };
+}
+
+// id = a team in /cars (for example 'ferrari'); anything else, or a missing file, gives the placeholder car.
+// data = that car's file if it has already been downloaded (the team select screen does, to show its progress).
+export async function loadCar(id, data) {
+  // root follows the physics car's position (its centre of gravity); rig slides the model along it so the model's axles sit on the physics axles
+  const root = new THREE.Group(), rig = new THREE.Group(), body = new THREE.Group(); root.add(rig); rig.add(body); root.rotation.order = 'YXZ';
+  const loader = new GLTFLoader(); let src = null, game = false;
+  if (id) try { src = (data ? await loader.parseAsync(data, '/cars/') : await loader.loadAsync('/cars/' + id + '.glb')).scene; game = !!src.getObjectByName('wheel_FL'); } catch { src = null; }
+  if (!src) src = (await loader.loadAsync('/car.glb')).scene;
+  const wheels = game ? gameCar(src, rig, body) : placeholder(src, rig, body), info = measure(body, wheels);
+  const driver = game ? makeDriver(body, body.userData.steeringWheel?.node) : null; // null for a car with no rigged driver
+  if (driver?.eye) { body.updateWorldMatrix(true, true); info.eye = driver.eye.getWorldPosition(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().copy(body.matrixWorld).invert()).toArray(); }
   // soft dark patch under the car so it sits on the road even where the sun shadow is thin
   const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), gr = x.createRadialGradient(64, 64, 8, 64, 64, 64);
   gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 6.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; root.add(blob);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, (info.frontZ - info.rearZ) * 1.25), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  blob.rotation.x = -Math.PI / 2; blob.position.set(0, 0.012, (info.frontZ + info.rearZ) / 2); blob.name = 'ground-shade'; rig.add(blob);
 
-  let pitch = 0, roll = 0, t = 0;
-  function update(c, T, dt) {
-    t += dt;
-    const sp = Math.hypot(c.vx, c.vy), rel = c.h - T.th[c.idx];
-    root.position.set(c.x, c.y, c.z);
-    root.rotation.set(-Math.atan(T.slope[c.idx]) * Math.cos(rel), c.h, 0);
-    const k = Math.min(1, dt * 9);
-    pitch += (-c.ax * 0.00075 - pitch) * k; roll += (c.ay * 0.00055 - roll) * k;
-    const rough = (c.off ? 0.02 : 0) + (c.kerb ? 0.008 : 0), shake = rough * Math.min(1, sp / 20);
-    body.rotation.set(pitch + Math.sin(t * 61) * shake * 0.4, 0, roll + Math.sin(t * 47) * shake);
-    body.position.y = -Math.min(0.028, sp * sp * 3.2e-6) + Math.sin(t * 53) * shake * 0.5;
-    for (const w of wheels) {
-      w.spin.rotation.x = c.wheelRot * (0.345 / w.radius);
-      if (w.front) w.steer.rotation.y = c.delta;
-      w.steer.position.y = w.baseY + Math.sin(t * 59 + w.steer.position.x) * shake * 0.6;
+  const TORCS_WHEEL = [1, 0, 3, 2]; // our wheels are FL, FR, RL, RR; TORCS orders them FR, FL, RR, RL
+  const sw = body.userData.steeringWheel, turn = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  let size = 0;
+  // c = the car's state from the physics (torcsCar.js). The model's wheels are a different size from the physics car's,
+  // so they are turned by the distance rolled, not by the physics wheel's own angle.
+  function update(c, T, dt = 0) {
+    root.position.set(c.x, c.y, c.z); root.rotation.set(c.pitch, c.h, c.roll);
+    // Every team's car runs on the same physics, so each model is sized to the physics car's wheelbase (a few percent at most)
+    // and slid along so its axles sit on the physics axles.
+    if (!size) { size = (c.axleF - c.axleR) / info.wheelbase; rig.scale.setScalar(size); }
+    rig.position.z = (c.axleF + c.axleR) / 2 - size * (info.frontAxleZ + info.rearAxleZ) / 2;
+    for (let i = 0; i < 4; i++) {
+      const w = wheels[i], k = TORCS_WHEEL[i];
+      w.spin.rotation.x = c.wrot[k] * (c.wradius ? c.wradius[k] / (w.radius * size) : 1);
+      if (w.front) w.steer.rotation.y = c.wsteer[k]; w.steer.position.y = w.baseY + c.wz[k] / size;
     }
+    if (sw) sw.node.quaternion.copy(sw.rest).multiply(turn.setFromAxisAngle(Y, c.delta * 7)); // about 150 degrees of wheel at full lock
+    if (driver) driver.update(c, c.delta * 7, dt);
   }
-  return { root, body, wheels, update };
+  return { root, rig, body, wheels, info, driver, update };
 }

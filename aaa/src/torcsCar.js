@@ -1,0 +1,125 @@
+// The game's car on the ported TORCS physics, driven through TORCS's own human-driver controls
+// (key steering ramp, anti-lock brakes, traction control, automatic gearbox).
+import { locate, wrapPi } from './track.js';
+import { createSim, GfParmGetStr, SEM_COLLISION_XYSCENE } from './torcs/index.js';
+import { createHuman } from './torcs/human.js';
+import { makeGround } from './torcsGround.js';
+
+const DT = 0.002, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
+  const xml = carXml || await (await fetch('/torcs/apex-f1.xml')).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
+  const ground = makeGround(T, runoff);
+  // the fields the camera, car model, sound and HUD read (same names as the old car.js state), plus per-wheel values
+  const car = { x: 0, z: 0, y: 0, h: 0, roll: 0, pitch: 0, vx: 0, vy: 0, r: 0, delta: 0, thr: 0, brk: 0, ax: 0, ay: 0, gear: 1, rpm: 4000, rpmReal: 0,
+    shiftT: 0, slipF: 0, slipR: 0, off: false, kerb: 0, hit: 0, idx: 0, s: 0, d: 0, prevS: 0, wheelRot: 0,
+    wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0], wradius: [0.3, 0.3, 0.3, 0.3], grassWheels: 0,
+    axleF: 1.6, axleR: -1.3, // how far each axle is ahead of the point the physics calls the car's position (its centre of gravity)
+    prev: { x: 0, y: 0, z: 0, h: 0, roll: 0, pitch: 0 } }; // where the car was one step ago, so the picture can be drawn between steps // wheel order as TORCS: FR, FL, RR, RL
+  let sim, human, tick = 0, time = 0, zRest = 0.293, z0 = [0, 0, 0, 0], pvx = 0, pvy = 0;
+
+  function sync() {
+    const g = sim.simu, e = sim.car, P = g.DynGCg.pos, pv = car.prev;
+    pv.x = car.x; pv.y = car.y; pv.z = car.z; pv.h = car.h; pv.roll = car.roll; pv.pitch = car.pitch;
+    car.x = P.y; car.z = P.x; car.h = P.az; car.roll = P.ax; car.pitch = P.ay;
+    car.prevS = car.s; locate(T, car.x, car.z, car.idx, car);
+    car.y = P.z - zRest;
+    car.vx = g.DynGC.vel.x; car.vy = g.DynGC.vel.y; car.r = g.DynGC.vel.az; car.ax = g.DynGC.acc.x; car.ay = g.DynGC.acc.y;
+    car.delta = (g.wheel[0].steer + g.wheel[1].steer) / 2; car.thr = e.ctrl.accelCmd; car.brk = e.ctrl.brakeCmd;
+    const gear = g.transmission.gearbox.gear;
+    car.shiftT = gear !== car.gear ? 0.05 : Math.max(0, car.shiftT - DT); car.gear = gear;
+    const en = g.engine;
+    car.rpmReal = en.rads * 30 / Math.PI;
+    car.rpm = 4000 + clamp((en.rads - en.tickover) / (en.revsLimiter - en.tickover), 0, 1) * 8500; // the rev bar and engine sound expect 4000 to 12500
+    const sk = e.priv.skid;
+    car.slipF = 0.8 + 2 * Math.max(sk[0], sk[1]); car.slipR = 0.8 + 2 * Math.max(sk[2], sk[3]);
+    let grass = 0, kerb = 0;
+    for (let i = 0; i < 4; i++) {
+      const w = g.wheel[i], name = w.trkPos.seg ? w.trkPos.seg.name : 'road';
+      if (name === 'grass') grass++; else if (name === 'kerb') kerb++;
+      car.wrot[i] += w.spinVel * DT; car.wsteer[i] = w.steer; car.wz[i] = w.relPos.z - z0[i];
+    }
+    car.grassWheels = grass; car.off = grass >= 3; car.kerb = kerb > 0 && Math.abs(car.vx) > 5 ? 1 : 0;
+    car.wheelRot = car.wrot[2];
+    car.hit = Math.max(0, car.hit - DT * 3);
+    // a barrier takes away half of the speed into it each step it is touched (rebound 0.5), so twice the change is the speed of the hit
+    if (g.collision & SEM_COLLISION_XYSCENE) car.hit = Math.max(car.hit, Math.min(1, 2 * Math.hypot(g.DynGCg.vel.x - pvx, g.DynGCg.vel.y - pvy) / 12));
+  }
+
+  // skillLevel 0 = "rookie", the player setting TORCS ships with (human.xml): tyres keep more grip while sliding
+  function place(s, d = 0, turned = 0, speed = 0) { // turned = radians to the left of the track's direction; speed = m/s along the car, for tests
+    const i = Math.round(s / T.ds) % T.N;
+    ground.reset();
+    sim = createSim(xml, ground, { skillLevel: 0, ...simOptions, x: T.z[i] + T.nz[i] * d, y: T.x[i] + T.nx[i] * d, yaw: T.th[i] + turned, speed });
+    human = createHuman(humanPrefs);
+    human.newRace(sim.car, GfParmGetStr(sim.carHandle, 'Drivetrain', 'type', 'RWD'));
+    if (!speed) for (let k = 0; k < 500; k++) sim.step({ brakeCmd: 1, accelCmd: 0, steer: 0, gear: 0 }); // let it settle on its springs with the brakes on, as TORCS does before a start
+    const P = sim.simu.DynGCg.pos;
+    if (!speed) zRest = P.z - ground.RtTrackHeightG(null, P.x, P.y);
+    for (let k = 0; k < 4; k++) { z0[k] = sim.simu.wheel[k].relPos.z; car.wrot[k] = 0; car.wradius[k] = sim.simu.wheel[k].radius; }
+    car.axleF = sim.simu.wheel[0].staticPos.x; car.axleR = sim.simu.wheel[2].staticPos.x;
+    tick = 0; time = 1.5; car.idx = -1; car.hit = 0; car.gear = 0; bot.still = 0; bot.back = 0;
+    sync(); sync(); car.prevS = car.s;
+  }
+
+  // One 0.002 s step (hold = true keeps the car on the grid). input: { left, right, accel, brake } key states, or analog { steer (stick, + = right), accelAxis, brakeAxis },
+  // or { wheel } = a steering command in [-1, 1] (+ = left) that goes straight to the car (the test driver uses it).
+  function step(input, hold) {
+    if ((tick & 1) === 0) {
+      human.drive(sim.car, input, 2 * DT, time);
+      if (input.wheel !== undefined) sim.car.ctrl.steer = input.wheel;
+      if (hold) { const c = sim.car.ctrl; c.gear = 0; c.brakeCmd = 1; c.steer = 0; } // waiting for the start lights: out of gear, brakes on, the engine can still be revved
+    }
+    tick++; time += DT;
+    pvx = sim.simu.DynGCg.vel.x; pvy = sim.simu.DynGCg.vel.y;
+    sim.step();
+    sync();
+  }
+
+  // Test driver: aims at a point ahead on the middle of the road and holds a safe speed.
+  const steerLock = () => sim.simu.steer.steerLock, wheelbase = () => sim.simu.wheel[0].staticPos.x - sim.simu.wheel[2].staticPos.x;
+  // The driver that takes over in Auto drive (and laps the car in tests). Called every step.
+  // prof = speed allowed at each track sample, path = { x, z } to follow in place of the middle of the road (the racing line).
+  // From wherever the car is, it first gets itself pointing the right way and back onto the road, the way a person would:
+  // backs away if it is stopped against something, turns round if it faces the wrong way, crosses grass gently.
+  const bot = { still: 0, back: 0 };
+  function autoInput(prof, out, pace = 0.85, path = T) {
+    // v = speed along the car, below zero when it is rolling backwards. In TORCS's controls the brake pedal becomes the
+    // throttle of reverse gear whenever the car is not moving forwards, so the brake is only ever used while v is well above zero.
+    const v = car.vx, rel = wrapPi(car.h - T.th[car.idx]), offRoad = car.grassWheels >= 2 || Math.abs(car.d) > T.halfW + 0.5;
+    out.accelAxis = 0; out.brakeAxis = 0;
+    // stopped but trying to move: nose is against the barrier or the wheels are spinning on the spot. Back away for a moment.
+    bot.still = Math.hypot(car.vx, car.vy) < 0.6 && bot.back <= 0 ? bot.still + DT : 0;
+    if (bot.still > 1.3) { bot.back = 1.8; bot.still = 0; }
+    if (bot.back > 0) {
+      bot.back -= DT;
+      out.wheel = clamp(rel * 1.5, -1, 1) * (v < -0.5 ? 1 : 0); // while rolling backwards, steering this way swings the nose towards the track's direction
+      if (bot.back > 0.3) out.brakeAxis = v > -6 ? 0.7 : 0; else out.accelAxis = 0.5; // reverse with the brake pedal, then stop with the throttle
+      return out;
+    }
+    // rolling backwards without meaning to (after a spin, or taking over from a driver who was reversing): the throttle stops it
+    if (v < -1) { out.accelAxis = 0.8; out.wheel = clamp(rel * 1.5, -1, 1); return out; }
+    // facing the wrong way: turn round at low speed, swinging the nose across the road rather than at the nearer barrier
+    if (Math.abs(rel) > 1.75) {
+      out.wheel = Math.abs(rel) > 2.7 ? (car.d > 0 ? -1 : 1) : -Math.sign(rel);
+      if (v > 9) out.brakeAxis = 0.5; else out.accelAxis = car.grassWheels >= 2 ? 0.3 : 0.45;
+      return out;
+    }
+    const sp = Math.max(v, 0), ld = (offRoad ? 16 : 8) + sp * 0.28, j = (car.idx + Math.round(ld / T.ds)) % T.N;
+    const px = path.x[j] - car.x, pz = path.z[j] - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
+    out.wheel = clamp(Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) / steerLock(), -1, 1);
+    let vt = prof[(car.idx + 3 + Math.round(sp * 0.12 / T.ds)) % T.N] * pace, top = 1;
+    if (offRoad) { vt = Math.min(vt, 17); top = 0.4; } // on the grass: no more than about 60 km/h and a light foot, or the car spins
+    else if (Math.abs(car.d - (path.d0 ? path.d0(car.idx) : 0)) > 3) vt = Math.min(vt, 0.8 * vt + 8); // back on the road but not yet on the line: ease up to speed
+    // A tyre that is busy cornering has little grip left for driving the car forwards: the harder the corner, the lighter the throttle.
+    const bend = Math.abs(path.kap ? path.kap[car.idx] : T.k[car.idx]), cornering = Math.min(1, bend * sp * sp / (1.5 * (9.81 + 0.0035 * sp * sp)));
+    top = Math.min(top, Math.max(0.12, Math.sqrt(1 - cornering * cornering)));
+    // sliding sideways: ease off and steer into the slide, as a driver does
+    const slide = sp > 4 ? Math.atan2(car.vy, sp) : 0;
+    if (Math.abs(slide) > 0.06) { top = Math.min(top, 0.18); out.wheel = clamp(out.wheel + slide * 1.2 / steerLock(), -1, 1); }
+    if (sp > vt + 0.5) { if (v > 2.5) out.brakeAxis = clamp((sp - vt) / 6, 0.1, 1); } else out.accelAxis = clamp((vt - sp) / 3, Math.min(0.15, top), top);
+    return out;
+  }
+
+  return { H: DT, car, place, step, autoInput, get sim() { return sim; }, get human() { return human; } };
+}

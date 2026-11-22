@@ -1,0 +1,12 @@
+# full throttle in the low gears (the car spins), rev limiter, hard braking, then reverse gear with steering
+start 0
+1.0 0 0 0 0 0
+2.6 0 1 0 0 1
+4.0 0 1 0 0 2
+5.6 0.3 1 0 0 3
+7.0 -0.6 1 0.2 0 4
+9.0 0 0 1 0 2
+10.0 0 0 1 1 0
+13.0 0.4 0.5 0 0 -1
+15.0 -1 0.3 0 0.5 -1
+17.0 1 1 1 0 1

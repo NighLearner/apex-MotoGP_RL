@@ -1,166 +1,575 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { HARBOR, buildTrack, speedProfile, wrapPi } from './track.js';
-import { CAR, kDown, newCar, placeCar, stepCar, autoDrive } from './car.js';
-import { buildWorld } from './world.js';
+import { HARBOR, buildTrack, fitRunoff } from './track.js';
+import { CAR } from './car.js';
+import { buildWorld, WORLD_FILES } from './world.js';
 import { loadCar } from './carview.js';
+import { loadTorcs } from './torcsCar.js';
+import { makeCameras, driveCams, CAM_NAMES } from './cameras.js';
+import { FinishPass } from './finish.js';
+import { makeGhost, topLaps, addLap, bestLap, fmtLap, settings } from './laps.js';
+import { raceLine, makeLineView } from './raceline.js';
 import * as audio from './audio.js';
+import { makeStudio } from './studio.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const Q = new URLSearchParams(location.search);
-const fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); };
+const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
 
 // ── renderer and picture finishing ──
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true; // the team select screen draws a car in from tail to nose (studio.js)
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.78;
 const camera = new THREE.PerspectiveCamera(55, 1, 0.15, 9000);
-const T = buildTrack(HARBOR);
-const [world, view] = await Promise.all([buildWorld(renderer, T), loadCar()]);
-world.scene.add(view.root);
-
-const PR = Math.min(devicePixelRatio, +Q.get('pr') || 1.5);
+// Picture sharpness steps: the game moves down a step by itself when the screen's refresh rate cannot be held.
+const LEVELS = Q.has('pr') ? [+Q.get('pr')] : [1.5, 1.3, 1.15, 1.0, 0.85].filter(p => p <= devicePixelRatio + 0.01);
+if (!LEVELS.length) LEVELS.push(devicePixelRatio);
+let level = 0, PR = LEVELS[level];
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(world.scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.7, 1.0); composer.addPass(bloom);
-const lens = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, amt: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float amt; varying vec2 vUv;
-    void main(){ vec2 c = vUv - vec2(0.5, 0.56); float r2 = dot(c, c); vec3 col = vec3(0.0); float w = amt * smoothstep(0.03, 0.4, r2) * 0.16;
-      for (int i = 0; i < 10; i++) col += texture2D(tDiffuse, vUv - c * w * float(i) / 9.0).rgb;
-      col *= 0.1 * (1.0 - r2 * 0.6); gl_FragColor = vec4(col, 1.0); }`
-});
+const scenePass = new RenderPass(new THREE.Scene(), camera); composer.addPass(scenePass);
+const lens = new FinishPass({ glow: 0.11, threshold: 1.25 }); // glow and speed blur
 composer.addPass(lens); composer.addPass(new OutputPass());
-function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(PR); renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() {
+  const w = innerWidth, h = innerHeight; PR = LEVELS[level];
+  renderer.setPixelRatio(PR); renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h);
+  // Edge smoothing stays at full strength (4x) where the scene is drawn; the later steps only copy pictures and do not need it.
+  const post = composer.renderTarget1; if (post.samples !== 0) { post.samples = 0; post.dispose(); }
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
 addEventListener('resize', resize); resize();
+const cams = makeCameras(camera, lens);
 
-// ── state ──
-const car = newCar(); placeCar(car, T, T.len - 26, 2.2);
-const prof = speedProfile(T, CAR.mu, kDown, 100);
-let driving = false, auto = Q.has('auto'), camMode = 0, soundOn = true, raceT = 0, lapStart = -1, best = 0, lastLap = 0;
-const inp = { thr: 0, brk: 0, steer: 0 }, keys = {};
-addEventListener('keydown', e => {
-  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-  if (e.repeat) return; keys[e.code] = true;
-  if (!driving) { if (e.code === 'Enter' || e.code === 'Space') $('go').click(); return; }
-  if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
-  if (e.code === 'KeyM') { soundOn = !soundOn; audio.setOn(soundOn); }
-  if (e.code === 'KeyR') { const s = car.s; placeCar(car, T, s, 0); }
-});
-addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-let kSteer = 0;
-function readInput(dt) {
-  let thr = keys.ArrowUp || keys.KeyW ? 1 : 0, brk = keys.ArrowDown || keys.KeyS || keys.Space ? 1 : 0;
-  const st = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0);
-  const sp = Math.abs(car.vx); // keys are all-or-nothing, so feed the steering in more gently the faster the car goes
-  const rate = st === 0 ? 5.5 : Math.sign(st) !== Math.sign(kSteer) && kSteer !== 0 ? 8 : 3.0 / (1 + sp / 38);
-  kSteer += clamp(st - kSteer, -rate * dt, rate * dt);
-  let steer = kSteer;
+// the size in bytes of every file the game downloads (written by vite.config.js)
+let SIZES = null; const sizes = () => SIZES || (SIZES = fetch('/sizes.json').then(r => r.json()).catch(() => ({})));
+
+// ── loading screen: real progress of the files, then the graphics card is given everything before the picture is shown ──
+const TIPS = [
+  'The driving line turns red where you are too fast for the corner ahead. Brake until it is green again.',
+  'Press C to change camera. There are eight, from the cockpit to the far chase view.',
+  'A lap counts only if at least one wheel stays on the track all the way round.',
+  'Brake in a straight line, then turn. Braking and turning together makes the car slide.',
+  'Press P and the car drives itself. Press P again to take over.',
+  'On grass the tyres have about a third of their grip. Ease off and steer back gently.',
+  'Press R to put the car back on the track. That lap will not count.'
+];
+const loader = (() => {
+  const LM = THREE.DefaultLoadingManager, waiting = [], box = $('s-boot'), shot = $('bootShot'); let files = false, shown = 0, tip = Math.floor(Math.random() * TIPS.length);
+  // the number only ever goes up: files join the queue while others are still loading, which used to pull it back
+  const set = (p, msg) => {
+    shown = Math.max(shown, p); $('bootBar').style.width = shown + '%'; $('bootPct').textContent = Math.round(shown) + '%';
+    if (msg) $('bootMsg').textContent = msg;
+  };
+  const what = url => /\.hdr/.test(url) ? 'the sky' : /\/cars\/|car\.glb|blob:/.test(url) ? 'the car' : /circuits/.test(url) ? 'the circuit map' : 'textures';
+  LM.onStart = () => { files = true; };
+  // After the download, three.js unpacks the files one by one: that is the stretch from 72 to 86.
+  let base = 5, span = 80;
+  LM.onProgress = (url, n, total) => set(base + span * n / total, (base > 5 ? 'Unpacking ' : 'Loading ') + what(url));
+  LM.onLoad = () => { files = false; waiting.splice(0).forEach(r => r()); };
+  // The picture behind the loading screen: a film at /media/boot.mp4 if there is one, else a still at /media/boot.jpg,
+  // else the red streaks. Put the file in public/media and it is used; nothing else to change.
+  const has = async (url, kind) => { try { const r = await fetch(url, { method: 'HEAD' }); return r.ok && (r.headers.get('content-type') || '').startsWith(kind); } catch { return false; } };
+  (async () => {
+    if (await has('/media/boot.mp4', 'video')) { shot.src = '/media/boot.mp4'; box.classList.add('shot'); if (box.classList.contains('on')) shot.play().catch(() => {}); }
+    else if (await has('/media/boot.jpg', 'image')) { box.classList.add('still'); box.style.backgroundImage = 'url(/media/boot.jpg)'; }
+  })();
+  // Downloads the given files, moving the bar by the bytes that have really arrived out of the real total
+  // (/sizes.json), and hands each file to three.js's loaders so that nothing is downloaded twice.
+  async function download(urls) {
+    const size = await sizes(); // with no list the bar moves by files, as before
+    const total = urls.reduce((a, u) => a + (size[u] || 0), 0); if (!total) return;
+    let got = 0; const MB = n => (n / 1048576).toFixed(0); THREE.Cache.enabled = true;
+    await Promise.all(urls.map(async url => {
+      try {
+        const r = await fetch(url); if (!r.ok || !r.body) return;
+        const rd = r.body.getReader(), parts = [];
+        for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; set(3 + 69 * Math.min(1, got / total), `Downloading · ${MB(got)} of ${MB(total)} MB`); }
+        const blob = new Blob(parts, { type: r.headers.get('content-type') || '' });
+        if (/\.(jpe?g|png|webp)$/.test(url)) { const img = new Image(); await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = URL.createObjectURL(blob); }); THREE.Cache.add('image:' + url, img); } // not img.decode(): that waits for ever while the tab is in the background
+        else THREE.Cache.add('file:' + url, await blob.arrayBuffer());
+      } catch { /* three.js will fetch this one itself */ }
+    }));
+    base = 72; span = 14;
+  }
+  return {
+    download,
+    // the downloaded copies have been handed over: let go of them
+    release() { THREE.Cache.clear(); THREE.Cache.enabled = false; base = 5; span = 80; },
+    stage(p, msg) { set(p, msg); },
+    // big = the large name on the screen, sub = the line under it
+    open(big, sub = '') {
+      shown = 0; $('bootBar').style.transition = 'none'; set(2, 'Starting'); void $('bootBar').offsetWidth; $('bootBar').style.transition = '';
+      $('bootBig').textContent = big; $('bootTitle').textContent = sub; $('bootTip').textContent = TIPS[tip++ % TIPS.length];
+      box.classList.add('on'); if (box.classList.contains('shot')) shot.play().catch(() => {});
+    },
+    close() { box.classList.remove('on'); shot.pause(); },
+    // wait for every file, hand the textures and programs to the graphics card, and draw once, so nothing pops in later
+    async settle() {
+      if (files) await new Promise(r => waiting.push(r));
+      set(88, 'Preparing graphics'); await wait(30);
+      const scene = S.world.scene, seen = new Set();
+      scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const k in m) { const t = m[k]; if (t && t.isTexture && !seen.has(t) && t.image) { seen.add(t); renderer.initTexture(t); } } });
+      set(94, 'Preparing graphics'); await renderer.compileAsync(scene, camera);
+      view.update(S.car, S.T, 0); cams.orbit(S.car, 0, 0); S.world.follow(S.car.x, S.car.y, S.car.z); composer.render(0); composer.render(0);
+      set(100, 'Ready'); await wait(120);
+    }
+  };
+})();
+
+// ── circuits ──
+const FEATURED = ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos'];
+const RUNOFF = { monaco: 1.8 }; // metres between the road and the barrier where it is not the usual 11: Monaco's walls are at the kerb
+const circuits = [{ id: 'harbor', name: 'Harbor Ring', fullName: 'Harbor Ring test circuit', country: 'Apex GP test circuit', def: HARBOR }];
+async function loadCircuitList() {
+  try {
+    const list = await (await fetch('/circuits/index.json')).json();
+    const all = (list.circuits || list).map(c => typeof c === 'string' ? { id: c } : c);
+    // the six most famous first; ?all in the address shows every circuit that has been built
+    const pickOf = Q.has('all') ? all : FEATURED.map(id => all.find(c => c.id === id)).filter(Boolean);
+    circuits.unshift(...pickOf); for (const c of circuits) if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id];
+  } catch { /* no real circuits installed yet: the test circuit is still there */ }
+}
+async function circuitDef(c) {
+  if (!c.def) { const d = await (await fetch('/circuits/' + c.id + '.json')).json(); Object.assign(c, d, { def: { name: d.name, width: d.width || 12, pts: d.pts } }); }
+  return c.def;
+}
+
+// ── a session: one circuit built, with the car on its grid ──
+let S = null, view = null, ghostView = null, busy = false;
+async function openSession(c) {
+  const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff);
+  const [world, tc] = await Promise.all([buildWorld(renderer, T), loadTorcs(T, CAR.runoff)]);
+  if (S) { S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
+  const line = raceLine(T), lineView = makeLineView(T, line);
+  world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
+  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) };
+  c.lengthKm = c.lengthKm || T.len / 1000;
+  toGrid(); $('miniPath').setAttribute('d', S.map.d);
+  { // start/finish mark on the mini-map: a short chequered bar across the track
+    const p = S.map.at(T.x[0], T.z[0]), q = S.map.at(T.x[0] + T.nx[0] * 50, T.z[0] + T.nz[0] * 50), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, ux = (q[0] - p[0]) / l * 7, uz = (q[1] - p[1]) / l * 7;
+    for (const id of ['miniStartA', 'miniStartB']) { const e = $(id); e.setAttribute('x1', p[0] - ux); e.setAttribute('y1', p[1] - uz); e.setAttribute('x2', p[0] + ux); e.setAttribute('y2', p[1] + uz); }
+  }
+}
+function toGrid() { S.tc.place(S.T.len - 26, auto ? S.line.d[Math.round((S.T.len - 26) / S.T.ds) % S.T.N] : 2.2); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0); }
+
+// outline of a circuit fitted into a w x h box, and a function from track position to that box
+function mapPath(T, w, h, pad) {
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
+  const k = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (z1 - z0)), ox = (w - (x1 - x0) * k) / 2 - x0 * k, oz = (h - (z1 - z0) * k) / 2 - z0 * k;
+  let d = ''; for (let i = 0; i < T.N; i += 2) d += (i ? 'L' : 'M') + (T.x[i] * k + ox).toFixed(1) + ' ' + (T.z[i] * k + oz).toFixed(1);
+  return { d: d + 'Z', at: (x, z) => [x * k + ox, z * k + oz] };
+}
+
+// ── screens ──
+const SCREENS = ['title', 'menu', 'single', 'team', 'board', 'settings', 'intro', 'pause'];
+let state = 'boot';
+const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', single: '↑ ↓ ← → choose · Enter select · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume' };
+function show(name) {
+  state = name;
+  for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
+  $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
+  $('lights').classList.toggle('hidden', name !== 'grid');
+  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : 'side';
+  $('hints').textContent = HINTS[name] || '';
+  const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || el.querySelector('button:not([disabled])')); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
+}
+const focusables = () => [...document.querySelectorAll('.screen.on button:not([disabled])')];
+function moveFocus(dx, dy) {
+  const list = focusables(), cur = document.activeElement, i = list.indexOf(cur); if (!list.length) return;
+  if (i < 0) return list[0].focus();
+  if (dx) { // jump to the nearest button in the column to that side
+    const r = cur.getBoundingClientRect(); let best = null, bd = 1e9;
+    for (const b of list) { const q = b.getBoundingClientRect(), gap = dx > 0 ? q.left - r.right : r.left - q.right; if (gap < -4) continue; const d = gap * 3 + Math.abs(q.top - r.top); if (b !== cur && d < bd) { bd = d; best = b; } }
+    if (best) best.focus(); return;
+  }
+  const col = list.filter(b => b.parentElement === cur.parentElement), j = col.indexOf(cur);
+  if (col[j + dy]) col[j + dy].focus(); else { const n = list[i + dy]; if (n) n.focus(); }
+}
+
+// main menu
+$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); };
+
+// single player: circuit and options
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true) };
+const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
+const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
+let carId = TEAMS.includes(Q.get('car') || settings.get('car', 'ferrari')) ? (Q.get('car') || settings.get('car', 'ferrari')) : 'ferrari';
+// Cars already loaded, kept so that looking through the teams twice does not load anything twice.
+const carViews = new Map(), carLoading = new Map(), carPct = new Map(); // carPct: how much of a car's file has arrived, 0..1, while it is on its way
+async function fetchCar(id) {
+  const url = '/cars/' + id + '.glb', had = THREE.Cache.get('file:' + url); if (had) return had; // the start-up download already has it
+  try {
+    const size = (await sizes())[url], r = await fetch(url); if (!r.ok || !r.body) return null;
+    const total = size || +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0; carPct.set(id, 0);
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; carPct.set(id, total ? Math.min(1, got / total) : 0); }
+    carPct.set(id, 1); return await new Blob(parts).arrayBuffer();
+  } catch { return null; } // loadCar then fetches it itself
+}
+const getCar = async id => carViews.get(id) || (carLoading.has(id) ? carLoading.get(id) : carLoading.set(id, fetchCar(id).then(buf => loadCar(id, buf || undefined)).then(v => (carViews.set(id, v), carPct.delete(id), v))).get(id));
+let teams = [], studio = null, teamPick = null, teamView = null, teamTimer = 0, teamSeq = 0;
+async function loadTeams() {
+  try { teams = await (await fetch('/teams.json')).json(); } catch { teams = []; }
+  if (!teams.length) teams = TEAMS.map(id => ({ id, name: teamName(id), word: teamName(id), fullName: teamName(id), colour: '#e8112d' }));
+}
+const teamOf = id => teams.find(t => t.id === id) || teams[0];
+// Team select: the car side-on in a room in the team's colour, the teams in a row along the bottom.
+// Moving along the row shows that team's car; Enter or a click takes it; Esc goes back with the car you had.
+function openTeam() {
+  if (busy) return;
+  if (!studio) studio = makeStudio();
+  const row = $('teamRow');
+  if (!row.children.length) for (const t of teams) {
+    const b = document.createElement('button'); b.dataset.team = t.id; b.style.setProperty('--c', t.colour); b.innerHTML = `<img src="/teams/${t.id}.png" alt=""><span>${t.name}</span>`;
+    b.onfocus = b.onmouseenter = () => previewTeam(t.id); b.onclick = () => confirmTeam(t.id); row.append(b);
+  }
+  for (const b of row.children) b.classList.toggle('sel', b.dataset.team === carId);
+  teamPick = null; scenePass.scene = studio.scene; lens.uniforms.amt.value = 0; state = 'team'; previewTeam(carId); show('team');
+}
+function previewTeam(id) {
+  if (state !== 'team' || id === teamPick) return;
+  teamPick = id; const t = teamOf(id), seq = ++teamSeq, put = v => { studio.show(v, t, S.world.scene.environment); teamView = v; };
+  $('teamLogo').src = '/teams/' + id + '.png'; $('teamName').textContent = t.name; $('teamFull').textContent = t.fullName === t.name ? '' : t.fullName;
+  $('teamFacts').innerHTML = [['Car', t.car], ['Power unit', t.powerUnit], ['Base', t.base], ['First entry', t.firstEntry]].filter(f => f[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  clearTimeout(teamTimer);
+  if (carViews.has(id)) return put(carViews.get(id));
+  // Not loaded yet: the car on show stands in as a glowing shape in this team's colour (studio.js). The download starts
+  // after a moment, in case the player is only passing over this team.
+  studio.wait(t);
+  teamTimer = setTimeout(async () => { const v = await getCar(id); if (seq === teamSeq && state === 'team') put(v); }, 170);
+}
+async function confirmTeam(id) {
+  if (busy || state !== 'team') return;
+  if (id !== carId) {
+    busy = true;
+    try { await loadCars(id); carId = id; settings.set('car', id); } finally { busy = false; }
+  }
+  closeTeam();
+}
+function closeTeam() {
+  clearTimeout(teamTimer); teamSeq++; studio.leave();
+  if (teamView && teamView !== view) teamView.root.removeFromParent(); teamView = null;
+  S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene; toGrid(); optText(); show('single'); $('optList').querySelector('[data-opt=team]').focus();
+}
+const optText = () => { $('optTeam').textContent = teamName(carId); $('optGhost').textContent = opts.ghost ? 'Your best lap' : 'Off'; $('optLine').textContent = opts.line ? 'On' : 'Off'; $('optAuto').textContent = auto ? 'On: the car drives itself' : 'Off'; };
+let pick = null;
+function circuitButtons(holder, onPick) {
+  holder.innerHTML = '';
+  for (const c of circuits) {
+    const b = document.createElement('button'); b.innerHTML = `<b>${c.name || c.id}</b><span>${c.country || ''}</span>`;
+    b.onfocus = b.onmouseenter = () => onPick(c, b); b.onclick = () => { onPick(c, b); holder.dataset.enter && $(holder.dataset.enter).focus(); };
+    c.id === (pick || S.c).id && b.classList.add('sel'); holder.append(b);
+  }
+}
+function openSingle() {
+  pick = S.c; circuitButtons($('circuitList'), pickCircuit); $('circuitList').dataset.enter = 'startRace';
+  optText(); showCircuit(pick); show('single');
+}
+async function showCircuit(c) {
+  await circuitDef(c);
+  const T = c === S.c ? S.T : buildTrack(c.def), m = mapPath(T, 300, 220, 16), s = m.at(T.x[0], T.z[0]);
+  c.lengthKm = c.lengthKm || T.len / 1000;
+  if (c !== pick) return;
+  $('circuitPath').setAttribute('d', m.d); $('circuitStart').setAttribute('cx', s[0]); $('circuitStart').setAttribute('cy', s[1]);
+  $('cName').textContent = c.fullName || c.name; $('cPlace').textContent = [c.city, c.country].filter(Boolean).join(', ');
+  const best = bestLap(c.id), facts = [['Length', c.lengthKm.toFixed(3) + ' km'], c.turns && ['Turns', c.turns], c.firstGrandPrix && ['First Grand Prix', c.firstGrandPrix], ['Your best lap', best ? fmtLap(best) : 'No lap yet']].filter(Boolean);
+  $('cFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+}
+function pickCircuit(c, b) {
+  if (pick === c) return; pick = c;
+  for (const q of b.parentElement.children) q.classList.toggle('sel', q === b);
+  showCircuit(c);
+}
+async function swapCircuit(c) {
+  if (busy) return; busy = true; loader.open(c.name || c.id, [c.city, c.country].filter(Boolean).join(', ') || 'Building the circuit');
+  try { await wait(60); loader.stage(20, 'Building the circuit'); await wait(30); await openSession(c); await loader.settle(); settings.set('circuit', c.id); } finally { busy = false; loader.close(); }
+}
+$('optList').onclick = e => { const b = e.target.closest('button'), k = b && b.dataset.opt; if (k === 'team') { openTeam(); return; } if (k === 'ghost' || k === 'line') { opts[k] = !opts[k]; settings.set(k, opts[k]); optText(); } else if (k === 'auto') { auto = !auto; optText(); } };
+$('startRace').onclick = async () => { if (busy) return; if (pick !== S.c) await swapCircuit(pick); startIntro(); };
+
+// leaderboards (this browser's laps for now)
+function openBoard() { pick = S.c; circuitButtons($('boardCircuits'), (c, b) => { pick = c; for (const q of b.parentElement.children) q.classList.toggle('sel', q === b); drawBoard(c); }); drawBoard(pick); show('board'); }
+function drawBoard(c) {
+  const laps = topLaps(c.id);
+  $('boardTable').innerHTML = `<h3>${c.fullName || c.name || c.id}</h3>` + (laps.length
+    ? '<table><tr><th>Place</th><th>Lap time</th><th>Gap</th><th>Set on</th></tr>' + laps.map((l, i) => `<tr${i ? '' : ' class="top"'}><td>${i + 1}</td><td>${fmtLap(l.t)}</td><td>${i ? '+' + (l.t - laps[0].t).toFixed(3) : ''}</td><td>${l.at}</td></tr>`).join('') + '</table><p class="note">Laps set in this browser. The shared leaderboard is not built yet.</p>'
+    : '<p class="note">No lap set here yet. Drive a clean lap in single player and it will show up.</p>');
+}
+
+// settings
+let CAMS = Object.keys(CAM_NAMES).map(id => ({ id, name: CAM_NAMES[id] })), camIdx = 0, soundOn = settings.get('sound', true) && !Q.has('mute');
+function openSettings() { $('setSound').textContent = soundOn ? 'On' : 'Off'; $('setCamera').textContent = CAMS[camIdx].name; show('settings'); }
+$('settingsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.set === 'sound') toggleSound(); else nextCamera(); openSettings(); b.focus(); };
+function toggleSound() { soundOn = !soundOn; settings.set('sound', soundOn); audio.setOn(soundOn); }
+let camToastT = 0;
+function nextCamera() { camIdx = (camIdx + 1) % CAMS.length; settings.set('camera', CAMS[camIdx].id); $('camName').textContent = CAMS[camIdx].name; $('camName').classList.add('on'); camToastT = performance.now() + 1400; camSnap = true; }
+
+// ── before the start: fly over the circuit, then the grid and five lights ──
+const SHOTS = [{ from: 0.30, span: 0.05, lead: 0.03, side: 130, height: 95, rise: -25, fov: 38 }, { from: 0.62, span: 0.045, lead: 0.035, side: -110, height: 60, rise: 30, fov: 34 }, { from: 0.965, span: 0.02, lead: 0.03, side: 34, height: 26, rise: -14, fov: 40 }];
+const SHOT_T = 4.2;
+let seqT = 0, lightsOn = 0, lightsOutAt = 0;
+function startIntro() {
+  toGrid(); audio.start(); audio.setOn(soundOn);
+  const c = S.c; $('introPlace').textContent = [c.city, c.country].filter(Boolean).join(', '); $('introName').textContent = c.fullName || c.name;
+  $('introFacts').textContent = [c.lengthKm.toFixed(3) + ' km', c.turns && c.turns + ' turns'].filter(Boolean).join('   ');
+  seqT = 0; show('intro');
+}
+function startGrid() {
+  seqT = 0; lightsOn = 0; lightsOutAt = 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; lapStart = -1; lapValid = true; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
+  setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–'; $('flag').classList.add('hidden');
+  show('grid');
+}
+function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').children].forEach((el, q) => el.classList.toggle('on', q < n)); }
+
+// ── driving ──
+const keys = {}, tin = {};
+let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, best = 0, lastLap = 0, camSnap = true, toastT = 0;
+function input() {
+  if (auto) return S.tc.autoInput(S.line.v, tin, 1, S.line);
+  tin.wheel = tin.steer = tin.accelAxis = tin.brakeAxis = undefined;
+  tin.left = !!(keys.ArrowLeft || keys.KeyA); tin.right = !!(keys.ArrowRight || keys.KeyD);
+  tin.accel = !!(keys.ArrowUp || keys.KeyW); tin.brake = !!(keys.ArrowDown || keys.KeyS || keys.Space);
   const pad = navigator.getGamepads ? [...navigator.getGamepads()].find(p => p) : null;
   if (pad) {
     const b = pad.buttons, ax = pad.axes[0] || 0;
-    if (b[7] && b[7].value > 0.03) thr = Math.max(thr, b[7].value);
-    if (b[6] && b[6].value > 0.03) brk = Math.max(brk, b[6].value);
-    if (Math.abs(ax) > 0.06) steer = -Math.sign(ax) * Math.pow((Math.abs(ax) - 0.06) / 0.94, 1.4);
+    if (Math.abs(ax) > 0.06) tin.steer = ax;
+    if (b[7] && b[7].value > 0.03) tin.accelAxis = b[7].value;
+    if (b[6] && b[6].value > 0.03) tin.brakeAxis = b[6].value;
   }
-  inp.thr = thr; inp.brk = brk; inp.steer = steer;
+  return tin;
 }
-
-// ── camera ──
-const cam = { h: car.h, dist: 6.4, fov: 55, pos: new THREE.Vector3(), look: new THREE.Vector3(), t: 0 };
-function updateCamera(dt, snap) {
-  const sp = Math.hypot(car.vx, car.vy), s01 = clamp(sp / 95, 0, 1);
-  cam.t += dt;
-  if (!driving) { // slow walk around the parked car
-    const a = cam.t * 0.16 + 2.4, r = 6.6;
-    camera.position.set(car.x + Math.sin(car.h + a) * r, car.y + 1.25 + Math.sin(cam.t * 0.11) * 0.35, car.z + Math.cos(car.h + a) * r);
-    camera.lookAt(car.x, car.y + 0.55, car.z); camera.fov = 36; camera.updateProjectionMatrix(); return;
-  }
-  const drift = sp > 6 ? Math.atan2(car.vy, Math.abs(car.vx)) : 0;
-  const wantH = car.h + drift * 0.55, k = snap ? 1 : Math.min(1, dt * (camMode ? 40 : 5.5));
-  cam.h += wrapPi(wantH - cam.h) * k;
-  const fx = Math.sin(cam.h), fz = Math.cos(cam.h);
-  const shake = (s01 * s01 * 0.035 + (car.kerb ? 0.03 : 0) + (car.off ? 0.06 * Math.min(1, sp / 20) : 0) + car.hit * 0.25);
-  const jx = (Math.sin(cam.t * 71) + Math.sin(cam.t * 113)) * 0.5 * shake, jy = (Math.sin(cam.t * 89) + Math.sin(cam.t * 131)) * 0.5 * shake;
-  let fov;
-  if (camMode === 0) {
-    cam.dist += (6.4 + clamp(car.ax, -45, 16) * 0.022 + s01 * 0.9 - cam.dist) * Math.min(1, dt * 4);
-    const slopeLift = T.slope[car.idx] * Math.cos(wrapPi(car.h - T.th[car.idx])) * cam.dist;
-    camera.position.set(car.x - fx * cam.dist + fz * jx, car.y + 1.75 - slopeLift * 0.6 + jy, car.z - fz * cam.dist - fx * jx);
-    cam.look.set(car.x + fx * 6, car.y + 0.9 + slopeLift, car.z + fz * 6);
-    fov = 54 + s01 * 20;
-  } else {
-    const hx = Math.sin(car.h), hz = Math.cos(car.h);
-    camera.position.set(car.x + hx * 0.6 + jx * hz * 0.4, car.y + 0.86 + jy * 0.4, car.z + hz * 0.6 - jx * hx * 0.4);
-    cam.look.set(car.x + fx * 40, car.y + 0.5 + T.slope[car.idx] * 40, car.z + fz * 40);
-    fov = 68 + s01 * 14;
-  }
-  camera.lookAt(cam.look);
-  cam.fov += (fov - cam.fov) * (snap ? 1 : Math.min(1, dt * 3));
-  if (Math.abs(camera.fov - cam.fov) > 0.02) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
-  lens.uniforms.amt.value = clamp((sp - 35) / 60, 0, 1) * (camMode ? 0.55 : 1);
+function lapDone(time) {
+  lastLap = time; const pb = lapValid && (!best || time < best);
+  if (lapValid) { addLap(S.c.id, time); if (pb) best = time; }
+  S.ghost.finish(time, lapValid);
+  $('lastT').textContent = fmtLap(time); $('bestT').textContent = best ? fmtLap(best) : '–';
+  const el = $('lapToast'); el.firstElementChild.textContent = fmtLap(time);
+  el.lastElementChild.textContent = !lapValid ? (auto ? 'Auto drive lap: not counted' : 'Lap did not count: all four wheels left the track or the car drove itself') : pb ? 'New best lap' : '+' + (time - best).toFixed(3) + ' to your best';
+  el.className = 'on ' + (!lapValid ? 'bad' : pb ? 'best' : ''); toastT = performance.now() + 4500;
 }
-
-// ── loop ──
-const H = 1 / 240; let acc = 0, last = performance.now(), hudT = 0, frames = 0, fpsT = last, fps = 0;
-function sim(dt) {
-  raceT += dt;
-  if (auto) autoDrive(car, T, prof, inp, 0.93); else readInput(dt);
-  stepCar(car, inp, dt, T);
+function simStep(dt) {
+  const car = S.car, T = S.T;
+  if (state === 'grid') { S.tc.step(input(), true); return; }
+  raceT += dt; S.tc.step(input());
+  if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); }
+  if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
   if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
-    if (lapStart >= 0) {
-      lastLap = raceT - lapStart; const first = !best, pb = first || lastLap < best; if (pb) best = lastLap;
-      say(first ? 'lap_first' : pb ? 'pb' : 'slow', true);
-    } else say('push');
-    lapStart = raceT;
+    if (lapStart >= 0) lapDone(raceT - lapStart);
+    lapStart = raceT; lapValid = true; $('flag').classList.add('hidden'); S.ghost.begin();
   }
 }
-// team radio: what the engineer says, and when
-let capT = 0, offT = -99, hitT = -99, wasOff = false;
-function say(prefix, urgent) {
-  const r = audio.radio(prefix, urgent); if (!r) return;
-  $('radio').textContent = '“' + r.text + '”'; $('radio').classList.add('on'); capT = performance.now() + r.seconds * 1000 + 600;
+const gp = {};
+function drawGhost() {
+  const on = opts.ghost && lapStart >= 0 && S.ghost.pose(raceT - lapStart, gp);
+  ghostView.root.visible = !!on; $('miniGhost').style.display = on ? '' : 'none';
+  if (!on) return;
+  ghostView.root.position.set(gp.x, gp.y, gp.z); ghostView.root.rotation.set(gp.pitch, gp.h, gp.roll); ghostView.rig.position.z = view.rig.position.z;
+  const m = S.map.at(gp.x, gp.z); $('miniGhost').setAttribute('cx', m[0]); $('miniGhost').setAttribute('cy', m[1]);
 }
-function radioWatch(now) {
-  if (car.hit > 0.55 && raceT - hitT > 12) { hitT = raceT; offT = raceT; say('hit', true); }
-  else if (car.off && !wasOff && Math.abs(car.vx) > 20 && raceT - offT > 15) { offT = raceT; say('off'); }
-  wasOff = car.off;
-  if (capT && now > capT) { $('radio').classList.remove('on'); capT = 0; }
-}
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  frames++; if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; }
-  if (driving) { acc += dt; let n = 0; while (acc >= H && n++ < 14) { sim(H); acc -= H; } if (acc > H) acc = 0; }
-  view.update(car, T, dt); updateCamera(dt); world.follow(car.x, car.y, car.z);
-  if (driving) { audio.update(car, dt); hud(now); radioWatch(now); }
-  composer.render(dt);
-}
+let hudT = 0;
 function hud(now) {
-  const sp = Math.hypot(car.vx, car.vy);
+  const car = S.car, sp = Math.hypot(car.vx, car.vy);
   $('speed').firstElementChild.textContent = Math.round(sp * 3.6);
   $('revs').firstElementChild.style.width = clamp((car.rpm - 4000) / 8500, 0, 1) * 100 + '%';
-  $('revs').classList.toggle('hot', car.rpm > 11300);
+  $('revs').classList.toggle('hot', car.rpm > 11300); $('autoTag').classList.toggle('hidden', !auto);
+  const m = S.map.at(car.x, car.z); $('miniCar').setAttribute('cx', m[0]); $('miniCar').setAttribute('cy', m[1]);
   if (now - hudT < 80) return; hudT = now;
-  $('gear').textContent = car.vx < -0.5 ? 'R' : sp < 0.5 ? 'N' : car.gear;
-  $('lapT').textContent = lapStart >= 0 ? fmt(raceT - lapStart) : '0:00.000';
-  $('bestT').textContent = best ? fmt(best) : '–';
+  $('gear').textContent = car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear;
+  if (lapStart >= 0) $('lapT').textContent = fmtLap(raceT - lapStart);
+  if (toastT && now > toastT) { $('lapToast').className = ''; toastT = 0; }
+  if (camToastT && now > camToastT) { $('camName').classList.remove('on'); camToastT = 0; }
 }
-$('load').classList.add('hidden'); $('go').classList.remove('hidden');
-$('go').onclick = () => {
-  driving = true; cam.h = car.h; updateCamera(0, true);
-  $('start').classList.add('hidden'); $('hud').classList.remove('hidden');
-  if (!Q.has('mute')) { audio.start(); setTimeout(() => say('start'), 1500); } setTimeout(() => $('help').style.opacity = 0, 12000);
-};
+
+// ── keys ──
+addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.repeat && (state === 'drive' || state === 'grid')) return;
+  if (state === 'drive' || state === 'grid') {
+    keys[e.code] = true;
+    if (e.code === 'KeyC') nextCamera();
+    if (e.code === 'KeyM') toggleSound();
+    if (e.code === 'KeyL') { opts.line = !opts.line; settings.set('line', opts.line); }
+    if (e.code === 'KeyP') auto = !auto;
+    if (e.code === 'KeyF') { showFps = !showFps; $('fps').textContent = ''; }
+    if (e.code === 'KeyR' && state === 'drive') { S.tc.place(S.car.s, 0); if (lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); } }
+    if (e.code === 'Escape') { for (const k in keys) keys[k] = false; audio.quiet(); pausedFrom = state; show('pause'); }
+    return;
+  }
+  // preventDefault: otherwise the same key press also presses whichever button the next screen focuses
+  if (state === 'title') { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); $('titleGo').click(); } return; }
+  if (state === 'intro') { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') { e.preventDefault(); startGrid(); } return; }
+  if (e.code === 'ArrowDown') moveFocus(0, 1); else if (e.code === 'ArrowUp') moveFocus(0, -1); else if (e.code === 'ArrowRight') moveFocus(1, 0); else if (e.code === 'ArrowLeft') moveFocus(-1, 0);
+  else if (e.code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = $('s-' + state).dataset.back; if (back) show(back); } }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+let pausedFrom = 'drive';
+const resume = () => { show(pausedFrom); last = performance.now(); };
+$('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'restart') startIntro(); else { toGrid(); show('menu'); } };
+$('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); show('menu'); };
+
+// ── loop ──
+const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0;
+// The physics runs in fixed 2 ms steps and a frame rarely ends exactly on one, so the car is drawn part-way between its last two steps.
+let R = null;
+function renderCar(car, a) {
+  if (!R || Object.getPrototypeOf(R) !== car) R = Object.create(car);
+  const p = car.prev; let dh = car.h - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  R.x = p.x + (car.x - p.x) * a; R.y = p.y + (car.y - p.y) * a; R.z = p.z + (car.z - p.z) * a; R.h = p.h + dh * a;
+  R.roll = p.roll + (car.roll - p.roll) * a; R.pitch = p.pitch + (car.pitch - p.pitch) * a;
+  return R;
+}
+// Watches frame times. Too many late frames: one step less sharp. A long clean run: try one step sharper again.
+const perf = { gaps: [], interval: 0, ring: new Uint8Array(120), i: 0, slow: 0, since: 0, noUpUntil: 0, wentUpAt: 0 };
+// Every five seconds of driving, tell the server the game came from how the frames went (see vite.config.js).
+const rep = { gaps: [], t: 0, gpu: '', off: false };
+function report(now, gap) {
+  if (state !== 'drive' || rep.off) return;
+  rep.gaps.push(gap); if (!rep.t) rep.t = now; if (now - rep.t < 5000) return;
+  const g = rep.gaps.sort((a, b) => a - b), n = g.length, avg = g.reduce((a, b) => a + b, 0) / n;
+  if (!rep.gpu) { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); rep.gpu = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; }
+  const body = { fps: +(1000 / avg).toFixed(1), frameMs: { typical: +g[n >> 1].toFixed(1), slow1in20: +g[Math.floor(n * 0.95)].toFixed(1), slow1in100: +g[Math.floor(n * 0.99)].toFixed(1), worst: +g[n - 1].toFixed(1) },
+    screenFrameMs: +perf.interval.toFixed(2), window: innerWidth + 'x' + innerHeight, drawnAt: Math.round(innerWidth * PR) + 'x' + Math.round(innerHeight * PR), sharpnessStep: level, screenPixelRatio: devicePixelRatio,
+    kmh: Math.round(S.car.vx * 3.6), circuit: S.c.id, camera: CAMS[camIdx].id, gpu: rep.gpu, cores: navigator.hardwareConcurrency, browser: navigator.userAgent.replace(/^.*?\) /, '') };
+  rep.gaps = []; rep.t = now;
+  fetch('/__perf', { method: 'POST', body: JSON.stringify(body), keepalive: true }).then(r => { if (!r.ok) rep.off = true; }).catch(() => { rep.off = true; });
+}
+function watchFrames(now, gap) {
+  if (document.hidden || gap > 250) return;
+  report(now, gap);
+  if (LEVELS.length < 2) return;
+  if (!perf.interval) { perf.gaps.push(gap); if (perf.gaps.length === 90) { perf.gaps.sort((a, b) => a - b); perf.interval = perf.gaps[18]; } return; } // the screen's own frame time
+  const late = gap > perf.interval * 1.45 ? 1 : 0; perf.slow += late - perf.ring[perf.i]; perf.ring[perf.i] = late; perf.i = (perf.i + 1) % 120; perf.since++;
+  if (perf.since < 150) return;
+  if (perf.slow > 9 && level < LEVELS.length - 1) { if (now - perf.wentUpAt < 8000) perf.noUpUntil = now + 120000; level++; }
+  else if (perf.slow === 0 && perf.since > 900 && level > 0 && now > perf.noUpUntil) { level--; perf.wentUpAt = now; }
+  else return;
+  perf.since = 0; perf.slow = 0; perf.ring.fill(0); resize();
+}
+let showFps = Q.has('fps'), worst = 0, prevNow = performance.now();
+function frame(now) {
+  view.driver?.showHelmet(!(state === 'drive' && CAMS[camIdx].id === 'cockpit')); // the cockpit camera sits at the driver's eyes, inside his helmet
+  watchFrames(now, now - last);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  frames++; worst = Math.max(worst, now - prevNow); prevNow = now;
+  if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
+  if (!S) return;
+  if (state === 'team') {
+    // a car still on its way: how much has arrived, as a number, a bar, and the glowing shape filling up from tail to nose
+    const coming = teamPick && !carViews.has(teamPick), pct = coming ? carPct.get(teamPick) || 0 : null;
+    $('teamLoad').classList.toggle('hidden', !coming);
+    if (coming) { const t = teamOf(teamPick), n = Math.round(pct * 100); $('teamLoadMsg').textContent = pct >= 1 ? 'Building the ' + (t.car || 'car') : 'Loading the ' + (t.car || 'car'); $('teamLoadPct').textContent = n + '%'; $('teamLoadBar').style.width = n + '%'; }
+    studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, pct); composer.render(dt); return;
+  }
+  const T = S.T; let car = S.car;
+  if (state === 'intro') {
+    seqT += dt; const k = Math.floor(seqT / SHOT_T);
+    if (k >= SHOTS.length) startGrid(); else cams.flyover(T, SHOTS[k], (seqT - k * SHOT_T) / SHOT_T);
+  }
+  if (state === 'grid' || state === 'drive') {
+    if (state === 'grid') {
+      seqT += dt; const n = Math.min(5, Math.floor(seqT - 0.2)); if (seqT < lightsOutAt && n > lightsOn) { setLights(n); audio.beep && audio.beep(520, 0.09); }
+      if (seqT >= lightsOutAt) { setLights(0); audio.beep && audio.beep(1040, 0.35); state = 'drive'; show('drive'); }
+    }
+    acc += dt; let n = 0; while (acc >= H && n++ < MAXN) { simStep(H); acc -= H; } if (acc > H) acc = 0;
+    car = renderCar(car, acc / H);
+    view.update(car, T, dt); drawGhost(); S.lineView.update(S.car, opts.line);
+    if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
+    audio.update(car, dt); hud(now); radioWatch(now);
+  } else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);
+  S.world.follow(car.x, car.y, car.z);
+  composer.render(dt);
+}
+// team radio: what the engineer says, and when (silent until the voice clips exist)
+let capT = 0, offT = -99, hitT = -99, wasOff = false;
+function radioWatch(now) {
+  const car = S.car; let key = null;
+  if (car.hit > 0.55 && raceT - hitT > 12) { hitT = raceT; offT = raceT; key = 'hit'; }
+  else if (car.off && !wasOff && Math.abs(car.vx) > 20 && raceT - offT > 15) { offT = raceT; key = 'off'; }
+  wasOff = car.off;
+  if (key) { const r = audio.radio(key, key === 'hit'); if (r) { $('radio').textContent = '“' + r.text + '”'; $('radio').classList.add('on'); capT = now + r.seconds * 1000 + 600; } }
+  if (capT && now > capT) { $('radio').classList.remove('on'); capT = 0; }
+}
+
+// ── start-up ──
+// The car model and its see-through twin for the ghost. Replaces the ones in use.
+async function loadCars(id) {
+  const [v, g] = await Promise.all([getCar(id), loadCar(id)]);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.22, depthWrite: false });
+  g.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = false; if (o.name === 'ground-shade') o.visible = false; } });
+  if (view && view !== v) view.root.removeFromParent(); // kept in carViews for the team select screen
+  if (ghostView) { ghostView.root.removeFromParent(); ghostView.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  view = v; ghostView = g; CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
+}
+loader.open('Apex GP', 'Loading the game');
+document.fonts.load('900 100px Archivo').catch(() => {});
+await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES]);
+await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);
+await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits[0]);
+await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
+show('title'); loader.close();
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
-window.__apx = { car, T, cam, camera, world, renderer, get fps() { return fps; }, get best() { return best; }, get last() { return lastLap; },
-  auto(v) { auto = v; }, key(code, down) { keys[code] = down; },
-  advance(n) { for (let i = 0; i < n; i++) sim(H); view.update(car, T, n * H); updateCamera(n * H, true); world.follow(car.x, car.y, car.z); composer.render(0.016); } };
-if (Q.has('auto')) $('go').click();
+window.__apx = { get S() { return S; }, get view() { return view; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
+  auto(v) { auto = v; }, key(code, down) { keys[code] = down; }, show, startIntro, startGrid, swapCircuit,
+  lightsOut() { seqT = lightsOutAt; },
+  // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
+  // at up to five places across the road:
+  //   ground  - the open ground is at or above the road surface;
+  //   over    - looking straight down from 2.5 m, something is above the surface (a wall, barrier, verge, kerb or another road);
+  //   across  - looking along the road at 0.5 m and 1.6 m high, forwards and backwards, something stands in the way
+  //             (anything at all in the world: walls, barriers, posts, boards).
+  // A bridge passing more than 2.5 m overhead does not count.
+  covered(step = 2) {
+    const T = S.T, N = T.N, out = [], sides = new Map(), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3(), p = new THREE.Vector3(), dir = new THREE.Vector3(), strips = [], all = [];
+    let big = null, bigN = 0;
+    S.world.scene.traverse(m => {
+      if (!m.isMesh || /^(body|wheel_|steering_wheel|driver|helmet|ground-shade)/.test(m.name) || m === S.lineView?.mesh) return;
+      if (['wall', 'barrier', 'grass', 'kerb', 'road', 'bridge deck'].includes(m.name)) strips.push(m);
+      all.push(m); const n = m.geometry.attributes.position.count; if (!m.name && n > bigN) { bigN = n; big = m; }
+    });
+    const solid = strips.filter(m => m.name === 'wall' || m.name === 'barrier' || m.name === 'bridge deck'); // the strips that stand up
+    // Everything else in the world (posts, boards, signs, the lights gantry): no corner of it may be inside the road's
+    // width between 0.12 m and 2.5 m above the surface. The open ground has its own test below.
+    const CELL = 8, cells = new Map(), key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL), inRoad = new Map(), v = new THREE.Vector3(), mx = new THREE.Matrix4();
+    for (let i = 0; i < N; i++) { const k = key(T.x[i], T.z[i]); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
+    const corner = () => {
+      let best = -1, bd = 1e9; const cx = Math.floor(v.x / CELL), cz = Math.floor(v.z / CELL);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of cells.get((cx + a) + ',' + (cz + b)) || []) { if (Math.abs(v.y - T.y[i]) > 3.5) continue; const q = (v.x - T.x[i]) ** 2 + (v.z - T.z[i]) ** 2; if (q < bd) { bd = q; best = i; } }
+      if (best < 0) return; const h = v.y - T.y[best], d = (v.x - T.x[best]) * T.nx[best] + (v.z - T.z[best]) * T.nz[best];
+      if (h > 0.12 && h < 2.5 && Math.abs(d) < T.halfW - 0.1 && bd < d * d + T.ds * T.ds) inRoad.set(best & ~1, Math.max(inRoad.get(best & ~1) || 0, h));
+    };
+    for (const m of all) {
+      if (m === big || strips.includes(m)) continue; m.updateMatrixWorld(); const p = m.geometry.attributes.position;
+      for (let c = 0; c < (m.isInstancedMesh ? m.count : 1); c++) {
+        if (m.isInstancedMesh) { m.getMatrixAt(c, mx); mx.premultiply(m.matrixWorld); } else mx.copy(m.matrixWorld);
+        for (let q = 0; q < p.count; q++) { v.fromBufferAttribute(p, q).applyMatrix4(mx); corner(); }
+      }
+    }
+    for (const m of solid) for (const mt of [].concat(m.material)) if (!sides.has(mt)) { sides.set(mt, mt.side); mt.side = THREE.DoubleSide; } // a thing blocks the road whichever way it faces
+    const at = (i, d, h, v) => v.set(T.x[i] + T.nx[i] * d, T.y[i] + h, T.z[i] + T.nz[i] * d);
+    let cur = null;
+    for (let i = 0; i < N; i += step) {
+      let what = '', over = 0; const j = (i + step) % N;
+      for (const d of [-T.halfW + 0.3, -T.halfW / 2, 0, T.halfW / 2, T.halfW - 0.3]) {
+        const g = S.world.groundAt(T.x[i] + T.nx[i] * d, T.z[i] + T.nz[i] * d) - T.y[i];
+        if (g > -0.1) { what = 'ground'; over = Math.max(over, g); }
+        ray.set(at(i, d, 2.5, o), down); ray.far = 2.5 - 0.15;
+        const h = ray.intersectObjects(strips, false)[0]; if (h) { what = h.object.name + ' over'; over = Math.max(over, 2.5 - h.distance); }
+        for (const hgt of [0.5, 1.6]) {
+          at(i, d, hgt, o); at(j, d, hgt, p); dir.subVectors(p, o); ray.far = dir.length(); ray.set(o, dir.normalize());
+          const x = ray.intersectObjects(solid, false)[0]; if (x) { what = x.object.name + ' across'; over = Math.max(over, hgt); }
+        }
+      }
+      if (inRoad.has(i)) { what = 'object in the road'; over = Math.max(over, inRoad.get(i)); }
+      if (what) { if (!cur || cur.what !== what) out.push(cur = { what, from: Math.round(i * T.ds), to: 0, over: 0 }); cur.to = Math.round(i * T.ds); cur.over = Math.max(cur.over, +over.toFixed(2)); } else cur = null;
+    }
+    for (const [mt, side] of sides) mt.side = side;
+    return out;
+  },
+  get teamReady() { return !teamPick || carViews.has(teamPick); }, // on the team screen: is the highlighted team's car here yet
+  frames(n) { for (let i = 0; i < n; i++) frame(last + 16.7); }, // whole frames, for when the tab is hidden and the browser draws none
+  advance(n) { for (let i = 0; i < n; i++) simStep(H); view.update(S.car, S.T, n * H); drawGhost(); cams.drive(CAMS[camIdx], S.car, S.T, view, n * H, true); S.world.follow(S.car.x, S.car.y, S.car.z); composer.render(0.016); } };
+if (Q.has('auto')) { await wait(50); startIntro(); startGrid(); }

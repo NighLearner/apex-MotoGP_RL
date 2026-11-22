@@ -1,0 +1,32 @@
+import fs from 'node:fs';
+import { defineConfig } from 'vite';
+
+// The game reports its frame times here every few seconds, from whichever machine is playing, and they are appended to
+// tools/perf/perf.log (one line of JSON each). This works on `vite` and `vite preview`; on a plain web host the address
+// does not exist and the game stops reporting after the first try.
+const perfLog = () => ({
+  name: 'apex-perf-log',
+  configureServer(server) { server.middlewares.use('/__perf', log); },
+  configurePreviewServer(server) { server.middlewares.use('/__perf', log); }
+});
+const log = (req, res) => {
+  let body = '';
+  req.on('data', c => { if (body.length < 4000) body += c; });
+  req.on('end', () => {
+    try { fs.mkdirSync('tools/perf', { recursive: true }); fs.appendFileSync('tools/perf/perf.log', JSON.stringify({ at: new Date().toISOString(), from: req.socket.remoteAddress, ...JSON.parse(body) }) + '\n'); } catch { /* a bad report is dropped */ }
+    res.statusCode = 204; res.end();
+  });
+};
+
+// The size of every file the game downloads at its start, written to public/sizes.json whenever the server or a build
+// starts. The loading screen uses it to show how much has arrived out of how much there is.
+const sizes = () => ({
+  name: 'apex-sizes',
+  config() {
+    const out = {}, walk = dir => { for (const f of fs.readdirSync('public/' + dir, { withFileTypes: true })) { const p = dir + '/' + f.name; if (f.isDirectory()) walk(p); else out['/' + p] = fs.statSync('public/' + p).size; } };
+    for (const d of ['assets', 'cars']) if (fs.existsSync('public/' + d)) walk(d);
+    fs.writeFileSync('public/sizes.json', JSON.stringify(out));
+  }
+});
+
+export default defineConfig({ server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022' }, plugins: [perfLog(), sizes()] });
