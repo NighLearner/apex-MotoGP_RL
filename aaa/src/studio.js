@@ -1,6 +1,7 @@
 // The room the team select screen shows a car in: the car side-on on a dark floor, in front of a wall in the team's
 // colour with the team's name across it in very large outlined letters.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const WALL_W = 44, WALL_H = 14, WALL_Z = -6.5;
 
@@ -15,6 +16,21 @@ export function makeStudio() {
   const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(3.5, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -4.5, right: 4.5, top: 4, bottom: -4, near: 1, far: 30 }); key.shadow.bias = -0.0004; scene.add(key);
   const rim = new THREE.PointLight(0xffffff, 26, 24); rim.position.set(-3, 3.4, -4.5); scene.add(rim); // light off the coloured wall onto the car's far side
+  // The team's driver, standing behind the nose of his car: one rigged figure (public/driver/driver.glb, with an Idle
+  // animation) that wears a different suit-and-helmet picture for each team (public/driver/skins/<team>.webp).
+  const man = { root: null, mesh: null, mixer: null, team: '', skins: new Map() };
+  new GLTFLoader().loadAsync('/driver/driver.glb').then(g => {
+    man.root = g.scene; man.root.position.set(3.25, 0, -1.25); man.root.rotation.y = -0.32;
+    man.root.traverse(o => { if (o.isSkinnedMesh) { man.mesh = o; o.castShadow = true; o.frustumCulled = false; } });
+    man.mixer = new THREE.AnimationMixer(man.root); const idle = g.animations.find(a => a.name === 'Idle') || g.animations[0]; if (idle) man.mixer.clipAction(idle).play();
+    scene.add(man.root); if (man.team) dress(man.team);
+  }).catch(() => { /* no driver file: the car is shown alone */ });
+  function dress(id) {
+    man.team = id; if (!man.mesh) return;
+    let t = man.skins.get(id);
+    if (!t) { t = new THREE.TextureLoader().load('/driver/skins/' + id + '.webp', () => { if (man.team === id) { man.mesh.material.map = t; man.mesh.material.needsUpdate = true; } }); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; man.skins.set(id, t); }
+    else if (t.image) { man.mesh.material.map = t; man.mesh.material.needsUpdate = true; }
+  }
   let car = null, stand = null, wipe = 1;
   // Changing car. The car on show turns into a glowing see-through shape in the new team's colour (every car here has
   // close to the same outline) and stays like that while the new car's file arrives, filling from tail to nose. When the
@@ -65,6 +81,7 @@ export function makeStudio() {
     scene.background = new THREE.Color(tone(mid * 0.5)); scene.fog = new THREE.Fog(scene.background, 14, 34);
     floor.material.color.set(tone(0.035, 0.5)); rim.color.set(team.colour);
     glow.uniforms.uC.value.set(tone(0.6, 1)); glowSkin.color.set(tone(0.6, 1)); spill.material.color.set(tone(0.62, 1));
+    dress(team.id);
   }
 
   return {
@@ -89,6 +106,7 @@ export function makeStudio() {
     // arrived = how much of the awaited car's file is here, 0..1 (null when nothing is awaited)
     frame(camera, base, groundY, dt, arrived) {
       t.time += dt; glow.uniforms.uT.value = t.time; const c = Object.create(base);
+      if (man.mixer) man.mixer.update(dt);
       if (wipe < 1) { // the real car is being drawn in: move the edge from tail to nose, slow at both ends
         wipe = Math.min(1, wipe + dt / WIPE); const e = wipe * wipe * (3 - 2 * wipe), at = X0 + (X1 - X0) * e;
         behind.constant = at; ahead.constant = -at; glow.uniforms.uF.value = at; spill.visible = true; spill.position.x = at; spill.material.opacity = 0.55 * Math.sin(Math.PI * wipe);
