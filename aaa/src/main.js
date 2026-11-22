@@ -871,6 +871,7 @@ window.__apx = { get S() { return S; }, get view() { return view; }, get car() {
   },
   lap(t) { lapValid = true; lapDone(t); },
   get mp() { return mp; }, // as if a clean lap of t seconds had just been finished
+  get studio() { return studio; },
   get teamReady() { return !teamPick || carViews.has(teamPick); }, // on the team screen: is the highlighted team's car here yet
   frames(n) { for (let i = 0; i < n; i++) frame(last + 16.7); }, // whole frames, for when the tab is hidden and the browser draws none
   advance(n) { for (let i = 0; i < n; i++) simStep(H); view.update(S.car, S.T, n * H); drawGhost(); cams.drive(CAMS[camIdx], S.car, S.T, view, n * H, true); S.world.follow(S.car.x, S.car.y, S.car.z); composer.render(0.016); } };

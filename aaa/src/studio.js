@@ -23,7 +23,7 @@ export function makeStudio() {
     man.root = g.scene; man.root.position.set(3.25, 0, -1.25); man.root.rotation.y = -0.32;
     man.root.traverse(o => { if (o.isSkinnedMesh) { man.mesh = o; o.castShadow = true; o.frustumCulled = false; } });
     // the bones that turn to look, and the share of the turn each takes: a little from the chest, most from the neck and head
-    for (const [end, share] of [['Spine1', 0.08], ['Spine2', 0.14], ['Neck', 0.3], ['Head', 0.48]]) { let b = null; man.root.traverse(o => { if (o.isBone && o.name.endsWith(end)) b = o; }); if (b) man.bones.push([b, share]); }
+    for (const [end, share] of [['Spine1', 0.08], ['Spine2', 0.14], ['Neck', 0.3], ['Head', 0.48]]) { let b = null; man.root.traverse(o => { if (o.isBone && o.name.endsWith(end)) b = o; }); if (b) man.bones.push([b, share, b.quaternion.clone()]); }
     man.mixer = new THREE.AnimationMixer(man.root); const clip = g.animations.find(a => a.name === 'Formal') || g.animations.find(a => a.name === 'Idle') || g.animations[0]; if (clip) man.mixer.clipAction(clip).play(); // Formal: upright, arms at his sides, breathing
     // a second copy of him on the same bones, drawn as the glowing shape
     man.ghost = new THREE.SkinnedMesh(man.mesh.geometry, glowMan); man.ghost.bind(man.mesh.skeleton, man.mesh.bindMatrix); man.ghost.position.copy(man.mesh.position); man.ghost.quaternion.copy(man.mesh.quaternion); man.ghost.scale.copy(man.mesh.scale);
@@ -149,7 +149,13 @@ export function makeStudio() {
       if (man.wipe < 1 && man.mesh && man.mesh.material.map === man.skins.get(man.team)) { // his new suit is here: draw him in, feet to helmet
         man.wipe = Math.min(1, man.wipe + dt / WIPE); const e = man.wipe * man.wipe * (3 - 2 * man.wipe); below.constant = TALL * e; glowMan.uniforms.uF.value = TALL * e; if (man.wipe >= 1) manWhole();
       }
-      if (man.mixer) { man.mixer.update(dt); look(camera, dt, wipe < 1 ? glow.uniforms.uF.value : null); }
+      if (man.mixer) {
+        // The stance clip only writes a bone when its value has changed since the last frame, so the turn added by look()
+        // is taken off first (each bone goes back to what the clip last gave it) or it would pile up frame after frame.
+        for (const e of man.bones) e[0].quaternion.copy(e[2]);
+        man.mixer.update(dt); for (const e of man.bones) e[2].copy(e[0].quaternion);
+        look(camera, dt, wipe < 1 ? glow.uniforms.uF.value : null);
+      }
       if (wipe < 1) { // the real car is being drawn in: move the edge from tail to nose, slow at both ends
         wipe = Math.min(1, wipe + dt / WIPE); const e = wipe * wipe * (3 - 2 * wipe), at = X0 + (X1 - X0) * e;
         behind.constant = at; ahead.constant = -at; glow.uniforms.uF.value = at; spill.visible = true; spill.position.x = at; spill.material.opacity = 0.55 * Math.sin(Math.PI * wipe);
