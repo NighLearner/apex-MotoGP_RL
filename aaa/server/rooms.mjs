@@ -4,9 +4,9 @@
 // own car and sends where it is 30 times a second, and the server passes that on to the others.
 //
 // To the server:  { t: 'team', team } · host only: { t: 'setup', circuit, laps } { t: 'start' } { t: 'lobby' }
-//                 { t: 'pose', p: [numbers] } · { t: 'finish', time } · { t: 'ping', c } (answered with the server's clock)
+//                 { t: 'pose', p: [numbers] } · { t: 'finish', time } · { t: 'ping', c, ms } (answered with the server's clock)
 // From the server: { t: 'hello', id, now, ...room } · { t: 'room', ...room } · { t: 'start', at, grid, circuit, laps }
-//                 { t: 'pose', id, p } · { t: 'finish', id, time } · { t: 'pong', c, now } · { t: 'bye', why }
+//                 { t: 'pose', id, p } · { t: 'finish', id, time } · { t: 'pong', c, now, pings: [[id, ms]] } · { t: 'bye', why }
 // room = { room, host, state: 'lobby' | 'race', circuit, laps, players: [{ id, name, team }] }
 import { WebSocketServer } from 'ws';
 
@@ -28,14 +28,17 @@ export function makeRooms() {
     if (!R) return bye('There is no room with that code.');
     if (R.players.size >= MAX) return bye('That room is full.');
     if (R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
-    const id = R.next++, me = { id, ws, name: clean(q.get('name')), team, done: 0 };
+    const id = R.next++, me = { id, ws, name: clean(q.get('name')), team, done: 0, ping: -1 };
     R.players.set(id, me); if (!R.host) R.host = id;
     send(ws, { t: 'hello', id, now: Date.now(), ...info(R) }); all(R, { t: 'room', ...info(R) }, id);
 
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
       const host = R.host === id;
-      if (m.t === 'ping') { if (Number.isFinite(m.c)) send(ws, { t: 'pong', c: m.c, now: Date.now() }); }
+      if (m.t === 'ping') { // answered with the server's clock and everyone's ping (each player reports their own)
+        if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) me.ping = Math.max(-1, Math.min(9999, Math.round(m.ms)));
+        send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });
+      }
       else if (m.t === 'pose') { if (R.state === 'race' && Array.isArray(m.p) && m.p.length <= 16 && m.p.every(Number.isFinite)) all(R, { t: 'pose', id, p: m.p }, id); }
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; all(R, { t: 'room', ...info(R) }); }

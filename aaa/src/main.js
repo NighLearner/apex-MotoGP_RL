@@ -376,7 +376,7 @@ function dropRivals() { if (!S || !S.rivals) return; for (const r of S.rivals.li
 function standings() {
   const all = [], T = S.T;
   if (S.rivals) for (const r of S.rivals.list) all.push({ team: r.team, dist: raceDistance(T, r.crossings, r.car.s), finish: r.finish, v: r.car.vx });
-  if (mp && mp.racing) for (const r of mp.remotes.values()) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.s), finish: mp.finish.get(r.id) || 0, v: r.car.vx });
+  if (mp && mp.racing) for (const r of mp.remotes.values()) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.s), finish: mp.finish.get(r.id) || 0, v: r.car.vx, lost: !!r.last && clock() + mp.offset - r.last[13] > 1500 });
   all.push({ me: true, team: teamOf(carId), dist: raceDistance(T, race.crossings, S.car.s), finish: race.finish, v: S.car.vx });
   return all.sort((a, b) => (a.finish && b.finish ? a.finish - b.finish : a.finish ? -1 : b.finish ? 1 : b.dist - a.dist));
 }
@@ -388,7 +388,8 @@ function drawTower() {
   $('posT').textContent = `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(race.crossings, 1, raceLaps())}</b> / ${raceLaps()}`;
   // each row's time behind the leader, as on a timing screen
   $('towerRows').innerHTML = st.slice(from, from + 5).map((e, k) => { const gap = (st[0].dist - e.dist) / 55; // at a typical lap speed of 55 m/s, so a car crawling through a hairpin does not show a huge gap
-    return `<li${e.me ? ' class="me"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e).toUpperCase()}</b>${state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
+    return `<li${e.me ? ' class="me"' : e.lost ? ' class="lost"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e).toUpperCase()}</b>${e.lost ? '<span>no signal</span>' : state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
+  if (mp && mp.racing) mpNet();
 }
 function finishRace() {
   race.finish = raceT; if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'finish', time: +raceT.toFixed(3) }));
@@ -413,11 +414,21 @@ $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) 
 let mp = null;
 const MP_LAPS = [1, 3, 5, 10], STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
-function mpPing(m, n) { if (m.ws.readyState !== 1) return; m.ws.send(JSON.stringify({ t: 'ping', c: clock() })); if (n > 1) setTimeout(() => mpPing(m, n - 1), 250); }
+// A there-and-back message to the room: a few quickly on joining (to set the clock), then one every 2 s for as long as
+// the connection lasts. Each carries this player's ping so far, and the answer brings everyone's.
+function mpPing(m, n) { if (m.ws.readyState !== 1) return; m.ws.send(JSON.stringify({ t: 'ping', c: clock(), ms: Math.round(m.ping) })); setTimeout(() => mpPing(m, n - 1), n > 1 ? 250 : 2000); }
+const pingClass = ms => !(ms >= 0) ? '' : ms < 80 ? 'good' : ms < 160 ? 'fair' : 'poor';
+// ping on screen: beside each player in the room, and under the race tower
+function mpNet() {
+  const m = mp; if (!m) return;
+  for (const el of document.querySelectorAll('#mpPlayers [data-ping]')) { const ms = m.pings.get(+el.dataset.ping); el.textContent = ms >= 0 ? ms + ' ms' : ''; el.className = 'ping ' + pingClass(ms); }
+  const ms = Math.round(m.ping), quiet = performance.now() - m.pongAt > 6000;
+  $('towerNet').innerHTML = quiet ? '<b class="poor">No answer from the room</b>' : `<b class="${pingClass(ms)}">Ping ${ms} ms</b><span>Room ${m.room || ''}</span>`;
+}
 function mpConnect(code) {
   if (mp) return; $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: account.me ? account.me.handle : 'Player', team: carId }); if (code) q.set('room', code);
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9 };
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now() };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } mpGot(m, d); };
   ws.onclose = () => { if (m.left) return; if (mp === m) mpGone('The connection to the room was lost.'); else $('mpMsg').textContent = m.why || 'The room server could not be reached.'; };
 }
@@ -425,7 +436,10 @@ function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
   if (d.t === 'hello') { m.id = d.id; m.offset = d.now - clock(); mp = m; mpPing(m, 8); }
   // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
-  if (d.t === 'pong') { const rtt = clock() - d.c; if (rtt < m.rtt) { m.rtt = rtt; m.offset = d.now + rtt / 2 - clock(); } return; }
+  if (d.t === 'pong') {
+    const rtt = clock() - d.c; if (rtt < m.rtt) { m.rtt = rtt; m.offset = d.now + rtt / 2 - clock(); }
+    m.ping = m.ping < 0 ? rtt : m.ping + (rtt - m.ping) * 0.3; m.pongAt = performance.now(); m.pings = new Map(d.pings || []); m.pings.set(m.id, Math.round(m.ping)); mpNet(); return;
+  }
   if (d.t === 'hello' || d.t === 'room') {
     Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: d.circuit, laps: m.racing ? m.laps : d.laps, lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === id)) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race
@@ -443,7 +457,7 @@ function drawLobby() {
   $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); if (!mp) return;
   const host = mp.host === mp.id, c = circuits.find(x => x.id === mp.circuit);
   $('mpRoom').textContent = mp.room;
-  $('mpPlayers').innerHTML = mp.players.map(p => { const t = teamOf(p.team); return `<div><u style="background:${t.colour}"></u>${p.name}${p.id === mp.id ? ' <em>You</em>' : ''}${p.id === mp.host ? ' <em>Host</em>' : ''}<span>${t.name}</span></div>`; }).join('');
+  $('mpPlayers').innerHTML = mp.players.map(p => { const t = teamOf(p.team); return `<div><u style="background:${t.colour}"></u>${p.name}${p.id === mp.id ? ' <em>You</em>' : ''}${p.id === mp.host ? ' <em>Host</em>' : ''}<span>${t.name}</span><b class="ping" data-ping="${p.id}"></b></div>`; }).join(''); mpNet();
   $('mpCircuitV').textContent = (c ? c.name : mp.circuit) + (host ? '' : ' (the host chooses)'); $('mpLapsV').textContent = mp.laps + (mp.laps === 1 ? ' lap' : ' laps') + (host ? '' : ' (the host chooses)'); $('mpTeamV').textContent = teamName(carId);
   $('mpCircuit').disabled = $('mpLaps').disabled = $('mpStart').disabled = !host || !mp.lobby;
   $('mpNote').textContent = !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : host ? (mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.') : 'Waiting for the host to start the race.';
@@ -564,7 +578,7 @@ function startIntro() {
   seqT = 0; show('intro');
 }
 function startGrid() {
-  const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); if (race) drawTower();
+  const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone lapStart = -1; lapValid = true; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–'; $('flag').classList.add('hidden');
   show('grid');
