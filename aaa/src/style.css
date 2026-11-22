@@ -233,3 +233,18 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #codeBox p{margin:0 0 8px;font-size:14px;line-height:1.45}
 #accCode{font-size:30px;font-weight:900;font-stretch:112%;letter-spacing:.06em;user-select:all}
 #boardTable tr.me td{color:var(--yellow)}
+
+/* multiplayer room */
+#s-multi .lead{margin:0 0 2.4vh;max-width:46ch;font-size:17px;line-height:1.45}
+#s-multi label{display:block;margin:2.2vh 0 6px;font-size:14px;color:var(--dim)}
+#mpRoom{margin-left:8px;font-size:34px;font-weight:900;font-stretch:118%;letter-spacing:.12em;user-select:all}
+#mpPlayers{width:min(520px,80vw);margin:0 0 2.4vh;padding:8px 16px;box-sizing:border-box;background:rgba(14,14,20,.82);border-radius:10px}
+#mpPlayers div{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.1);font-size:16px;font-weight:700}
+#mpPlayers div:first-child{border-top:0}
+#mpPlayers u{width:4px;height:18px;text-decoration:none}
+#mpPlayers span{margin-left:auto;font-size:13px;font-weight:500;color:var(--dim)}
+#mpPlayers em{font-style:normal;font-size:12px;font-weight:800;padding:2px 7px;border-radius:4px;background:rgba(255,255,255,.16)}
+#mpList{width:min(520px,80vw)}
+#mpList .primary{margin:10px 0 4px}
+#mpMsg,#mpNote{min-height:1.4em}
+#mpMsg{color:var(--yellow)}
