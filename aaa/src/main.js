@@ -472,7 +472,7 @@ function mpNet() {
 const RTC_CFG = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }, NO_DIRECT = Q.has('relay') || !window.RTCPeerConnection; // ?relay: everything through the room, for tests
 const sig = (m, to, d) => { if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'sig', to, d })); };
 function mpLink(m, id) {
-  const pc = new RTCPeerConnection(RTC_CFG), L = { pc, ch: null, open: false, ping: -1, pending: [], remote: false };
+  const pc = new RTCPeerConnection(RTC_CFG), L = { pc, ch: null, open: false, ping: -1, pending: [], remote: false, sync: [], dc: null }; // dc = that player's clock minus this one's
   m.links.set(id, L);
   pc.onicecandidate = e => { if (e.candidate) sig(m, id, { c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => {
@@ -484,13 +484,19 @@ function mpLink(m, id) {
 }
 function mpWire(m, id, L, ch) {
   L.ch = ch;
-  ch.onopen = () => { L.open = true; mpNet(); };
+  const hello = n => { if (!L.open) return; try { ch.send(JSON.stringify({ t: 'pp', c: clock() })); } catch { return; } if (n > 1) setTimeout(() => hello(n - 1), 150); };
+  ch.onopen = () => { L.open = true; hello(6); mpNet(); }; // a few there-and-back messages at once, to set the two clocks against each other
   ch.onclose = () => { L.open = false; mpNet(); };
   ch.onmessage = e => {
     let d; try { d = JSON.parse(e.data); } catch { return; }
     if (d.t === 'pose') { const r = m.remotes.get(id); if (r && Array.isArray(d.p) && d.p.length <= 16 && d.p.every(Number.isFinite)) mpHeard(m, r, d.p); }
-    else if (d.t === 'pp') { try { ch.send(JSON.stringify({ t: 'pq', c: d.c })); } catch { /* closing */ } }
-    else if (d.t === 'pq') { const rtt = clock() - d.c; if (rtt >= 0 && rtt < 5000) { L.ping = L.ping < 0 ? rtt : L.ping + (rtt - L.ping) * 0.3; } }
+    else if (d.t === 'pp') { try { ch.send(JSON.stringify({ t: 'pq', c: d.c, now: clock() })); } catch { /* closing */ } }
+    else if (d.t === 'pq') {
+      const rtt = clock() - d.c; if (!(rtt >= 0 && rtt < 5000)) return;
+      L.ping = L.ping < 0 ? rtt : L.ping + (rtt - L.ping) * 0.3;
+      // the two players' clocks, read over the direct link: far more exact than each reading the room's clock from far away
+      if (Number.isFinite(d.now)) { L.sync.push([rtt, d.now + rtt / 2 - clock()]); if (L.sync.length > 12) L.sync.shift(); L.dc = L.sync.reduce((a, b) => b[0] < a[0] ? b : a)[1]; }
+    }
   };
   if (ch.readyState === 'open') ch.onopen();
 }
@@ -521,7 +527,7 @@ function mpLinks(m) {
 function mpConnect(code) {
   if (mp) return; $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: account.me ? account.me.handle : 'Player', team: carId }); if (code) q.set('room', code);
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map() };
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [] };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } mpGot(m, d); };
   ws.onclose = () => { for (const id of [...m.links.keys()]) mpDrop(m, id); if (m.left) return; if (mp === m) mpGone('The connection to the room was lost.'); else $('mpMsg').textContent = m.why || 'The room server could not be reached.'; };
 }
@@ -530,7 +536,8 @@ function mpGot(m, d) {
   if (d.t === 'hello') { m.id = d.id; m.offset = d.now - clock(); mp = m; mpPing(m, 8); }
   // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
   if (d.t === 'pong') {
-    const rtt = clock() - d.c; if (rtt < m.rtt) { m.rtt = rtt; m.offset = d.now + rtt / 2 - clock(); }
+    // the room's clock: of the last dozen there-and-back messages, the quickest gives the best reading (the last dozen, not ever: two computers' clocks drift apart over an hour)
+    const rtt = clock() - d.c; m.sync.push([rtt, d.now + rtt / 2 - clock()]); if (m.sync.length > 12) m.sync.shift(); const best = m.sync.reduce((a, b) => b[0] < a[0] ? b : a); m.rtt = best[0]; m.offset = best[1];
     m.ping = m.ping < 0 ? rtt : m.ping + (rtt - m.ping) * 0.3; m.pongAt = performance.now(); m.pings = new Map(d.pings || []); m.pings.set(m.id, Math.round(m.ping)); mpNet(); return;
   }
   if (d.t === 'hello' || d.t === 'room') {
@@ -602,7 +609,8 @@ function mpWhere(r, ts, o) {
 // A report has come in. The car is not jumped to where the new report puts it: the difference from where it was being
 // shown (ex, ey, ez, eh) is kept and faded out over a few frames.
 function mpHeard(m, r, p) {
-  const ts = clock() + m.offset, q = r.last;
+  const ts = clock() + m.offset, q = r.last, L = m.links.get(r.id);
+  if (p.length >= 15 && L && L.dc != null) p[13] = p[13] - p[14] - L.dc + m.offset; // the time of the report, by the clocks set over the direct link
   if (q && p[13] <= q[13]) return; // a report that arrives after a newer one (the direct link does not keep them in order)
   if (p.length < 14) { p[10] = Math.sin(p[3]) * p[6]; p[11] = Math.cos(p[3]) * p[6]; p[12] = 0; p[13] = ts - 60; }
   let ox = 0, oy = 0, oz = 0, oh = 0; if (q) { const w = mpWhere(r, ts, W); ox = w.x; oy = w.y; oz = w.z; oh = w.h; }
@@ -616,7 +624,7 @@ function mpHeard(m, r, p) {
 // every frame of a race: tell the room where this car is (30 times a second) and draw the others where they are now
 function mpFrame(now, dt) {
   const m = mp, c = S.car, ts = clock() + m.offset;
-  if (now - m.sendT > 32) { m.sendT = now; const v = S.tc.sim.simu.DynGCg.vel; const p = [+c.x.toFixed(2), +c.y.toFixed(3), +c.z.toFixed(2), +c.h.toFixed(4), +c.roll.toFixed(3), +c.pitch.toFixed(3), +c.vx.toFixed(2), +c.delta.toFixed(3), +c.s.toFixed(1), race ? race.crossings : 0, +v.y.toFixed(2), +v.x.toFixed(2), +v.az.toFixed(3), Math.round(ts)], msg = JSON.stringify({ t: 'pose', p }), via = [];
+  if (now - m.sendT > 32) { m.sendT = now; const v = S.tc.sim.simu.DynGCg.vel; const p = [+c.x.toFixed(2), +c.y.toFixed(3), +c.z.toFixed(2), +c.h.toFixed(4), +c.roll.toFixed(3), +c.pitch.toFixed(3), +c.vx.toFixed(2), +c.delta.toFixed(3), +c.s.toFixed(1), race ? race.crossings : 0, +v.y.toFixed(2), +v.x.toFixed(2), +v.az.toFixed(3), Math.round(ts), +m.offset.toFixed(1)], msg = JSON.stringify({ t: 'pose', p }), via = [];
     for (const id of m.remotes.keys()) { const L = m.links.get(id); if (L && L.open) { try { L.ch.send(msg); continue; } catch { /* closing: use the room */ } } via.push(id); } // straight to each player where the link is up
     if (via.length) m.ws.send(JSON.stringify({ t: 'pose', p, to: via })); // the rest through the room
   }
