@@ -18,13 +18,41 @@ export function makeStudio() {
   const rim = new THREE.PointLight(0xffffff, 26, 24); rim.position.set(-3, 3.4, -4.5); scene.add(rim); // light off the coloured wall onto the car's far side
   // The team's driver, standing behind the nose of his car: one rigged figure (public/driver/driver.glb, playing its
   // Formal stance) that wears a different suit-and-helmet picture for each team (public/driver/skins/<team>.webp).
-  const man = { root: null, mesh: null, mixer: null, team: '', skins: new Map() };
+  const man = { root: null, mesh: null, mixer: null, team: '', skins: new Map(), ghost: null, wipe: 1, bones: [], yaw: 0, pitch: 0, until: 0, step: 0, react: 0, tgt: new THREE.Vector3(0.6, 0.9, 0) };
   new GLTFLoader().loadAsync('/driver/driver.glb').then(g => {
     man.root = g.scene; man.root.position.set(3.25, 0, -1.25); man.root.rotation.y = -0.32;
     man.root.traverse(o => { if (o.isSkinnedMesh) { man.mesh = o; o.castShadow = true; o.frustumCulled = false; } });
+    // the bones that turn to look, and the share of the turn each takes: a little from the chest, most from the neck and head
+    for (const [end, share] of [['Spine1', 0.08], ['Spine2', 0.14], ['Neck', 0.3], ['Head', 0.48]]) { let b = null; man.root.traverse(o => { if (o.isBone && o.name.endsWith(end)) b = o; }); if (b) man.bones.push([b, share]); }
     man.mixer = new THREE.AnimationMixer(man.root); const clip = g.animations.find(a => a.name === 'Formal') || g.animations.find(a => a.name === 'Idle') || g.animations[0]; if (clip) man.mixer.clipAction(clip).play(); // Formal: upright, arms at his sides, breathing
-    scene.add(man.root); if (man.team) dress(man.team);
+    // a second copy of him on the same bones, drawn as the glowing shape
+    man.ghost = new THREE.SkinnedMesh(man.mesh.geometry, glowMan); man.ghost.bind(man.mesh.skeleton, man.mesh.bindMatrix); man.ghost.position.copy(man.mesh.position); man.ghost.quaternion.copy(man.mesh.quaternion); man.ghost.scale.copy(man.mesh.scale);
+    man.ghost.frustumCulled = false; man.ghost.visible = false; man.mesh.parent.add(man.ghost); man.mesh.material.clippingPlanes = [below]; man.mesh.material.clipShadows = true;
+    scene.add(man.root); if (man.team) dress(man.team); if (stand && wipe >= 1) manWait();
   }).catch(() => { /* no driver file: the car is shown alone */ });
+  // What keeps him alive: he looks at the car, along it, down at its nose, up at the name on the wall and at the viewer in
+  // turn, a few seconds each; he looks at the car at once when it changes and watches the edge as a new car is drawn in.
+  // The stance itself (feet, arms, breathing) stays the Formal clip; this only turns chest, neck and head on top of it.
+  const LOOKS = [[0.6, 0.95, 0, 3.4], ['cam', 0, 0, 2.6], [2.5, 0.45, -0.1, 2.2], [-3.2, 0.9, 0.4, 3.0], [0.9, 1.0, 0.2, 2.4], [-1.5, 3.3, -6.5, 2.0], ['cam', 0, 0, 1.8], [-0.8, 0.7, 0.3, 3.2], [6.5, 1.4, 3.0, 1.6]]; // x, y, z, seconds
+  const v = new THREE.Vector3(), qd = new THREE.Quaternion(), qp = new THREE.Quaternion(), ax = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  function look(camera, dt, edge) {
+    if (!man.bones.length) return;
+    if (edge != null) man.tgt.set(edge, 0.7, 0.3);                                              // a car being drawn in: follow the bright edge
+    else if (t.time < man.react) man.tgt.set(0.6, 0.95, 0);                                    // the car has just changed
+    else if (t.time > man.until) { const L = LOOKS[man.step++ % LOOKS.length]; if (L[0] === 'cam') man.tgt.copy(camera.position); else man.tgt.set(L[0], L[1], L[2]); man.until = t.time + L[3] * (0.85 + 0.3 * Math.abs(Math.sin(man.step * 12.9898))); }
+    // the turn and the nod that would face the target, measured from the way his body faces, kept inside what a neck can do
+    v.copy(man.tgt).sub(man.root.position); v.y -= 1.62; const face = man.root.rotation.y;
+    let yaw = Math.atan2(v.x, v.z) - face; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    const wantYaw = Math.max(-1.25, Math.min(1.25, yaw)) + 0.035 * Math.sin(t.time * 0.7) + 0.02 * Math.sin(t.time * 1.9), wantPitch = Math.max(-0.4, Math.min(0.5, Math.atan2(-v.y, Math.hypot(v.x, v.z)))) + 0.015 * Math.sin(t.time * 1.3);
+    const k = 1 - Math.exp(-dt * (Math.abs(wantYaw - man.yaw) > 0.5 ? 4.2 : 2.6)); man.yaw += (wantYaw - man.yaw) * k; man.pitch += (wantPitch - man.pitch) * k;
+    let turned = face;
+    for (const [b, share] of man.bones) { // each bone's own turn, worked out in the room's frame and put back into the bone's
+      turned += man.yaw * share; ax.set(Math.cos(turned), 0, -Math.sin(turned));               // his right-hand side, to nod about
+      qd.setFromAxisAngle(UP, man.yaw * share).multiply(qp.setFromAxisAngle(ax, man.pitch * share));
+      b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(qp);
+      b.quaternion.premultiply(qp).premultiply(qd).premultiply(qp.invert());
+    }
+  }
   function dress(id) {
     man.team = id; if (!man.mesh) return;
     let t = man.skins.get(id);
@@ -38,20 +66,31 @@ export function makeStudio() {
   // is cut off ahead of the edge, the shape is cut off behind it, and the edge throws light on the floor as it goes.
   const X0 = -3.5, X1 = 3.5, WIPE = 0.62; // the car's length along the room, and how long the change takes in seconds
   const behind = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6), ahead = new THREE.Plane(new THREE.Vector3(1, 0, 0), 1e6); // keep what is behind / ahead of the edge
-  const glow = new THREE.ShaderMaterial({
-    uniforms: { uC: { value: new THREE.Color() }, uT: { value: 0 }, uP: { value: 0 }, uF: { value: -1e3 }, uB: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: 'varying vec3 vN, vV, vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    // uP = how much of the car's file has arrived: brighter and fuller from the tail up to that point, with a bright line at it.
-    // uF = where the edge is while the real car is drawn in (nothing of the shape is left behind it); uB = 1 while that happens.
-    fragmentShader: `uniform vec3 uC; uniform float uT, uP, uF, uB; varying vec3 vN, vV, vW;
-      void main(){ float d = vW.x - uF; if (d < 0.0) discard;
+  // skinned = for the standing driver, whose mesh bends with his bones. uA = the direction the shape fills and is drawn
+  // in along (the car: tail to nose; the driver: feet to head); uLo, uHi = where that starts and ends, in metres.
+  const glowOf = skinned => new THREE.ShaderMaterial({
+    uniforms: { uC: { value: new THREE.Color() }, uT: { value: 0 }, uP: { value: 0 }, uF: { value: -1e3 }, uB: { value: 0 }, uA: { value: new THREE.Vector3(1, 0, 0) }, uLo: { value: -3.05 }, uHi: { value: 3.05 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: skinned
+      ? '#include <common>\n#include <skinning_pars_vertex>\nvarying vec3 vN, vV, vW;\nvoid main(){\n#include <skinbase_vertex>\n#include <beginnormal_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\nvec4 w = modelMatrix * vec4(transformed, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vN = normalize(normalMatrix * objectNormal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }'
+      : 'varying vec3 vN, vV, vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    // uP = how much of the car's file has arrived: brighter and fuller from the start up to that point, with a bright line at it.
+    // uF = where the edge is while the real thing is drawn in (nothing of the shape is left behind it); uB = 1 while that happens.
+    fragmentShader: `uniform vec3 uC, uA; uniform float uT, uP, uF, uB, uLo, uHi; varying vec3 vN, vV, vW;
+      void main(){ float c = dot(vW, uA), d = c - uF; if (d < 0.0) discard;
         float edge = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0), lines = 0.62 + 0.38 * sin(vW.y * 110.0 - uT * 6.0), pulse = 0.85 + 0.15 * sin(uT * 3.0 + vW.x * 1.3);
-        float at = mix(-3.05, 3.05, uP), full = 1.0 - smoothstep(at - 0.05, at + 0.05, vW.x), mark = (1.0 - smoothstep(0.0, 0.07, abs(vW.x - at))) * step(0.004, uP) * step(uP, 0.996);
+        float at = mix(uLo, uHi, uP), full = 1.0 - smoothstep(at - 0.05, at + 0.05, c), mark = (1.0 - smoothstep(0.0, 0.07, abs(c - at))) * step(0.004, uP) * step(uP, 0.996);
         float a = ((0.05 + 1.0 * edge) * mix(0.5, 1.35, full) + 0.11 * full) * lines * pulse + mark * 0.9;
         float hot = exp(-d * 26.0) * uB, near = exp(-d * 5.0) * uB;                  // the edge itself, and the glow just ahead of it
         a += near * (0.35 + 1.6 * edge) + hot * 2.2;
         gl_FragColor = vec4(uC * a * 1.7 + vec3(1.0) * hot * 1.6, a); }`
   });
+  const glow = glowOf(false), glowMan = glowOf(true); glowMan.uniforms.uA.value.set(0, 1, 0); glowMan.uniforms.uLo.value = 0; glowMan.uniforms.uHi.value = 1.85;
+  // The driver changes the way his car does: a glowing shape while the team loads, then drawn in from his feet to his
+  // helmet. below = his real suit is kept only under the edge. His wipe waits for the new suit picture to have arrived.
+  const below = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6), TALL = 1.95;
+  const manWhole = () => { man.wipe = 1; below.constant = 1e6; glowMan.uniforms.uF.value = -1e3; glowMan.uniforms.uB.value = 0; if (man.ghost) { man.ghost.visible = false; man.mesh.visible = true; } };
+  const manWait = () => { man.wipe = 1; glowMan.uniforms.uF.value = -1e3; glowMan.uniforms.uB.value = 0; if (man.ghost) { man.ghost.visible = true; man.mesh.visible = false; } };
+  const manDraw = () => { man.wipe = 0; below.constant = 0; glowMan.uniforms.uF.value = 0; glowMan.uniforms.uB.value = 1; if (man.ghost) { man.ghost.visible = true; man.mesh.visible = true; } };
   const glowSkin = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, clippingPlanes: [ahead] }); // the driver: a skinned mesh needs a built-in material
   const glowOn = v => v.root.traverse(o => { if (!o.isMesh || o.name === 'ground-shade' || o.userData.realMat) return; o.userData.realMat = o.material; o.userData.realShadow = o.castShadow; o.material = o.isSkinnedMesh ? glowSkin : glow; o.castShadow = false; });
   const glowOff = v => v.root.traverse(o => { if (!o.userData.realMat) return; o.material = o.userData.realMat; o.castShadow = o.userData.realShadow; delete o.userData.realMat; delete o.userData.realShadow; });
@@ -80,7 +119,7 @@ export function makeStudio() {
     tex.needsUpdate = true;
     scene.background = new THREE.Color(tone(mid * 0.5)); scene.fog = new THREE.Fog(scene.background, 14, 34);
     floor.material.color.set(tone(0.035, 0.5)); rim.color.set(team.colour);
-    glow.uniforms.uC.value.set(tone(0.6, 1)); glowSkin.color.set(tone(0.6, 1)); spill.material.color.set(tone(0.62, 1));
+    glow.uniforms.uC.value.set(tone(0.6, 1)); glowMan.uniforms.uC.value.set(tone(0.6, 1)); glowSkin.color.set(tone(0.6, 1)); spill.material.color.set(tone(0.62, 1));
     dress(team.id);
   }
 
@@ -91,22 +130,26 @@ export function makeStudio() {
       if (stand === view) dropStand();                                                      // came back to the car that was standing in: it is simply shown
       else if (!stand && car && car !== view) { stand = car; glowOn(stand); }               // the car on show becomes the shape the new one is drawn in over
       if (car && car !== view && car !== stand) { cut(car, false); if (car.root.parent === scene) scene.remove(car.root); } // a car that was itself still being drawn in
-      car = view; scene.add(view.root); scene.environment = env; scene.environmentIntensity = 0.7; paint(team);
-      if (stand) { wipe = 0; cut(view, true); behind.constant = X0; ahead.constant = -X0; glow.uniforms.uF.value = X0; glow.uniforms.uB.value = 1; glow.uniforms.uP.value = 1; } else whole();
+      car = view; scene.add(view.root); scene.environment = env; scene.environmentIntensity = 0.7; paint(team); man.react = t.time + 2.4;
+      if (stand) { wipe = 0; cut(view, true); behind.constant = X0; ahead.constant = -X0; glow.uniforms.uF.value = X0; glow.uniforms.uB.value = 1; glow.uniforms.uP.value = 1; manDraw(); } else { whole(); manWhole(); }
     },
     // the given team's car is not loaded yet: the car on show becomes the glowing shape, in that team's colours
     wait(team) {
       if (stand && car !== stand) { cut(car, false); if (car.root.parent === scene) scene.remove(car.root); car = stand; } // moved on again while the last car was still being drawn in
       if (!stand && car) { stand = car; glowOn(stand); }
-      whole(); glow.uniforms.uP.value = 0; paint(team);
+      whole(); manWait(); glow.uniforms.uP.value = 0; paint(team); man.react = t.time + 60; // watches the shape until the car arrives
     },
     // leaving the screen: every car back to its own paint, whole
-    leave() { dropStand(); if (car) cut(car, false); whole(); },
+    leave() { dropStand(); if (car) cut(car, false); whole(); manWhole(); },
     // base = the game car's state, used for everything but where the car is and which way it faces
     // arrived = how much of the awaited car's file is here, 0..1 (null when nothing is awaited)
     frame(camera, base, groundY, dt, arrived) {
       t.time += dt; glow.uniforms.uT.value = t.time; const c = Object.create(base);
-      if (man.mixer) man.mixer.update(dt);
+      glowMan.uniforms.uT.value = t.time; glowMan.uniforms.uP.value = glow.uniforms.uP.value;
+      if (man.wipe < 1 && man.mesh && man.mesh.material.map === man.skins.get(man.team)) { // his new suit is here: draw him in, feet to helmet
+        man.wipe = Math.min(1, man.wipe + dt / WIPE); const e = man.wipe * man.wipe * (3 - 2 * man.wipe); below.constant = TALL * e; glowMan.uniforms.uF.value = TALL * e; if (man.wipe >= 1) manWhole();
+      }
+      if (man.mixer) { man.mixer.update(dt); look(camera, dt, wipe < 1 ? glow.uniforms.uF.value : null); }
       if (wipe < 1) { // the real car is being drawn in: move the edge from tail to nose, slow at both ends
         wipe = Math.min(1, wipe + dt / WIPE); const e = wipe * wipe * (3 - 2 * wipe), at = X0 + (X1 - X0) * e;
         behind.constant = at; ahead.constant = -at; glow.uniforms.uF.value = at; spill.visible = true; spill.position.x = at; spill.material.opacity = 0.55 * Math.sin(Math.PI * wipe);
