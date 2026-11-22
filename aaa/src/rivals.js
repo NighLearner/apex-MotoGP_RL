@@ -60,8 +60,8 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   function step(player, hold, raceT) {
     const g = api.guest;
     if (tick++ % THINK === 0 && !hold) {
-      for (const r of list) { const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); think(r, others); }
-      if (g) think(g, list.map(o => o.car));
+      for (const r of list) { const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); for (const x of api.extra) others.push(x); think(r, others); }
+      if (g) think(g, [...list.map(o => o.car), ...api.extra]);
     }
     if (g) { g.off += clamp(g.want - g.off, -0.005, 0.005); const home = line.d[g.car.idx], edge = room[g.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); g.off = clamp(g.off, -edge - home, edge - home); }
     for (const r of list) {
@@ -75,7 +75,8 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   // laps = the race's length; a rival's .finish is the time it completed it.
   // guest = { car, off: 0, want: 0, cap: Infinity } for one more car to be given the same manners in traffic (the player's
   // car while Auto drive is on): pass it to that car's autoInput as its lane.
-  const api = { list, grid, step, laps: 3, guest: null };
+  // extra = more cars on the track for the rivals to mind, each { s, d, vx } (the other players' cars in a multiplayer room)
+  const api = { list, grid, step, laps: 3, guest: null, extra: [] };
   return api;
 }
 

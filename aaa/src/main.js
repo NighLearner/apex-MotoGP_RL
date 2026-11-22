@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { HARBOR, buildTrack, fitRunoff, gridSlot } from './track.js';
+import { HARBOR, buildTrack, fitRunoff, gridSlot, locate } from './track.js';
 import { CAR } from './car.js';
 import { buildWorld, WORLD_FILES } from './world.js';
 import { loadCar } from './carview.js';
@@ -156,9 +156,9 @@ async function openSession(c) {
 }
 // Everyone to the grid. Alone, the player has pole; in a race the rivals take the front and the player starts last.
 function toGrid() {
-  const rv = S.rivals, g = gridSlot(S.T, mp && mp.racing ? mp.slot : rv ? rv.list.length : 0);
+  const rv = S.rivals, g = gridSlot(S.T, mp && mp.racing ? mp.slot : rv ? rv.list.length : 0); // in a room the server draws the grid
   S.tc.place(g.s, g.d); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0);
-  if (rv) { rv.grid(rv.list.map((_, k) => k)); for (const r of rv.list) r.view.update(r.car, S.T, 0); }
+  if (rv) { rv.grid(rv.list.map((r, k) => mp && mp.racing ? r.mpSlot : k)); for (const r of rv.list) r.view.update(r.car, S.T, 0); }
 }
 
 // outline of a circuit fitted into a w x h box, and a function from track position to that box
@@ -390,14 +390,17 @@ async function setupRivals() {
     await wait(60);
     const need = ids.filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb'); if (need.length) await loader.download(need);
     const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, ids), Promise.all(ids.map(getCar))]);
-    $('miniRivals').innerHTML = '';
-    rv.list.forEach((r, k) => {
-      r.view = views[k]; r.team = teamOf(r.id); r.R = Object.create(r.car); S.world.scene.add(r.view.root);
-      r.dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); r.dot.setAttribute('r', 3.6); r.dot.setAttribute('fill', r.team.colour); $('miniRivals').append(r.dot);
-    });
+    $('miniRivals').innerHTML = ''; dressRivals(rv, views);
     rv.key = ids.join(); rv.laps = opts.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; toGrid();
     await loader.settle(); loader.release();
   } finally { busy = false; loader.close(); }
+}
+// give each rival its car in the scene and its dot on the map
+function dressRivals(rv, views) {
+  rv.list.forEach((r, k) => {
+    r.view = views[k]; r.team = teamOf(r.id); r.R = Object.create(r.car); S.world.scene.add(r.view.root);
+    r.dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); r.dot.setAttribute('r', 3.6); r.dot.setAttribute('fill', r.team.colour); $('miniRivals').append(r.dot);
+  });
 }
 function dropRivals() { if (!S || !S.rivals) return; for (const r of S.rivals.list) r.view.root.removeFromParent(); $('miniRivals').innerHTML = ''; S.rivals = null; }
 // Everyone in the race, leader first. dist = metres raced; finish = the time a car completed the race, 0 if it has not.
@@ -440,7 +443,7 @@ $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) 
 // carries the room's clock time, its speed and how fast it is turning, and the car is moved on from there (mpWhere).
 // That is what lets cars touch: both players see the two cars in nearly the same places.
 let mp = null;
-const MP_LAPS = [1, 3, 5, 10], STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
+const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
 // A there-and-back message to the room: a few quickly on joining (to set the clock), then one every 2 s for as long as
 // the connection lasts. Each carries this player's ping so far, and the answer brings everyone's.
@@ -490,6 +493,7 @@ function mpWire(m, id, L, ch) {
   ch.onmessage = e => {
     let d; try { d = JSON.parse(e.data); } catch { return; }
     if (d.t === 'pose') { const r = m.remotes.get(id); if (r && Array.isArray(d.p) && d.p.length <= 16 && d.p.every(Number.isFinite)) mpHeard(m, r, d.p); }
+    else if (d.t === 'bots') { if (id === m.driver) mpBots(m, d.l); }
     else if (d.t === 'pp') { try { ch.send(JSON.stringify({ t: 'pq', c: d.c, now: clock() })); } catch { /* closing */ } }
     else if (d.t === 'pq') {
       const rtt = clock() - d.c; if (!(rtt >= 0 && rtt < 5000)) return;
@@ -541,18 +545,19 @@ function mpGot(m, d) {
     m.ping = m.ping < 0 ? rtt : m.ping + (rtt - m.ping) * 0.3; m.pongAt = performance.now(); m.pings = new Map(d.pings || []); m.pings.set(m.id, Math.round(m.ping)); mpNet(); return;
   }
   if (d.t === 'hello' || d.t === 'room') {
-    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: d.circuit, laps: m.racing ? m.laps : d.laps, lobby: d.state === 'lobby' });
-    for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === id)) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race
+    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: d.circuit, laps: m.racing ? m.laps : d.laps, bots: d.bots || 0, lobby: d.state === 'lobby' });
+    for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
     mpLinks(m); drawLobby(); if (d.t === 'hello') { show('multi'); $('mpStart').focus(); }
   } else if (d.t === 'start') mpStart(d);
   else if (d.t === 'sig') mpSignal(m, d.from, d.d);
+  else if (d.t === 'bots') { if (d.id === m.driver) mpBots(m, d.l); }
   else if (d.t === 'pose') { const r = m.remotes.get(d.id); if (r) mpHeard(m, r, d.p); }
   else if (d.t === 'finish') { m.finish.set(d.id, d.time); if (state === 'results') drawResults(); }
 }
 function mpClear() { if (!mp) return; for (const r of mp.remotes.values()) { r.view.root.removeFromParent(); r.dot.remove(); } mp.remotes.clear(); }
-function mpGone(msg) { mpClear(); mp = null; race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); }
+function mpGone(msg) { mpClear(); dropRivals(); mp = null; race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); }
 function mpLeave() { const m = mp; if (!m) return; m.left = true; m.ws.close(); mpGone(''); }
-function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; mpClear(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
+function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; mpClear(); dropRivals(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
 // A link that opens the game straight into this room: copied, or handed to the phone's share sheet.
 const inviteLink = () => location.origin + '/?room=' + mp.room;
 $('mpInvite').onclick = async () => {
@@ -567,34 +572,59 @@ function drawLobby() {
   $('mpRoom').textContent = mp.room;
   $('mpPlayers').innerHTML = mp.players.map(p => { const t = teamOf(p.team); return `<div><u style="background:${t.colour}"></u>${p.name}${p.id === mp.id ? ' <em>You</em>' : ''}${p.id === mp.host ? ' <em>Host</em>' : ''}<span>${t.name}</span><b class="ping" data-ping="${p.id}"></b></div>`; }).join(''); mpNet();
   $('mpCircuitV').textContent = (c ? c.name : mp.circuit) + (host ? '' : ' (the host chooses)'); $('mpLapsV').textContent = mp.laps + (mp.laps === 1 ? ' lap' : ' laps') + (host ? '' : ' (the host chooses)'); $('mpTeamV').textContent = teamName(carId);
-  $('mpCircuit').disabled = $('mpLaps').disabled = $('mpStart').disabled = !host || !mp.lobby;
+  $('mpBotsV').textContent = (mp.bots ? mp.bots + ' cars' : 'None') + (host ? '' : ' (the host chooses)');
+  $('mpCircuit').disabled = $('mpLaps').disabled = $('mpBots').disabled = $('mpStart').disabled = !host || !mp.lobby;
   $('mpNote').textContent = !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : host ? (mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.') : 'Waiting for the host to start the race.';
 }
 $('mpCreate').onclick = () => mpConnect('');
 $('mpJoin').onclick = () => { const code = $('mpCode').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('mpMsg').textContent = 'A room code is four letters.'; return; } mpConnect(code); };
 $('mpCircuit').onclick = () => mp.ws.send(JSON.stringify({ t: 'setup', circuit: circuits[(circuits.findIndex(c => c.id === mp.circuit) + 1) % circuits.length].id, laps: mp.laps }));
 $('mpLaps').onclick = () => mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: next(MP_LAPS, mp.laps) }));
+$('mpBots').onclick = () => mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: next(MP_BOTS, mp.bots) }));
 $('mpTeam').onclick = () => openTeam('multi');
 $('mpStart').onclick = () => mp.ws.send(JSON.stringify({ t: 'start' }));
 $('mpLeave').onclick = () => mpLeave();
 // The host has started the race: build the circuit, bring every other player's car in, and line up on the drawn grid.
 async function mpStart(d) {
   const m = mp; if (!m || busy) return;
-  Object.assign(m, { racing: true, lobby: false, laps: d.laps, circuit: d.circuit, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)) }); m.finish.clear(); auto = false;
+  Object.assign(m, { racing: true, lobby: false, laps: d.laps, circuit: d.circuit, driver: d.driver || 0, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)) }); m.finish.clear(); auto = false;
   const c = circuits.find(x => x.id === d.circuit) || S.c;
+  // AI cars: numbers above 100 on the grid. The browser of the player named as "driver" (the host) runs them, on the full
+  // physics, and tells the others where they are, as it does for its own car. Their teams are worked out the same way in
+  // every browser: the teams in order, leaving out the driver's own.
+  const botIds = d.grid.filter(id => id > 100).sort((a, b) => a - b), mine = m.driver === m.id && botIds.length > 0;
+  const driverTeam = (m.players.find(p => p.id === m.driver) || {}).team, botTeams = TEAMS.filter(t => t !== driverTeam).slice(0, botIds.length);
   busy = true; loader.open(c.name || c.id, `Multiplayer race · ${d.laps} ${d.laps === 1 ? 'lap' : 'laps'}`);
   try {
     await wait(60); dropRivals(); mpClear(); if (c !== S.c) await openSession(c);
-    for (const p of m.players) if (p.id !== m.id) {
-      const view = await loadCar(p.team), g = gridSlot(S.T, Math.max(0, d.grid.indexOf(p.id))), i = Math.round(g.s / S.T.ds) % S.T.N, car = Object.create(S.car);
-      Object.assign(car, { x: S.T.x[i] + S.T.nx[i] * g.d, z: S.T.z[i] + S.T.nz[i] * g.d, y: S.T.y[i] + (S.car.y - S.T.y[S.car.idx] || 0), h: S.T.th[i], roll: 0, pitch: 0, vx: 0, delta: 0, ay: 0, ax: 0, wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0] });
+    const need = botTeams.filter(t => !carViews.has(t)).map(t => '/cars/' + t + '.glb'); if (need.length) await loader.download(need);
+    $('miniRivals').innerHTML = '';
+    if (mine) {
+      const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, botTeams), Promise.all(botTeams.map(getCar))]);
+      dressRivals(rv, views); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
+      rv.key = 'room'; rv.laps = d.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)];
+    }
+    const others = m.players.filter(p => p.id !== m.id).map(p => ({ id: p.id, name: p.name, team: p.team }));
+    if (!mine) botIds.forEach((id, k) => others.push({ id, team: botTeams[k], bot: true }));
+    for (const p of others) {
+      // an AI car's model is the one kept for that team, unless this player is driving that team's car, which is then loaded again
+      const view = p.bot && p.team !== carId ? await getCar(p.team) : await loadCar(p.team), g = gridSlot(S.T, Math.max(0, d.grid.indexOf(p.id))), i = Math.round(g.s / S.T.ds) % S.T.N, car = Object.create(S.car);
+      Object.assign(car, { x: S.T.x[i] + S.T.nx[i] * g.d, z: S.T.z[i] + S.T.nz[i] * g.d, y: S.T.y[i] + (S.car.y - S.T.y[S.car.idx] || 0), h: S.T.th[i], roll: 0, pitch: 0, vx: 0, delta: 0, ay: 0, ax: 0, idx: -1, s: g.s, d: g.d, wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0] });
       const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'), team = teamOf(p.team); dot.setAttribute('r', 3.6); dot.setAttribute('fill', team.colour); $('miniRivals').append(dot);
-      S.world.scene.add(view.root); view.update(car, S.T, 0); m.remotes.set(p.id, { id: p.id, name: p.name, team, view, car, dot, last: null, af: 0, vy: 0, ex: 0, ey: 0, ez: 0, eh: 0, solid: null, s: g.s, crossings: 0 });
+      S.world.scene.add(view.root); view.update(car, S.T, 0);
+      m.remotes.set(p.id, { id: p.id, name: p.bot ? '' : p.name, team, view, car, dot, bot: !!p.bot, via: p.bot ? m.driver : p.id, last: null, af: 0, vy: 0, ex: 0, ey: 0, ez: 0, eh: 0, solid: null, s: g.s, crossings: 0 });
     }
     toGrid(); await loader.settle();
   } finally { busy = false; loader.close(); }
   audio.start(); audio.setOn(soundOn); startGrid();
 }
+// reports of the AI cars, from the player whose browser drives them: [[car number, report], ...]
+function mpBots(m, l) {
+  if (!Array.isArray(l)) return;
+  for (const e of l.slice(0, 10)) { const r = Array.isArray(e) && m.remotes.get(e[0]); if (r && r.bot && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite)) mpHeard(m, r, e[1]); }
+}
+// a car's report: see mpWhere for what each number is
+const poseOf = (c, tc, crossings, ts, off) => { const v = tc.sim.simu.DynGCg.vel; return [+c.x.toFixed(2), +c.y.toFixed(3), +c.z.toFixed(2), +c.h.toFixed(4), +c.roll.toFixed(3), +c.pitch.toFixed(3), +c.vx.toFixed(2), +c.delta.toFixed(3), +c.s.toFixed(1), crossings, +v.y.toFixed(2), +v.x.toFixed(2), +v.az.toFixed(3), Math.round(ts), +off.toFixed(1)]; };
 // Where a car is at the room's clock time ts, worked out from its last report p = [x, y, z, heading, roll, pitch, forward
 // speed, steering, distance round the lap, line crossings, speed along x, speed along z, turning speed, clock time]:
 // it is carried on at its own speed, round the curve it was turning, speeding up or slowing as it was.
@@ -609,7 +639,7 @@ function mpWhere(r, ts, o) {
 // A report has come in. The car is not jumped to where the new report puts it: the difference from where it was being
 // shown (ex, ey, ez, eh) is kept and faded out over a few frames.
 function mpHeard(m, r, p) {
-  const ts = clock() + m.offset, q = r.last, L = m.links.get(r.id);
+  const ts = clock() + m.offset, q = r.last, L = m.links.get(r.via);
   if (p.length >= 15 && L && L.dc != null) p[13] = p[13] - p[14] - L.dc + m.offset; // the time of the report, by the clocks set over the direct link
   if (q && p[13] <= q[13]) return; // a report that arrives after a newer one (the direct link does not keep them in order)
   if (p.length < 14) { p[10] = Math.sin(p[3]) * p[6]; p[11] = Math.cos(p[3]) * p[6]; p[12] = 0; p[13] = ts - 60; }
@@ -624,10 +654,18 @@ function mpHeard(m, r, p) {
 // every frame of a race: tell the room where this car is (30 times a second) and draw the others where they are now
 function mpFrame(now, dt) {
   const m = mp, c = S.car, ts = clock() + m.offset;
-  if (now - m.sendT > 32) { m.sendT = now; const v = S.tc.sim.simu.DynGCg.vel; const p = [+c.x.toFixed(2), +c.y.toFixed(3), +c.z.toFixed(2), +c.h.toFixed(4), +c.roll.toFixed(3), +c.pitch.toFixed(3), +c.vx.toFixed(2), +c.delta.toFixed(3), +c.s.toFixed(1), race ? race.crossings : 0, +v.y.toFixed(2), +v.x.toFixed(2), +v.az.toFixed(3), Math.round(ts), +m.offset.toFixed(1)], msg = JSON.stringify({ t: 'pose', p }), via = [];
-    for (const id of m.remotes.keys()) { const L = m.links.get(id); if (L && L.open) { try { L.ch.send(msg); continue; } catch { /* closing: use the room */ } } via.push(id); } // straight to each player where the link is up
-    if (via.length) m.ws.send(JSON.stringify({ t: 'pose', p, to: via })); // the rest through the room
+  if (now - m.sendT > 32) {
+    m.sendT = now; const rv = S.rivals, direct = [], via = [];
+    for (const r of m.remotes.values()) if (!r.bot) { const L = m.links.get(r.id); if (L && L.open) direct.push(L); else via.push(r.id); } // straight to each player where the link is up, the rest through the room
+    const out = (o, to) => { const msg = JSON.stringify(o); for (const L of direct) { try { L.ch.send(msg); } catch { /* closing: one report lost */ } } if (via.length) { o.to = to; m.ws.send(JSON.stringify(o)); } };
+    out({ t: 'pose', p: poseOf(c, S.tc, race ? race.crossings : 0, ts, m.offset) }, via);
+    if (rv && m.driver === m.id) { // this browser drives the AI cars: tell the others where they are, and when each one finishes
+      out({ t: 'bots', l: rv.list.map(r => [r.bot, poseOf(r.car, r.tc, r.crossings, ts, m.offset)]) }, via);
+      for (const r of rv.list) if (r.finish && !r.told) { r.told = true; m.ws.send(JSON.stringify({ t: 'finish', b: r.bot, time: +r.finish.toFixed(3) })); }
+    }
   }
+  // the AI cars mind the other players' cars as they mind each other: where each one is along and across the road
+  if (S.rivals) { S.rivals.extra.length = 0; for (const r of m.remotes.values()) if (!r.bot && r.last) { const q = r.car; locate(S.T, q.x, q.z, q.idx, q); S.rivals.extra.push(q); } }
   const fade = Math.exp(-dt / 0.1), k = Math.min(1, dt * 20);
   for (const r of m.remotes.values()) {
     if (!r.last) continue;
@@ -644,10 +682,11 @@ function mpFrame(now, dt) {
 // mpTs = the room's clock at this frame; mpBack = how far behind that moment the physics is, in seconds.
 let mpTs = 0, mpBack = 0; const mpCars = [];
 function mpTouch(dt) {
-  mpBack -= dt; const ts = mpTs - mpBack * 1000, me = S.car, mine = S.tc.sim.simu.DynGCg.pos; mpCars.length = 0; mpCars.push(S.tc);
+  mpBack -= dt; const ts = mpTs - mpBack * 1000, me = S.car, mine = S.tc.sim.simu.DynGCg.pos, rv = S.rivals; mpCars.length = 0; mpCars.push(S.tc);
+  if (rv) for (const r of rv.list) mpCars.push(r.tc); // AI cars driven here are real cars: they bump this car, each other and the other players' stand-ins
   for (const r of mp.remotes.values()) {
     if (!r.last) continue; const w = mpWhere(r, ts, W); if (!w.live) continue;
-    const x = w.x + r.ex, z = w.z + r.ez; if (Math.abs(x - me.x) > 8 || Math.abs(z - me.z) > 8) continue;
+    const x = w.x + r.ex, z = w.z + r.ez; if (!rv && (Math.abs(x - me.x) > 8 || Math.abs(z - me.z) > 8)) continue;
     (r.solid || (r.solid = makeStandIn(S.tc))).set(z, x, mine.z + w.y + r.ey - me.y, w.h + r.eh, w.vZ, w.vX, w.yaw); mpCars.push(r.solid);
   }
   if (mpCars.length > 1) collideCars(mpCars);
@@ -732,7 +771,7 @@ function lapDone(time) {
 function simStep(dt) {
   const car = S.car, T = S.T;
   if (state === 'grid') { S.tc.step(input(), true); if (S.rivals) S.rivals.step(car, true, 0); return; }
-  raceT += dt; S.tc.step(input()); if (S.rivals) { S.rivals.step(car, false, raceT); if (opts.contact) collideCars(S.everyone); }
+  raceT += dt; S.tc.step(input()); if (S.rivals) { S.rivals.step(car, false, raceT); if (opts.contact && !(mp && mp.racing)) collideCars(S.everyone); } // in a room, mpTouch does the contact
   if (mp && mp.racing) mpTouch(dt);
   if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); }
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);

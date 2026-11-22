@@ -4,28 +4,30 @@
 // own car and sends where it is 30 times a second. Players send that straight to each other where they can (a direct
 // link, set up with the 'sig' messages below); the server passes it on only for pairs with no direct link.
 //
-// To the server:  { t: 'team', team } · host only: { t: 'setup', circuit, laps } { t: 'start' } { t: 'lobby' }
+// To the server:  { t: 'team', team } · host only: { t: 'setup', circuit, laps, bots } { t: 'start' } { t: 'lobby' }
+//                 host only, for the AI cars its browser drives: { t: 'bots', l: [[number, report]], to? } { t: 'finish', b, time }
 //                 { t: 'sig', to, d } (passed to that player as { t: 'sig', from, d }: how two players set up a direct link)
 //                 { t: 'pose', p: [numbers], to?: [ids] } · { t: 'finish', time } · { t: 'ping', c, ms } (answered with the server's clock)
-// From the server: { t: 'hello', id, now, ...room } · { t: 'room', ...room } · { t: 'start', at, grid, circuit, laps }
+// From the server: { t: 'hello', id, now, ...room } · { t: 'room', ...room } · { t: 'start', at, grid, circuit, laps, driver }
+//                 { t: 'bots', id, l }
 //                 { t: 'pose', id, p } · { t: 'finish', id, time } · { t: 'pong', c, now, pings: [[id, ms]] } · { t: 'bye', why }
-// room = { room, host, state: 'lobby' | 'race', circuit, laps, players: [{ id, name, team }] }
+// room = { room, host, state: 'lobby' | 'race', circuit, laps, bots (how many AI cars), players: [{ id, name, team }] }
 import { WebSocketServer } from 'ws';
 
-const MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAPS = [1, 3, 5, 10], LEAD = 9000; // LEAD = ms from "start" to the lights going out
+const MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAPS = [1, 3, 5, 10], BOTS = [0, 3, 5, 10], LEAD = 9000; // LEAD = ms from "start" to the lights going out
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
 
 export function makeRooms() {
   const rooms = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
-  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
+  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
   const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but && p.ws.readyState === 1) p.ws.send(s); };
   const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[Math.floor(Math.random() * LETTERS.length)]; if (!rooms.has(c)) return c; } };
 
   function join(ws, q) {
     let code = String(q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
-    if (!code) { code = newCode(); rooms.set(code, { code, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: 'monza', laps: 3 }); }
+    if (!code) { code = newCode(); rooms.set(code, { code, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: 'monza', laps: 3, bots: 0, botDone: new Set() }); }
     const R = rooms.get(code), bye = why => { send(ws, { t: 'bye', why }); ws.close(); };
     if (!R) return bye('There is no room with that code.');
     if (R.players.size >= MAX) return bye('That room is full.');
@@ -48,11 +50,17 @@ export function makeRooms() {
       }
       else if (m.t === 'sig') { const p = R.players.get(m.to); if (p && p.id !== id && m.d && typeof m.d === 'object') send(p.ws, { t: 'sig', from: id, d: m.d }); } // two players setting up their direct link
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all(R, { t: 'room', ...info(R) }); }
-      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; all(R, { t: 'room', ...info(R) }); }
+      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'start' && host && R.state === 'lobby') {
-        R.state = 'race'; for (const p of R.players.values()) p.done = 0;
-        const grid = [...R.players.keys()]; for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; } // a drawn grid
-        all(R, { t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps });
+        R.state = 'race'; for (const p of R.players.values()) p.done = 0; R.botDone.clear();
+        const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); // AI cars are numbers above 100 for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; } // a drawn grid
+        all(R, { t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host }); // driver: whose browser runs the AI cars
+      }
+      else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all(R, { t: 'finish', id: m.b, time: +m.time }, id); } } // an AI car has finished
+      else if (m.t === 'bots') { // the AI cars, from the host whose browser drives them: passed on like its own car's reports
+        if (!host || R.state !== 'race' || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + R.bots && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite))) return;
+        if (!Array.isArray(m.to)) return all(R, { t: 'bots', id, l: m.l }, id);
+        const s = JSON.stringify({ t: 'bots', id, l: m.l }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); }
       }
       else if (m.t === 'finish' && R.state === 'race' && !me.done && m.time > 0 && m.time < 36000) { me.done = +m.time; all(R, { t: 'finish', id, time: me.done }); }
       else if (m.t === 'lobby' && host && R.state === 'race') { R.state = 'lobby'; all(R, { t: 'room', ...info(R) }); }

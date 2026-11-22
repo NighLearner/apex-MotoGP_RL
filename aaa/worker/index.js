@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { makeGoogleCheck } from '../server/google.mjs';
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
-const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, LAPS = [1, 3, 5, 10], LEAD = 9000;
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, LAPS = [1, 3, 5, 10], BOTS = [0, 3, 5, 10], LEAD = 9000;
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const hash = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s))));
 const newKey = () => hex(crypto.getRandomValues(new Uint8Array(24)));
@@ -98,9 +98,9 @@ export class Room extends DurableObject {
   }
   join(ws, q, fresh) {
     const bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
-    if (fresh) this.R = { code: q.get('room'), players: new Map(), host: 0, next: 1, state: 'lobby', circuit: 'monza', laps: 3 };
+    if (fresh) this.R = { code: q.get('room'), players: new Map(), host: 0, next: 1, state: 'lobby', circuit: 'monza', laps: 3, bots: 0, botDone: new Set() };
     const R = this.R; if (!R) return bye('There is no room with that code.');
-    const info = () => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
+    const info = () => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
     const all = (m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but) send(p.ws, s); };
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
     if (R.players.size >= MAX) return bye('That room is full.');
@@ -124,11 +124,17 @@ export class Room extends DurableObject {
         send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });
       }
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all({ t: 'room', ...info() }); }
-      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; all({ t: 'room', ...info() }); }
+      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all({ t: 'room', ...info() }); }
       else if (m.t === 'start' && host && R.state === 'lobby') {
-        R.state = 'race'; for (const p of R.players.values()) p.done = 0;
-        const grid = [...R.players.keys()]; for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
-        all({ t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps });
+        R.state = 'race'; for (const p of R.players.values()) p.done = 0; R.botDone.clear();
+        const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
+        all({ t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host });
+      }
+      else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all({ t: 'finish', id: m.b, time: +m.time }, id); } }
+      else if (m.t === 'bots') {
+        if (!host || R.state !== 'race' || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + R.bots && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite))) return;
+        if (!Array.isArray(m.to)) return all({ t: 'bots', id, l: m.l }, id);
+        const s = JSON.stringify({ t: 'bots', id, l: m.l }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id) send(p.ws, s); }
       }
       else if (m.t === 'finish' && R.state === 'race' && !me.done && m.time > 0 && m.time < 36000) { me.done = +m.time; all({ t: 'finish', id, time: me.done }); }
       else if (m.t === 'lobby' && host && R.state === 'race') { R.state = 'lobby'; all({ t: 'room', ...info() }); }
