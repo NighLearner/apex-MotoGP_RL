@@ -52,23 +52,26 @@
       <h3 id="cName"></h3>
       <p id="cPlace"></p>
       <dl id="cFacts"></dl>
-    </div>
-    <div id="raceOpts">
-      <nav class="list tight" id="optList">
-        <button data-opt="team"><b>Team</b><span id="optTeam"></span></button>
-        <button data-opt="line"><b>Driving line</b><span id="optLine"></span></button>
-        <button data-opt="ghost"><b>Ghost car</b><span id="optGhost"></span></button>
-        <button data-opt="auto"><b>Auto drive</b><span id="optAuto"></span></button>
-        <button data-opt="rivals"><b>Opponents</b><span id="optRivals"></span></button>
-        <button data-opt="collisions" disabled><b>Contact between cars</b><span>Off for now: cars pass through each other</span></button>
-        <button data-opt="damage" disabled><b>Damage</b><span>Off</span></button>
-      </nav>
-      <button id="startRace" class="primary">Start session</button>
+      <button id="toSetup" class="primary">Continue</button>
     </div>
   </div>
 </section>
 
-<section id="s-team" class="screen" data-back="single">
+<section id="s-setup" class="screen" data-back="single">
+  <h2>Race settings</h2>
+  <p id="setupWhere"></p>
+  <div id="setupWrap">
+  <div id="setupGrid">
+    <button id="startRace" class="tile start"><b>Start event</b><em id="startSub"></em>
+      <svg viewBox="0 0 120 90" aria-hidden="true"><path d="M8 6v80" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M12 10c18-10 34 10 54 0s28-4 46 0v48c-18-4-28-10-46 0s-36-10-54 0z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 10c9-5 18-2.500 27 1v24c-9-3.500-18-6-27-1zM39 35c9 3.500 18 4 27-1v24c-9 5-18 4.500-27 1zM66 10c9-5 18-3 23-1.500v24c-5-1.500-14-3.500-23 1.500zM89 32.500c8 0 16 1.500 23 1.500v24c-7-1.500-15-4-23-4z" fill="currentColor"/></svg>
+    </button>
+    <nav id="setupTiles" class="tiles"></nav>
+  </div>
+  <div class="scrollbar"><i></i></div>
+  </div>
+</section>
+
+<section id="s-team" class="screen" data-back="setup">
   <h2>Team select</h2>
   <div id="teamHead">
     <img id="teamLogo" alt="">
@@ -91,13 +94,17 @@
 
 <section id="s-settings" class="screen panel" data-back="menu">
   <h2>Settings</h2>
-  <nav class="list tight" id="settingsList">
-    <button data-set="sound"><b>Sound</b><span id="setSound"></span></button>
-    <button data-set="camera"><b>Camera</b><span id="setCamera"></span></button>
-  </nav>
+  <nav id="settingsTiles" class="tiles two"></nav>
+  <h3 class="sub">Keyboard</h3>
   <dl class="keys">
     <dt>W or ↑</dt><dd>Throttle</dd><dt>S or ↓</dt><dd>Brake, and reverse when stopped</dd><dt>A D or ← →</dt><dd>Steer</dd>
     <dt>C</dt><dd>Next camera</dd><dt>L</dt><dd>Driving line on or off</dd><dt>P</dt><dd>Auto drive on or off (the car drives itself; laps do not count)</dd><dt>R</dt><dd>Back on track (the lap will not count)</dd><dt>M</dt><dd>Sound on or off</dd><dt>F</dt><dd>Show frames per second</dd><dt>Esc</dt><dd>Pause</dd>
+  </dl>
+  <h3 class="sub">Controller</h3>
+  <dl class="keys">
+    <dt>Right trigger</dt><dd>Throttle</dd><dt>Left trigger</dt><dd>Brake, and reverse when stopped</dd><dt>Left stick</dt><dd>Steer</dd>
+    <dt>Y / Triangle</dt><dd>Next camera</dd><dt>X / Square</dt><dd>Driving line on or off</dd><dt>Back / Share</dt><dd>Back on track (the lap will not count)</dd><dt>Start / Options</dt><dd>Pause</dd>
+    <dt>In menus</dt><dd>D-pad or left stick to move, A / Cross to select, B / Circle to go back</dd>
   </dl>
 </section>
 

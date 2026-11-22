@@ -169,37 +169,39 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'single', 'team', 'board', 'settings', 'intro', 'pause', 'results'];
+const SCREENS = ['title', 'menu', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'results'];
 let state = 'boot';
-const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', single: '↑ ↓ ← → choose · Enter select · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
+const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
 function show(name) {
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('lights').classList.toggle('hidden', name !== 'grid');
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : 'side';
-  $('hints').textContent = HINTS[name] || '';
+  $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || '';
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || el.querySelector('button:not([disabled])')); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
 const focusables = () => [...document.querySelectorAll('.screen.on button:not([disabled])')];
+// Move to the nearest button in the given direction, judged by where the buttons are on the screen (lists, rows and grids alike).
 function moveFocus(dx, dy) {
-  const list = focusables(), cur = document.activeElement, i = list.indexOf(cur); if (!list.length) return;
-  if (i < 0) return list[0].focus();
-  if (dx) { // jump to the nearest button in the column to that side
-    const r = cur.getBoundingClientRect(); let best = null, bd = 1e9;
-    for (const b of list) { const q = b.getBoundingClientRect(), gap = dx > 0 ? q.left - r.right : r.left - q.right; if (gap < -4) continue; const d = gap * 3 + Math.abs(q.top - r.top); if (b !== cur && d < bd) { bd = d; best = b; } }
-    if (best) best.focus(); return;
+  const list = focusables(), cur = document.activeElement; if (!list.length) return;
+  if (!list.includes(cur)) return list[0].focus();
+  const r = cur.getBoundingClientRect(); let best = null, bd = 1e9;
+  for (const b of list) {
+    if (b === cur) continue; const q = b.getBoundingClientRect();
+    const gap = dx > 0 ? q.left - r.right : dx < 0 ? r.left - q.right : dy > 0 ? q.top - r.bottom : r.top - q.bottom; if (gap < -4) continue;
+    const side = dx ? Math.max(0, q.top - r.bottom, r.top - q.bottom) * 3 + Math.abs(q.top - r.top) * 0.3 : Math.max(0, q.left - r.right, r.left - q.right) * 3 + Math.abs(q.left - r.left) * 0.3;
+    if (gap + side < bd) { bd = gap + side; best = b; }
   }
-  const col = list.filter(b => b.parentElement === cur.parentElement), j = col.indexOf(cur);
-  if (col[j + dy]) col[j + dy].focus(); else { const n = list[i + dy]; if (n) n.focus(); }
+  if (best) { best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 }
 
 // main menu
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); };
 
 // single player: circuit and options
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10) };
-const RACE_LAPS = 3, RIVAL_COUNTS = [0, 5, 10];
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3) };
+const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10];
 const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
 let carId = TEAMS.includes(Q.get('car') || settings.get('car', 'ferrari')) ? (Q.get('car') || settings.get('car', 'ferrari')) : 'ferrari';
@@ -258,9 +260,44 @@ async function confirmTeam(id) {
 function closeTeam() {
   clearTimeout(teamTimer); teamSeq++; studio.leave();
   if (teamView && teamView !== view) teamView.root.removeFromParent(); teamView = null;
-  S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene; toGrid(); optText(); show('single'); $('optList').querySelector('[data-opt=team]').focus();
+  S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene; toGrid(); optText(); show('setup'); $('setupTiles').querySelector('[data-tile=team]').focus();
 }
-const optText = () => { $('optRivals').textContent = opts.rivals ? `${opts.rivals} cars, ${RACE_LAPS} laps` : 'Off: alone against the clock'; $('optTeam').textContent = teamName(carId); $('optGhost').textContent = opts.ghost ? 'Your best lap' : 'Off'; $('optLine').textContent = opts.line ? 'On' : 'Off'; $('optAuto').textContent = auto ? 'On: the car drives itself' : 'Off'; };
+// The options, shown as tiles (race settings before a session, and Settings on the main menu). Enter on a tile changes it.
+const next = (list, v) => list[(list.indexOf(v) + 1) % list.length], flip = k => { opts[k] = !opts[k]; settings.set(k, opts[k]); };
+const ICON = { // drawn on a 24 x 24 grid
+  team: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.500"/><path d="M12 14.500V21M9.700 11 3.500 9M14.300 11l6.200-2"/>',
+  rivals: '<rect x="3" y="3" width="7" height="11" rx="2"/><rect x="14" y="6" width="7" height="11" rx="2"/><rect x="6" y="16" width="7" height="6" rx="2"/>',
+  laps: '<path d="M5 3v18M5 4h13l-3 4.500 3 4.500H5"/>',
+  line: '<path d="M4 20c0-9 4-12 8-12s6-2 8-5" stroke-dasharray="3 3"/>',
+  ghost: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.300-2-2.400 2-2.300-2-2.300 2-2.400-2z"/><circle cx="9.500" cy="11" r="1"/><circle cx="14.500" cy="11" r="1"/>',
+  auto: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+  camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3z"/>',
+  sound: '<path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M18.800 6.500a7.500 7.500 0 0 1 0 11"/>',
+  contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>'
+};
+const TILES = {
+  team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
+  rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
+  laps: { name: 'Race length', value: () => opts.laps + ' laps', help: 'How long a race against opponents lasts.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); } },
+  line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
+  ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
+  auto: { name: 'Auto drive', value: () => auto ? 'On' : 'Off', help: 'The car drives itself. Laps driven this way do not count.', go: () => { auto = !auto; } },
+  camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
+  sound: { name: 'Sound', value: () => soundOn ? 'On' : 'Off', help: 'Engine sound and the start beeps.', go: () => toggleSound() },
+  contact: { name: 'Contact between cars', value: () => 'Off', help: 'Cars pass through each other for now.', locked: true }
+};
+function drawTiles(holder, ids) {
+  holder.innerHTML = ids.map(id => { const t = TILES[id]; return `<button class="tile" data-tile="${id}"${t.locked ? ' disabled' : ''}><b>${t.name}</b><em></em><p>${t.help}</p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id]}</svg></button>`; }).join('');
+  holder.onclick = e => { const b = e.target.closest('.tile'); if (!b || b.disabled) return; TILES[b.dataset.tile].go(); optText(); };
+}
+// write every tile's current value (and the Start tile's line) again
+const optText = () => {
+  for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
+  $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents` : 'Alone against the clock';
+};
+drawTiles($('setupTiles'), ['team', 'rivals', 'laps', 'line', 'ghost', 'auto', 'camera', 'sound', 'contact']);
+drawTiles($('settingsTiles'), ['sound', 'camera', 'line']);
+function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
   holder.innerHTML = '';
@@ -271,8 +308,8 @@ function circuitButtons(holder, onPick) {
   }
 }
 function openSingle() {
-  pick = S.c; circuitButtons($('circuitList'), pickCircuit); $('circuitList').dataset.enter = 'startRace';
-  optText(); showCircuit(pick); show('single');
+  pick = S.c; circuitButtons($('circuitList'), pickCircuit); $('circuitList').dataset.enter = 'toSetup';
+  showCircuit(pick); show('single');
 }
 async function showCircuit(c) {
   await circuitDef(c);
@@ -293,8 +330,8 @@ async function swapCircuit(c) {
   if (busy) return; busy = true; loader.open(c.name || c.id, [c.city, c.country].filter(Boolean).join(', ') || 'Building the circuit');
   try { await wait(60); loader.stage(20, 'Building the circuit'); await wait(30); await openSession(c); await loader.settle(); settings.set('circuit', c.id); } finally { busy = false; loader.close(); }
 }
-$('optList').onclick = e => { const b = e.target.closest('button'), k = b && b.dataset.opt; if (k === 'team') { openTeam(); return; } if (k === 'rivals') { opts.rivals = RIVAL_COUNTS[(RIVAL_COUNTS.indexOf(opts.rivals) + 1) % RIVAL_COUNTS.length]; settings.set('rivals', opts.rivals); optText(); return; } if (k === 'ghost' || k === 'line') { opts[k] = !opts[k]; settings.set(k, opts[k]); optText(); } else if (k === 'auto') { auto = !auto; optText(); } };
-$('startRace').onclick = async () => { if (busy) return; if (pick !== S.c) await swapCircuit(pick); await setupRivals(); startIntro(); };
+$('toSetup').onclick = async () => { if (busy) return; if (pick !== S.c) await swapCircuit(pick); openSetup(); };
+$('startRace').onclick = async () => { if (busy) return; await setupRivals(); startIntro(); };
 
 // ── the other cars in a race (rivals.js): one per other team, in the order of TEAMS ──
 async function setupRivals() {
@@ -311,7 +348,7 @@ async function setupRivals() {
       r.view = views[k]; r.team = teamOf(r.id); r.R = Object.create(r.car); S.world.scene.add(r.view.root);
       r.dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); r.dot.setAttribute('r', 3.6); r.dot.setAttribute('fill', r.team.colour); $('miniRivals').append(r.dot);
     });
-    rv.key = ids.join(); rv.laps = RACE_LAPS; S.rivals = rv; toGrid();
+    rv.key = ids.join(); rv.laps = opts.laps; S.rivals = rv; toGrid();
     await loader.settle(); loader.release();
   } finally { busy = false; loader.close(); }
 }
@@ -326,7 +363,7 @@ const who = t => (t.driver || t.name).toUpperCase();
 // The tower top left, as in the official game: the two cars ahead, the player, the two behind, with each one's gap to the player.
 function drawTower() {
   const st = standings(), me = st.findIndex(e => e.me), n = st.length, from = clamp(me - 2, 0, Math.max(0, n - 5));
-  $('posT').textContent = `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(race.crossings, 1, RACE_LAPS)}</b> / ${RACE_LAPS}`;
+  $('posT').textContent = `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(race.crossings, 1, opts.laps)}</b> / ${opts.laps}`;
   // each row's time behind the leader, as on a timing screen
   $('towerRows').innerHTML = st.slice(from, from + 5).map((e, k) => { const gap = (st[0].dist - e.dist) / Math.max(20, e.v);
     return `<li${e.me ? ' class="me"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e.team)}</b>${state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
@@ -335,7 +372,7 @@ function finishRace() {
   race.finish = raceT; const st = standings(), me = st.findIndex(e => e.me), first = st[0], ord = ['1st', '2nd', '3rd'];
   $('resultsLine').textContent = `You finished ${ord[me] || (me + 1) + 'th'} of ${st.length} at ${S.c.name || S.c.id}`;
   $('resultsTable').innerHTML = '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Time</th></tr>' + st.map((e, k) =>
-    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${e.team.driver || e.team.name}${e.me ? ' (you)' : ''}</td><td>${e.team.name}</td><td>${k === 0 ? fmtLap(first.finish) : '+' + (e.finish ? e.finish - first.finish : Math.max(0, raceT - first.finish) + (RACE_LAPS * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3)}</td></tr>`).join('') + '</table>';
+    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${e.team.driver || e.team.name}${e.me ? ' (you)' : ''}</td><td>${e.team.name}</td><td>${k === 0 ? fmtLap(first.finish) : '+' + (e.finish ? e.finish - first.finish : Math.max(0, raceT - first.finish) + (opts.laps * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3)}</td></tr>`).join('') + '</table>';
   for (const k in keys) keys[k] = false; audio.quiet(); show('results');
 }
 $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'again') startIntro(); else { toGrid(); show('menu'); } };
@@ -351,8 +388,7 @@ function drawBoard(c) {
 
 // settings
 let CAMS = Object.keys(CAM_NAMES).map(id => ({ id, name: CAM_NAMES[id] })), camIdx = 0, soundOn = settings.get('sound', true) && !Q.has('mute');
-function openSettings() { $('setSound').textContent = soundOn ? 'On' : 'Off'; $('setCamera').textContent = CAMS[camIdx].name; show('settings'); }
-$('settingsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.set === 'sound') toggleSound(); else nextCamera(); openSettings(); b.focus(); };
+function openSettings() { optText(); show('settings'); }
 function toggleSound() { soundOn = !soundOn; settings.set('sound', soundOn); audio.setOn(soundOn); }
 let camToastT = 0;
 function nextCamera() { camIdx = (camIdx + 1) % CAMS.length; settings.set('camera', CAMS[camIdx].id); $('camName').textContent = CAMS[camIdx].name; $('camName').classList.add('on'); camToastT = performance.now() + 1400; camSnap = true; }
@@ -411,7 +447,7 @@ function simStep(dt) {
   if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
     if (lapStart >= 0) lapDone(raceT - lapStart);
     lapStart = raceT; lapValid = true; $('flag').classList.add('hidden'); S.ghost.begin();
-    if (race && ++race.crossings === RACE_LAPS + 1) finishRace();
+    if (race && ++race.crossings === opts.laps + 1) finishRace();
   }
 }
 const gp = {};
@@ -439,26 +475,58 @@ function hud(now) {
 }
 
 // ── keys ──
-addEventListener('keydown', e => {
-  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-  if (e.repeat && (state === 'drive' || state === 'grid')) return;
+// One place for every key, whether it came from the keyboard or from a controller button standing in for it.
+// e = the keyboard event (absent for a controller).
+function key(code, e) {
   if (state === 'drive' || state === 'grid') {
-    keys[e.code] = true;
-    if (e.code === 'KeyC') nextCamera();
-    if (e.code === 'KeyM') toggleSound();
-    if (e.code === 'KeyL') { opts.line = !opts.line; settings.set('line', opts.line); }
-    if (e.code === 'KeyP') auto = !auto;
-    if (e.code === 'KeyF') { showFps = !showFps; $('fps').textContent = ''; }
-    if (e.code === 'KeyR' && state === 'drive') { S.tc.place(S.car.s, 0); if (lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); } }
-    if (e.code === 'Escape') { for (const k in keys) keys[k] = false; audio.quiet(); pausedFrom = state; show('pause'); }
+    if (e) keys[code] = true;
+    if (code === 'KeyC') nextCamera();
+    if (code === 'KeyM') toggleSound();
+    if (code === 'KeyL') { opts.line = !opts.line; settings.set('line', opts.line); }
+    if (code === 'KeyP') auto = !auto;
+    if (code === 'KeyF') { showFps = !showFps; $('fps').textContent = ''; }
+    if (code === 'KeyR' && state === 'drive') { S.tc.place(S.car.s, 0); if (lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); } }
+    if (code === 'Escape') { for (const k in keys) keys[k] = false; audio.quiet(); pausedFrom = state; show('pause'); }
     return;
   }
   // preventDefault: otherwise the same key press also presses whichever button the next screen focuses
-  if (state === 'title') { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); $('titleGo').click(); } return; }
-  if (state === 'intro') { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') { e.preventDefault(); startGrid(); } return; }
-  if (e.code === 'ArrowDown') moveFocus(0, 1); else if (e.code === 'ArrowUp') moveFocus(0, -1); else if (e.code === 'ArrowRight') moveFocus(1, 0); else if (e.code === 'ArrowLeft') moveFocus(-1, 0);
-  else if (e.code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = $('s-' + state).dataset.back; if (back) show(back); } }
+  if (state === 'title') { if (code === 'Enter' || code === 'Space') { e && e.preventDefault(); $('titleGo').click(); } return; }
+  if (state === 'intro') { if (code === 'Enter' || code === 'Space' || code === 'Escape') { e && e.preventDefault(); startGrid(); } return; }
+  if (code === 'ArrowDown') moveFocus(0, 1); else if (code === 'ArrowUp') moveFocus(0, -1); else if (code === 'ArrowRight') moveFocus(1, 0); else if (code === 'ArrowLeft') moveFocus(-1, 0);
+  else if (code === 'Enter' && !e) { const b = document.activeElement; if (b && b.tagName === 'BUTTON' && b.closest('.screen.on')) b.click(); else moveFocus(0, 1); } // a keyboard's Enter presses the button by itself
+  else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = $('s-' + state).dataset.back; if (back) show(back); } }
+}
+addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.repeat && (state === 'drive' || state === 'grid')) return;
+  usePad(false); key(e.code, e);
 });
+
+// ── controller ──
+// Menus: d-pad or left stick moves, A selects, B goes back, Start pauses and resumes.
+// Driving: left stick steers, the triggers are throttle and brake (read in input()), Y camera, X driving line, Back puts the
+// car on the track, Start pauses. Button numbers are the browser's standard layout, the same on Xbox and PlayStation pads.
+const pad = { was: [], dir: '', dirT: 0, used: false };
+const PAD_HINTS = { title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select' };
+function usePad(on) {
+  if (pad.used === on) return; pad.used = on;
+  $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = on ? 'Press Ⓐ to start' : 'Press Enter to start';
+}
+function pollPad(now) {
+  const p = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected !== false) : null; if (!p) return;
+  const down = i => !!(p.buttons[i] && p.buttons[i].pressed), hit = i => down(i) && !pad.was[i], ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+  if (state === 'drive' || state === 'grid') {
+    if (hit(9)) key('Escape'); if (hit(3)) key('KeyC'); if (hit(2)) key('KeyL'); if (hit(8)) key('KeyR');
+    if (Math.abs(ax) > 0.3 || down(7) || down(6)) usePad(true);
+  } else {
+    const dir = down(12) || ay < -0.6 ? 'ArrowUp' : down(13) || ay > 0.6 ? 'ArrowDown' : down(14) || ax < -0.6 ? 'ArrowLeft' : down(15) || ax > 0.6 ? 'ArrowRight' : '';
+    if (dir && (dir !== pad.dir || now > pad.dirT)) { pad.dirT = now + (dir !== pad.dir ? 380 : 140); usePad(true); key(dir); } // held: again after a pause, then steadily
+    pad.dir = dir;
+    if (hit(0)) { usePad(true); key('Enter'); } else if (hit(1)) { usePad(true); key('Escape'); } else if (hit(9)) { usePad(true); key(state === 'pause' ? 'Escape' : 'Enter'); }
+  }
+  for (let i = 0; i < p.buttons.length; i++) pad.was[i] = down(i);
+}
+addEventListener('gamepadconnected', () => usePad(true));
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let pausedFrom = 'drive';
@@ -506,6 +574,7 @@ function watchFrames(now, gap) {
 }
 let showFps = Q.has('fps'), worst = 0, prevNow = performance.now();
 function frame(now) {
+  pollPad(now);
   view.driver?.showHelmet(!(state === 'drive' && CAMS[camIdx].id === 'cockpit')); // the cockpit camera sits at the driver's eyes, inside his helmet
   watchFrames(now, now - last);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
