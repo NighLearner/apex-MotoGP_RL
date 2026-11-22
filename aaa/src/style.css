@@ -233,6 +233,8 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 .field input::placeholder{color:rgba(244,243,239,.4);font-weight:500}
 .field .primary{align-self:auto;flex:0 0 auto;font-size:16px;padding:11px 18px}
 #handleMsg{min-height:1.4em;color:var(--yellow)}
+#gBox{margin:0 0 1vh}#gBox .note{margin:10px 0 0;max-width:46ch}#gBtn,#gBtn2{min-height:44px;color-scheme:light}
+#gLink{margin:0 0 2.4vh}#gLink .note{margin:0 0 10px}#gLinked{margin:0 0 2.4vh}#linkMsg:empty{display:none}
 #codeBox{margin:0 0 3vh;padding:14px 18px;width:min(520px,80vw);box-sizing:border-box;background:rgba(14,14,20,.82);border-left:4px solid var(--yellow);border-radius:0 9px 9px 0}
 #codeBox p{margin:0 0 8px;font-size:14px;line-height:1.45}
 #accCode{font-size:30px;font-weight:900;font-stretch:112%;letter-spacing:.06em;user-select:all}

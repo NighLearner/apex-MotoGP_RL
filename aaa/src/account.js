@@ -8,14 +8,21 @@ const call = async (path, data) => {
   return out;
 };
 const keep = a => { try { localStorage.setItem(SLOT, JSON.stringify(a)); } catch { /* private window: the handle lasts until the tab closes */ } held = a; return a; };
-let held = null; try { held = JSON.parse(localStorage.getItem(SLOT)); } catch { held = null; }
+let held = null, cfg = null; try { held = JSON.parse(localStorage.getItem(SLOT)); } catch { held = null; }
 
 export const account = {
   get me() { return held && held.handle && held.key ? held : null; },
   // claim a new handle: resolves to { handle, code }; the code is shown to the player once
   async claim(handle) { const r = await call('claim', { handle }); keep({ handle: r.handle, key: r.key }); return r; },
+  // what the server offers: { google } = the Google client ID, '' when Google sign-in is not set up
+  config: () => cfg || (cfg = call('config').catch(() => ({ google: '' }))),
+  // Sign in with Google. credential = what Google's button hands back. Resolves to { handle } when signed in, or to
+  // { needHandle: true } when this Google account has no handle yet: call again with the handle the player chooses.
+  async google(credential, handle) { const r = await call('google', { credential, handle }); if (r.handle) keep({ handle: r.handle, key: r.key, linked: true }); return r; },
+  // tie the handle this browser is signed in with to a Google account, so it can be used on another device without its code
+  async link(credential) { const a = this.me, r = await call('google', { credential, handle: a.handle, key: a.key }); return keep({ ...a, linked: true }); },
   // use a handle claimed earlier, with the code it came with
-  async signIn(handle, code) { const r = await call('login', { handle, code }); return keep({ handle: r.handle, key: r.key }); },
+  async signIn(handle, code) { const r = await call('login', { handle, code }); return keep({ handle: r.handle, key: r.key, linked: !!r.linked }); },
   signOut() { try { localStorage.removeItem(SLOT); } catch { /* nothing kept */ } held = null; },
   // send a lap; resolves to { place, of, best } or null when not signed in or the board cannot be reached
   async lap(circuit, team, time) { const a = this.me; if (!a) return null; try { return await call('lap', { handle: a.handle, key: a.key, circuit, team, time }); } catch { return null; } },

@@ -5,6 +5,12 @@
 //   POST /api/login  { handle, code }                   -> { handle, key }         use a handle on another device
 //   POST /api/lap    { handle, key, circuit, team, time } -> { place, of, best }   keeps a player's best lap per circuit
 //   GET  /api/board?circuit=monza                       -> { laps: [{ handle, team, time, at }], of }
+//   GET  /api/config                                    -> { google }              the Google client ID, '' when not set up
+//   POST /api/google { credential }                     -> { handle, key } for a Google account that has a handle,
+//                                                          else { needHandle: true }
+//   POST /api/google { credential, handle }             -> { handle, key }         claim a handle with a Google account
+//   POST /api/google { credential, handle, key }        -> { handle, key, linked } tie a handle already owned to a Google account
+// credential = what Google's sign-in button hands the browser (checked in server/google.mjs).
 //
 // A handle is 3 to 16 letters, digits or underscores; capitals are kept for show but two handles that differ only in
 // capitals are the same handle. key = what a browser holds to prove a handle is its own. code = shown once when the handle
@@ -18,7 +24,8 @@ const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const code = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.randomBytes(10); let s = ''; for (let i = 0; i < 10; i++) s += A[b[i] % A.length] + (i === 4 ? '-' : ''); return s; };
 
-export function makeBoard(file) {
+// google = { clientId, check } or nothing: check(credential) resolves to the Google account number or throws
+export function makeBoard(file, google) {
   let db = { users: {}, laps: {} };
   try { db = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first run: empty */ }
   let timer = null;
@@ -38,9 +45,28 @@ export function makeBoard(file) {
         const c = url.searchParams.get('circuit') || ''; if (!SLUG.test(c)) return send(res, 400, { error: 'Unknown circuit' });
         const all = board(c); return send(res, 200, { laps: all.slice(0, TOP), of: all.length });
       }
+      if (req.method === 'GET' && url.pathname === '/config') return send(res, 200, { google: google ? google.clientId : '' });
       if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
       if (tooMany(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
-      const b = await body(req), name = String(b.handle || '').trim(), id = name.toLowerCase(), u = db.users[id];
+      const b = await body(req);
+      if (url.pathname === '/google') {
+        if (!google) return send(res, 404, { error: 'Google sign-in is not set up.' });
+        let gid; try { gid = hash('google:' + await google.check(b.credential)); } catch { return send(res, 403, { error: 'Google did not confirm that sign-in. Try again.' }); }
+        const mine = Object.values(db.users).find(x => x.google === gid), newKey = x => { const key = crypto.randomBytes(24).toString('hex'); x.keys = [...x.keys, hash(key)].slice(-MAX_KEYS); save(); return key; };
+        const want = String(b.handle || '').trim(), had = db.users[want.toLowerCase()];
+        if (b.key) { // signed in with a handle already: tie it to this Google account
+          if (!owns(had, b.key)) return send(res, 403, { error: 'Sign in again.' });
+          if (mine && mine !== had) return send(res, 409, { error: 'That Google account already has the handle ' + mine.handle + '.' });
+          had.google = gid; save(); return send(res, 200, { handle: had.handle, key: b.key, linked: true });
+        }
+        if (mine) return send(res, 200, { handle: mine.handle, key: newKey(mine), linked: true });
+        if (!want) return send(res, 200, { needHandle: true });
+        if (!HANDLE.test(want)) return send(res, 400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
+        if (had) return send(res, 409, { error: 'That handle is taken.' });
+        const u = db.users[want.toLowerCase()] = { handle: want, keys: [], code: null, google: gid, at: new Date().toISOString() };
+        return send(res, 200, { handle: want, key: newKey(u), linked: true });
+      }
+      const name = String(b.handle || '').trim(), id = name.toLowerCase(), u = db.users[id];
       if (!HANDLE.test(name)) return send(res, 400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
       if (url.pathname === '/claim') {
         if (u) return send(res, 409, { error: 'That handle is taken.' });
@@ -51,7 +77,7 @@ export function makeBoard(file) {
       if (url.pathname === '/login') {
         if (!u || u.code !== hash(String(b.code || '').trim().toUpperCase())) return send(res, 403, { error: 'That handle and code do not match.' });
         const key = crypto.randomBytes(24).toString('hex'); u.keys = [...u.keys, hash(key)].slice(-MAX_KEYS); save();
-        return send(res, 200, { handle: u.handle, key });
+        return send(res, 200, { handle: u.handle, key, linked: !!u.google });
       }
       if (url.pathname === '/lap') {
         if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });

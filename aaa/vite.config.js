@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { defineConfig } from 'vite';
 import { makeBoard } from './server/board.mjs';
+import { makeGoogleCheck } from './server/google.mjs';
 import { makeRooms } from './server/rooms.mjs';
 
 // The game reports its frame times here every few seconds, from whichever machine is playing, and they are appended to
@@ -32,7 +33,10 @@ const sizes = () => ({
 });
 
 // Handles and the shared leaderboard (server/board.mjs), kept in tools/server-data/board.json on this machine.
-const board = () => { const api = makeBoard('tools/server-data/board.json'); return { name: 'apex-board', configureServer(s) { s.middlewares.use('/api', api); }, configurePreviewServer(s) { s.middlewares.use('/api', api); } }; };
+// Sign in with Google is on when a client ID is given: GOOGLE_CLIENT_ID in the environment, or { "googleClientId": "..." }
+// in tools/server-data/config.json. The ID is public; there is no secret to keep.
+const googleId = () => { if (process.env.GOOGLE_CLIENT_ID) return process.env.GOOGLE_CLIENT_ID; try { return JSON.parse(fs.readFileSync('tools/server-data/config.json', 'utf8')).googleClientId || ''; } catch { return ''; } };
+const board = () => { const id = googleId(), api = makeBoard('tools/server-data/board.json', id ? { clientId: id, check: makeGoogleCheck(id) } : null); return { name: 'apex-board', configureServer(s) { s.middlewares.use('/api', api); }, configurePreviewServer(s) { s.middlewares.use('/api', api); } }; };
 
 // Multiplayer rooms (server/rooms.mjs), on the same server at /mp.
 const rooms = () => { const attach = makeRooms(); return { name: 'apex-rooms', configureServer(s) { attach(s.httpServer); }, configurePreviewServer(s) { attach(s.httpServer); } }; };

@@ -204,13 +204,41 @@ $('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) ret
 // ── the player's handle (account.js) ──
 const menuPlayer = () => { $('menuPlayer').textContent = account.me ? 'Signed in as ' + account.me.handle : 'Choose a handle for the leaderboards'; };
 function openAccount(code) {
-  const me = account.me; $('accOut').classList.toggle('hidden', !!me); $('accIn').classList.toggle('hidden', !me); $('handleMsg').textContent = '';
-  if (me) { $('accName').textContent = me.handle; $('codeBox').classList.toggle('hidden', !code); $('accCode').textContent = code || ''; }
+  const me = account.me; $('accOut').classList.toggle('hidden', !!me); $('accIn').classList.toggle('hidden', !me); $('handleMsg').textContent = $('linkMsg').textContent = '';
+  if (me) { gCred = null; $('accName').textContent = me.handle; $('codeBox').classList.toggle('hidden', !code); $('accCode').textContent = code || ''; }
+  $('codeRow').classList.toggle('hidden', !!gCred); googleButtons();
   show('account'); (me ? $('accDone') : $('handleIn')).focus();
+}
+// Sign in with Google (server/google.mjs), offered only when the server has a Google client ID.
+// gCred = Google has confirmed the player, who has no handle yet and is now choosing one.
+let gCred = null, gReady = null;
+const loadGoogle = id => gReady || (gReady = new Promise((ok, bad) => {
+  const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+  s.onload = () => { window.google.accounts.id.initialize({ client_id: id, callback: r => onGoogle(r.credential) }); ok(); };
+  s.onerror = () => { gReady = null; bad(new Error('Google could not be reached.')); }; document.head.append(s);
+}));
+async function googleButtons() {
+  const cfg = await account.config(), me = account.me, on = !!cfg.google;
+  $('gBox').classList.toggle('hidden', !on || !!gCred); $('gLink').classList.toggle('hidden', !on || !me || !!me.linked); $('gLinked').classList.toggle('hidden', !(on && me && me.linked));
+  if (!on) return; try { await loadGoogle(cfg.google); } catch { return; }
+  const el = me ? $('gBtn2') : $('gBtn'); if (!el.firstChild) window.google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'rectangular', text: 'continue_with', width: 300 });
+}
+async function onGoogle(credential) {
+  const signedIn = !!account.me;
+  try {
+    if (signedIn) { await account.link(credential); openAccount(); return; }
+    const r = await account.google(credential);
+    if (r.needHandle) { gCred = credential; openAccount(); $('handleMsg').textContent = 'Google sign-in worked. Now choose a handle and press Claim handle.'; }
+    else { sendOldLaps(); openAccount(); menuPlayer(); }
+  } catch (e) { $(signedIn ? 'linkMsg' : 'handleMsg').textContent = e.message; }
 }
 // laps set before the handle was claimed go on the board too
 const sendOldLaps = () => { for (const c of circuits) { const t = bestLap(c.id); if (t) account.lap(c.id, carId, t); } };
-$('handleGo').onclick = async () => { try { const r = await account.claim($('handleIn').value.trim()); sendOldLaps(); openAccount(r.code); } catch (e) { $('handleMsg').textContent = e.message; } };
+$('handleGo').onclick = async () => {
+  const name = $('handleIn').value.trim();
+  try { const r = gCred ? await account.google(gCred, name) : await account.claim(name); sendOldLaps(); openAccount(r.code); }
+  catch (e) { if (gCred && /Google/.test(e.message)) { gCred = null; openAccount(); } $('handleMsg').textContent = e.message; } // Google's confirmation lasts an hour: after that, press its button again
+};
 $('codeGo').onclick = async () => { try { await account.signIn($('handleIn').value.trim(), $('codeIn').value.trim()); sendOldLaps(); openAccount(); } catch (e) { $('handleMsg').textContent = e.message; } };
 $('accDone').onclick = () => show('menu');
 $('accLeave').onclick = () => { account.signOut(); openAccount(); };
