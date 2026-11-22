@@ -93,6 +93,10 @@ export function speedProfile(T, mu, kDown, vmax) {
   return v;
 }
 
+// Where car number k on the starting grid stands (0 = pole): two columns, each car 8 m behind the one ahead of it.
+// s = metres round the lap, d = metres to the left of the road's middle.
+export function gridSlot(T, k) { const side = Math.min(2.6, T.halfW - 1.9); return { s: T.len - 12 - 8 * k, d: k % 2 ? -side : side }; }
+
 // Where a lap crosses over itself (Suzuka), one road has to pass well above the other. The height data usually has them
 // almost level, so the higher one is lifted and the lower one sunk, smoothly over 150 m each way, until there is
 // CLEAR metres between them. T.bridge marks the samples of the upper road that are over the lower road's strip (the

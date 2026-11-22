@@ -8,7 +8,8 @@
   "car": "SF-26",
   "powerUnit": "Ferrari",
   "base": "Maranello, Italy",
-  "firstEntry": "1950"
+  "firstEntry": "1950",
+  "driver": "Hamilton"
  },
  {
   "id": "mclaren",
@@ -19,7 +20,8 @@
   "car": "MCL40",
   "powerUnit": "Mercedes",
   "base": "Woking, United Kingdom",
-  "firstEntry": "1966"
+  "firstEntry": "1966",
+  "driver": "Norris"
  },
  {
   "id": "mercedes",
@@ -30,7 +32,8 @@
   "car": "W17",
   "powerUnit": "Mercedes",
   "base": "Brackley, United Kingdom",
-  "firstEntry": "1970"
+  "firstEntry": "1970",
+  "driver": "Russell"
  },
  {
   "id": "red-bull-racing",
@@ -41,7 +44,8 @@
   "car": "RB22",
   "powerUnit": "Red Bull Ford",
   "base": "Milton Keynes, United Kingdom",
-  "firstEntry": "1997"
+  "firstEntry": "1997",
+  "driver": "Verstappen"
  },
  {
   "id": "aston-martin",
@@ -52,7 +56,8 @@
   "car": "AMR26",
   "powerUnit": "Honda",
   "base": "Silverstone, United Kingdom",
-  "firstEntry": "2018"
+  "firstEntry": "2018",
+  "driver": "Alonso"
  },
  {
   "id": "alpine",
@@ -63,7 +68,8 @@
   "car": "A526",
   "powerUnit": "Mercedes",
   "base": "Enstone, United Kingdom",
-  "firstEntry": "1986"
+  "firstEntry": "1986",
+  "driver": "Gasly"
  },
  {
   "id": "williams",
@@ -74,7 +80,8 @@
   "car": "FW48",
   "powerUnit": "Mercedes",
   "base": "Grove, United Kingdom",
-  "firstEntry": "1978"
+  "firstEntry": "1978",
+  "driver": "Albon"
  },
  {
   "id": "racing-bulls",
@@ -85,7 +92,8 @@
   "car": "VCARB 03",
   "powerUnit": "Red Bull Ford",
   "base": "Faenza, Italy",
-  "firstEntry": "1985"
+  "firstEntry": "1985",
+  "driver": "Lawson"
  },
  {
   "id": "haas",
@@ -96,7 +104,8 @@
   "car": "VF-26",
   "powerUnit": "Ferrari",
   "base": "Kannapolis, United States",
-  "firstEntry": "2016"
+  "firstEntry": "2016",
+  "driver": "Bearman"
  },
  {
   "id": "audi",
@@ -107,7 +116,8 @@
   "car": "R26",
   "powerUnit": "Audi",
   "base": "Hinwil, Switzerland",
-  "firstEntry": "2026"
+  "firstEntry": "2026",
+  "driver": "Hülkenberg"
  },
  {
   "id": "cadillac",
@@ -118,6 +128,7 @@
   "car": "MAC-26",
   "powerUnit": "Ferrari",
   "base": "Silverstone, United Kingdom",
-  "firstEntry": "2026"
+  "firstEntry": "2026",
+  "driver": "Pérez"
  }
 ]

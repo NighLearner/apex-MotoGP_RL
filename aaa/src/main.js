@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { HARBOR, buildTrack, fitRunoff } from './track.js';
+import { HARBOR, buildTrack, fitRunoff, gridSlot } from './track.js';
 import { CAR } from './car.js';
 import { buildWorld, WORLD_FILES } from './world.js';
 import { loadCar } from './carview.js';
@@ -13,6 +13,7 @@ import { makeGhost, topLaps, addLap, bestLap, fmtLap, settings } from './laps.js
 import { raceLine, makeLineView } from './raceline.js';
 import * as audio from './audio.js';
 import { makeStudio } from './studio.js';
+import { makeRivals, raceDistance } from './rivals.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -140,7 +141,7 @@ let S = null, view = null, ghostView = null, busy = false;
 async function openSession(c) {
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff);
   const [world, tc] = await Promise.all([buildWorld(renderer, T), loadTorcs(T, CAR.runoff)]);
-  if (S) { S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
+  if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const line = raceLine(T), lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
   S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) };
@@ -151,7 +152,12 @@ async function openSession(c) {
     for (const id of ['miniStartA', 'miniStartB']) { const e = $(id); e.setAttribute('x1', p[0] - ux); e.setAttribute('y1', p[1] - uz); e.setAttribute('x2', p[0] + ux); e.setAttribute('y2', p[1] + uz); }
   }
 }
-function toGrid() { S.tc.place(S.T.len - 26, auto ? S.line.d[Math.round((S.T.len - 26) / S.T.ds) % S.T.N] : 2.2); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0); }
+// Everyone to the grid. Alone, the player has pole; in a race the rivals take the front and the player starts last.
+function toGrid() {
+  const rv = S.rivals, g = gridSlot(S.T, rv ? rv.list.length : 0);
+  S.tc.place(g.s, g.d); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0);
+  if (rv) { rv.grid(rv.list.map((_, k) => k)); for (const r of rv.list) r.view.update(r.car, S.T, 0); }
+}
 
 // outline of a circuit fitted into a w x h box, and a function from track position to that box
 function mapPath(T, w, h, pad) {
@@ -163,9 +169,9 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'single', 'team', 'board', 'settings', 'intro', 'pause'];
+const SCREENS = ['title', 'menu', 'single', 'team', 'board', 'settings', 'intro', 'pause', 'results'];
 let state = 'boot';
-const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', single: '↑ ↓ ← → choose · Enter select · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume' };
+const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', single: '↑ ↓ ← → choose · Enter select · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
 function show(name) {
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
@@ -192,7 +198,8 @@ function moveFocus(dx, dy) {
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); };
 
 // single player: circuit and options
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true) };
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10) };
+const RACE_LAPS = 3, RIVAL_COUNTS = [0, 5, 10];
 const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
 let carId = TEAMS.includes(Q.get('car') || settings.get('car', 'ferrari')) ? (Q.get('car') || settings.get('car', 'ferrari')) : 'ferrari';
@@ -218,6 +225,7 @@ const teamOf = id => teams.find(t => t.id === id) || teams[0];
 // Moving along the row shows that team's car; Enter or a click takes it; Esc goes back with the car you had.
 function openTeam() {
   if (busy) return;
+  dropRivals(); // the cars on the grid depend on which team the player takes
   if (!studio) studio = makeStudio();
   const row = $('teamRow');
   if (!row.children.length) for (const t of teams) {
@@ -252,7 +260,7 @@ function closeTeam() {
   if (teamView && teamView !== view) teamView.root.removeFromParent(); teamView = null;
   S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene; toGrid(); optText(); show('single'); $('optList').querySelector('[data-opt=team]').focus();
 }
-const optText = () => { $('optTeam').textContent = teamName(carId); $('optGhost').textContent = opts.ghost ? 'Your best lap' : 'Off'; $('optLine').textContent = opts.line ? 'On' : 'Off'; $('optAuto').textContent = auto ? 'On: the car drives itself' : 'Off'; };
+const optText = () => { $('optRivals').textContent = opts.rivals ? `${opts.rivals} cars, ${RACE_LAPS} laps` : 'Off: alone against the clock'; $('optTeam').textContent = teamName(carId); $('optGhost').textContent = opts.ghost ? 'Your best lap' : 'Off'; $('optLine').textContent = opts.line ? 'On' : 'Off'; $('optAuto').textContent = auto ? 'On: the car drives itself' : 'Off'; };
 let pick = null;
 function circuitButtons(holder, onPick) {
   holder.innerHTML = '';
@@ -285,8 +293,52 @@ async function swapCircuit(c) {
   if (busy) return; busy = true; loader.open(c.name || c.id, [c.city, c.country].filter(Boolean).join(', ') || 'Building the circuit');
   try { await wait(60); loader.stage(20, 'Building the circuit'); await wait(30); await openSession(c); await loader.settle(); settings.set('circuit', c.id); } finally { busy = false; loader.close(); }
 }
-$('optList').onclick = e => { const b = e.target.closest('button'), k = b && b.dataset.opt; if (k === 'team') { openTeam(); return; } if (k === 'ghost' || k === 'line') { opts[k] = !opts[k]; settings.set(k, opts[k]); optText(); } else if (k === 'auto') { auto = !auto; optText(); } };
-$('startRace').onclick = async () => { if (busy) return; if (pick !== S.c) await swapCircuit(pick); startIntro(); };
+$('optList').onclick = e => { const b = e.target.closest('button'), k = b && b.dataset.opt; if (k === 'team') { openTeam(); return; } if (k === 'rivals') { opts.rivals = RIVAL_COUNTS[(RIVAL_COUNTS.indexOf(opts.rivals) + 1) % RIVAL_COUNTS.length]; settings.set('rivals', opts.rivals); optText(); return; } if (k === 'ghost' || k === 'line') { opts[k] = !opts[k]; settings.set(k, opts[k]); optText(); } else if (k === 'auto') { auto = !auto; optText(); } };
+$('startRace').onclick = async () => { if (busy) return; if (pick !== S.c) await swapCircuit(pick); await setupRivals(); startIntro(); };
+
+// ── the other cars in a race (rivals.js): one per other team, in the order of TEAMS ──
+async function setupRivals() {
+  const ids = opts.rivals ? TEAMS.filter(t => t !== carId).slice(0, opts.rivals) : [];
+  if (S.rivals && S.rivals.key === ids.join()) return; // the same cars are already here
+  dropRivals(); if (!ids.length) { toGrid(); return; }
+  busy = true; loader.open('Race', `Bringing ${ids.length} cars to the grid`);
+  try {
+    await wait(60);
+    const need = ids.filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb'); if (need.length) await loader.download(need);
+    const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, ids), Promise.all(ids.map(getCar))]);
+    $('miniRivals').innerHTML = '';
+    rv.list.forEach((r, k) => {
+      r.view = views[k]; r.team = teamOf(r.id); r.R = Object.create(r.car); S.world.scene.add(r.view.root);
+      r.dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); r.dot.setAttribute('r', 3.6); r.dot.setAttribute('fill', r.team.colour); $('miniRivals').append(r.dot);
+    });
+    rv.key = ids.join(); rv.laps = RACE_LAPS; S.rivals = rv; toGrid();
+    await loader.settle(); loader.release();
+  } finally { busy = false; loader.close(); }
+}
+function dropRivals() { if (!S || !S.rivals) return; for (const r of S.rivals.list) r.view.root.removeFromParent(); $('miniRivals').innerHTML = ''; S.rivals = null; }
+// Everyone in the race, leader first. dist = metres raced; finish = the time a car completed the race, 0 if it has not.
+function standings() {
+  const all = S.rivals.list.map(r => ({ team: r.team, dist: raceDistance(S.T, r.crossings, r.car.s), finish: r.finish, v: r.car.vx }));
+  all.push({ me: true, team: teamOf(carId), dist: raceDistance(S.T, race.crossings, S.car.s), finish: race.finish, v: S.car.vx });
+  return all.sort((a, b) => (a.finish && b.finish ? a.finish - b.finish : a.finish ? -1 : b.finish ? 1 : b.dist - a.dist));
+}
+const who = t => (t.driver || t.name).toUpperCase();
+// The tower top left, as in the official game: the two cars ahead, the player, the two behind, with each one's gap to the player.
+function drawTower() {
+  const st = standings(), me = st.findIndex(e => e.me), n = st.length, from = clamp(me - 2, 0, Math.max(0, n - 5));
+  $('posT').textContent = `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(race.crossings, 1, RACE_LAPS)}</b> / ${RACE_LAPS}`;
+  // each row's time behind the leader, as on a timing screen
+  $('towerRows').innerHTML = st.slice(from, from + 5).map((e, k) => { const gap = (st[0].dist - e.dist) / Math.max(20, e.v);
+    return `<li${e.me ? ' class="me"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e.team)}</b>${state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
+}
+function finishRace() {
+  race.finish = raceT; const st = standings(), me = st.findIndex(e => e.me), first = st[0], ord = ['1st', '2nd', '3rd'];
+  $('resultsLine').textContent = `You finished ${ord[me] || (me + 1) + 'th'} of ${st.length} at ${S.c.name || S.c.id}`;
+  $('resultsTable').innerHTML = '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Time</th></tr>' + st.map((e, k) =>
+    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${e.team.driver || e.team.name}${e.me ? ' (you)' : ''}</td><td>${e.team.name}</td><td>${k === 0 ? fmtLap(first.finish) : '+' + (e.finish ? e.finish - first.finish : Math.max(0, raceT - first.finish) + (RACE_LAPS * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3)}</td></tr>`).join('') + '</table>';
+  for (const k in keys) keys[k] = false; audio.quiet(); show('results');
+}
+$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'again') startIntro(); else { toGrid(); show('menu'); } };
 
 // leaderboards (this browser's laps for now)
 function openBoard() { pick = S.c; circuitButtons($('boardCircuits'), (c, b) => { pick = c; for (const q of b.parentElement.children) q.classList.toggle('sel', q === b); drawBoard(c); }); drawBoard(pick); show('board'); }
@@ -316,6 +368,7 @@ function startIntro() {
   seqT = 0; show('intro');
 }
 function startGrid() {
+  race = S.rivals ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); if (race) drawTower();
   seqT = 0; lightsOn = 0; lightsOutAt = 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; lapStart = -1; lapValid = true; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–'; $('flag').classList.add('hidden');
   show('grid');
@@ -324,6 +377,7 @@ function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').ch
 
 // ── driving ──
 const keys = {}, tin = {};
+let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, best = 0, lastLap = 0, camSnap = true, toastT = 0;
 function input() {
   if (auto) return S.tc.autoInput(S.line.v, tin, 1, S.line);
@@ -350,31 +404,34 @@ function lapDone(time) {
 }
 function simStep(dt) {
   const car = S.car, T = S.T;
-  if (state === 'grid') { S.tc.step(input(), true); return; }
-  raceT += dt; S.tc.step(input());
+  if (state === 'grid') { S.tc.step(input(), true); if (S.rivals) S.rivals.step(car, true, 0); return; }
+  raceT += dt; S.tc.step(input()); if (S.rivals) S.rivals.step(car, false, raceT);
   if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); }
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
   if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
     if (lapStart >= 0) lapDone(raceT - lapStart);
     lapStart = raceT; lapValid = true; $('flag').classList.add('hidden'); S.ghost.begin();
+    if (race && ++race.crossings === RACE_LAPS + 1) finishRace();
   }
 }
 const gp = {};
 function drawGhost() {
-  const on = opts.ghost && lapStart >= 0 && S.ghost.pose(raceT - lapStart, gp);
+  const on = opts.ghost && !race && lapStart >= 0 && S.ghost.pose(raceT - lapStart, gp);
   ghostView.root.visible = !!on; $('miniGhost').style.display = on ? '' : 'none';
   if (!on) return;
   ghostView.root.position.set(gp.x, gp.y, gp.z); ghostView.root.rotation.set(gp.pitch, gp.h, gp.roll); ghostView.rig.position.z = view.rig.position.z;
   const m = S.map.at(gp.x, gp.z); $('miniGhost').setAttribute('cx', m[0]); $('miniGhost').setAttribute('cy', m[1]);
 }
-let hudT = 0;
+let hudT = 0, towerT = 0;
 function hud(now) {
   const car = S.car, sp = Math.hypot(car.vx, car.vy);
-  $('speed').firstElementChild.textContent = Math.round(sp * 3.6);
+  $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = Math.round((car.rpmReal || 0) / 10) * 10;
   $('revs').firstElementChild.style.width = clamp((car.rpm - 4000) / 8500, 0, 1) * 100 + '%';
   $('revs').classList.toggle('hot', car.rpm > 11300); $('autoTag').classList.toggle('hidden', !auto);
   const m = S.map.at(car.x, car.z); $('miniCar').setAttribute('cx', m[0]); $('miniCar').setAttribute('cy', m[1]);
+  if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
+  if (race && now - towerT > 200) { towerT = now; drawTower(); }
   $('gear').textContent = car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear;
   if (lapStart >= 0) $('lapT').textContent = fmtLap(raceT - lapStart);
   if (toastT && now > toastT) { $('lapToast').className = ''; toastT = 0; }
@@ -413,8 +470,8 @@ $('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(
 const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0;
 // The physics runs in fixed 2 ms steps and a frame rarely ends exactly on one, so the car is drawn part-way between its last two steps.
 let R = null;
-function renderCar(car, a) {
-  if (!R || Object.getPrototypeOf(R) !== car) R = Object.create(car);
+function renderCar(car, a) { if (!R || Object.getPrototypeOf(R) !== car) R = Object.create(car); return between(car, a, R); }
+function between(car, a, R) {
   const p = car.prev; let dh = car.h - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
   R.x = p.x + (car.x - p.x) * a; R.y = p.y + (car.y - p.y) * a; R.z = p.z + (car.z - p.z) * a; R.h = p.h + dh * a;
   R.roll = p.roll + (car.roll - p.roll) * a; R.pitch = p.pitch + (car.pitch - p.pitch) * a;
@@ -475,6 +532,7 @@ function frame(now) {
     acc += dt; let n = 0; while (acc >= H && n++ < MAXN) { simStep(H); acc -= H; } if (acc > H) acc = 0;
     car = renderCar(car, acc / H);
     view.update(car, T, dt); drawGhost(); S.lineView.update(S.car, opts.line);
+    if (S.rivals) for (const r of S.rivals.list) r.view.update(between(r.car, acc / H, r.R), T, dt);
     if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     audio.update(car, dt); hud(now); radioWatch(now);
   } else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);

@@ -1,0 +1,71 @@
+// The other cars in a race. Each one runs on the same physics as the player's car and is driven by the same driver
+// that Auto drive uses (torcsCar.js), with two things added here: a pace of its own, and manners in traffic. A car
+// that catches another moves to one side to go past if the road has room, and follows it if not; a car with another
+// alongside holds its side. Cars do not touch: for now they pass through each other and through the player.
+import { loadTorcs } from './torcsCar.js';
+import { gridSlot } from './track.js';
+export { gridSlot };
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const WIDE = 2.7, THINK = 25; // metres between the middles of two cars side by side; traffic is looked at every 25 steps (0.05 s)
+
+// ids = one entry per rival (a team id, kept on the rival as .id); line = the racing line (raceline.js); xml = the car file, in tests
+export async function makeRivals(T, runoff, line, ids, xml) {
+  const L = T.len, lim = T.halfW - 1.15, n = ids.length, N = T.N;
+  // How far ahead of each point of the lap the road stays straight enough to drive two abreast, in metres (0 in a corner).
+  // A car only pulls out to pass where this covers the pass; in and into corners it follows.
+  const room = new Float32Array(N); { let run = 0; for (let p = 2 * N; p >= 0; p--) { const i = p % N; run = line.kap[i] > 0.0045 ? 0 : Math.min(600, run + T.ds); room[i] = run; } }
+  const list = await Promise.all(ids.map(async (id, k) => {
+    const tc = await loadTorcs(T, runoff, xml);
+    // the quickest is a little under the pace Auto drive laps at, the slowest about a tenth slower
+    return { id, tc, car: tc.car, inp: {}, pace: 0.985 - 0.095 * (n > 1 ? k / (n - 1) : 0), off: 0, want: 0, cap: Infinity, crossings: 0, finish: 0, slot: 0, r: null };
+  }));
+  let tick = 0;
+  // The speed that keeps a sensible space behind a car: its own speed, a little more while the space is bigger than wanted
+  // (so a whole grid pulls away together at the start) and less once it is smaller. Space wanted: 7.5 m plus 0.26 s of travel.
+  const follow = (theirV, gap, v) => Math.max(3, theirV + (gap - (7.5 + 0.26 * v)) * 1.1);
+
+  // put every rival on its grid slot. slots = the slot number of each rival, in the order of ids
+  function grid(slots) {
+    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - line.d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; });
+    tick = 0;
+  }
+
+  // other = every car on the track that is not this rival: { s, d, vx }
+  function think(r, others) {
+    const me = r.car, v = Math.max(me.vx, 0), home = line.d[me.idx]; let want = home; r.cap = Infinity;
+    let ahead = null, gap = 1e9;
+    for (const o of others) {
+      let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L;
+      if (Math.abs(g) < 6.2 && Math.abs(o.d - want) < WIDE - 0.3) { // alongside: hold my side of it, and if the road ahead is no place for two abreast, the one behind gives way
+        want = clamp(o.d + (me.d >= o.d ? WIDE : -WIDE), -lim, lim); if (g > 0 && room[me.idx] < 60) r.cap = Math.min(r.cap, Math.max(3, o.vx - 2)); }
+      else if (g > 0 && g < gap) { gap = g; ahead = o; }
+    }
+    if (ahead && gap < 7 + 0.4 * v && Math.abs(ahead.d - want) < WIDE - 0.4 && v - ahead.vx > -1.5) {
+      // The car ahead is where I want to be and I am not being left behind. If the road is straight for long enough to get
+      // by, round it on the nearer side that has room; otherwise follow it.
+      const closing = Math.max(1.5, v - ahead.vx), need = (gap + 12) / closing * v, straight = room[me.idx] > Math.min(need, 400) + 30;
+      const left = ahead.d + WIDE, right = ahead.d - WIDE, canL = straight && left <= lim, canR = straight && right >= -lim;
+      if (canL || canR) want = canL && canR ? (Math.abs(left - me.d) <= Math.abs(right - me.d) ? left : right) : canL ? left : right;
+      else r.cap = Math.min(r.cap, follow(ahead.vx, gap, v));
+    }
+    r.want = want - home;
+  }
+
+  // One physics step for every rival. player = the player's car state. hold = waiting on the grid. raceT = time since the lights went out.
+  function step(player, hold, raceT) {
+    if (tick++ % THINK === 0 && !hold) for (const r of list) { const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); think(r, others); }
+    for (const r of list) {
+      r.off += clamp(r.want - r.off, -0.005, 0.005); // 2.5 m/s sideways at most
+      // never aimed off the road; in a corner no further out than the racing line itself goes, which already uses the road it can
+      const home = line.d[r.car.idx], edge = room[r.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home);
+      r.tc.step(r.tc.autoInput(line.v, r.inp, r.pace, line, r), hold);
+      const c = r.car; if (c.prevS > L * 0.75 && c.s < L * 0.25 && c.vx > 0) { r.crossings++; r.lastCross = raceT; if (r.crossings === api.laps + 1 && !r.finish) r.finish = raceT; }
+    }
+  }
+  const api = { list, grid, step, laps: 3 }; // laps = the race's length; a rival's .finish is the time it completed it
+  return api;
+}
+
+// How far round the race a car is, in metres: whole laps since it first crossed the line, plus where it is on this one.
+export const raceDistance = (T, crossings, s) => crossings > 0 ? (crossings - 1) * T.len + s : s - T.len;

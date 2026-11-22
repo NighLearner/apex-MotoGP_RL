@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR } from './car.js';
-import { fitRunoff } from './track.js';
+import { fitRunoff, gridSlot } from './track.js';
 
 const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
@@ -195,6 +195,17 @@ export async function buildWorld(renderer, T) {
     const line = new THREE.Mesh(new THREE.PlaneGeometry(2 * W - 0.6, 1.4), new THREE.MeshStandardMaterial({ map: check, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     line.rotation.x = -Math.PI / 2; const hold = new THREE.Group(); hold.add(line);
     hold.position.set(T.x[0], T.y[0] + 0.006, T.z[0]); hold.rotation.y = T.th[0]; line.receiveShadow = true; scene.add(hold);
+    { // the starting grid: 22 boxes painted on the road, each a white line across at the car's nose with a short tab back at each end
+      const pos = [], idx = [], NOSE = 3.05, HALF = 1.2;
+      const quad = (i, d, f0, f1, l0, l1) => { // a patch from f0 to f1 metres ahead of the slot and l0 to l1 metres to its left
+        const b = pos.length / 3; for (const [f, l] of [[f0, l0], [f1, l0], [f1, l1], [f0, l1]]) pos.push(T.x[i] + T.nx[i] * (d + l) + T.tx[i] * f, T.y[i] + T.slope[i] * f + 0.009, T.z[i] + T.nz[i] * (d + l) + T.tz[i] * f);
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      };
+      for (let k = 0; k < 22; k++) { const g = gridSlot(T, k), i = Math.round(g.s / T.ds) % T.N;
+        quad(i, g.d, NOSE, NOSE + 0.22, -HALF, HALF); quad(i, g.d, NOSE - 1.3, NOSE, HALF - 0.18, HALF); quad(i, g.d, NOSE - 1.3, NOSE, -HALF, -HALF + 0.18); }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setIndex(idx); gg.computeVertexNormals();
+      const marks = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ color: 0xe9e9e4, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); marks.receiveShadow = true; scene.add(marks);
+    }
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.7, roughness: 0.45 }), gan = new THREE.Group();
     const span = 2 * W + 5;
     for (const s of [1, -1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.6, 0.5), dark); leg.position.set(s * span / 2, 3.8, 0); gan.add(leg); }
