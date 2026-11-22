@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Apex GP</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="menu" class="screen">
+  <div class="panel wide">
+    <h1>APEX <span>GP</span></h1>
+    <p class="sub">Open-wheel racing for up to 8 players. Real-world car numbers: 798 kg, about 1000 hp, 8 gears, DRS and ERS.</p>
+    <div class="cols">
+      <div class="col">
+        <label>Your name</label>
+        <input id="name" maxlength="14" placeholder="Driver">
+        <label>Car number</label>
+        <input id="num" type="number" min="1" max="99" value="1">
+        <label>Team</label>
+        <div id="teams"></div>
+      </div>
+      <div class="col">
+        <div id="card"></div>
+        <button id="solo" class="big red">Race now (solo vs AI)</button>
+        <button id="create" class="big">Create a room for friends</button>
+        <div class="joinrow"><input id="code" maxlength="4" placeholder="CODE"><button id="join">Join</button></div>
+        <div id="err"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="lobby" class="screen hidden">
+  <div class="panel">
+    <div class="lobhead"><div><small>ROOM CODE</small><div id="lcode"></div></div><button id="leaveL" class="ghost">Leave</button></div>
+    <p class="sub" id="lhint"></p>
+    <div id="lplayers"></div>
+    <div class="cfg">
+      <label>Track <select id="ctrack"></select></label>
+      <label>Laps <select id="claps"></select></label>
+      <label>AI cars <select id="cbots"></select></label>
+    </div>
+    <div id="lrecs"></div>
+    <button id="start" class="big red">Start race</button>
+    <div id="lwait" class="sub"></div>
+  </div>
+</div>
+
+<div id="results" class="screen hidden">
+  <div class="panel wide">
+    <h2>Race result</h2>
+    <table id="rtable"></table>
+    <button id="next" class="big red">Back to lobby</button>
+    <div id="rwait" class="sub"></div>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="tl">
+    <div id="pos"><b>1</b><span>/8</span></div>
+    <div class="chip" id="trk"></div>
+    <div class="chip" id="lapn"></div>
+    <div class="times">
+      <div><small>LAP</small><b id="curT">0:00.000</b></div>
+      <div><small>LAST</small><b id="lastT">–</b></div>
+      <div><small>BEST</small><b id="bestT">–</b></div>
+      <div><small>DELTA</small><b id="delta">–</b></div>
+    </div>
+    <div class="secs"><span id="s1">S1</span><span id="s2">S2</span><span id="s3">S3</span></div>
+    <div id="recs"></div>
+  </div>
+  <div id="tr">
+    <canvas id="mini" width="170" height="170"></canvas>
+    <div id="board"></div>
+  </div>
+  <div id="lights"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="banner"></div>
+  <div id="dash">
+    <div class="tyres">
+      <small>TYRES</small>
+      <div class="tg"><span id="ty0"></span><span id="ty1"></span><span id="ty2"></span><span id="ty3"></span></div>
+    </div>
+    <div class="ped"><div class="bar"><i id="brk"></i></div><div class="bar"><i id="thr"></i></div></div>
+    <div class="core">
+      <div id="leds"></div>
+      <div class="row">
+        <div id="drs">DRS</div>
+        <div class="spd"><b id="speed">0</b><small>KM/H</small></div>
+        <div class="gearbox"><b id="gear">1</b><small id="gmode">AUTO</small></div>
+        <div id="ersmode">ERS</div>
+      </div>
+      <div class="ers"><i id="ersbar"></i><span id="erspct">100%</span></div>
+    </div>
+    <div class="side">
+      <div><small>G-FORCE</small><b id="gf">0.0</b></div>
+      <div><small>TOP SPEED</small><b id="top">0</b></div>
+      <div><small>RPM</small><b id="rpm">0</b></div>
+      <div id="tow">SLIPSTREAM</div>
+    </div>
+  </div>
+  <div id="btns">
+    <button id="bcam">Camera</button><button id="bgear">Gears: Auto</button><button id="bsnd">Sound: On</button><button id="bfs">Fullscreen</button><button id="bleave">Leave</button>
+  </div>
+  <div id="help">↑/W gas · ↓/S brake · ←→/A D steer · Space DRS · Shift ERS overtake · E/Q gear up/down · M manual gears · C camera · R reset</div>
+  <div id="touch">
+    <button data-k="left">◀</button><button data-k="right">▶</button>
+    <button data-k="drs" class="sm">DRS</button><button data-k="ers" class="sm">ERS</button>
+    <button data-k="brake">BRAKE</button><button data-k="gas">GAS</button>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
