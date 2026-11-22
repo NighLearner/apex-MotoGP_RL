@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apex GP</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud" class="hidden">
+  <div id="speed"><b>0</b><span>km/h</span></div>
+  <div id="gear">N</div>
+  <div id="revs"><i></i></div>
+  <div id="lap"><span>LAP</span><b id="lapT">0:00.000</b><span>BEST</span><b id="bestT">–</b></div>
+  <div id="help">W / ↑ gas · S / ↓ brake · A D / ← → steer · R back on track · C camera · M sound</div>
+</div>
+<div id="start"><h1>Apex <b>GP</b></h1><p id="load">Loading…</p><button id="go" class="hidden">Drive</button></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
