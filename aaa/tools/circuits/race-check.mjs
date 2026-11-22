@@ -6,6 +6,8 @@ import { buildTrack, fitRunoff } from '../../src/track.js';
 import { loadTorcs } from '../../src/torcsCar.js';
 import { raceLine } from '../../src/raceline.js';
 import { makeRivals, gridSlot, raceDistance } from '../../src/rivals.js';
+import { collideCars } from '../../src/contact.js';
+const CONTACT = process.env.CONTACT !== '0'; // CONTACT=0: cars pass through each other
 const [id = 'monza', nArg = '10', lapsArg = '3'] = process.argv.slice(2), n = +nArg, LAPS = +lapsArg;
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
 const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
@@ -13,17 +15,19 @@ const run = id === 'monaco' ? 1.8 : 11, T = fitRunoff(buildTrack({ name: c.name,
 const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
 const rivals = await makeRivals(T, 11, line, Array.from({ length: n }, (_, k) => 'car' + (k + 1)), xml);
 const me = await loadTorcs(T, 11, xml), g = gridSlot(T, n); me.place(g.s, g.d); rivals.grid(rivals.list.map((_, k) => k));
-let at10 = null; const meInp = {}; let meCross = 0, t = 0, late = 0, own = 0, overlap = 0, worstPair = 0, off = 0, hits = 0, nan = false;
+const everyone = [...rivals.list.map(r => r.tc), me]; let touches = 0;
+let at10 = null; const meInp = {}; const spun = new Set(); let meCross = 0, t = 0, late = 0, own = 0, overlap = 0, worstPair = 0, off = 0, hits = 0, nan = false;
 const cars = () => [...rivals.list.map(r => r.car), me.car], laps = rivals.list.map(() => []), lastX = rivals.list.map(() => 0);
 const w0 = performance.now();
 for (let k = 0; k < 500; k++) { rivals.step(me.car, true, 0); me.step({}, true); } // a second on the grid
 while (t < 900 && (meCross < LAPS + 1 || rivals.list.some(r => r.crossings < LAPS + 1))) {
   t += me.H; rivals.step(me.car, false, t); me.step(me.autoInput(line.v, meInp, 0.93, line));
+  if (CONTACT) touches += collideCars(everyone);
   if (me.car.prevS > T.len * 0.75 && me.car.s < T.len * 0.25 && me.car.vx > 0) meCross++;
   rivals.list.forEach((r, i) => { if (r.lastCross === t) { if (r.crossings > 1) laps[i].push(t - lastX[i]); lastX[i] = t; } });
   if (Math.round(t / me.H) % 10 === 0) { // every 0.02 s: cars inside each other, cars off the road
     const C = cars(); let pairs = 0;
-    for (let a = 0; a < C.length; a++) { if (!Number.isFinite(C[a].x + C[a].vx)) nan = true; if (C[a].grassWheels === 4) { off += 0.02; if (process.env.EV && !C[a].wasOff) { const r = rivals.list[a]; console.log(`    off: car ${a + 1} at s=${C[a].s.toFixed(0)} m, t=${t.toFixed(0)} s, ${(C[a].vx * 3.6).toFixed(0)} km/h, line allows ${(line.v[C[a].idx] * 3.6).toFixed(0)}, offset ${r ? r.off.toFixed(1) : 'player'}, cap ${r && r.cap < 1e9 ? (r.cap * 3.6).toFixed(0) : '-'}`); } } C[a].wasOff = C[a].grassWheels === 4; if (C[a].hit > 0.3) hits++;
+    for (let a = 0; a < C.length; a++) { if (!Number.isFinite(C[a].x + C[a].vx)) nan = true; if (Math.abs(Math.atan2(Math.sin(C[a].h - T.th[C[a].idx]), Math.cos(C[a].h - T.th[C[a].idx]))) > 2) spun.add(a); if (C[a].grassWheels === 4) { off += 0.02; if (process.env.EV && !C[a].wasOff) { const r = rivals.list[a]; console.log(`    off: car ${a + 1} at s=${C[a].s.toFixed(0)} m, t=${t.toFixed(0)} s, ${(C[a].vx * 3.6).toFixed(0)} km/h, line allows ${(line.v[C[a].idx] * 3.6).toFixed(0)}, offset ${r ? r.off.toFixed(1) : 'player'}, cap ${r && r.cap < 1e9 ? (r.cap * 3.6).toFixed(0) : '-'}`); } } C[a].wasOff = C[a].grassWheels === 4; if (C[a].hit > 0.3) hits++;
       for (let b = a + 1; b < C.length; b++) { let g = Math.abs(C[a].s - C[b].s); g = Math.min(g, T.len - g); if (g < 5.2 && Math.abs(C[a].d - C[b].d) < 1.9) { pairs++; if (t > 12) late += 0.02; if (b < C.length - 1) own += 0.02; } } }
     overlap += pairs * 0.02; worstPair = Math.max(worstPair, pairs);
   }
@@ -35,5 +39,6 @@ console.log(`${id}: ${n} rivals + 1, ${LAPS} laps, ${fmt(t)} of racing computed 
 rivals.list.forEach((r, i) => console.log(`  ${r.id.padEnd(6)} pace ${r.pace.toFixed(3)}  grid ${i + 1}  laps ${laps[i].map(fmt).join(' ')}  finished ${r.crossings >= LAPS + 1 ? 'yes' : 'NO'}`));
 const order = rivals.list.map(r => ({ id: r.id, d: raceDistance(T, r.crossings, r.car.s) })).sort((a, b) => b.d - a.d).map(o => o.id);
 console.log(`  two cars inside each other (their 5.2 x 1.9 m boxes overlap): ${overlap.toFixed(1)} car-pair seconds in all, ${late.toFixed(1)} after the first 12 s, ${own.toFixed(1)} between two rivals (the rest is the stand-in player, who drives straight through them), at most ${worstPair} pairs at once`);
+console.log(`  contact ${CONTACT ? 'on' : 'off'}: ${(touches * me.H).toFixed(1)} car-pair seconds of touching; spun round (facing backwards at some point): ${spun.size} cars`);
 console.log(`  speeds 10 s after the lights, pole first: ${at10.join(' ')} km/h`);
 console.log(`  all four wheels off the road: ${off.toFixed(1)} car seconds | barrier touches: ${hits} | order at the end: ${order.join(' ')}`);

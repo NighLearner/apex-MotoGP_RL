@@ -49,12 +49,21 @@ export async function makeRivals(T, runoff, line, ids, xml) {
       if (canL || canR) want = canL && canR ? (Math.abs(left - me.d) <= Math.abs(right - me.d) ? left : right) : canL ? left : right;
       else r.cap = Math.min(r.cap, follow(ahead.vx, gap, v));
     }
+    // Whatever the plan, never run into the back of a car that is in front of where this one is right now.
+    let block = null, bg = 1e9;
+    for (const o of others) { let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L; if (g > 4.5 && g < bg && Math.abs(o.d - me.d) < 2.15) { bg = g; block = o; } }
+    if (block) r.cap = Math.min(r.cap, follow(block.vx, bg, v));
     r.want = want - home;
   }
 
   // One physics step for every rival. player = the player's car state. hold = waiting on the grid. raceT = time since the lights went out.
   function step(player, hold, raceT) {
-    if (tick++ % THINK === 0 && !hold) for (const r of list) { const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); think(r, others); }
+    const g = api.guest;
+    if (tick++ % THINK === 0 && !hold) {
+      for (const r of list) { const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); think(r, others); }
+      if (g) think(g, list.map(o => o.car));
+    }
+    if (g) { g.off += clamp(g.want - g.off, -0.005, 0.005); const home = line.d[g.car.idx], edge = room[g.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); g.off = clamp(g.off, -edge - home, edge - home); }
     for (const r of list) {
       r.off += clamp(r.want - r.off, -0.005, 0.005); // 2.5 m/s sideways at most
       // never aimed off the road; in a corner no further out than the racing line itself goes, which already uses the road it can
@@ -63,7 +72,10 @@ export async function makeRivals(T, runoff, line, ids, xml) {
       const c = r.car; if (c.prevS > L * 0.75 && c.s < L * 0.25 && c.vx > 0) { r.crossings++; r.lastCross = raceT; if (r.crossings === api.laps + 1 && !r.finish) r.finish = raceT; }
     }
   }
-  const api = { list, grid, step, laps: 3 }; // laps = the race's length; a rival's .finish is the time it completed it
+  // laps = the race's length; a rival's .finish is the time it completed it.
+  // guest = { car, off: 0, want: 0, cap: Infinity } for one more car to be given the same manners in traffic (the player's
+  // car while Auto drive is on): pass it to that car's autoInput as its lane.
+  const api = { list, grid, step, laps: 3, guest: null };
   return api;
 }
 

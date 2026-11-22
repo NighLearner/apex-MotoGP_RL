@@ -14,6 +14,7 @@ import { raceLine, makeLineView } from './raceline.js';
 import * as audio from './audio.js';
 import { makeStudio } from './studio.js';
 import { makeRivals, raceDistance } from './rivals.js';
+import { collideCars } from './contact.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -200,7 +201,7 @@ function moveFocus(dx, dy) {
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); };
 
 // single player: circuit and options
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3) };
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true) };
 const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10];
 const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
@@ -284,7 +285,7 @@ const TILES = {
   auto: { name: 'Auto drive', value: () => auto ? 'On' : 'Off', help: 'The car drives itself. Laps driven this way do not count.', go: () => { auto = !auto; } },
   camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
   sound: { name: 'Sound', value: () => soundOn ? 'On' : 'Off', help: 'Engine sound and the start beeps.', go: () => toggleSound() },
-  contact: { name: 'Contact between cars', value: () => 'Off', help: 'Cars pass through each other for now.', locked: true }
+  contact: { name: 'Contact between cars', value: () => opts.contact ? 'On' : 'Off', help: 'On: cars bump and push each other. Off: they pass through each other. There is no damage either way.', go: () => flip('contact') }
 };
 function drawTiles(holder, ids) {
   holder.innerHTML = ids.map(id => { const t = TILES[id]; return `<button class="tile" data-tile="${id}"${t.locked ? ' disabled' : ''}><b>${t.name}</b><em></em><p>${t.help}</p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id]}</svg></button>`; }).join('');
@@ -348,7 +349,7 @@ async function setupRivals() {
       r.view = views[k]; r.team = teamOf(r.id); r.R = Object.create(r.car); S.world.scene.add(r.view.root);
       r.dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); r.dot.setAttribute('r', 3.6); r.dot.setAttribute('fill', r.team.colour); $('miniRivals').append(r.dot);
     });
-    rv.key = ids.join(); rv.laps = opts.laps; S.rivals = rv; toGrid();
+    rv.key = ids.join(); rv.laps = opts.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; toGrid();
     await loader.settle(); loader.release();
   } finally { busy = false; loader.close(); }
 }
@@ -365,7 +366,7 @@ function drawTower() {
   const st = standings(), me = st.findIndex(e => e.me), n = st.length, from = clamp(me - 2, 0, Math.max(0, n - 5));
   $('posT').textContent = `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(race.crossings, 1, opts.laps)}</b> / ${opts.laps}`;
   // each row's time behind the leader, as on a timing screen
-  $('towerRows').innerHTML = st.slice(from, from + 5).map((e, k) => { const gap = (st[0].dist - e.dist) / Math.max(20, e.v);
+  $('towerRows').innerHTML = st.slice(from, from + 5).map((e, k) => { const gap = (st[0].dist - e.dist) / 55; // at a typical lap speed of 55 m/s, so a car crawling through a hairpin does not show a huge gap
     return `<li${e.me ? ' class="me"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e.team)}</b>${state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
 }
 function finishRace() {
@@ -416,7 +417,11 @@ const keys = {}, tin = {};
 let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, best = 0, lastLap = 0, camSnap = true, toastT = 0;
 function input() {
-  if (auto) return S.tc.autoInput(S.line.v, tin, 1, S.line);
+  if (auto) { // in a race the driver that takes over has the rivals' manners: it goes round cars or follows them, it does not ram them
+    const rv = S.rivals; if (rv && !rv.guest) rv.guest = { car: S.car, off: 0, want: 0, cap: Infinity };
+    return S.tc.autoInput(S.line.v, tin, 1, S.line, rv ? rv.guest : null);
+  }
+  if (S.rivals) S.rivals.guest = null;
   tin.wheel = tin.steer = tin.accelAxis = tin.brakeAxis = undefined;
   tin.left = !!(keys.ArrowLeft || keys.KeyA); tin.right = !!(keys.ArrowRight || keys.KeyD);
   tin.accel = !!(keys.ArrowUp || keys.KeyW); tin.brake = !!(keys.ArrowDown || keys.KeyS || keys.Space);
@@ -441,7 +446,7 @@ function lapDone(time) {
 function simStep(dt) {
   const car = S.car, T = S.T;
   if (state === 'grid') { S.tc.step(input(), true); if (S.rivals) S.rivals.step(car, true, 0); return; }
-  raceT += dt; S.tc.step(input()); if (S.rivals) S.rivals.step(car, false, raceT);
+  raceT += dt; S.tc.step(input()); if (S.rivals) { S.rivals.step(car, false, raceT); if (opts.contact) collideCars(S.everyone); }
   if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); }
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
   if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
