@@ -691,7 +691,8 @@ def build(c):
     doc = {
         'id': c['id'], 'name': c['name'], 'fullName': c['fullName'], 'country': c['country'], 'countryCode': c['cc'],
         'city': c['city'], 'lengthKm': c['lengthKm'], 'turns': c['turns'], 'direction': c['direction'],
-        'firstGrandPrix': c['firstGP'], 'width': width, 'widthSource': wsrc,
+        # roads narrower than 12 m (Monaco: 11 m) are widened to that for racing room; the measured figure is kept beside it
+        'firstGrandPrix': c['firstGP'], 'width': max(width, 11 if c['id'] == 'monaco' else 12), 'widthMeasured': width, 'widthSource': wsrc,
         'elevationChangeM': round(max(p[2] for p in out_pts) - min(p[2] for p in out_pts), 1),
         'heights': 'flat' if flat else 'real',
         'startLonLat': [round(start_ll[0], 6), round(start_ll[1], 6)],
