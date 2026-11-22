@@ -16,13 +16,29 @@ function outline(g, b) { // a car's body as a rectangle: middle, the unit vector
 }
 const inside = (b, x, y) => Math.abs((x - b.cx) * b.ux + (y - b.cy) * b.uy) <= b.hx && Math.abs((x - b.cx) * b.wx + (y - b.cy) * b.wy) <= b.hy;
 
-// tcs = the cars (what loadTorcs returns). Call once after every car has taken its step. Returns how many pairs touched.
+// A stand-in for a car that is driven somewhere else (another player's car in a room). It has the shape and weight of
+// `like` and is put in place with set() before every collideCars. A real car that touches it is pushed and bounced as
+// it would be by a real car; what is done to the stand-in is thrown away, because its own player's browser works that out.
+// All in the physics' axes: x, y on the ground, z up, az = heading, then the speeds along x and y and the turning speed.
+export function makeStandIn(like) {
+  const g0 = like.sim.simu, P = g0.DynGCg.pos, c = Math.cos(P.az), s = Math.sin(P.az);
+  const local = g0.corner.map(k => { const dx = k.pos.ax - P.x, dy = k.pos.ay - P.y; return [dx * c + dy * s, -dx * s + dy * c]; });
+  const g = { DynGCg: { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, az: 0 } }, corner: local.map(() => ({ pos: { ax: 0, ay: 0 } })), Minv: g0.Minv, Iinv: { z: g0.Iinv.z }, blocked: 1 };
+  return { standIn: true, sim: { simu: g }, car: { hit: 0, bumped: 0 }, coll: null,
+    set(x, y, z, az, vx, vy, vaz) {
+      const P = g.DynGCg.pos, v = g.DynGCg.vel, c = Math.cos(az), s = Math.sin(az); P.x = x; P.y = y; P.z = z; v.x = vx; v.y = vy; v.az = vaz; g.blocked = 1;
+      for (let k = 0; k < 4; k++) { const q = g.corner[k].pos, l = local[k]; q.ax = x + l[0] * c - l[1] * s; q.ay = y + l[0] * s + l[1] * c; }
+    } };
+}
+
+// tcs = the cars (what loadTorcs returns, or stand-ins). Call once after every car has taken its step. Returns how many pairs touched.
 export function collideCars(tcs) {
   const n = tcs.length; let touches = 0;
   for (let i = 0; i < n; i++) tcs[i].coll = null; // { x, y, az } = the car's speeds after its contacts this step
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const g0 = tcs[i].sim.simu, g1 = tcs[j].sim.simu, P0 = g0.DynGCg.pos, P1 = g1.DynGCg.pos;
-    if (Math.abs(P0.x - P1.x) > REACH || Math.abs(P0.y - P1.y) > REACH) continue;
+    if (tcs[i].standIn && tcs[j].standIn) continue;
+    if (Math.abs(P0.x - P1.x) > REACH || Math.abs(P0.y - P1.y) > REACH || Math.abs(P0.z - P1.z) > 2) continue; // 2 m: one road passing over another
     const a = outline(g0, box), b = outline(g1, boxB), dx = a.cx - b.cx, dy = a.cy - b.cy;
     // the two rectangles overlap if they overlap along all four of their directions; the one with least overlap is where they are pushed apart
     let depth = 1e9, nx = 0, ny = 0, apart = false;

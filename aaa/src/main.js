@@ -14,7 +14,7 @@ import { raceLine, makeLineView } from './raceline.js';
 import * as audio from './audio.js';
 import { makeStudio } from './studio.js';
 import { makeRivals, raceDistance } from './rivals.js';
-import { collideCars } from './contact.js';
+import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -407,24 +407,31 @@ $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) 
 // mp = the room this player is in: { ws, id, room, host, players, circuit, laps, offset (the server's clock minus this one's),
 // racing, slot (place on the grid), startLocal (when the lights go out, on this browser's clock), remotes: id -> the other cars,
 // finish: id -> finishing time }
+// Each of the other cars (m.remotes) is shown where it is NOW, not where it was when its last report was sent: every report
+// carries the room's clock time, its speed and how fast it is turning, and the car is moved on from there (mpWhere).
+// That is what lets cars touch: both players see the two cars in nearly the same places.
 let mp = null;
-const MP_LAPS = [1, 3, 5, 10], BEHIND = 120; // other cars are drawn where they were 120 ms ago, between two reports, so they move smoothly
+const MP_LAPS = [1, 3, 5, 10], STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
+const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
+function mpPing(m, n) { if (m.ws.readyState !== 1) return; m.ws.send(JSON.stringify({ t: 'ping', c: clock() })); if (n > 1) setTimeout(() => mpPing(m, n - 1), 250); }
 function mpConnect(code) {
   if (mp) return; $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: account.me ? account.me.handle : 'Player', team: carId }); if (code) q.set('room', code);
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '' };
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9 };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } mpGot(m, d); };
   ws.onclose = () => { if (m.left) return; if (mp === m) mpGone('The connection to the room was lost.'); else $('mpMsg').textContent = m.why || 'The room server could not be reached.'; };
 }
 function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
-  if (d.t === 'hello') { m.id = d.id; m.offset = d.now - Date.now(); mp = m; }
+  if (d.t === 'hello') { m.id = d.id; m.offset = d.now - clock(); mp = m; mpPing(m, 8); }
+  // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
+  if (d.t === 'pong') { const rtt = clock() - d.c; if (rtt < m.rtt) { m.rtt = rtt; m.offset = d.now + rtt / 2 - clock(); } return; }
   if (d.t === 'hello' || d.t === 'room') {
     Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: d.circuit, laps: m.racing ? m.laps : d.laps, lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === id)) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race
     drawLobby(); if (d.t === 'hello') { show('multi'); $('mpStart').focus(); }
   } else if (d.t === 'start') mpStart(d);
-  else if (d.t === 'pose') { const r = m.remotes.get(d.id); if (r) { r.snaps.push({ at: performance.now(), p: d.p }); if (r.snaps.length > 8) r.snaps.shift(); r.s = d.p[8]; r.crossings = d.p[9]; } }
+  else if (d.t === 'pose') { const r = m.remotes.get(d.id); if (r) mpHeard(m, r, d.p); }
   else if (d.t === 'finish') { m.finish.set(d.id, d.time); if (state === 'results') drawResults(); }
 }
 function mpClear() { if (!mp) return; for (const r of mp.remotes.values()) { r.view.root.removeFromParent(); r.dot.remove(); } mp.remotes.clear(); }
@@ -451,7 +458,7 @@ $('mpLeave').onclick = () => mpLeave();
 // The host has started the race: build the circuit, bring every other player's car in, and line up on the drawn grid.
 async function mpStart(d) {
   const m = mp; if (!m || busy) return;
-  Object.assign(m, { racing: true, lobby: false, laps: d.laps, circuit: d.circuit, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (Date.now() + m.offset)) }); m.finish.clear();
+  Object.assign(m, { racing: true, lobby: false, laps: d.laps, circuit: d.circuit, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)) }); m.finish.clear(); auto = false;
   const c = circuits.find(x => x.id === d.circuit) || S.c;
   busy = true; loader.open(c.name || c.id, `Multiplayer race · ${d.laps} ${d.laps === 1 ? 'lap' : 'laps'}`);
   try {
@@ -460,26 +467,63 @@ async function mpStart(d) {
       const view = await loadCar(p.team), g = gridSlot(S.T, Math.max(0, d.grid.indexOf(p.id))), i = Math.round(g.s / S.T.ds) % S.T.N, car = Object.create(S.car);
       Object.assign(car, { x: S.T.x[i] + S.T.nx[i] * g.d, z: S.T.z[i] + S.T.nz[i] * g.d, y: S.T.y[i] + (S.car.y - S.T.y[S.car.idx] || 0), h: S.T.th[i], roll: 0, pitch: 0, vx: 0, delta: 0, ay: 0, ax: 0, wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0] });
       const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'), team = teamOf(p.team); dot.setAttribute('r', 3.6); dot.setAttribute('fill', team.colour); $('miniRivals').append(dot);
-      S.world.scene.add(view.root); view.update(car, S.T, 0); m.remotes.set(p.id, { id: p.id, name: p.name, team, view, car, dot, snaps: [], s: g.s, crossings: 0 });
+      S.world.scene.add(view.root); view.update(car, S.T, 0); m.remotes.set(p.id, { id: p.id, name: p.name, team, view, car, dot, last: null, af: 0, vy: 0, ex: 0, ey: 0, ez: 0, eh: 0, solid: null, s: g.s, crossings: 0 });
     }
     toGrid(); await loader.settle();
   } finally { busy = false; loader.close(); }
   audio.start(); audio.setOn(soundOn); startGrid();
 }
-// every frame of a race: tell the room where this car is (20 times a second) and draw the others between their last two reports
+// Where a car is at the room's clock time ts, worked out from its last report p = [x, y, z, heading, roll, pitch, forward
+// speed, steering, distance round the lap, line crossings, speed along x, speed along z, turning speed, clock time]:
+// it is carried on at its own speed, round the curve it was turning, speeding up or slowing as it was.
+const W = { x: 0, y: 0, z: 0, h: 0, v: 0, vX: 0, vZ: 0, yaw: 0, live: true };
+function mpWhere(r, ts, o) {
+  const p = r.last, raw = (ts - p[13]) / 1000, t = clamp(raw, 0, STALE), a = r.af, dh = p[12] * t, c = Math.cos(dh / 2), s = Math.sin(dh / 2), far = 0.5 * a * t * t;
+  o.live = raw < STALE; o.h = p[3] + dh; o.v = Math.max(0, p[6] + a * t); o.y = p[1] + r.vy * t;
+  o.x = p[0] + (p[11] * s + p[10] * c) * t + Math.sin(p[3] + dh / 2) * far; o.z = p[2] + (p[11] * c - p[10] * s) * t + Math.cos(p[3] + dh / 2) * far;
+  if (o.live) { const c2 = Math.cos(dh), s2 = Math.sin(dh); o.vX = p[11] * s2 + p[10] * c2 + Math.sin(o.h) * a * t; o.vZ = p[11] * c2 - p[10] * s2 + Math.cos(o.h) * a * t; o.yaw = p[12]; } else o.vX = o.vZ = o.yaw = 0;
+  return o;
+}
+// A report has come in. The car is not jumped to where the new report puts it: the difference from where it was being
+// shown (ex, ey, ez, eh) is kept and faded out over a few frames.
+function mpHeard(m, r, p) {
+  const ts = clock() + m.offset, q = r.last;
+  if (p.length < 14) { p[10] = Math.sin(p[3]) * p[6]; p[11] = Math.cos(p[3]) * p[6]; p[12] = 0; p[13] = ts - 60; }
+  let ox = 0, oy = 0, oz = 0, oh = 0; if (q) { const w = mpWhere(r, ts, W); ox = w.x; oy = w.y; oz = w.z; oh = w.h; }
+  r.last = p; r.s = p[8]; r.crossings = p[9];
+  const gap = q ? (p[13] - q[13]) / 1000 : 0;
+  if (gap > 0.01 && gap < 0.25) { r.af = clamp((p[6] - q[6]) / gap, -60, 30); r.vy = clamp((p[1] - q[1]) / gap, -15, 15); } else r.af = r.vy = 0;
+  if (!q) return;
+  const w = mpWhere(r, ts, W), dh = oh - w.h; r.ex += ox - w.x; r.ey += oy - w.y; r.ez += oz - w.z; r.eh += Math.atan2(Math.sin(dh), Math.cos(dh));
+  if (Math.hypot(r.ex, r.ez) > 6) r.ex = r.ey = r.ez = r.eh = 0; // put back on the track, or a long gap: show it where it is
+}
+// every frame of a race: tell the room where this car is (30 times a second) and draw the others where they are now
 function mpFrame(now, dt) {
-  const m = mp, c = S.car;
-  if (now - m.sendT > 50) { m.sendT = now; m.ws.send(JSON.stringify({ t: 'pose', p: [+c.x.toFixed(2), +c.y.toFixed(3), +c.z.toFixed(2), +c.h.toFixed(4), +c.roll.toFixed(3), +c.pitch.toFixed(3), +c.vx.toFixed(2), +c.delta.toFixed(3), +c.s.toFixed(1), race ? race.crossings : 0] })); }
-  const at = now - BEHIND;
+  const m = mp, c = S.car, ts = clock() + m.offset;
+  if (now - m.sendT > 32) { m.sendT = now; const v = S.tc.sim.simu.DynGCg.vel; m.ws.send(JSON.stringify({ t: 'pose', p: [+c.x.toFixed(2), +c.y.toFixed(3), +c.z.toFixed(2), +c.h.toFixed(4), +c.roll.toFixed(3), +c.pitch.toFixed(3), +c.vx.toFixed(2), +c.delta.toFixed(3), +c.s.toFixed(1), race ? race.crossings : 0, +v.y.toFixed(2), +v.x.toFixed(2), +v.az.toFixed(3), Math.round(ts)] })); }
+  const fade = Math.exp(-dt / 0.1), k = Math.min(1, dt * 20);
   for (const r of m.remotes.values()) {
-    const S2 = r.snaps; if (!S2.length) continue;
-    let k = S2.length - 1; while (k > 0 && S2[k - 1].at > at) k--;
-    const b = S2[k], a = S2[Math.max(0, k - 1)], u = b.at > a.at ? clamp((at - a.at) / (b.at - a.at), 0, 1.5) : 1, P = a.p, Q = b.p, q = r.car, mix = i => P[i] + (Q[i] - P[i]) * u;
-    let dh = Q[3] - P[3]; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-    q.x = mix(0); q.y = mix(1); q.z = mix(2); q.h = P[3] + dh * u; q.roll = mix(4); q.pitch = mix(5); q.vx = mix(6); q.delta = mix(7);
+    if (!r.last) continue;
+    r.ex *= fade; r.ey *= fade; r.ez *= fade; r.eh *= fade;
+    const w = mpWhere(r, ts - H * 1000, W), q = r.car, p = r.last; // H: this player's own car is drawn one step back too
+    q.x = w.x + r.ex; q.y = w.y + r.ey; q.z = w.z + r.ez; q.h = w.h + r.eh; q.vx = w.v; q.roll += (p[4] - q.roll) * k; q.pitch += (p[5] - q.pitch) * k; q.delta += (p[7] - q.delta) * k;
     const turn = q.vx * dt / 0.358; for (let i = 0; i < 4; i++) q.wrot[i] += turn; q.wsteer[0] = q.wsteer[1] = q.delta;
     r.view.update(q, S.T, dt); const d = S.map.at(q.x, q.z); r.dot.setAttribute('cx', d[0]); r.dot.setAttribute('cy', d[1]);
   }
+}
+// Contact with the other players' cars, after each step of this player's own car. Each browser moves only its own car:
+// here the others are stand-ins (contact.js) put where they are at this step's moment. The other player's browser does the
+// same the other way round, so each car gets its own half of the bump.
+// mpTs = the room's clock at this frame; mpBack = how far behind that moment the physics is, in seconds.
+let mpTs = 0, mpBack = 0; const mpCars = [];
+function mpTouch(dt) {
+  mpBack -= dt; const ts = mpTs - mpBack * 1000, me = S.car, mine = S.tc.sim.simu.DynGCg.pos; mpCars.length = 0; mpCars.push(S.tc);
+  for (const r of mp.remotes.values()) {
+    if (!r.last) continue; const w = mpWhere(r, ts, W); if (!w.live) continue;
+    const x = w.x + r.ex, z = w.z + r.ez; if (Math.abs(x - me.x) > 8 || Math.abs(z - me.z) > 8) continue;
+    (r.solid || (r.solid = makeStandIn(S.tc))).set(z, x, mine.z + w.y + r.ey - me.y, w.h + r.eh, w.vZ, w.vX, w.yaw); mpCars.push(r.solid);
+  }
+  if (mpCars.length > 1) collideCars(mpCars);
 }
 
 // leaderboards (this browser's laps for now)
@@ -562,6 +606,7 @@ function simStep(dt) {
   const car = S.car, T = S.T;
   if (state === 'grid') { S.tc.step(input(), true); if (S.rivals) S.rivals.step(car, true, 0); return; }
   raceT += dt; S.tc.step(input()); if (S.rivals) { S.rivals.step(car, false, raceT); if (opts.contact) collideCars(S.everyone); }
+  if (mp && mp.racing) mpTouch(dt);
   if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); }
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
   if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
@@ -603,7 +648,7 @@ function key(code, e) {
     if (code === 'KeyC') nextCamera();
     if (code === 'KeyM') toggleSound();
     if (code === 'KeyL') { opts.line = !opts.line; settings.set('line', opts.line); }
-    if (code === 'KeyP') auto = !auto;
+    if (code === 'KeyP' && !(mp && mp.racing)) auto = !auto; // no Auto drive in a race against other players
     if (code === 'KeyF') { showFps = !showFps; $('fps').textContent = ''; }
     if (code === 'KeyR' && state === 'drive') { S.tc.place(S.car.s, 0); if (lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); } }
     if (code === 'Escape') { for (const k in keys) keys[k] = false; audio.quiet(); pausedFrom = state; show('pause'); }
@@ -724,7 +769,8 @@ function frame(now) {
       const n = Math.min(5, Math.floor(seqT - 0.2)); if (seqT < lightsOutAt && n > lightsOn) { setLights(n); audio.beep && audio.beep(520, 0.09); }
       if (seqT >= lightsOutAt) { setLights(0); audio.beep && audio.beep(1040, 0.35); state = 'drive'; show('drive'); }
     }
-    acc += dt; let n = 0; while (acc >= H && n++ < MAXN) { simStep(H); acc -= H; } if (acc > H) acc = 0;
+    acc += dt; if (mp && mp.racing) { mpTs = clock() + mp.offset; mpBack = acc; }
+    let n = 0; while (acc >= H && n++ < MAXN) { simStep(H); acc -= H; } if (acc > H) acc = 0;
     car = renderCar(car, acc / H);
     view.update(car, T, dt); drawGhost(); S.lineView.update(S.car, opts.line);
     if (S.rivals) for (const r of S.rivals.list) r.view.update(between(r.car, acc / H, r.R), T, dt);

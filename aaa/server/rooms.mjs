@@ -1,12 +1,12 @@
 // Multiplayer rooms. Runs inside the game's own server (see vite.config.js) on the address /mp, over WebSocket.
 // A room is up to 8 players and a four-letter code. The first player in is the host: the host picks the circuit and
 // the number of laps and starts the race. The server does not run any physics: every player's own browser drives their
-// own car and sends where it is 20 times a second, and the server passes that on to the others.
+// own car and sends where it is 30 times a second, and the server passes that on to the others.
 //
 // To the server:  { t: 'team', team } · host only: { t: 'setup', circuit, laps } { t: 'start' } { t: 'lobby' }
-//                 { t: 'pose', p: [numbers] } · { t: 'finish', time }
+//                 { t: 'pose', p: [numbers] } · { t: 'finish', time } · { t: 'ping', c } (answered with the server's clock)
 // From the server: { t: 'hello', id, now, ...room } · { t: 'room', ...room } · { t: 'start', at, grid, circuit, laps }
-//                 { t: 'pose', id, p } · { t: 'finish', id, time } · { t: 'bye', why }
+//                 { t: 'pose', id, p } · { t: 'finish', id, time } · { t: 'pong', c, now } · { t: 'bye', why }
 // room = { room, host, state: 'lobby' | 'race', circuit, laps, players: [{ id, name, team }] }
 import { WebSocketServer } from 'ws';
 
@@ -35,7 +35,8 @@ export function makeRooms() {
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
       const host = R.host === id;
-      if (m.t === 'pose') { if (R.state === 'race' && Array.isArray(m.p) && m.p.length <= 16 && m.p.every(Number.isFinite)) all(R, { t: 'pose', id, p: m.p }, id); }
+      if (m.t === 'ping') { if (Number.isFinite(m.c)) send(ws, { t: 'pong', c: m.c, now: Date.now() }); }
+      else if (m.t === 'pose') { if (R.state === 'race' && Array.isArray(m.p) && m.p.length <= 16 && m.p.every(Number.isFinite)) all(R, { t: 'pose', id, p: m.p }, id); }
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'start' && host && R.state === 'lobby') {
