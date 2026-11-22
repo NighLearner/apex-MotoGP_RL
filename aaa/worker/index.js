@@ -1,0 +1,161 @@
+// The game on Cloudflare: the built files (dist/) and the two things the game's own server does when it runs on a
+// computer (vite.config.js): handles and the lap leaderboard at /api (the same calls as server/board.mjs) and
+// multiplayer rooms at /mp (the same messages as server/rooms.mjs). Read those two files for what each call means.
+// Board = one Durable Object holding every handle and lap in its own small database.
+// Room  = one Durable Object per four-letter room code, alive while anyone is in the room.
+import { DurableObject } from 'cloudflare:workers';
+import { makeGoogleCheck } from '../server/google.mjs';
+
+const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, LAPS = [1, 3, 5, 10], LEAD = 9000;
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const hash = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s))));
+const newKey = () => hex(crypto.getRandomValues(new Uint8Array(24)));
+const newCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(10)); let s = ''; for (let i = 0; i < 10; i++) s += A[b[i] % A.length] + (i === 4 ? '-' : ''); return s; };
+const roomCode = () => { const b = crypto.getRandomValues(new Uint8Array(4)); let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[b[i] % LETTERS.length]; return c; };
+const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+export class Board extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env); this.sql = ctx.storage.sql; this.recent = new Map();
+    this.sql.exec('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, handle TEXT NOT NULL, keys TEXT NOT NULL, code TEXT, google TEXT, at TEXT NOT NULL)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS users_google ON users (google)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS laps (circuit TEXT NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (circuit, id))');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS laps_time ON laps (circuit, time)');
+    const id = env.GOOGLE_CLIENT_ID || '', keysUrl = env.GOOGLE_KEYS_URL; // GOOGLE_KEYS_URL: tests only, a stand-in for Google's keys
+    this.google = id ? { clientId: id, check: makeGoogleCheck(id, keysUrl ? async () => (await (await fetch(keysUrl)).json()).keys : undefined) } : null;
+  }
+  user(id) { const r = this.sql.exec('SELECT * FROM users WHERE id = ?', id).toArray()[0]; return r ? { ...r, keys: JSON.parse(r.keys) } : null; }
+  // a new key for a user: what the browser holds from now on to prove the handle is its own
+  async key(u) { const key = newKey(), keys = [...u.keys, await hash(key)].slice(-MAX_KEYS); this.sql.exec('UPDATE users SET keys = ? WHERE id = ?', JSON.stringify(keys), u.id); return key; }
+  tooMany(ip) { const now = Date.now(), list = (this.recent.get(ip) || []).filter(t => now - t < 60000); list.push(now); this.recent.set(ip, list); if (this.recent.size > 5000) this.recent.clear(); return list.length > WRITES_A_MINUTE; }
+
+  async fetch(req) {
+    const url = new URL(req.url), path = url.pathname.replace(/^\/api/, ''), ip = req.headers.get('cf-connecting-ip') || '';
+    try {
+      if (req.method === 'GET' && path === '/board') {
+        const c = url.searchParams.get('circuit') || ''; if (!SLUG.test(c)) return json(400, { error: 'Unknown circuit' });
+        return json(200, { laps: this.sql.exec('SELECT handle, team, time, at FROM laps WHERE circuit = ? ORDER BY time LIMIT ?', c, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n });
+      }
+      if (req.method === 'GET' && path === '/config') return json(200, { google: this.google ? this.google.clientId : '' });
+      if (req.method !== 'POST') return json(404, { error: 'Not found' });
+      if (this.tooMany(ip)) return json(429, { error: 'Too many tries. Wait a minute.' });
+      const text = await req.text(); if (text.length > 4000) return json(400, { error: 'That request could not be read.' }); // a Google sign-in note is about 1,200 characters
+      const b = JSON.parse(text || '{}'), now = new Date().toISOString();
+      if (path === '/google') {
+        if (!this.google) return json(404, { error: 'Google sign-in is not set up.' });
+        let gid; try { gid = await hash('google:' + await this.google.check(b.credential)); } catch { return json(403, { error: 'Google did not confirm that sign-in. Try again.' }); }
+        const row = this.sql.exec('SELECT id FROM users WHERE google = ?', gid).toArray()[0], mine = row ? this.user(row.id) : null;
+        const want = String(b.handle || '').trim(), had = this.user(want.toLowerCase());
+        if (b.key) { // signed in with a handle already: tie it to this Google account
+          if (!had || typeof b.key !== 'string' || !had.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
+          if (mine && mine.id !== had.id) return json(409, { error: 'That Google account already has the handle ' + mine.handle + '.' });
+          this.sql.exec('UPDATE users SET google = ? WHERE id = ?', gid, had.id); return json(200, { handle: had.handle, key: b.key, linked: true });
+        }
+        if (mine) return json(200, { handle: mine.handle, key: await this.key(mine), linked: true });
+        if (!want) return json(200, { needHandle: true });
+        if (!HANDLE.test(want)) return json(400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
+        if (had) return json(409, { error: 'That handle is taken.' });
+        const key = newKey(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, NULL, ?, ?)', want.toLowerCase(), want, JSON.stringify([await hash(key)]), gid, now);
+        return json(200, { handle: want, key, linked: true });
+      }
+      const name = String(b.handle || '').trim(), id = name.toLowerCase();
+      if (!HANDLE.test(name)) return json(400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
+      const u = this.user(id);
+      if (path === '/claim') {
+        if (u) return json(409, { error: 'That handle is taken.' });
+        const key = newKey(), c = newCode(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, ?, NULL, ?)', id, name, JSON.stringify([await hash(key)]), await hash(c), now);
+        return json(200, { handle: name, key, code: c });
+      }
+      if (path === '/login') {
+        if (!u || !u.code || u.code !== await hash(String(b.code || '').trim().toUpperCase())) return json(403, { error: 'That handle and code do not match.' });
+        return json(200, { handle: u.handle, key: await this.key(u), linked: !!u.google });
+      }
+      if (path === '/lap') {
+        if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
+        const c = String(b.circuit || ''), team = String(b.team || ''), time = Math.round(+b.time * 1000) / 1000;
+        if (!SLUG.test(c) || (team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return json(400, { error: 'That lap could not be read.' });
+        const had = this.sql.exec('SELECT time FROM laps WHERE circuit = ? AND id = ?', c, id).toArray()[0];
+        if (!had || time < had.time) this.sql.exec('INSERT OR REPLACE INTO laps (circuit, id, handle, team, time, at) VALUES (?, ?, ?, ?, ?, ?)', c, id, u.handle, team, time, now);
+        const best = had && had.time <= time ? had.time : time;
+        return json(200, { place: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ? AND time < ?', c, best).one().n + 1, of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n, best });
+      }
+      return json(404, { error: 'Not found' });
+    } catch { return json(400, { error: 'That request could not be read.' }); }
+  }
+}
+
+const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
+const send = (ws, m) => { try { ws.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch { /* that player has gone */ } };
+
+export class Room extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.R = null; }
+  async fetch(req) {
+    const q = new URL(req.url).searchParams, fresh = req.headers.get('x-new') === '1';
+    if (fresh && this.R) return new Response('in use', { status: 409 }); // the code drawn for a new room is taken: the Worker draws another
+    const pair = new WebSocketPair(), ws = pair[1]; ws.accept(); this.join(ws, q, fresh);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  join(ws, q, fresh) {
+    const bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
+    if (fresh) this.R = { code: q.get('room'), players: new Map(), host: 0, next: 1, state: 'lobby', circuit: 'monza', laps: 3 };
+    const R = this.R; if (!R) return bye('There is no room with that code.');
+    const info = () => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
+    const all = (m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but) send(p.ws, s); };
+    const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
+    if (R.players.size >= MAX) return bye('That room is full.');
+    if (R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
+    const id = R.next++, me = { id, ws, name: clean(q.get('name')), team, done: 0, ping: -1 };
+    R.players.set(id, me); if (!R.host) R.host = id;
+    send(ws, { t: 'hello', id, now: Date.now(), ...info() }); all({ t: 'room', ...info() }, id);
+
+    ws.addEventListener('message', e => {
+      if (typeof e.data !== 'string' || e.data.length > 2048) return;
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      const host = R.host === id;
+      if (m.t === 'pose') { if (R.state === 'race' && Array.isArray(m.p) && m.p.length <= 16 && m.p.every(Number.isFinite)) all({ t: 'pose', id, p: m.p }, id); }
+      else if (m.t === 'ping') {
+        if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) me.ping = Math.max(-1, Math.min(9999, Math.round(m.ms)));
+        send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });
+      }
+      else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all({ t: 'room', ...info() }); }
+      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; all({ t: 'room', ...info() }); }
+      else if (m.t === 'start' && host && R.state === 'lobby') {
+        R.state = 'race'; for (const p of R.players.values()) p.done = 0;
+        const grid = [...R.players.keys()]; for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
+        all({ t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps });
+      }
+      else if (m.t === 'finish' && R.state === 'race' && !me.done && m.time > 0 && m.time < 36000) { me.done = +m.time; all({ t: 'finish', id, time: me.done }); }
+      else if (m.t === 'lobby' && host && R.state === 'race') { R.state = 'lobby'; all({ t: 'room', ...info() }); }
+    });
+    let gone = false;
+    const leave = () => {
+      if (gone) return; gone = true; try { ws.close(1000, 'left'); } catch { /* closed already */ }
+      R.players.delete(id);
+      if (!R.players.size) { if (this.R === R) this.R = null; return; } // the room is over: its code is free again
+      if (R.host === id) R.host = R.players.keys().next().value;
+      all({ t: 'room', ...info() });
+    };
+    ws.addEventListener('close', leave); ws.addEventListener('error', leave);
+  }
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname === '/mp') {
+      if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('This address is for the game.', { status: 426 });
+      const room = code => { url.searchParams.set('room', code); const r = new Request(url, req); r.headers.delete('x-new'); return r; };
+      const code = (url.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+      if (code) return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(room(code));
+      for (let i = 0; i < 8; i++) { // a new room: draw codes until one is free
+        const c = roomCode(), r = room(c); r.headers.set('x-new', '1');
+        const res = await env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(r); if (res.status !== 409) return res;
+      }
+      return new Response('No room could be made.', { status: 503 });
+    }
+    if (url.pathname.startsWith('/api/')) return env.BOARD.get(env.BOARD.idFromName('board')).fetch(req);
+    if (url.pathname === '/__perf') return new Response(null, { status: 404 }); // frame-time reports are kept only when the game runs from a computer; the game stops sending after this answer
+    return env.ASSETS.fetch(req);
+  }
+};
