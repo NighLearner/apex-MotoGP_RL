@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { defineConfig } from 'vite';
+import { makeBoard } from './server/board.mjs';
 
 // The game reports its frame times here every few seconds, from whichever machine is playing, and they are appended to
 // tools/perf/perf.log (one line of JSON each). This works on `vite` and `vite preview`; on a plain web host the address
@@ -29,4 +30,7 @@ const sizes = () => ({
   }
 });
 
-export default defineConfig({ server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022' }, plugins: [perfLog(), sizes()] });
+// Handles and the shared leaderboard (server/board.mjs), kept in tools/server-data/board.json on this machine.
+const board = () => { const api = makeBoard('tools/server-data/board.json'); return { name: 'apex-board', configureServer(s) { s.middlewares.use('/api', api); }, configurePreviewServer(s) { s.middlewares.use('/api', api); } }; };
+
+export default defineConfig({ server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022' }, plugins: [perfLog(), sizes(), board()] });

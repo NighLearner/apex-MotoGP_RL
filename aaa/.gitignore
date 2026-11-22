@@ -10,3 +10,4 @@ tools/torcs-ref/out-js/
 tools/torcs-ref/out-native/
 tools/torcs-ref/harness/build/
 tools/torcs-ref/harness/diag/
+tools/server-data/

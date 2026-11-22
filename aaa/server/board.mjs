@@ -1,0 +1,67 @@
+// Handles and the shared lap leaderboard. Runs inside the game's own server (see vite.config.js) and keeps everything in
+// one JSON file, so it needs no outside service. The same four calls can later be served from proper hosting.
+//
+//   POST /api/claim  { handle }                         -> { handle, key, code }   409 if the handle is taken
+//   POST /api/login  { handle, code }                   -> { handle, key }         use a handle on another device
+//   POST /api/lap    { handle, key, circuit, team, time } -> { place, of, best }   keeps a player's best lap per circuit
+//   GET  /api/board?circuit=monza                       -> { laps: [{ handle, team, time, at }], of }
+//
+// A handle is 3 to 16 letters, digits or underscores; capitals are kept for show but two handles that differ only in
+// capitals are the same handle. key = what a browser holds to prove a handle is its own. code = shown once when the handle
+// is claimed, to get a key on another device. Only hashes of keys and codes are stored.
+// Lap times are reported by the player's browser and are taken on trust: this is a friendly board, not a secure one.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
+const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const code = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.randomBytes(10); let s = ''; for (let i = 0; i < 10; i++) s += A[b[i] % A.length] + (i === 4 ? '-' : ''); return s; };
+
+export function makeBoard(file) {
+  let db = { users: {}, laps: {} };
+  try { db = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first run: empty */ }
+  let timer = null;
+  const save = () => { if (timer) return; timer = setTimeout(() => { timer = null; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(db)); fs.renameSync(file + '.tmp', file); }, 300); };
+  const recent = new Map(); // address -> times of its recent writes
+  const tooMany = ip => { const now = Date.now(), list = (recent.get(ip) || []).filter(t => now - t < 60000); list.push(now); recent.set(ip, list); return list.length > WRITES_A_MINUTE; };
+  const body = req => new Promise((ok, bad) => { let s = ''; req.on('data', c => { s += c; if (s.length > 2000) { bad(new Error('too long')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch (e) { bad(e); } }); req.on('error', bad); });
+  const send = (res, status, data) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify(data)); };
+  const owns = (u, key) => !!u && typeof key === 'string' && u.keys.includes(hash(key));
+  const board = circuit => Object.values(db.laps[circuit] || {}).sort((a, b) => a.time - b.time);
+
+  // mounted at /api: req.url is what follows it
+  return async function api(req, res) {
+    const url = new URL(req.url, 'http://local'), ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '';
+    try {
+      if (req.method === 'GET' && url.pathname === '/board') {
+        const c = url.searchParams.get('circuit') || ''; if (!SLUG.test(c)) return send(res, 400, { error: 'Unknown circuit' });
+        const all = board(c); return send(res, 200, { laps: all.slice(0, TOP), of: all.length });
+      }
+      if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
+      if (tooMany(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
+      const b = await body(req), name = String(b.handle || '').trim(), id = name.toLowerCase(), u = db.users[id];
+      if (!HANDLE.test(name)) return send(res, 400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
+      if (url.pathname === '/claim') {
+        if (u) return send(res, 409, { error: 'That handle is taken.' });
+        const key = crypto.randomBytes(24).toString('hex'), c = code();
+        db.users[id] = { handle: name, keys: [hash(key)], code: hash(c), at: new Date().toISOString() }; save();
+        return send(res, 200, { handle: name, key, code: c });
+      }
+      if (url.pathname === '/login') {
+        if (!u || u.code !== hash(String(b.code || '').trim().toUpperCase())) return send(res, 403, { error: 'That handle and code do not match.' });
+        const key = crypto.randomBytes(24).toString('hex'); u.keys = [...u.keys, hash(key)].slice(-MAX_KEYS); save();
+        return send(res, 200, { handle: u.handle, key });
+      }
+      if (url.pathname === '/lap') {
+        if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });
+        const c = String(b.circuit || ''), team = String(b.team || ''), time = +b.time;
+        if (!SLUG.test(c) || (team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return send(res, 400, { error: 'That lap could not be read.' });
+        const laps = db.laps[c] || (db.laps[c] = {}), had = laps[id];
+        if (!had || time < had.time) { laps[id] = { handle: u.handle, team, time: Math.round(time * 1000) / 1000, at: new Date().toISOString() }; save(); }
+        const all = board(c); return send(res, 200, { place: all.findIndex(l => l.handle === u.handle) + 1, of: all.length, best: laps[id].time });
+      }
+      return send(res, 404, { error: 'Not found' });
+    } catch { return send(res, 400, { error: 'That request could not be read.' }); }
+  };
+}

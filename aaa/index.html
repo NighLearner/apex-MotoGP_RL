@@ -39,6 +39,7 @@
     <button data-go="single"><b>Single player</b><span>Set fast laps against your ghost</span></button>
     <button data-go="multi" disabled><b>Multiplayer</b><span>Not built yet</span></button>
     <button data-go="board"><b>Leaderboards</b><span>Fastest laps on every circuit</span></button>
+    <button data-go="account"><b>Player</b><span id="menuPlayer"></span></button>
     <button data-go="settings"><b>Settings</b><span>Sound, camera and controls</span></button>
   </nav>
 </section>
@@ -89,6 +90,23 @@
   <div class="cols">
     <nav class="list tight" id="boardCircuits"></nav>
     <div id="boardTable"></div>
+  </div>
+</section>
+
+<section id="s-account" class="screen panel" data-back="menu">
+  <h2>Player</h2>
+  <div id="accOut">
+    <p class="lead">Choose a handle. Your best laps go on the shared leaderboards under it.</p>
+    <label for="handleIn">Handle</label>
+    <div class="field"><input id="handleIn" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="3 to 16 letters, digits or _"><button id="handleGo" class="primary">Claim handle</button></div>
+    <label for="codeIn">Already have this handle? Type its code and sign in</label>
+    <div class="field"><input id="codeIn" maxlength="11" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX"><button id="codeGo" class="primary">Sign in</button></div>
+    <p id="handleMsg" class="note" role="status"></p>
+  </div>
+  <div id="accIn" class="hidden">
+    <p class="lead">Signed in as <b id="accName"></b></p>
+    <div id="codeBox" class="hidden"><p>This is your code. Write it down: it is the only way to use this handle on another device, and it is shown once.</p><b id="accCode"></b></div>
+    <nav class="list tight"><button id="accDone"><b>Done</b></button><button id="accLeave"><b>Sign out on this device</b></button></nav>
   </div>
 </section>
 

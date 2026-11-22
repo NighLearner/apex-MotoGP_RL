@@ -15,6 +15,7 @@ import * as audio from './audio.js';
 import { makeStudio } from './studio.js';
 import { makeRivals, raceDistance } from './rivals.js';
 import { collideCars } from './contact.js';
+import { account } from './account.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -170,19 +171,19 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'results'];
+const SCREENS = ['title', 'menu', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'results'];
 let state = 'boot';
-const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
+const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', account: 'Type a handle · Enter claim · Esc back', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
 function show(name) {
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('lights').classList.toggle('hidden', name !== 'grid');
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : 'side';
-  $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || '';
+  $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') menuPlayer();
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || el.querySelector('button:not([disabled])')); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
-const focusables = () => [...document.querySelectorAll('.screen.on button:not([disabled])')];
+const focusables = () => [...document.querySelectorAll('.screen.on button:not([disabled]), .screen.on input')].filter(b => b.offsetParent);
 // Move to the nearest button in the given direction, judged by where the buttons are on the screen (lists, rows and grids alike).
 function moveFocus(dx, dy) {
   const list = focusables(), cur = document.activeElement; if (!list.length) return;
@@ -198,7 +199,21 @@ function moveFocus(dx, dy) {
 }
 
 // main menu
-$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); };
+$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); };
+
+// ── the player's handle (account.js) ──
+const menuPlayer = () => { $('menuPlayer').textContent = account.me ? 'Signed in as ' + account.me.handle : 'Choose a handle for the leaderboards'; };
+function openAccount(code) {
+  const me = account.me; $('accOut').classList.toggle('hidden', !!me); $('accIn').classList.toggle('hidden', !me); $('handleMsg').textContent = '';
+  if (me) { $('accName').textContent = me.handle; $('codeBox').classList.toggle('hidden', !code); $('accCode').textContent = code || ''; }
+  show('account'); (me ? $('accDone') : $('handleIn')).focus();
+}
+// laps set before the handle was claimed go on the board too
+const sendOldLaps = () => { for (const c of circuits) { const t = bestLap(c.id); if (t) account.lap(c.id, carId, t); } };
+$('handleGo').onclick = async () => { try { const r = await account.claim($('handleIn').value.trim()); sendOldLaps(); openAccount(r.code); } catch (e) { $('handleMsg').textContent = e.message; } };
+$('codeGo').onclick = async () => { try { await account.signIn($('handleIn').value.trim(), $('codeIn').value.trim()); sendOldLaps(); openAccount(); } catch (e) { $('handleMsg').textContent = e.message; } };
+$('accDone').onclick = () => show('menu');
+$('accLeave').onclick = () => { account.signOut(); openAccount(); };
 
 // single player: circuit and options
 const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true) };
@@ -360,31 +375,42 @@ function standings() {
   all.push({ me: true, team: teamOf(carId), dist: raceDistance(S.T, race.crossings, S.car.s), finish: race.finish, v: S.car.vx });
   return all.sort((a, b) => (a.finish && b.finish ? a.finish - b.finish : a.finish ? -1 : b.finish ? 1 : b.dist - a.dist));
 }
-const who = t => (t.driver || t.name).toUpperCase();
+const who = (t, me) => (me && account.me ? account.me.handle : t.driver || t.name).toUpperCase(); // the player's own row carries the handle
 // The tower top left, as in the official game: the two cars ahead, the player, the two behind, with each one's gap to the player.
 function drawTower() {
   const st = standings(), me = st.findIndex(e => e.me), n = st.length, from = clamp(me - 2, 0, Math.max(0, n - 5));
   $('posT').textContent = `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(race.crossings, 1, opts.laps)}</b> / ${opts.laps}`;
   // each row's time behind the leader, as on a timing screen
   $('towerRows').innerHTML = st.slice(from, from + 5).map((e, k) => { const gap = (st[0].dist - e.dist) / 55; // at a typical lap speed of 55 m/s, so a car crawling through a hairpin does not show a huge gap
-    return `<li${e.me ? ' class="me"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e.team)}</b>${state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
+    return `<li${e.me ? ' class="me"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e.team, e.me)}</b>${state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
 }
 function finishRace() {
   race.finish = raceT; const st = standings(), me = st.findIndex(e => e.me), first = st[0], ord = ['1st', '2nd', '3rd'];
   $('resultsLine').textContent = `You finished ${ord[me] || (me + 1) + 'th'} of ${st.length} at ${S.c.name || S.c.id}`;
   $('resultsTable').innerHTML = '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Time</th></tr>' + st.map((e, k) =>
-    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${e.team.driver || e.team.name}${e.me ? ' (you)' : ''}</td><td>${e.team.name}</td><td>${k === 0 ? fmtLap(first.finish) : '+' + (e.finish ? e.finish - first.finish : Math.max(0, raceT - first.finish) + (opts.laps * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3)}</td></tr>`).join('') + '</table>';
+    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${e.me && account.me ? account.me.handle : e.team.driver || e.team.name}${e.me ? ' (you)' : ''}</td><td>${e.team.name}</td><td>${k === 0 ? fmtLap(first.finish) : '+' + (e.finish ? e.finish - first.finish : Math.max(0, raceT - first.finish) + (opts.laps * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3)}</td></tr>`).join('') + '</table>';
   for (const k in keys) keys[k] = false; audio.quiet(); show('results');
 }
 $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'again') startIntro(); else { toGrid(); show('menu'); } };
 
 // leaderboards (this browser's laps for now)
 function openBoard() { pick = S.c; circuitButtons($('boardCircuits'), (c, b) => { pick = c; for (const q of b.parentElement.children) q.classList.toggle('sel', q === b); drawBoard(c); }); drawBoard(pick); show('board'); }
-function drawBoard(c) {
-  const laps = topLaps(c.id);
-  $('boardTable').innerHTML = `<h3>${c.fullName || c.name || c.id}</h3>` + (laps.length
-    ? '<table><tr><th>Place</th><th>Lap time</th><th>Gap</th><th>Set on</th></tr>' + laps.map((l, i) => `<tr${i ? '' : ' class="top"'}><td>${i + 1}</td><td>${fmtLap(l.t)}</td><td>${i ? '+' + (l.t - laps[0].t).toFixed(3) : ''}</td><td>${l.at}</td></tr>`).join('') + '</table><p class="note">Laps set in this browser. The shared leaderboard is not built yet.</p>'
-    : '<p class="note">No lap set here yet. Drive a clean lap in single player and it will show up.</p>');
+// A circuit's board: the shared one if it can be reached, else the laps set in this browser.
+let boardFor = null;
+async function drawBoard(c) {
+  boardFor = c; const title = `<h3>${c.fullName || c.name || c.id}</h3>`, me = account.me;
+  const local = () => { const laps = topLaps(c.id); return title + (laps.length
+    ? '<table><tr><th>Place</th><th>Lap time</th><th>Gap</th><th>Set on</th></tr>' + laps.map((l, i) => `<tr${i ? '' : ' class="top"'}><td>${i + 1}</td><td>${fmtLap(l.t)}</td><td>${i ? '+' + (l.t - laps[0].t).toFixed(3) : ''}</td><td>${l.at}</td></tr>`).join('') + '</table><p class="note">Your own laps in this browser. The shared leaderboard cannot be reached right now.</p>'
+    : '<p class="note">No lap set here yet. Drive a clean lap in single player and it will show up.</p>'); };
+  $('boardTable').innerHTML = title + '<p class="note">Loading the leaderboard</p>';
+  let data = null; try { data = await account.board(c.id); } catch { data = null; }
+  if (boardFor !== c) return; // the player has moved to another circuit meanwhile
+  if (!data) { $('boardTable').innerHTML = local(); return; }
+  const L = data.laps, mine = me && L.findIndex(l => l.handle === me.handle), own = bestLap(c.id);
+  $('boardTable').innerHTML = title + (L.length
+    ? '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Lap time</th><th>Gap</th></tr>' + L.map((l, i) => `<tr class="${i ? '' : 'top'}${i === mine ? ' me' : ''}"><td>${i + 1}</td><td>${l.handle}</td><td>${l.team ? teamName(l.team) : ''}</td><td>${fmtLap(l.time)}</td><td>${i ? '+' + (l.time - L[0].time).toFixed(3) : ''}</td></tr>`).join('') + '</table>'
+    : '<p class="note">Nobody has set a lap here yet.</p>')
+    + `<p class="note">${me ? (mine >= 0 ? `You are ${mine + 1} of ${data.of}.` : own ? 'Your best lap here is ' + fmtLap(own) + '.' : 'Set a clean lap here to get on the board.') : 'Choose a handle on the main menu (Player) to put your laps on this board.'}</p>`;
 }
 
 // settings
@@ -436,7 +462,7 @@ function input() {
 }
 function lapDone(time) {
   lastLap = time; const pb = lapValid && (!best || time < best);
-  if (lapValid) { addLap(S.c.id, time); if (pb) best = time; }
+  if (lapValid) { addLap(S.c.id, time); if (pb) { best = time; const c = S.c; account.lap(c.id, carId, time).then(r => { if (r && S.c === c && toastT) $('lapToast').lastElementChild.textContent = `New best lap · ${r.place} of ${r.of} on the leaderboard`; }); } }
   S.ghost.finish(time, lapValid);
   $('lastT').textContent = fmtLap(time); $('bestT').textContent = best ? fmtLap(best) : '–';
   const el = $('lapToast'); el.firstElementChild.textContent = fmtLap(time);
@@ -502,6 +528,11 @@ function key(code, e) {
   else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = $('s-' + state).dataset.back; if (back) show(back); } }
 }
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') { // typing: only Enter, Esc and up/down are the game's
+    usePad(false);
+    if (e.code === 'Enter') { e.preventDefault(); e.target.parentElement.querySelector('button').click(); } else if (e.code === 'Escape' || e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); key(e.code, e); }
+    return;
+  }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat && (state === 'drive' || state === 'grid')) return;
   usePad(false); key(e.code, e);
@@ -701,6 +732,7 @@ window.__apx = { get S() { return S; }, get view() { return view; }, get car() {
     for (const [mt, side] of sides) mt.side = side;
     return out;
   },
+  lap(t) { lapValid = true; lapDone(t); }, // as if a clean lap of t seconds had just been finished
   get teamReady() { return !teamPick || carViews.has(teamPick); }, // on the team screen: is the highlighted team's car here yet
   frames(n) { for (let i = 0; i < n; i++) frame(last + 16.7); }, // whole frames, for when the tab is hidden and the browser draws none
   advance(n) { for (let i = 0; i < n; i++) simStep(H); view.update(S.car, S.T, n * H); drawGhost(); cams.drive(CAMS[camIdx], S.car, S.T, view, n * H, true); S.world.follow(S.car.x, S.car.y, S.car.z); composer.render(0.016); } };
