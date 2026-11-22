@@ -11,26 +11,22 @@
 <canvas id="gl"></canvas>
 
 <div id="menu" class="screen">
-  <div class="panel wide">
-    <h1>APEX <span>GP</span></h1>
-    <p class="sub">Open-wheel racing for up to 8 players. Real-world car numbers: 798 kg, about 1000 hp, 8 gears, DRS and ERS.</p>
-    <div class="cols">
-      <div class="col">
-        <label>Your name</label>
-        <input id="name" maxlength="14" placeholder="Driver">
-        <label>Car number</label>
-        <input id="num" type="number" min="1" max="99" value="1">
-        <label>Team</label>
-        <div id="teams"></div>
-      </div>
-      <div class="col">
-        <div id="card"></div>
-        <button id="solo" class="big red">Race now (solo vs AI)</button>
-        <button id="create" class="big">Create a room for friends</button>
-        <div class="joinrow"><input id="code" maxlength="4" placeholder="CODE"><button id="join">Join</button></div>
-        <div id="err"></div>
-      </div>
+  <div class="panel">
+    <h1>Apex <span>GP</span></h1>
+    <p class="sub">Open-wheel racing for up to 8 players, with real-world car numbers.</p>
+    <div class="two">
+      <div><label>Your name</label><input id="name" maxlength="14" placeholder="e.g. Sam" autocomplete="off"></div>
+      <div><label>Number</label><input id="num" type="number" min="1" max="99" value="1"></div>
     </div>
+    <button id="solo" class="big red">Play now</button>
+    <div class="hint">No setup. You race 7 AI cars straight away.</div>
+    <button id="create" class="big">Create a room</button>
+    <div class="hint">You get a code for friends to enter. You start the race.</div>
+    <div class="or">OR JOIN A ROOM</div>
+    <div class="joinrow"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off"><button id="join">Join</button></div>
+    <div id="err"></div>
+    <details><summary><i id="tsw"></i><span id="tname"></span></summary><div id="teams"></div></details>
+    <div id="card"></div>
   </div>
 </div>
 
@@ -38,6 +34,7 @@
   <div class="panel">
     <div class="lobhead"><div><small>ROOM CODE</small><div id="lcode"></div></div><button id="leaveL" class="ghost">Leave</button></div>
     <p class="sub" id="lhint"></p>
+    <button id="copy">Copy invite link</button>
     <div id="lplayers"></div>
     <div class="cfg">
       <label>Track <select id="ctrack"></select></label>
@@ -54,13 +51,15 @@
   <div class="panel wide">
     <h2>Race result</h2>
     <table id="rtable"></table>
-    <button id="next" class="big red">Back to lobby</button>
+    <button id="again" class="big red">Race again</button>
+    <button id="next" class="big">Back to lobby</button>
     <div id="rwait" class="sub"></div>
   </div>
 </div>
 
 <div id="hud" class="hidden">
   <div id="vig"></div>
+  <div id="topbar"><button id="tbcode" title="Copy invite link">ROOM <b></b></button><button id="bleave">Leave</button></div>
   <div id="tl">
     <div id="pos"><b>1</b><span>/8</span></div>
     <div class="chip" id="trk"></div>
@@ -104,7 +103,7 @@
     </div>
   </div>
   <div id="btns">
-    <button id="bcam">Camera</button><button id="bgear">Gears: Auto</button><button id="bsnd">Sound: On</button><button id="bq">Quality: High</button><button id="bfs">Fullscreen</button><button id="bleave">Leave</button>
+    <button id="bcam">Camera</button><button id="bgear">Gears: Auto</button><button id="bsnd">Sound: On</button><button id="bq">Quality: High</button><button id="bfs">Fullscreen</button>
   </div>
   <div id="help">↑/W gas · ↓/S brake · ←→/A D steer · Space DRS · Shift ERS overtake · E/Q gear up/down · M manual gears · C camera · R reset</div>
   <div id="touch">

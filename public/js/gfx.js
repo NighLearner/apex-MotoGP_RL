@@ -303,11 +303,11 @@ export function makeCar(c) {
 let show = null;
 function showroom() {
   if (show) return show;
-  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x0a0c11); sc.environment = envTex; sc.environmentIntensity = 0.9; sc.fog = new THREE.Fog(0x0a0c11, 14, 40);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: 0x14161c, metalness: 0.7, roughness: 0.28 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 4.75, 96), new THREE.MeshBasicMaterial({ color: 0xff3b3b })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ring.material.color.setRGB(6, 0.5, 0.5); sc.add(ring);
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0xf5f6f8); sc.environment = envTex; sc.environmentIntensity = 1.3; sc.fog = new THREE.Fog(0xf5f6f8, 16, 42);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: 0xeef0f3, metalness: 0.05, roughness: 0.55 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 4.75, 96), new THREE.MeshBasicMaterial({ color: 0x2f5bff })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; sc.add(ring);
   const key = new THREE.SpotLight(0xffffff, 420, 40, 0.6, 0.6); key.position.set(5, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; sc.add(key, key.target);
-  const rim = new THREE.SpotLight(0x88aaff, 260, 40, 0.7, 0.7); rim.position.set(-7, 5, -6); sc.add(rim, rim.target);
+  const rim = new THREE.SpotLight(0xffffff, 200, 40, 0.7, 0.7); rim.position.set(-7, 5, -6); sc.add(rim, rim.target);
   const table = new THREE.Group(); sc.add(table);
   show = { sc, table, team: -1, num: -1, a: 0.6 };
   return show;

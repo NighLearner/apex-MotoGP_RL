@@ -37,6 +37,7 @@ function drawTeams() {
     $('teams').append(b);
   });
   const t = TEAMS[myTeam], s = teamStats(t), num = clamp(+$('num').value | 0, 1, 99);
+  $('tname').textContent = 'Team: ' + t.name; $('tsw').style.background = hex(t.col); $('tsw').style.borderColor = hex(t.acc);
   const row = (l, v, f) => `<div class="stat"><span>${l}</span><div><i style="width:${clamp(f, 0.05, 1) * 100}%"></i></div><b>${v}</b></div>`;
   $('card').innerHTML = `<h3>${t.name}<em style="background:${hex(t.col)};color:${hex(t.acc)}">${num}</em></h3><p>${t.tag}</p>` +
     row('Power', s.hp + ' hp', (s.hp - 960) / 70) +
@@ -68,7 +69,20 @@ $('create').onclick = () => go({ t: 'create', ...profile() });
 $('join').onclick = () => { const code = $('code').value.trim().toUpperCase(); if (code.length !== 4) return $('err').textContent = 'Enter the 4-letter room code.'; go({ t: 'join', code, ...profile() }); };
 const leaveAll = () => { send({ t: 'leave' }); location.href = location.pathname; };
 $('leaveL').onclick = leaveAll; $('bleave').onclick = leaveAll;
-const qCode = new URLSearchParams(location.search).get('room'); if (qCode) $('code').value = qCode.toUpperCase();
+const qCode = new URLSearchParams(location.search).get('room');
+if (qCode) { $('code').value = qCode.toUpperCase().slice(0, 4); $('join').classList.add('red'); $('solo').classList.remove('red'); }
+$('name').addEventListener('keydown', e => { if (e.key === 'Enter') ($('code').value.trim().length === 4 ? $('join') : $('solo')).click(); });
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('join').click(); });
+$('code').addEventListener('input', () => { if ($('code').value.trim().length === 4) $('err').textContent = ''; });
+if (!$('name').value) $('name').focus();
+function copyInvite(btn, label) {
+  if (!room) return;
+  const link = location.origin + '/?room=' + room.code, done = () => { const old = btn.innerHTML; btn.textContent = 'Link copied'; setTimeout(() => btn.innerHTML = old, 1400); };
+  (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(done, () => prompt('Copy this link:', link));
+}
+$('copy').onclick = () => copyInvite($('copy'));
+$('tbcode').onclick = () => copyInvite($('tbcode'));
+$('again').onclick = () => send({ t: 'start' });
 
 // ───────────────────────── lobby ─────────────────────────
 for (const k in TRACK_DEFS) $('ctrack').add(new Option(TRACK_DEFS[k].name, k));
@@ -83,7 +97,7 @@ $('next').onclick = () => send({ t: 'lobby' });
 function drawLobby() {
   const host = room.hostId === me;
   $('lcode').textContent = room.code;
-  $('lhint').textContent = `Friends open ${location.host} and enter this code. Up to 8 players.`;
+  $('lhint').textContent = room.players.length > 1 ? `${room.players.length} players in the room. Up to 8 can join.` : 'Send friends the link, or tell them this code. Up to 8 players.';
   $('lplayers').innerHTML = '';
   for (const p of room.players) {
     const d = document.createElement('div'); d.className = 'pl';
@@ -113,7 +127,7 @@ function onMsg(m) {
         if (room.phase === 'lobby') endRace();
       }
       if (!race) { show('menu', false); show('results', room.phase === 'results' && !!$('rtable').innerHTML); show('lobby', $('results').classList.contains('hidden')); drawLobby(); }
-      $('next').classList.toggle('hidden', room.hostId !== me);
+      $('next').classList.toggle('hidden', room.hostId !== me); $('again').classList.toggle('hidden', room.hostId !== me);
       $('rwait').textContent = room.hostId === me ? '' : 'Waiting for the host…';
       break;
     }
@@ -151,7 +165,7 @@ function startRace(m) {
   if (race.my) { race.camH = race.my.h; race.my.manual = manualGears; race.my.parts.tag.visible = false; }
   scene = sc;
   show('menu', false); show('lobby', false); show('results', false); show('hud', true);
-  $('trk').textContent = T.name; drawRecs(); drawMiniBase();
+  $('trk').textContent = T.name; $('tbcode').querySelector('b').textContent = room.code; drawRecs(); drawMiniBase();
   $('help').style.opacity = 0.85; setTimeout(() => $('help').style.opacity = 0, 14000);
   $('banner').textContent = ''; show('lights', true);
 }
