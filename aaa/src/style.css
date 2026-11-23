@@ -239,7 +239,9 @@ tr.top td{color:var(--purple)}
 .tile.start:focus svg{opacity:.85}
 .scrollbar{margin-top:16px;height:2px;background:rgba(255,255,255,.14)}
 .scrollbar i{display:block;width:100%;height:100%;background:rgba(255,255,255,.75)}
-.tiles.two{grid-template-rows:repeat(1,minmax(13vh,1fr));margin-bottom:3vh}
+#s-settings{overflow-y:auto}
+.tiles.two{grid-template-rows:repeat(2,minmax(10vh,1fr));grid-auto-columns:minmax(0,1fr);width:min(900px,88vw);margin-bottom:3vh} /* Settings: four columns of two */
+@media (max-width:1150px),(max-height:780px){.tiles.two .tile{padding:11px 13px}.tiles.two .tile p{display:none}}
 h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-transform:uppercase}
 #s-settings .keys{margin-top:1.4vh;width:min(560px,60vw)}
 #toSetup{display:block;width:100%;margin-top:18px}

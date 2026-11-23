@@ -193,7 +193,7 @@ let state = 'boot';
 const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
 function show(name) {
   if (state === 'team' && name !== 'team') leaveTeam();
-  if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
+  if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
@@ -356,7 +356,7 @@ const ICON = { // drawn on a 24 x 24 grid
 const TILES = {
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
   rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
-  level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); } },
+  level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); if (S.rivals) S.rivals.level = AI_LEVELS[opts.level][1]; } }, // takes effect at once, also in the middle of a race
   laps: { name: 'Race length', value: () => opts.laps + ' laps', help: 'How long a race against opponents lasts.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); } },
   brakeHelp: { name: 'Braking assist', value: () => opts.brakeHelp ? 'On' : 'Off', help: 'The car brakes for the corners by itself. You can still brake earlier or harder.', go: () => flip('brakeHelp') },
   steer: { name: 'Steering assist', value: () => STEER_HELP[opts.steer], help: 'Light: the wheel turns less the faster you go, and slides are caught. Follows the line: the car is also pulled along the racing line.', go: () => { opts.steer = (opts.steer + 1) % 3; settings.set('steer', opts.steer); } },
@@ -378,7 +378,7 @@ const optText = () => {
   $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['team', 'rivals', 'level', 'laps', 'brakeHelp', 'steer', 'line', 'ghost', 'auto', 'camera', 'map', 'contact']);
-drawTiles($('settingsTiles'), ['sound', 'camera', 'map', 'line', 'brakeHelp', 'steer']);
+drawTiles($('settingsTiles'), ['brakeHelp', 'steer', 'level', 'contact', 'line', 'camera', 'map', 'sound']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -754,7 +754,8 @@ async function drawBoard(c) {
 
 // settings
 let CAMS = Object.keys(CAM_NAMES).map(id => ({ id, name: CAM_NAMES[id] })), camIdx = 0, soundOn = settings.get('sound', true) && !Q.has('mute');
-function openSettings() { optText(); show('settings'); }
+let settingsBack = 'menu'; // where Settings was opened from: the main menu, or the pause menu in the middle of a session
+function openSettings(from = 'menu') { settingsBack = from; optText(); show('settings'); }
 function toggleSound() { soundOn = !soundOn; settings.set('sound', soundOn); audio.setOn(soundOn); }
 let camToastT = 0;
 function nextCamera() { camIdx = (camIdx + 1) % CAMS.length; settings.set('camera', CAMS[camIdx].id); $('camName').textContent = CAMS[camIdx].name; $('camName').classList.add('on'); camToastT = performance.now() + 1400; camSnap = true; }
@@ -918,7 +919,7 @@ function key(code, e) {
   if (state === 'intro') { if (code === 'Enter' || code === 'Space' || code === 'Escape') { e && e.preventDefault(); startGrid(); } return; }
   if (code === 'ArrowDown') moveFocus(0, 1); else if (code === 'ArrowUp') moveFocus(0, -1); else if (code === 'ArrowRight') moveFocus(1, 0); else if (code === 'ArrowLeft') moveFocus(-1, 0);
   else if (code === 'Enter' && !e) { const b = document.activeElement; if (b && b.tagName === 'BUTTON' && b.closest('.screen.on')) b.click(); else moveFocus(0, 1); } // a keyboard's Enter presses the button by itself
-  else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = $('s-' + state).dataset.back; if (back) show(back); } }
+  else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = state === 'settings' ? settingsBack : $('s-' + state).dataset.back; if (back) show(back); } }
 }
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { // typing: only Enter, Esc and up/down are the game's
@@ -960,7 +961,7 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let pausedFrom = 'drive';
 const resume = () => { show(pausedFrom); last = performance.now(); };
-$('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); } else if (mp && mp.racing) mpLeave(); else { toGrid(); show('menu'); } };
+$('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'settings') openSettings('pause'); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); } else if (mp && mp.racing) mpLeave(); else { toGrid(); show('menu'); } };
 $('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) startLessons(); else show('menu'); }; // a first visit goes straight to the lessons
 
 // ── loop ──
