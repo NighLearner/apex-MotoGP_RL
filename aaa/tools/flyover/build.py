@@ -7,9 +7,10 @@ straight. Without the map data, forest is put in clumps where the game has only 
     Blender -b -P build.py -- <circuit> stills            four test pictures (out/<circuit>_still_N.jpg)
     Blender -b -P build.py -- <circuit> clip [seconds]    the film's frames (out/<circuit>_frames/f0001.jpg ...)
     add  save  to keep the set as out/<circuit>.blend
-Options by environment: SAMPLES (48), W and H (1920 x 1080), FPS (24), FILL=0 for no extra forest, ENGINE=EEVEE.
+Options by environment: SAMPLES (48), W and H (1920 x 1080), FPS (24), FILL=0 for no extra forest, ENGINE=EEVEE,
+LAST=n to stop a clip after frame n, BLUR=0 for no motion blur.
 """
-import bpy, bmesh, sys, os, json, math, random
+import bpy, bmesh, sys, os, json, math, random, resource
 import numpy as np
 from mathutils import Vector, Matrix, noise
 from mathutils.kdtree import KDTree
@@ -20,16 +21,18 @@ CIRCUIT, MODE = args[0], args[1]
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, 'out'); AAA = os.path.dirname(os.path.dirname(HERE))
 env = lambda k, d: type(d)(os.environ.get(k, d))
 SAMPLES, W, H, FPS, FILL, ENGINE = env('SAMPLES', 48), env('W', 1920), env('H', 1080), env('FPS', 24), env('FILL', 1), env('ENGINE', 'CYCLES')
+LAST, BLUR, WOOD = env('LAST', 0), env('BLUR', 1), env('WOOD', 42000)  # WOOD: the most trees put in the real woods
 SECONDS = float(args[2]) if MODE == 'clip' and len(args) > 2 and args[2].replace('.', '').isdigit() else 8.0
 meta = json.load(open(os.path.join(OUT, CIRCUIT + '.json')))
 G = lambda p: Vector((p[0], -p[2], p[1]))  # a point in the game (y up) to Blender (z up)
 random.seed(7)
+say = lambda *a: print(*a, '| most memory so far', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1048576, 'MB', flush=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, CIRCUIT + '.glb'))
 world_objs = [o for o in scene.objects if o.type == 'MESH']
-print('SET', len(world_objs), 'parts of the game world')
+say('SET', len(world_objs), 'parts of the game world')
 
 # ── the ground, to stand new trees on, and the lap, to keep them off ──
 ground = max(world_objs, key=lambda o: o.dimensions.x * o.dimensions.y)
@@ -42,20 +45,14 @@ for i, p in enumerate(line): kd.insert((p.x, p.y, 0), i)
 kd.balance()
 lap_dist = lambda x, y: kd.find((x, y, 0))[2]
 
-# ── whole trees: each scanned tree once, its foot at the middle and one metre tall, then stood wherever a tree goes ──
+# ── trees: each scanned tree once (foot at the middle, one metre tall), then stood wherever a tree goes ──
 CACHE = os.path.join(AAA, 'tools', 'trees', 'cache')
 def load_tree(name):
-    before = set(scene.objects); bpy.ops.import_scene.gltf(filepath=os.path.join(CACHE, name, name + '.gltf'))
-    new = [o for o in scene.objects if o not in before]; meshes = [o for o in new if o.type == 'MESH']
-    top = lambda o: max((o.matrix_world @ Vector(c)).z for c in o.bound_box)
-    keep = max(meshes, key=top)  # a file with several plants: the tallest
-    keep.data.transform(keep.matrix_world); keep.parent = None; keep.matrix_world = Matrix.Identity(4)
-    for o in new:
-        if o is not keep: bpy.data.objects.remove(o, do_unlink=True)
-    n = len(keep.data.vertices); co = np.empty(n * 3, 'f'); keep.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
-    z0, z1 = co[:, 2].min(), co[:, 2].max(); foot = co[co[:, 2] < z0 + 0.04 * (z1 - z0)]
-    keep.data.transform(Matrix.Scale(1 / (z1 - z0), 4) @ Matrix.Translation((-float(np.median(foot[:, 0])), -float(np.median(foot[:, 1])), -float(z0))))
-    keep.name = 'tree_' + name
+    # the light copy made by light_trees.py (the seven full scans together took Blender past 18 GB)
+    path = os.path.join(CACHE, name, name + '_film.blend')
+    if not os.path.exists(path): sys.exit('no ' + path + ': run light_trees.py for ' + name + ' first')
+    with bpy.data.libraries.load(path) as (src, dst): dst.objects = ['tree_' + name]
+    keep = dst.objects[0]; scene.collection.objects.link(keep)
     return keep
 def stand(tree, spots, name):
     """spots = [(place, height in metres, turn)]: one flat square for each, and the tree shown standing on every square."""
@@ -88,7 +85,7 @@ if real and real['woods']:
     added = 0
     for ring in real['woods']:
         poly = [P2(q) for q in ring]; xs = [q[0] for q in poly]; ys = [q[1] for q in poly]; y = min(ys)
-        while y < max(ys) and added < 42000:
+        while y < max(ys) and added < WOOD:
             x = min(xs)
             while x < max(xs):
                 px, py = x + random.uniform(-3, 3), y + random.uniform(-3, 3); x += 8.0
@@ -118,7 +115,7 @@ total = 0
 for name, sp in spots.items():
     if not sp: continue
     stand(load_tree(name), sp, 'stand_' + name); total += len(sp)
-print('TREES', game_trees, 'where the game has them,', total - game_trees, 'more in the woods')
+say('TREES', game_trees, 'where the game has them,', total - game_trees, 'more in the woods')
 
 # ── what really stands round the circuit: buildings, water, roads ──
 def flat(color, rough=0.8, metal=0.0, name='m'):
@@ -179,7 +176,7 @@ if real:
             prev = cur
         roads += 1
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); me = bpy.data.meshes.new('roads'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('roads', me); scene.collection.objects.link(o); me.materials.append(flat((0.2, 0.2, 0.21), 0.9, 0, 'road'))
-    print('REAL', made, 'buildings,', ponds, 'waters,', roads, 'roads')
+    say('REAL', made, 'buildings,', ponds, 'waters,', roads, 'roads')
 
 # ── light: the game's own sky, and a sun lamp where the game's sun is ──
 world = bpy.data.worlds.new('sky'); world.use_nodes = True; nt = world.node_tree; bg = nt.nodes['Background']
@@ -218,6 +215,8 @@ if ENGINE == 'CYCLES':
     prefs = bpy.context.preferences.addons['cycles'].preferences
     try:
         prefs.compute_device_type = 'METAL'; prefs.get_devices()
+        if os.environ.get('METALRT'): prefs.metalrt = os.environ['METALRT']; print('metalrt', prefs.metalrt)
+        if os.environ.get('DEVICE') == 'CPU': raise RuntimeError('asked for the CPU')
         for d in prefs.devices: d.use = d.type == 'METAL'
         cy.device = 'GPU'
     except Exception as e: print('no GPU:', e); cy.device = 'CPU'
@@ -227,14 +226,16 @@ else:
 try: scene.view_settings.look = 'AgX - Medium High Contrast'
 except Exception: pass
 
+tris = sum(len(m.polygons) for m in bpy.data.meshes); px = sum(i.size[0] * i.size[1] for i in bpy.data.images)
+say('READY to draw:', len(bpy.data.meshes), 'meshes,', round(tris / 1e6, 2), 'M faces,', len(bpy.data.images), 'pictures,', round(px * 4 / 1048576), 'MB of picture if 8-bit; biggest', sorted(((i.size[0], i.size[1], i.is_float, i.name[:24]) for i in bpy.data.images), reverse=True)[:6])
 if 'save' in args: bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, CIRCUIT + '.blend'))
 if MODE == 'stills':
     for n, t in enumerate([0.0, 0.42, 0.78, 1.0]):
-        pose(t); scene.render.filepath = os.path.join(OUT, f'{CIRCUIT}_still_{n}.jpg'); bpy.ops.render.render(write_still=True); print('STILL', n, flush=True)
+        pose(t); scene.render.filepath = os.path.join(OUT, f'{CIRCUIT}_still_{n}.jpg'); bpy.ops.render.render(write_still=True); say('STILL', n)
 else:
-    frames = round(SECONDS * FPS); scene.render.fps = FPS; scene.frame_start, scene.frame_end = 1, frames
+    frames = round(SECONDS * FPS); scene.render.fps = FPS; scene.frame_start, scene.frame_end = 1, min(frames, LAST or frames)
     for k in range(frames): pose(k / (frames - 1), k + 1)
-    scene.render.use_motion_blur = True; scene.render.motion_blur_shutter = 0.35
+    scene.render.use_motion_blur = bool(BLUR); scene.render.motion_blur_shutter = 0.35
     scene.render.use_overwrite = False  # run again after a stop and it carries on from the last finished frame
     scene.render.filepath = os.path.join(OUT, CIRCUIT + '_frames', 'f'); bpy.ops.render.render(animation=True)
 print('DONE')
