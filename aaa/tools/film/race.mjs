@@ -42,7 +42,21 @@ const lights = () => ev(`document.querySelectorAll('#lights .on').length`);
 let n = 0, shot = 0;
 const shoot = async frames => { for (let k = 0; k < frames; k++) { if (PROBE) { const m = Math.min(20, frames - k); await ev(`__apx.frames(${m}); 1`); n += m; k += m - 1; } else { await ev('__apx.frames(1); 1'); n++; } const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: PROBE ? 80 : 92 }); writeFileSync(`${DIR}/f${String(shot++).padStart(4, '0')}.jpg`, Buffer.from(r.result.data, 'base64')); } };
 const marks = {};
-for (let k = 0; k < 600 && await lights() < 4; k++) await ev('__apx.frames(1); 1');     // unfilmed, to the fourth red light
+// BOOT=seconds: the film opens on the game's own loading screen, its bar run from 0 to 100 in that time, then cuts to the grid.
+// L0=n: filming starts when the nth red light comes on (4 unless given).
+const BOOT = +(process.env.BOOT || 0), L0 = +(process.env.L0 || 4);
+if (BOOT) {
+  await ev(`(() => { const $ = id => document.getElementById(id); $('bootBar').style.transition = 'none'; $('bootBig').textContent = 'Browser GP'; $('bootTitle').textContent = 'Loading the game'; $('s-boot').classList.add('on'); })()`);
+  const F = Math.round(BOOT * 60), HOLD = 18, step = PROBE ? 20 : 1;
+  for (let k = 0; k < F + HOLD; k += step) {
+    const u = Math.min(1, k / (F - 1)), p = u < 0.7 ? 72 * Math.pow(u / 0.7, 0.9) : 72 + 28 * (u - 0.7) / 0.3;
+    const msg = p < 72 ? `Downloading · ${Math.round(31 * p / 72)} of 31 MB` : p < 80 ? 'Unpacking textures' : p < 86 ? 'Unpacking the car' : p < 100 ? 'Building the circuit' : 'Ready';
+    await ev(`document.getElementById('bootBar').style.width = '${p.toFixed(2)}%'; document.getElementById('bootPct').textContent = '${Math.round(p)}%'; document.getElementById('bootMsg').textContent = ${JSON.stringify(msg)}; 1`);
+    const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: PROBE ? 80 : 92 }); writeFileSync(`${DIR}/f${String(shot++).padStart(4, '0')}.jpg`, Buffer.from(r.result.data, 'base64')); n += step;
+  }
+  await ev(`document.getElementById('s-boot').classList.remove('on'); 1`); marks.bootEnd = +(n / 60).toFixed(2);
+}
+for (let k = 0; k < 600 && await lights() < L0; k++) await ev('__apx.frames(1); 1');     // unfilmed, to the first light that is filmed
 for (let k = 0; k < 400 && await lights() < 5; k++) await shoot(1);                    // the fifth
 await shoot(38); await ev('__apx.lightsOut(); 1'); marks.lightsOut = +(n / 60).toFixed(2);
 const facts = [], note = t => ev(`(() => { const c = __apx.car, R = __apx.S.rivals; let near = 1e9; for (const r of R.list) near = Math.min(near, Math.hypot(r.car.x - c.x, r.car.z - c.z)); return { t: ${t}, kmh: Math.round(c.vx * 3.6), s: Math.round(c.s), nearest: +near.toFixed(1), place: document.getElementById('posT').textContent }; })()`);
