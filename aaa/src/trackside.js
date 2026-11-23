@@ -9,7 +9,7 @@ import { addBuildings } from './buildings.js';
 import { TREE_KINDS } from './treeKinds.js';
 
 const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
-const BRANDS = [['VORTEX OIL', '#0b3d91', '#ffd21a'], ['APEX GP', '#c1121f', '#ffffff'], ['NOVA TYRES', '#15171a', '#f4f1ec'], ['SOLAR', '#ff8a1e', '#15171a'], ['POLAR AIR', '#e9eef2', '#0d2a66'], ['HONKPOP', '#0f8a4b', '#ffffff'], ['KESTREL', '#5b2a86', '#ffffff'], ['APEX GP', '#f4f1ec', '#c1121f']];
+const BRANDS = [['VORTEX OIL', '#0b3d91', '#ffd21a'], ['BROWSER GP', '#c1121f', '#ffffff'], ['NOVA TYRES', '#15171a', '#f4f1ec'], ['SOLAR', '#ff8a1e', '#15171a'], ['POLAR AIR', '#e9eef2', '#0d2a66'], ['HONKPOP', '#0f8a4b', '#ffffff'], ['KESTREL', '#5b2a86', '#ffffff'], ['BROWSER GP', '#f4f1ec', '#c1121f']];
 const PANEL = 12; // metres of wall for one advert
 
 // one long picture of adverts, drawn sideways: across the picture is up the wall, down the picture is along the road

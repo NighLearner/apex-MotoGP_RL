@@ -219,7 +219,7 @@ export async function buildWorld(renderer, T, line) {
     const span = 2 * W + 5;
     for (const s of [1, -1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.6, 0.5), dark); leg.position.set(s * span / 2, 3.8, 0); gan.add(leg); }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 0.5, 1.1, 0.7), dark); beam.position.y = 7.4; gan.add(beam);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.9), new THREE.MeshStandardMaterial({ map: canvasTex(1024, 104, (x, w, h) => { x.fillStyle = '#111316'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = 'italic 800 78px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(('APEX GP · ' + T.name).toUpperCase(), w / 2, h / 2 + 4); }), roughness: 0.5 }));
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.9), new THREE.MeshStandardMaterial({ map: canvasTex(1024, 104, (x, w, h) => { x.fillStyle = '#111316'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = 'italic 800 78px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(('BROWSER GP · ' + T.name).toUpperCase(), w / 2, h / 2 + 4, w - 48); }), roughness: 0.5 }));
     board.position.set(0, 7.4, -0.36); board.rotation.y = Math.PI; gan.add(board);
     for (let q = 0; q < 5; q++) {
       const pod = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.0, 0.3), dark); pod.position.set((q - 2) * 0.95, 6.3, -0.2); gan.add(pod);
@@ -232,8 +232,8 @@ export async function buildWorld(renderer, T, line) {
 
   // sponsor boards on the outside of corners and braking distance boards before them
   {
-    const names = [['VORTEX OIL', '#0b3d91', '#ffd21a'], ['APEX GP', '#c1121f', '#ffffff'], ['NOVA TYRES', '#111316', '#f4f1ec'], ['SOLAR ENERGY', '#ff8a1e', '#111316'], ['POLAR AIR', '#e9eef2', '#0d2a66']];
-    const mats = names.map(([txt, bg, fg]) => new THREE.MeshStandardMaterial({ roughness: 0.55, map: canvasTex(512, 96, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.font = 'italic 800 58px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, w / 2, h / 2 + 3); }) }));
+    const names = [['VORTEX OIL', '#0b3d91', '#ffd21a'], ['BROWSER GP', '#c1121f', '#ffffff'], ['NOVA TYRES', '#111316', '#f4f1ec'], ['SOLAR ENERGY', '#ff8a1e', '#111316'], ['POLAR AIR', '#e9eef2', '#0d2a66']];
+    const mats = names.map(([txt, bg, fg]) => new THREE.MeshStandardMaterial({ roughness: 0.55, map: canvasTex(512, 96, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.font = 'italic 800 58px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, w / 2, h / 2 + 3, w - 28); }) }));
     const back = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.8 }), fronts = mats.map(() => []), backs = [], M = new THREE.Matrix4(), E = new THREE.Euler();
     let q = 0;
     for (let i = 0; i < T.N; i += 3) {

@@ -36,7 +36,7 @@ const banner = (canvasTex, txt, bg, fg) => canvasTex(1024, 128, (x, w, h) => { x
 // what a big screen shows: the race's own timing page
 const screenTex = canvasTex => canvasTex(512, 288, (x, w, h) => {
   const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0b1020'); g.addColorStop(1, '#1b2740'); x.fillStyle = g; x.fillRect(0, 0, w, h);
-  x.fillStyle = '#c1121f'; x.fillRect(0, 0, w, 44); x.fillStyle = '#fff'; x.font = 'italic 800 30px Helvetica, Arial, sans-serif'; x.textBaseline = 'middle'; x.fillText('APEX GP', 16, 24); x.textAlign = 'right'; x.fillText('LIVE', w - 16, 24); x.textAlign = 'left';
+  x.fillStyle = '#c1121f'; x.fillRect(0, 0, w, 44); x.fillStyle = '#fff'; x.font = 'italic 800 30px Helvetica, Arial, sans-serif'; x.textBaseline = 'middle'; x.fillText('BROWSER GP', 16, 24); x.textAlign = 'right'; x.fillText('LIVE', w - 16, 24); x.textAlign = 'left';
   const cols = ['#e8002d', '#ff8000', '#27f4d2', '#3671c6', '#229971', '#00a1e8'], names = ['HAM', 'NOR', 'RUS', 'VER', 'ALO', 'GAS'];
   x.font = '700 24px Helvetica, Arial, sans-serif';
   names.forEach((n, k) => { const y = 66 + k * 36; x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(14, y - 14, 220, 30); x.fillStyle = '#fff'; x.fillText(String(k + 1), 22, y + 2); x.fillStyle = cols[k]; x.fillRect(52, y - 12, 6, 26); x.fillStyle = '#fff'; x.fillText(n, 68, y + 2); x.fillStyle = '#9fb0c8'; x.fillText(k ? '+' + (k * 0.7 + rnd(k)).toFixed(3) : 'LEADER', 128, y + 2); });

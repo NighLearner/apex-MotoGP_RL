@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pitAlong } from './track.js';
 
 const TEAMS = [['FERRARI', '#e8002d'], ['McLAREN', '#ff8000'], ['MERCEDES', '#27f4d2'], ['RED BULL RACING', '#3671c6'], ['ASTON MARTIN', '#229971'], ['ALPINE', '#00a1e8'], ['WILLIAMS', '#1868db'], ['RACING BULLS', '#6692ff'], ['HAAS', '#b6babd'], ['AUDI', '#a3a8ad'], ['CADILLAC', '#6e7a85']];
-const SIGNS = [...TEAMS, ['RACE CONTROL', '#15181c'], ['MEDICAL CENTRE', '#f1f3f4'], ['PADDOCK CLUB', '#15181c'], ['APEX GP', '#c1121f'], ['PIT LANE', '#15181c']];
+const SIGNS = [...TEAMS, ['RACE CONTROL', '#15181c'], ['MEDICAL CENTRE', '#f1f3f4'], ['PADDOCK CLUB', '#15181c'], ['BROWSER GP', '#c1121f'], ['PIT LANE', '#15181c']];
 const BAY = 7.5, DOOR = 6.5, DOOR_H = 3.8, H1 = 4.8, H2 = 9.0; // one garage bay; its opening; top of the garages; top of the glass floor
 const rnd = n => { const s = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return s - Math.floor(s); };
 const sm = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };

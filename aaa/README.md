@@ -1,4 +1,4 @@
-# Apex GP: new version (first slice)
+# Browser GP (was Apex GP): new version (first slice)
 
 One car on Harbor Ring, rebuilt from scratch to test the look and the driving feel. No AI cars, menus or multiplayer yet.
 

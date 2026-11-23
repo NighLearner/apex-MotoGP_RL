@@ -125,7 +125,7 @@ const loader = (() => {
 // ── circuits ──
 const FEATURED = ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos'];
 const RUNOFF = { monaco: 1.8 }; // metres between the road and the barrier where it is not the usual 11: Monaco's walls are at the kerb
-const circuits = [{ id: 'harbor', name: 'Harbor Ring', fullName: 'Harbor Ring test circuit', country: 'Apex GP test circuit', def: HARBOR }];
+const circuits = [{ id: 'harbor', name: 'Harbor Ring', fullName: 'Harbor Ring test circuit', country: 'Browser GP test circuit', def: HARBOR }];
 async function loadCircuitList() {
   try {
     const list = await (await fetch('/circuits/index.json')).json();
@@ -600,7 +600,7 @@ function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing =
 const inviteLink = () => location.origin + '/?room=' + mp.room;
 $('mpInvite').onclick = async () => {
   const url = inviteLink(), say = t => { $('mpInviteMsg').textContent = t; setTimeout(() => { if ($('mpInviteMsg').textContent === t) $('mpInviteMsg').textContent = ''; }, 4000); };
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Apex GP', text: 'Race me in Apex GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Browser GP', text: 'Race me in Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
   try { await navigator.clipboard.writeText(url); say('Link copied. Send it to your friends.'); } catch { say(url); }
 };
 function openMulti() { drawLobby(); show('multi'); (mp ? $('mpStart') : $('mpCreate')).focus(); }
@@ -1065,7 +1065,7 @@ async function loadCars(id) {
   if (ghostView) { ghostView.root.removeFromParent(); ghostView.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   view = v; ghostView = g; CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
 }
-loader.open('Apex GP', 'Loading the game');
+loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
 await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES]);
 await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);

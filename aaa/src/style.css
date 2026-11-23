@@ -187,7 +187,7 @@ tr.top td{color:var(--purple)}
 #fps{position:absolute;right:38px;top:158px;font-size:14px;font-weight:700;text-align:right}
 #tower{position:absolute;left:38px;top:30px;width:214px;text-shadow:none}
 #tower header{display:flex;align-items:baseline;gap:8px;padding:9px 12px 7px;background:rgba(8,9,13,.9)}
-#tower header b{font-size:17px;font-weight:900;font-style:italic;font-stretch:122%;text-transform:uppercase;letter-spacing:-.02em}
+#tower header b{white-space:nowrap;font-size:17px;font-weight:900;font-style:italic;font-stretch:122%;text-transform:uppercase;letter-spacing:-.02em}
 #tower header i{font-style:normal;font-size:15px;font-weight:800;font-stretch:112%;text-transform:uppercase}
 #towerLap{margin:0;padding:3px 0 5px;background:rgba(8,9,13,.9);text-align:center;font-size:13px;color:var(--dim)}
 #towerLap b{color:var(--ink);font-size:15px}
