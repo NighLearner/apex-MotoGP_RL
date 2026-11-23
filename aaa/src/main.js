@@ -1039,7 +1039,7 @@ function frame(now) {
     if (mp && mp.racing) mpFrame(now, dt);
     if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     audio.update(car, dt); hud(now); radioWatch(now);
-    S.fx.update(dt, S.rivals ? [car, ...S.rivals.list.map(r => r.car)] : [car], camera, renderer.domElement.height); // smoke, dust and sparks
+    S.fx.update(dt, S.rivals ? [car, ...S.rivals.list.map(r => r.car)] : [car], camera, renderer.domElement.height); // dust off the grass
   } else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);
   S.world.follow(car.x, car.y, car.z);
   composer.render(dt);
