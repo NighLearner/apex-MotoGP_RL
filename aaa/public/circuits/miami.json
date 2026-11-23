@@ -9,8 +9,8 @@
  "turns": 19,
  "direction": "anticlockwise",
  "firstGrandPrix": 2022,
- "width": 13,
- "widthSource": "estimate",
+ "width": 12,
+ "widthSource": "FIA list of licensed circuits (2024-06-03), reference width",
  "elevationChangeM": 0.0,
  "heights": "flat",
  "startLonLat": [

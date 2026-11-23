@@ -10,7 +10,7 @@
  "direction": "clockwise",
  "firstGrandPrix": 2021,
  "width": 12,
- "widthSource": "estimate",
+ "widthSource": "FIA list of licensed circuits (2025-05-06), reference width",
  "elevationChangeM": 0.0,
  "heights": "flat",
  "startLonLat": [

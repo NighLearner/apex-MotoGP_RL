@@ -325,3 +325,17 @@ Colours are averages of small patches in the JPEG frames, so they are approximat
 - A setting for the number of opponents.
 - Whether the pre-race parts can be skipped, how long loading takes, and the exact moment the start view cuts to the driving camera.
 - What the small white triangle above the dial cluster marks.
+
+## Track map (looked up 2026-11-23)
+
+The official game has two kinds of track map, chosen in the on-screen display settings (EA's accessibility pages for
+F1 22 and F1 24 describe them):
+
+| Kind | What it shows | Notes |
+|---|---|---|
+| Mini-map | the road close round your car | the default; it turns so that ahead is up |
+| Mini-map with map rotation off | the same close view, north always up | rotation is its own switch and only applies to the mini-map |
+| Full track map | the whole lap, fixed | |
+
+The map can also be switched off, scaled and faded like every other on-screen item. In this game: Track map tile in
+the settings, N while driving (Mini-map, Mini-map not turning, Full track, Off).

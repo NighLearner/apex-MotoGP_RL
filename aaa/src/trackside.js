@@ -4,6 +4,8 @@
 // other stretches that pass close by (see free()).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { pitAlong, pitSpot } from './track.js';
+import { addBuildings } from './buildings.js';
 
 const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
 const BRANDS = [['VORTEX OIL', '#0b3d91', '#ffd21a'], ['APEX GP', '#c1121f', '#ffffff'], ['NOVA TYRES', '#15171a', '#f4f1ec'], ['SOLAR', '#ff8a1e', '#15171a'], ['POLAR AIR', '#e9eef2', '#0d2a66'], ['HONKPOP', '#0f8a4b', '#ffffff'], ['KESTREL', '#5b2a86', '#ffffff'], ['APEX GP', '#f4f1ec', '#c1121f']];
@@ -71,7 +73,8 @@ const CARDS = mergeGeometries([0, 1, 2].map(k => new THREE.PlaneGeometry(10, 10)
 // all along the start straight and on six stretches in ten elsewhere. s = 1 for the left side, -1 for the right.
 export function advertStretches(T, { run, hasWall }) {
   const N = T.N, startN = Math.round(300 / T.ds), block = PANEL * BRANDS.length;
-  return (s, j) => hasWall(s, j) && run(s, j) >= 1.2 && (j < startN || j > N - startN || rnd(Math.floor(j * T.ds / block) * 2.3 + s) < 0.6);
+  const pit = (s, j) => T.pit && s === T.pit.side && pitAlong(T, j) >= 0; // the pit wall carries adverts along all its length
+  return (s, j) => hasWall(s, j) && run(s, j) >= 1.2 && (j < startN || j > N - startN || pit(s, j) || rnd(Math.floor(j * T.ds / block) * 2.3 + s) < 0.6);
 }
 
 // opts: W = half the road's width; run(s, j) = metres from the road's edge to the barrier on side s (1 left, -1 right) at
@@ -84,6 +87,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
   const CELL = 30, cells = new Map(), key = (cx, cz) => cx * 100003 + cz;
   for (let i = 0; i < N; i++) { const k = key(Math.floor(T.x[i] / CELL), Math.floor(T.z[i] / CELL)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
   const far = Math.ceil((W + 50) / CELL);
+  const PS = {}, inPit = (x, z, gap) => { const p = pitSpot(T, x, z, PS); return !!p && p.out < gap; }; // on the pit lane's ground, or within `gap` of it
   function free(x, z, j, s, own, gap) {
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     for (let a = -far; a <= far; a++) for (let b = -far; b <= far; b++) {
@@ -130,7 +134,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
       const onStart = j < startN || j > N - startN, L = onStart ? 46 : 34 + Math.floor(rnd(j + s) * 3) * 6, D = 13, H = 8.2;
       if (!wallOn(s, j) || (!onStart && rnd(j * 3.1 + s) > 0.3) || Math.abs(T.k[j]) > 0.012) continue;
       const d0 = W + run(s, j) + 3.2, ok = [[-L / 2, 0], [L / 2, 0], [-L / 2, D], [L / 2, D], [0, D / 2], [-L / 2, D / 2], [L / 2, D / 2]].every(([a, b]) => {
-        const c = Math.cos(T.th[j]), sn = Math.sin(T.th[j]), [x, z] = at(j, s * (d0 + b)); return free(x + a * sn, z + a * c, j, s, Math.round((L / 2 + 30) / T.ds), 2.5); });
+        const c = Math.cos(T.th[j]), sn = Math.sin(T.th[j]), [x, z] = at(j, s * (d0 + b)); return !inPit(x + a * sn, z + a * c, 4) && free(x + a * sn, z + a * c, j, s, Math.round((L / 2 + 30) / T.ds), 2.5); });
       if (!ok) continue;
       // local frame: x along the road, z away from it, the front edge at z = 0
       const [x, z] = at(j, s * d0); M.makeRotationFromEuler(E.set(0, T.th[j] + (s > 0 ? Math.PI / 2 : -Math.PI / 2), 0)).setPosition(x, T.y[j], z);
@@ -142,13 +146,16 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
       seats.push(face.rotateX(-(Math.PI / 2 - rake)).rotateY(Math.PI).translate(0, 1.3 + H / 2 + 0.05, D / 2).applyMatrix4(M));
       roofs.push(new THREE.BoxGeometry(L + 1.5, 0.25, D * 0.8).rotateX(-0.09).translate(0, H + 5.2, D * 0.62).applyMatrix4(M));
       for (const px of [-L / 2 + 1, 0, L / 2 - 1]) body.push(new THREE.BoxGeometry(0.3, 4.6, 0.3).translate(px, H + 3.2, D + 0.3).applyMatrix4(M));
-      stands.push({ x: x + T.nx[j] * s * D / 2, z: z + T.nz[j] * s * D / 2, r: L / 2 + 5 });
+      stands.push({ x: x + T.nx[j] * s * D / 2, z: z + T.nz[j] * s * D / 2, r: L / 2 + 5, j, s, L });
     }
     const add = (list, mat, cast) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g)), mat); m.castShadow = cast; m.receiveShadow = true; m.name = 'stand'; scene.add(m); };
     add(body, new THREE.MeshStandardMaterial({ color: 0x6f747a, roughness: 0.9 }), true);
     add(seats, new THREE.MeshStandardMaterial({ map: crowd(canvasTex), roughness: 0.95 }), false);
     add(roofs, new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.7 }), true);
   }
+
+  // bridges, screens, marshal posts and the buildings further back (buildings.js); the trees keep off them too
+  for (const b of addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, free, inPit, stands })) stands.push(b);
 
   // trees behind the barriers, in clumps, kept clear of every road and stand; one mesh for each 300 m or so of lap
   {
@@ -161,7 +168,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
         const seed = j * 13.7 + s * 3.3 + k * 101.9, size = 0.9 + rnd(seed + 0.7) * 0.9, wide = 0.85 + rnd(seed + 0.2) * 0.35, tint = 0.8 + rnd(seed + 0.9) * 0.4;
         const reach = 1.5 + 4.4 * size * wide; // half the width of the crown, and a little: no bough hangs over a barrier
         const d = W + run(s, j) + reach + 1 + rnd(seed) * rnd(seed + 0.5) * 70, [x, z] = at(j, s * d);
-        if (!free(x, z, j, s, 12, reach) || stands.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) continue;
+        if (inPit(x, z, reach) || !free(x, z, j, s, 12, reach) || stands.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) continue;
         const y = groundAt(x, z); if (!(y > -1e8)) continue;
         M.compose(P.set(x, y - 0.3, z), Q.setFromAxisAngle(up, rnd(seed + 0.4) * 6.283), Sc.set(size * wide, size, size * wide));
         // the tree's 18 corners go straight into the list for its stretch of lap: lit as if facing the sky, so a tree

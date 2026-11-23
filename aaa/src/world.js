@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR } from './car.js';
 import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
-import { fitRunoff, gridSlot } from './track.js';
+import { fitRunoff, gridSlot, pitSpot } from './track.js';
+import { buildPit } from './pit.js';
 
 const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
@@ -152,6 +153,7 @@ export async function buildWorld(renderer, T, line) {
     const cell = 12, nx = Math.round((x1 - x0) / cell), nz = Math.round((z1 - z0) / cell);
     const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
     const p = g.attributes.position, uv = g.attributes.uv, col = new Float32Array(p.count * 3);
+    const PS = {};
     for (let v = 0; v < p.count; v++) {
       const x = p.getX(v), z = p.getZ(v); let best = 1e18, bi = 0, cap = 1e9;
       // cap = the highest this point of ground may be without rising over ANY part of the road: level with a road for
@@ -159,7 +161,8 @@ export async function buildWorld(renderer, T, line) {
       // nearest-road rule alone drew the hillside of the high road across the low one.
       for (let i = 0; i < T.N; i += 3) { const dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } if (d < 6400) { const c = T.y[i] + 0.5 * Math.max(0, Math.sqrt(d) - W - 14); if (c < cap) cap = c; } }
       const dist = Math.sqrt(best), far = THREE.MathUtils.smoothstep(dist, edge + 20, 420);
-      const hills = (fbm(x * 0.0022 + 5, z * 0.0022) - 0.38) * 150 * far * far + (noise(x * 0.01, z * 0.01) - 0.5) * 5 * THREE.MathUtils.smoothstep(dist, edge + 8, 90);
+      const level = T.pit && dist < 140 ? 1 - THREE.MathUtils.smoothstep(pitSpot(T, x, z, PS).out, 0, 30) : 0; // the ground is level under the pit lane and its buildings
+      const hills = (fbm(x * 0.0022 + 5, z * 0.0022) - 0.38) * 150 * far * far + (noise(x * 0.01, z * 0.01) - 0.5) * 5 * THREE.MathUtils.smoothstep(dist, edge + 8, 90) * (1 - level);
       p.setY(v, Math.min(T.y[bi] * (1 - far) + 4 * far - 0.9 + Math.max(hills, -3), cap - 0.9));
       uv.setXY(v, x / 5, z / 5);
       const k = grassTint(x, z) * (1 - 0.12 * far); col[v * 3] = k * GR[0]; col[v * 3 + 1] = k * GR[1]; col[v * 3 + 2] = k * GR[2];
@@ -259,6 +262,7 @@ export async function buildWorld(renderer, T, line) {
     const px = 140 / 4096; tmp.set(Math.round(x / px) * px, y, Math.round(z / px) * px);
     sun.target.position.copy(tmp); sun.position.copy(tmp).addScaledVector(sunDir, 220);
   }
+  buildPit(scene, T, { W, strip, canvasTex, pbr, aniso, noise });
   dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, groundAt: (x, z) => groundAt(x, z) });
   const startLights = n => lamps.forEach((m, q) => { m.emissiveIntensity = q < n ? 9 : 0; });
   function dispose() {

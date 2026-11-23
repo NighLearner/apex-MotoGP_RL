@@ -142,18 +142,33 @@ async function circuitDef(c) {
 // ── a session: one circuit built, with the car on its grid ──
 let S = null, view = null, ghostView = null, busy = false;
 async function openSession(c) {
-  const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff);
+  const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
   const line = raceLine(T), [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
   S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) };
   c.lengthKm = c.lengthKm || T.len / 1000;
-  toGrid(); $('miniPath').setAttribute('d', S.map.d);
-  { // start/finish mark on the mini-map: a short chequered bar across the track
-    const p = S.map.at(T.x[0], T.z[0]), q = S.map.at(T.x[0] + T.nx[0] * 50, T.z[0] + T.nz[0] * 50), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, ux = (q[0] - p[0]) / l * 7, uz = (q[1] - p[1]) / l * 7;
-    for (const id of ['miniStartA', 'miniStartB']) { const e = $(id); e.setAttribute('x1', p[0] - ux); e.setAttribute('y1', p[1] - uz); e.setAttribute('x2', p[0] + ux); e.setAttribute('y2', p[1] + uz); }
-  }
+  toGrid(); $('miniPath').setAttribute('d', S.map.d); $('miniEdge').setAttribute('d', S.map.d); setMap();
+}
+// The track map, bottom left. The official game has two kinds: the mini-map (the road close round your car; it turns
+// so that ahead is up, or stays north-up with turning off) and the full track map. N changes it while driving.
+const MAPS = { mini: 'Mini-map', fixed: 'Mini-map, not turning', full: 'Full track', off: 'Off' }, MAP_PX = 0.42; // the mini-map draws one metre as this many map units
+let mapKind = MAPS[settings.get('map', 'mini')] ? settings.get('map', 'mini') : 'mini', mapZoom = 1;
+function setMap() {
+  const T = S.T, zoom = mapKind === 'mini' || mapKind === 'fixed', box = $('mini');
+  mapZoom = zoom ? MAP_PX / S.map.k : 1; box.classList.toggle('zoom', zoom); box.classList.toggle('off', mapKind === 'off'); box.style.setProperty('--z', mapZoom);
+  if (!zoom) $('miniWorld').removeAttribute('transform');
+  // start/finish mark: a short chequered bar across the track
+  const p = S.map.at(T.x[0], T.z[0]), q = S.map.at(T.x[0] + T.nx[0] * 50, T.z[0] + T.nz[0] * 50), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, half = zoom ? 5.5 / mapZoom : 7, ux = (q[0] - p[0]) / l * half, uz = (q[1] - p[1]) / l * half;
+  for (const id of ['miniStartA', 'miniStartB']) { const e = $(id); e.setAttribute('x1', p[0] - ux); e.setAttribute('y1', p[1] - uz); e.setAttribute('x2', p[0] + ux); e.setAttribute('y2', p[1] + uz); }
+}
+function nextMap() { mapKind = next(Object.keys(MAPS), mapKind); settings.set('map', mapKind); setMap(); $('camName').textContent = 'Track map: ' + MAPS[mapKind]; $('camName').classList.add('on'); camToastT = performance.now() + 1400; }
+// each frame: your car's arrow, and for the mini-map the whole map moved (and turned) so the car stays in one place
+function drawMap(car) {
+  if (mapKind === 'off') return; const m = S.map.at(car.x, car.z), deg = car.h * 180 / Math.PI;
+  $('miniCar').setAttribute('transform', `translate(${m[0].toFixed(2)} ${m[1].toFixed(2)}) rotate(${(180 - deg).toFixed(1)}) scale(${(1 / mapZoom).toFixed(4)})`);
+  if (mapZoom !== 1) $('miniWorld').setAttribute('transform', `translate(100 ${mapKind === 'mini' ? 104 : 84})${mapKind === 'mini' ? ` rotate(${(deg - 180).toFixed(1)})` : ''} scale(${mapZoom.toFixed(3)}) translate(${(-m[0]).toFixed(2)} ${(-m[1]).toFixed(2)})`);
 }
 // Everyone to the grid. Alone, the player has pole; in a race the rivals take the front and the player starts last.
 function toGrid() {
@@ -167,8 +182,8 @@ function mapPath(T, w, h, pad) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
   const k = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (z1 - z0)), ox = (w - (x1 - x0) * k) / 2 - x0 * k, oz = (h - (z1 - z0) * k) / 2 - z0 * k;
-  let d = ''; for (let i = 0; i < T.N; i += 2) d += (i ? 'L' : 'M') + (T.x[i] * k + ox).toFixed(1) + ' ' + (T.z[i] * k + oz).toFixed(1);
-  return { d: d + 'Z', at: (x, z) => [x * k + ox, z * k + oz] };
+  let d = ''; for (let i = 0; i < T.N; i += 2) d += (i ? 'L' : 'M') + (T.x[i] * k + ox).toFixed(2) + ' ' + (T.z[i] * k + oz).toFixed(2);
+  return { d: d + 'Z', k, at: (x, z) => [x * k + ox, z * k + oz] };
 }
 
 // ── screens ──
@@ -327,6 +342,7 @@ const ICON = { // drawn on a 24 x 24 grid
   ghost: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.300-2-2.400 2-2.300-2-2.300 2-2.400-2z"/><circle cx="9.500" cy="11" r="1"/><circle cx="14.500" cy="11" r="1"/>',
   auto: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
   camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3z"/>',
+  map: '<path d="M6 20c-3-4 1-8 5-8s6-2 5-5-5-3-7-1"/><circle cx="6" cy="20" r="1.500"/><circle cx="9" cy="6" r="1.500"/>',
   sound: '<path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M18.800 6.500a7.500 7.500 0 0 1 0 11"/>',
   contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>'
 };
@@ -338,6 +354,7 @@ const TILES = {
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
   auto: { name: 'Auto drive', value: () => auto ? 'On' : 'Off', help: 'The car drives itself. Laps driven this way do not count.', go: () => { auto = !auto; } },
   camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
+  map: { name: 'Track map', value: () => MAPS[mapKind], help: 'The mini-map shows the road close round your car; the full map shows the whole lap. N changes it while driving.', go: () => nextMap() },
   sound: { name: 'Sound', value: () => soundOn ? 'On' : 'Off', help: 'Engine sound and the start beeps.', go: () => toggleSound() },
   contact: { name: 'Contact between cars', value: () => opts.contact ? 'On' : 'Off', help: 'On: cars bump and push each other. Off: they pass through each other. There is no damage either way.', go: () => flip('contact') }
 };
@@ -351,7 +368,7 @@ const optText = () => {
   $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['team', 'rivals', 'laps', 'line', 'ghost', 'auto', 'camera', 'sound', 'contact']);
-drawTiles($('settingsTiles'), ['sound', 'camera', 'line']);
+drawTiles($('settingsTiles'), ['sound', 'camera', 'map', 'line']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -809,7 +826,7 @@ function hud(now) {
   $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = Math.round((car.rpmReal || 0) / 10) * 10;
   $('revs').firstElementChild.style.width = clamp((car.rpm - 4000) / 8500, 0, 1) * 100 + '%';
   $('revs').classList.toggle('hot', car.rpm > 11300); $('autoTag').classList.toggle('hidden', !auto);
-  const m = S.map.at(car.x, car.z); $('miniCar').setAttribute('cx', m[0]); $('miniCar').setAttribute('cy', m[1]);
+  drawMap(car);
   if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
   if (race && now - towerT > 200) { towerT = now; drawTower(); }
@@ -826,6 +843,7 @@ function key(code, e) {
   if (state === 'drive' || state === 'grid') {
     if (e) keys[code] = true;
     if (code === 'KeyC') nextCamera();
+    if (code === 'KeyN') nextMap();
     if (code === 'KeyM') toggleSound();
     if (code === 'KeyL') { opts.line = !opts.line; settings.set('line', opts.line); }
     if (code === 'KeyP' && !(mp && mp.racing)) auto = !auto; // no Auto drive in a race against other players

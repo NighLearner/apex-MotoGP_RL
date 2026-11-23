@@ -146,10 +146,63 @@ export function fitRunoff(T, base = 11) {
       if (dx * T.nx[i] + dz * T.nz[i] > 0) L[i] = Math.min(L[i], room); else R[i] = Math.min(R[i], room);
     }
   }
+  planPit(T, L, R, base);
   // no sudden steps: each sample takes the tightest value within 8 m, then an average, never more than its own limit
-  const settle = a => { const m = new Float32Array(N), o = new Float32Array(N); for (let i = 0; i < N; i++) { let v = 1e9; for (let q = -4; q <= 4; q++) v = Math.min(v, a[(i + q + N) % N]); m[i] = v; } for (let i = 0; i < N; i++) { let s = 0; for (let q = -6; q <= 6; q++) s += m[(i + q + N) % N]; o[i] = Math.min(a[i], s / 13); if (m[i] === 0) o[i] = 0; } return o; };
+  const settle =a => { const m = new Float32Array(N), o = new Float32Array(N); for (let i = 0; i < N; i++) { let v = 1e9; for (let q = -4; q <= 4; q++) v = Math.min(v, a[(i + q + N) % N]); m[i] = v; } for (let i = 0; i < N; i++) { let s = 0; for (let q = -6; q <= 6; q++) s += m[(i + q + N) % N]; o[i] = Math.min(a[i], s / 13); if (m[i] === 0) o[i] = 0; } return o; };
   // on a bridge the barrier is a parapet at the deck's edge; under it the lower road keeps a narrow verge
   for (let i = 0; i < N; i++) { if (T.bridge[i]) { L[i] = Math.min(L[i], 1); R[i] = Math.min(R[i], 1); } else if (T.under[i]) { L[i] = Math.min(L[i], 2.5); R[i] = Math.min(R[i], 2.5); } }
   T.runL = settle(L); T.runR = settle(R);
   return T;
+}
+
+// The pit lane: a lane behind a wall along the start straight, with the garages behind it (drawn by pit.js). This
+// finds where it fits and brings that side's barrier in close to the road, as a pit wall is. T.pit = null where no
+// stretch of the straight has the room, else:
+//   side  1 = driver's left, -1 = right (the inside of the lap where there is room, as at most circuits)
+//   from, count  the lap samples it runs along      wall  metres from the road's edge to the pit wall
+//   depth  metres of room behind the wall, clear of every other part of the lap
+export const PIT_WALL = 3, PIT_EASE = 80;
+function planPit(T, L, R, base) {
+  const N = T.N, W = T.halfW, n = m => Math.round(m / T.ds), w = i => ((i % N) + N) % N;
+  T.pit = null;
+  // the straight the start line is on, as far back as 520 m and on as far as 260 m
+  let a = 0, b = 0; while (a > -n(520) && Math.abs(T.k[w(a - 1)]) < 0.004) a--; while (b < n(260) && Math.abs(T.k[w(b + 1)]) < 0.004) b++;
+  if ((b - a) * T.ds < 150) return;
+  const own = new Uint8Array(N); for (let i = a; i <= b; i++) own[w(i)] = 1;
+  // how deep the room is on side s abeam of sample i: out to the first point that is within reach of another part of the lap
+  const STEP = 4, MAX = 48, cols = Math.floor((b - a) / STEP) + 1;
+  const depth = s => { const out = new Float32Array(cols);
+    for (let c = 0; c < cols; c++) { const i = w(a + c * STEP); let D = 0;
+      scan: for (D = 0; D < MAX; D += 4) { const o = s * (W + PIT_WALL + D + 4), x = T.x[i] + T.nx[i] * o, z = T.z[i] + T.nz[i] * o;
+        for (let q = 0; q < N; q += 2) { if (own[q]) continue; const dx = x - T.x[q], dz = z - T.z[q], need = W + Math.max(L[q], R[q]) + 4; if (dx * dx + dz * dz < need * need) break scan; } }
+      out[c] = T.bridge[i] || T.under[i] ? 0 : D; }
+    return out; };
+  // the longest run of the straight with at least `min` metres of room; [first column, columns, room]
+  const longest = (dep, min) => { let best = [0, 0, 0], c0 = -1; for (let c = 0; c <= cols; c++) { const ok = c < cols && dep[c] >= min; if (ok && c0 < 0) c0 = c; if (!ok && c0 >= 0) { if (c - c0 > best[1]) best = [c0, c - c0, min]; c0 = -1; } } return best; };
+  let turn = 0; for (let i = 0; i < N; i++) turn += T.k[i];
+  const inside = turn > 0 ? 1 : -1; let pick = null;
+  for (const s of [inside, -inside]) { const dep = depth(s);
+    for (const [min, len] of [[44, 240], [34, 200], [24, 150]]) { const r = longest(dep, min); if (r[1] * STEP * T.ds >= len) { pick = { s, c0: r[0], cn: r[1], dep }; break; } }
+    if (pick) break; }
+  if (!pick) return;
+  // no longer than 420 m, and that much of it as lies nearest a point 40 m before the line
+  let from = a + pick.c0 * STEP, count = (pick.cn - 1) * STEP; const most = n(420);
+  if (count > most) { const mid = Math.max(from + most / 2, Math.min(from + count - most / 2, -n(40))); from = Math.round(mid - most / 2); count = most; }
+  let room = MAX; for (let c = 0; c < cols; c++) { const i = a + c * STEP; if (i >= from && i <= from + count) room = Math.min(room, pick.dep[c]); }
+  const run = pick.s > 0 ? L : R, ease = n(PIT_EASE);
+  T.pit = { side: pick.s, from: w(from), count, depth: room, wall: Math.min(PIT_WALL, base) };
+  // the wall comes in over 80 m before the lane, runs close to the road beside it, and goes back out after it
+  for (let q = -ease; q <= count + ease; q++) { const i = w(from + q), t = q < 0 ? -q / ease : q > count ? (q - count) / ease : 0, sm = t * t * (3 - 2 * t); run[i] = Math.min(run[i], PIT_WALL + Math.max(0, base - PIT_WALL) * sm); }
+}
+// Metres along the pit lane from where it begins, for lap sample j; -1 when j is not beside it.
+export function pitAlong(T, j) { if (!T.pit) return -1; const q = (j - T.pit.from + T.N) % T.N; return q <= T.pit.count ? q * T.ds : -1; }
+// Where a point is against the pit lane's ground: u = metres along it, e = metres behind the pit wall's line, and
+// out = how far outside that ground the point is (0 inside it). null where there is no pit lane.
+export function pitSpot(T, x, z, o = {}) {
+  const P = T.pit; if (!P) return null; let best = 1e18, bq = 0;
+  for (let q = 0; q <= P.count; q += 2) { const i = (P.from + q) % T.N, dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bq = q; } }
+  const i = (P.from + bq) % T.N, dx = x - T.x[i], dz = z - T.z[i], al = dx * T.tx[i] + dz * T.tz[i];
+  o.u = bq * T.ds + al; o.e = P.side * (dx * T.nx[i] + dz * T.nz[i]) - T.halfW - P.wall; o.i = i;
+  const len = P.count * T.ds, ou = Math.max(0, -o.u, o.u - len), oe = Math.max(0, -o.e, o.e - P.depth - 4);
+  o.out = Math.hypot(ou, oe); return o;
 }

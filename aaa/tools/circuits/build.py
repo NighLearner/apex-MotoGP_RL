@@ -18,7 +18,7 @@ How a circuit is made (details in README.md):
   5. Control points are placed closer together where the track bends more.
 """
 import csv, heapq, json, math, os, re, statistics, sys, time, urllib.request
-from circuits import CIRCUITS
+from circuits import CIRCUITS, FIA_WIDTH
 from lib import *
 import fetch
 
@@ -644,6 +644,9 @@ def build(c):
         rep.update(tumRms=q['rms'], tumMax=q['max'], tumDir=q['dirn'], tumStart=along(q['start'], n), tumWidth=wmed)
         if q['max'] < 12:  # an older layout in the TUM file does not describe this track's width
             width, wsrc = round(wmed * 2) / 2, 'TUMFTM/racetrack-database median'
+    measured = width if wsrc != 'estimate' else None
+    if c['id'] in FIA_WIDTH:  # the official figure wins; the satellite-measured one is kept beside it
+        width, wsrc = FIA_WIDTH[c['id']][0], f"FIA list of licensed circuits ({FIA_WIDTH[c['id']][1]}), reference width"
 
     # heights
     H, flat, hsrc = [0.0] * n, True, 'flat (no believable height data)'
@@ -691,8 +694,7 @@ def build(c):
     doc = {
         'id': c['id'], 'name': c['name'], 'fullName': c['fullName'], 'country': c['country'], 'countryCode': c['cc'],
         'city': c['city'], 'lengthKm': c['lengthKm'], 'turns': c['turns'], 'direction': c['direction'],
-        # roads narrower than 12 m (Monaco: 11 m) are widened to that for racing room; the measured figure is kept beside it
-        'firstGrandPrix': c['firstGP'], 'width': max(width, 11 if c['id'] == 'monaco' else 12), 'widthMeasured': width, 'widthSource': wsrc,
+        'firstGrandPrix': c['firstGP'], 'width': width, 'widthSource': wsrc, **({'widthMeasured': measured} if measured else {}),
         'elevationChangeM': round(max(p[2] for p in out_pts) - min(p[2] for p in out_pts), 1),
         'heights': 'flat' if flat else 'real',
         'startLonLat': [round(start_ll[0], 6), round(start_ll[1], 6)],

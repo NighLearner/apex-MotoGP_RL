@@ -32,7 +32,8 @@ To add a circuit, add a row to `circuits.py` and run the four commands.
 |---|---|---|---|
 | Shape of most circuits | OpenStreetMap ways tagged `highway=raceway` (Overpass API) | ODbL 1.0, © OpenStreetMap contributors | yes |
 | Which ways belong to the Formula 1 layout; shape where OpenStreetMap cannot close the lap | [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) GeoJSON | MIT, © Tomislav Bacinger | only for circuits whose `source` says so |
-| Second shape to compare with; typical track width | [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) | LGPL-3.0 | width number only |
+| Road width | "Reference width" column of the FIA's list of licensed circuits (fia.com, `circuits_fia<date>.pdf`); the figures are in `circuits.py` | published list | width number only |
+| Second shape to compare with; a second, satellite-measured width | [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) | LGPL-3.0 | width number only (`widthMeasured`) |
 | Heights | opentopodata.org (`eudem25m`, `srtm30m`, `ned10m`, `aster30m`, `mapzen`); IGN RGE ALTI for Monaco | open data (EU-DEM, NASA SRTM/ASTER, USGS 3DEP, Mapzen terrain; IGN: Licence Ouverte 2.0) | yes |
 | Start/finish line, racing direction, and a check of shape and heights | one lap of Formula 1 car positions per circuit from the MultiViewer circuit API and the OpenF1 API | no open licence (Formula 1 timing data) | no, used to check and to place the start line |
 
@@ -94,8 +95,9 @@ figure.
 
 - The start/finish line is right to about 30 m. The three sources that mark it (MultiViewer, OpenF1, the first
   point of the TUM files) differ by that much.
-- The line is the middle of the mapped track, not the racing line, and the width is one typical number. The TUM
-  widths (measured from satellite pictures) run 1 to 2 m under the widths usually quoted for these circuits.
+- The line is the middle of the mapped track, not the racing line, and the width is one number for the whole lap: the
+  FIA's reference width. Real roads change width round the lap (Monza measures 8 to 11.5 m in the TUM files, Suzuka
+  8 to 14.5 m); the game does not follow that yet. Madrid is not in an FIA list yet, so its 12 m is an estimate.
 - The first point is the timing (finish) line. At some circuits the starting grid is further on: about 310 m at
   Monza and 230 m in Mexico City.
 - Suzuka's bridge: the two levels come out only about 1 m apart in height (really about 5 m); the height model

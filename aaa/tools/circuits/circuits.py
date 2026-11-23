@@ -92,3 +92,15 @@ CIRCUITS = [
 ]
 
 BY_ID = {c['id']: c for c in CIRCUITS}
+
+# Road width in metres: the "reference width" column of the FIA's list of licensed circuits, and the date of the list
+# it was read from (fia.com/sites/default/files/circuits_fia<date>.pdf). Madrid is not in a list yet.
+FIA_WIDTH = {
+    'bahrain': (13, '2024-06-03'), 'baku': (9, '2025-05-06'), 'catalunya': (11, '2025-05-06'), 'cota': (13, '2025-05-06'),
+    'hungaroring': (10, '2025-05-06'), 'imola': (10, '2025-05-06'), 'interlagos': (10, '2024-06-03'), 'jeddah': (12, '2025-05-06'),
+    'lusail': (12, '2025-05-06'), 'mexico': (14, '2025-05-06'), 'miami': (12, '2024-06-03'), 'monaco': (10, '2025-05-06'),
+    'montreal': (10, '2025-05-06'), 'monza': (10, '2025-05-06'), 'redbullring': (12, '2025-05-06'), 'sepang': (15, '2025-05-06'),
+    'shanghai': (13, '2025-05-06'), 'silverstone': (12, '2025-05-06'), 'spa': (10, '2025-05-06'), 'suzuka': (10, '2025-05-06'),
+    'yasmarina': (12, '2025-05-06'), 'zandvoort': (10, '2025-05-06'), 'melbourne': (11, '2025-05-06'), 'lasvegas': (13, '2025-05-06'),
+    'singapore': (9, '2025-05-06'),
+}

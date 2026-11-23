@@ -9,8 +9,9 @@
  "turns": 20,
  "direction": "anticlockwise",
  "firstGrandPrix": 2012,
- "width": 13.0,
- "widthSource": "TUMFTM/racetrack-database median",
+ "width": 13,
+ "widthSource": "FIA list of licensed circuits (2025-05-06), reference width",
+ "widthMeasured": 13,
  "elevationChangeM": 29.0,
  "heights": "real",
  "startLonLat": [

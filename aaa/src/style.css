@@ -109,7 +109,16 @@ tr.top td{color:var(--purple)}
 #bestT{color:var(--purple)}
 #mini{position:absolute;left:30px;bottom:26px;width:210px;opacity:.92}
 #miniPath{stroke-width:4.5}
-#miniCar{fill:var(--red);stroke:#fff;stroke-width:1.5}
+#miniCar{fill:var(--red);stroke:#fff;stroke-width:1.5;stroke-linejoin:round}
+#miniEdge{display:none;fill:none;stroke-linejoin:round}
+/* the mini-map: a close view of the road round the car, as the official game has it. --z is how far it is zoomed in; sizes are divided by it so they stay the same on screen */
+#mini.zoom{width:250px}
+#mini.zoom svg{-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 55%,#000 70%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 55%,#000 70%,transparent 100%)}
+#mini.zoom #miniEdge{display:inline;stroke:#eceef0;stroke-width:calc(15px / var(--z))}
+#mini.zoom #miniPath{stroke:#262a30;stroke-width:calc(11px / var(--z));filter:none}
+#mini.zoom #miniStartA,#mini.zoom #miniStartB{stroke-width:calc(3.5px / var(--z))}#mini.zoom #miniStartB{stroke-dasharray:calc(2.75px / var(--z)) calc(2.75px / var(--z))}
+#mini.zoom #miniRivals circle{r:calc(4.6px / var(--z));stroke-width:calc(1.2px / var(--z))}#mini.zoom #miniGhost{r:calc(4.4px / var(--z))}
+#mini.off{display:none}
 #miniGhost{fill:#bfe6ff}
 #radio{position:absolute;left:50%;top:34px;transform:translateX(-50%);max-width:60vw;padding:10px 18px;background:rgba(10,12,16,.62);font-size:16px;font-style:italic;text-align:center;opacity:0;transition:opacity .25s}
 #radio.on{opacity:1}

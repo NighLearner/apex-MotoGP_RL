@@ -9,8 +9,8 @@
  "turns": 16,
  "direction": "anticlockwise",
  "firstGrandPrix": 2009,
- "width": 13,
- "widthSource": "estimate",
+ "width": 12,
+ "widthSource": "FIA list of licensed circuits (2025-05-06), reference width",
  "elevationChangeM": 0.0,
  "heights": "flat",
  "startLonLat": [
