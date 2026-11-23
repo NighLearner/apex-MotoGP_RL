@@ -1,3 +1,5 @@
 node_modules/
 records.json
 .claude/
+aaa/tools/trees/cache/
+aaa/tools/trees/out/

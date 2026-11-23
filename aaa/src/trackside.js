@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pitAlong, pitSpot } from './track.js';
 import { addBuildings } from './buildings.js';
+import { TREE_KINDS } from './treeKinds.js';
 
 const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
 const BRANDS = [['VORTEX OIL', '#0b3d91', '#ffd21a'], ['APEX GP', '#c1121f', '#ffffff'], ['NOVA TYRES', '#15171a', '#f4f1ec'], ['SOLAR', '#ff8a1e', '#15171a'], ['POLAR AIR', '#e9eef2', '#0d2a66'], ['HONKPOP', '#0f8a4b', '#ffffff'], ['KESTREL', '#5b2a86', '#ffffff'], ['APEX GP', '#f4f1ec', '#c1121f']];
@@ -36,38 +37,12 @@ const crowd = canvasTex => canvasTex(1024, 256, (x, w, h) => {
     x.fillStyle = skin[Math.floor(rnd(n + 0.9) * skin.length)]; x.beginPath(); x.arc(px, py - rh * 0.3, cw * 0.22, 0, 7); x.fill();
   }
 });
-// A tree painted as a picture: a trunk with boughs, and a few thousand leaf dabs laid dark first and light last, lit
-// from the upper left. Each tree in the world is three of these pictures crossed, which reads as a full tree from a
-// moving car and costs twelve triangles.
-function paintTree(x, seed) {
-  {
-    const R = n => rnd(seed * 57.3 + n), lean = (R(1) - 0.5) * 30;
-    x.strokeStyle = '#3b2c20'; x.lineCap = 'round';
-    x.lineWidth = 20; x.beginPath(); x.moveTo(256, 512); x.quadraticCurveTo(256 + lean * 0.3, 400, 256 + lean, 250); x.stroke();
-    for (let k = 0; k < 5; k++) { x.lineWidth = 8 - k; x.beginPath(); x.moveTo(256 + lean * 0.6, 360 - k * 22); x.lineTo(256 + lean + (R(k + 2) - 0.5) * 300, 250 - R(k + 9) * 110); x.stroke(); }
-    // the crown: several overlapping clumps
-    const clumps = [[256 + lean, 190, 150, 120]]; for (let k = 0; k < 7; k++) clumps.push([256 + lean + (R(k + 20) - 0.5) * 290, 130 + R(k + 30) * 190, 70 + R(k + 40) * 60, 55 + R(k + 50) * 50]);
-    const dabs = [];
-    for (let n = 0; n < 3400; n++) {
-      const c = clumps[Math.floor(R(n * 3 + 100) * clumps.length)], a = R(n * 3 + 101) * 6.283, r = Math.sqrt(R(n * 3 + 102)), px = c[0] + Math.cos(a) * r * c[2], py = c[1] + Math.sin(a) * r * c[3];
-      // light from the upper left; the underside of each clump and of the whole crown is darker
-      const lit = 0.5 - 0.5 * (Math.sin(a) * r) * 0.9 - (px - 256) / 520 - (py - 200) / 420 + (R(n + 7000) - 0.5) * 0.5;
-      dabs.push([px, py, lit, a]);
-    }
-    dabs.sort((p, q) => p[2] - q[2]);
-    for (const [px, py, lit, a] of dabs) {
-      const k = THREE.MathUtils.clamp(lit, 0, 1), hue = 92 + R(px + py) * 26 - k * 14;
-      x.fillStyle = `hsl(${hue}, ${30 + k * 16}%, ${7 + k * 23}%)`; x.beginPath(); x.ellipse(px, py, 7 + R(px) * 8, 4 + R(py) * 4, a, 0, 7); x.fill();
-    }
-  }
-}
-// four different trees on one sheet, so every tree in the world shares one material
-function treeSheet(canvasTex) {
-  const t = canvasTex(1024, 1024, x => { x.clearRect(0, 0, 1024, 1024); for (let k = 0; k < 4; k++) { x.save(); x.translate((k % 2) * 512, Math.floor(k / 2) * 512); x.beginPath(); x.rect(0, 0, 512, 512); x.clip(); paintTree(x, k + 1); x.restore(); } });
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
-}
-// three upright cards crossed through the trunk, 10 m tall, standing on y = 0
-const CARDS = mergeGeometries([0, 1, 2].map(k => new THREE.PlaneGeometry(10, 10).translate(0, 5, 0).rotateY(k * Math.PI / 3 + 0.2).toNonIndexed()));
+// Trees are photographs of real scanned trees (tools/trees), two views of each a quarter turn apart, stood up as two
+// crossed cards. One sheet holds them all, so every tree in the world shares one material.
+const SHEET = 4; // pictures across and down the sheet
+let treeTex = null, shadeTex = null;
+// how tall each kind stands in the game (metres, least and most) and how often it is picked; in the order of TREE_KINDS
+const STAND = { fir_sapling_medium: [9, 14, 0.12], island_tree_01: [8, 13, 0.22], island_tree_02: [6, 9, 0.1], island_tree_03: [3.5, 5.5, 0.07], jacaranda_tree: [12, 19, 0.24], searsia_lucida: [2, 3.4, 0.07], tree_small_02: [7.5, 11.5, 0.18] };
 
 // Where an advert wall stands in place of the plain steel barrier: in stretches of 96 m (one run of the advert picture),
 // all along the start straight and on six stretches in ten elsewhere. s = 1 for the left side, -1 for the right.
@@ -157,30 +132,43 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
   // bridges, screens, marshal posts and the buildings further back (buildings.js); the trees keep off them too
   for (const b of addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, free, inPit, stands })) stands.push(b);
 
-  // trees behind the barriers, in clumps, kept clear of every road and stand; one mesh for each 300 m or so of lap
+  // trees behind the barriers, in clumps, kept clear of every road, stand and building; one mesh for each 400 m or so of lap
   {
-    const mat = new THREE.MeshStandardMaterial({ map: treeSheet(canvasTex), vertexColors: true, alphaTest: 0.4, roughness: 1, side: THREE.DoubleSide });
-    const want = 3000, tries = want * 1.7 / N, CH = Math.max(40, Math.round(400 / T.ds)), groups = new Map(), cp = CARDS.attributes.position, cu = CARDS.attributes.uv;
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), Sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3();
+    if (!treeTex) { treeTex = new THREE.TextureLoader().load('/assets/trees.webp'); treeTex.colorSpace = THREE.SRGBColorSpace; treeTex.anisotropy = 4; treeTex.userData.shared = true; }
+    if (!shadeTex) { shadeTex = canvasTex(64, 64, (x, w) => { const g = x.createRadialGradient(w / 2, w / 2, 2, w / 2, w / 2, w / 2); g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.6, 'rgba(0,0,0,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.clearRect(0, 0, w, w); x.fillStyle = g; x.fillRect(0, 0, w, w); }); shadeTex.userData.shared = true; }
+    const mat = new THREE.MeshStandardMaterial({ map: treeTex, vertexColors: true, alphaTest: 0.42, roughness: 1 }); // one-sided: each card is drawn twice, once facing each way, so both faces are lit alike
+    const shade = new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const pick = seed => { let r = rnd(seed) * TREE_KINDS.reduce((a, k) => a + STAND[k.name][2], 0); for (let k = 0; k < TREE_KINDS.length; k++) if ((r -= STAND[TREE_KINDS[k].name][2]) < 0) return k; return 0; };
+    const want = 3000, tries = want * 1.7 / N, CH = Math.max(40, Math.round(400 / T.ds)), groups = new Map();
     for (let j = 0; j < N; j += 2) for (const s of [1, -1]) {
       const n = Math.floor(tries * (0.4 + 1.2 * rnd(Math.floor(j / 40) * 1.7 + s * 0.3)) + rnd(j * 0.77 + s)); // clumps: some 80 m stretches are thick, some thin
       for (let k = 0; k < n; k++) {
-        const seed = j * 13.7 + s * 3.3 + k * 101.9, size = 0.9 + rnd(seed + 0.7) * 0.9, wide = 0.85 + rnd(seed + 0.2) * 0.35, tint = 0.8 + rnd(seed + 0.9) * 0.4;
-        const reach = 1.5 + 4.4 * size * wide; // half the width of the crown, and a little: no bough hangs over a barrier
+        const seed = j * 13.7 + s * 3.3 + k * 101.9, kind = pick(seed + 0.33), K = TREE_KINDS[kind], [lo, hi] = STAND[K.name], tall = lo + (hi - lo) * rnd(seed + 0.7), sc = tall / (K.h * 0.95), wide = sc * (0.9 + rnd(seed + 0.2) * 0.25);
+        const reach = K.w * wide / 2 + 0.6; // half the crown's width, and a little: no bough hangs over a barrier
         const d = W + run(s, j) + reach + 1 + rnd(seed) * rnd(seed + 0.5) * 70, [x, z] = at(j, s * d);
         if (inPit(x, z, reach) || !free(x, z, j, s, 12, reach) || stands.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) continue;
-        const y = groundAt(x, z); if (!(y > -1e8)) continue;
-        M.compose(P.set(x, y - 0.3, z), Q.setFromAxisAngle(up, rnd(seed + 0.4) * 6.283), Sc.set(size * wide, size, size * wide));
-        // the tree's 18 corners go straight into the list for its stretch of lap: lit as if facing the sky, so a tree
-        // is the same brightness from every side, and coloured a little differently from its neighbours
-        const g = Math.floor(j / CH), kind = Math.floor(rnd(seed + 0.33) * 4), u0 = (kind % 2) / 2, v0 = 0.5 - Math.floor(kind / 2) / 2; if (!groups.has(g)) groups.set(g, { pos: [], uv: [], col: [], nor: [] });
-        const L = groups.get(g), cr = tint * (0.9 + rnd(seed + 0.1) * 0.35), cb = tint * (0.8 + rnd(seed + 0.6) * 0.3);
-        for (let q = 0; q < cp.count; q++) { v.fromBufferAttribute(cp, q).applyMatrix4(M); L.pos.push(v.x, v.y, v.z); L.uv.push(u0 + cu.getX(q) * 0.5, v0 + cu.getY(q) * 0.5); L.col.push(cr, tint, cb); L.nor.push(0, 1, 0); }
+        const y = groundAt(x, z) - 0.02 * K.h * sc - 0.15; if (!(y > -1e8)) continue;
+        const g = Math.floor(j / CH); if (!groups.has(g)) groups.set(g, { pos: [], uv: [], col: [], nor: [], idx: [], spos: [], suv: [], sidx: [] });
+        // (the pictures are of trees in even white light, and the game's sun is three times as strong: hence the dark tint)
+        const L = groups.get(g), turn = rnd(seed + 0.4) * 6.283, tint = 0.46 + rnd(seed + 0.9) * 0.2, cr = tint * (0.9 + rnd(seed + 0.1) * 0.14), cb = tint * (0.78 + rnd(seed + 0.6) * 0.14), hw = K.w * wide / 2, hh = K.h * sc;
+        // two cards through the trunk, a quarter turn apart, each with its own view of the tree; lit as if facing the
+        // sky, so a tree is the same brightness from every side, and coloured a little differently from its neighbours
+        for (let v = 0; v < 2; v++) {
+          const a = turn + v * Math.PI / 2, cx = Math.cos(a) * hw, cz = Math.sin(a) * hw, tile = kind * 2 + v, u0 = (tile % SHEET) / SHEET, v0 = 1 - (Math.floor(tile / SHEET) + 1) / SHEET, b = L.pos.length / 3;
+          L.pos.push(x - cx, y, z - cz, x + cx, y, z + cz, x + cx, y + hh, z + cz, x - cx, y + hh, z - cz);
+          L.uv.push(u0, v0, u0 + 1 / SHEET, v0, u0 + 1 / SHEET, v0 + 1 / SHEET, u0, v0 + 1 / SHEET);
+          for (let q = 0; q < 4; q++) { L.col.push(cr, tint, cb); L.nor.push(0, 1, 0); }
+          L.idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2);
+        }
+        // the dark patch of ground under its crown
+        { const r = hw * 0.95, b = L.spos.length / 3, gy = y + 0.02 * K.h * sc + 0.22; L.spos.push(x - r, gy, z - r, x + r, gy, z - r, x + r, gy, z + r, x - r, gy, z + r); L.suv.push(0, 0, 1, 0, 1, 1, 0, 1); L.sidx.push(b, b + 2, b + 1, b, b + 3, b + 2); }
       }
     }
     for (const L of groups.values()) {
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(L.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(L.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(L.col, 3));
-      const m = new THREE.Mesh(g, mat); m.castShadow = true; m.name = 'trees'; m.userData.trees = L.pos.length / 54; scene.add(m);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(L.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(L.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(L.col, 3)); g.setIndex(L.idx);
+      const m = new THREE.Mesh(g, mat); m.castShadow = true; m.name = 'trees'; m.userData.trees = L.pos.length / 24; scene.add(m);
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(L.spos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(L.suv, 2)); sg.setIndex(L.sidx);
+      const sm = new THREE.Mesh(sg, shade); sm.name = 'tree-shade'; sm.renderOrder = 1; scene.add(sm);
     }
   }
 }

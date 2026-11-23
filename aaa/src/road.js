@@ -57,7 +57,7 @@ export function paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm }) 
     }
   }
   // the grid: every car leaves two lines from its slot at each start
-  for (let k = 0; k < 22; k++) { const g = gridSlot(T, k), j = at(g.s) % N; for (const w of [-0.82, 0.82]) mark(j, 16 + rnd(k * 3.1) * 10, () => g.d + w, 0.36, 0.5 + rnd(k + 0.4) * 0.25, 0.04); }
+  for (let k = 0; k < 22; k++) { const g = gridSlot(T, k), j = at(g.s) % N; for (const w of [-0.82, 0.82]) mark(j, 14 + rnd(k * 3.1) * 8, () => g.d + w, 0.34, 0.26 + rnd(k + 0.4) * 0.16, 0.04); } // faint: the white grid boxes are what should be seen
   // seams where two strips of asphalt meet, along the middle and a lane to either side
   for (let b = 0; b * 140 < T.len; b++) { if (rnd(b * 9.1) < 0.45) continue; const o = [0, W * 0.5, -W * 0.5][Math.floor(rnd(b * 4.7) * 3)]; mark(at(b * 140), 90 + rnd(b * 1.9) * 160, () => o, 0.07, 0.4, 0.02); }
 

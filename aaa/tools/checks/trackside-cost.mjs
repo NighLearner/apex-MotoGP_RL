@@ -14,7 +14,7 @@ let id = 0; const waiting = new Map(); ws.onmessage = e => { const m = JSON.pars
 const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text); return r.result?.result?.value; };
 await cmd('Runtime.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
-await cmd('Page.navigate', { url: `${BASE}?mute&nostats&circuit=${circuit}&pr=${PR}` });
+await cmd('Page.navigate', { url: `${BASE}?mute&nostats&notutor&circuit=${circuit}&pr=${PR}` });
 for (let i = 0; i < 900 && !(await ev(`!!(window.__apx && window.__apx.state === 'title')`)); i++) await sleep(200);
 const res = await ev(`(async () => {
   const sleep = ms => new Promise(r => setTimeout(r, ms)), cv = __apx.renderer.domElement;

@@ -17,6 +17,7 @@ import { makeRivals, raceDistance } from './rivals.js';
 import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
 import { stat, presence } from './stats.js';
+import { makeEffects } from './effects.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -147,7 +148,7 @@ async function openSession(c) {
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
-  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) };
+  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12), fx: makeEffects(world.scene) };
   c.lengthKm = c.lengthKm || T.len / 1000;
   toGrid(); $('miniPath').setAttribute('d', S.map.d); $('miniEdge').setAttribute('d', S.map.d); setMap();
 }
@@ -495,11 +496,13 @@ function mpNet() {
   const m = mp; if (!m) return;
   for (const el of document.querySelectorAll('#mpPlayers [data-ping]')) {
     const id = +el.dataset.ping, [ms, direct] = id === m.id ? [Math.round(m.ping), false] : linkMs(m, id);
-    el.textContent = !(ms >= 0) ? '' : id === m.id ? ms + ' ms to the room' : ms + ' ms ' + (direct ? 'direct' : 'through the room'); el.className = 'ping ' + pingClass(ms);
+    // your own row: the delay to the lobby server, which only runs the lobby and introduces the players, so it is not
+    // rated good or poor. The other rows: the delay to that player, which is what racing them feels like.
+    el.textContent = !(ms >= 0) ? '' : id === m.id ? ms + ' ms to the lobby server' : ms + ' ms ' + (direct ? 'direct' : 'through the room'); el.className = 'ping ' + (id === m.id ? '' : pingClass(ms));
   }
   const quiet = performance.now() - m.pongAt > 6000, others = m.players.filter(p => p.id !== m.id).map(p => linkMs(m, p.id));
   const ms = others.length ? Math.max(...others.map(o => o[0])) : Math.round(m.ping), how = !others.length ? '' : others.every(o => o[1]) ? ' direct' : ' through the room';
-  $('towerNet').innerHTML = quiet ? '<b class="poor">No answer from the room</b>' : `<b class="${pingClass(ms)}">Ping ${ms >= 0 ? ms : '–'} ms${how}</b><span>Room ${m.room || ''}</span>`;
+  $('towerNet').innerHTML = quiet ? '<b class="poor">No answer from the room</b>' : (others.length ? `<b class="${pingClass(ms)}">Ping ${ms >= 0 ? ms : '–'} ms${how}</b>` : '') + `<span>Room ${m.room || ''}</span>`; // alone in the room there is nobody to have a ping to
 }
 // ── direct links between players (WebRTC), as in Toot Raft ──
 // The room introduces the players to each other; after that each pair talks straight to each other, which is quicker
@@ -1034,6 +1037,7 @@ function frame(now) {
     if (mp && mp.racing) mpFrame(now, dt);
     if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     audio.update(car, dt); hud(now); radioWatch(now);
+    S.fx.update(dt, S.rivals ? [car, ...S.rivals.list.map(r => r.car)] : [car], camera, renderer.domElement.height); // smoke, dust and sparks
   } else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);
   S.world.follow(car.x, car.y, car.z);
   composer.render(dt);

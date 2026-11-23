@@ -11,7 +11,7 @@ import { buildPit } from './pit.js';
 const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
 // a file missing from this list still loads, only without being counted.
-export const WORLD_FILES = ['/assets/sky/sky_2k.hdr', '/assets/tex/metal_plate_rough.jpg', ...['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `/assets/tex/${n}_${k}.jpg`))];
+export const WORLD_FILES = ['/assets/sky/sky_2k.hdr', '/assets/trees.webp', '/assets/tex/metal_plate_rough.jpg', ...['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `/assets/tex/${n}_${k}.jpg`))];
 let skyCache = null;
 function tex(file, rx, ry, srgb, aniso) {
   const key = file + '|' + rx + '|' + ry + '|' + srgb; if (texCache.has(key)) return texCache.get(key);
@@ -100,13 +100,15 @@ export async function buildWorld(renderer, T, line) {
   const scene = new THREE.Scene(), aniso = renderer.capabilities.getMaxAnisotropy();
   const hdr = await (skyCache || (skyCache = new HDRLoader().loadAsync('/assets/sky/sky_2k.hdr')));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
-  scene.background = hdr; scene.environment = hdr; scene.environmentIntensity = 0.85;
+  // The sky picture's own sun is in its light too, and that part is never shadowed. So the sky is turned down and the
+  // sun lamp up until a shadow on the road is a little under half as bright as the road in the sun (it was 72%).
+  scene.background = hdr; scene.environment = hdr; scene.environmentIntensity = 0.45;
   scene.fog = new THREE.FogExp2(0xb9cbdc, 0.00042);
 
   const sunDir = findSun(hdr);
-  const sun = new THREE.DirectionalLight(0xfff1dc, 3.4);
+  const sun = new THREE.DirectionalLight(0xfff1dc, 5.0);
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.04;
-  const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 500;
+  const sc = sun.shadow.camera; sc.left = -100; sc.right = 100; sc.top = 100; sc.bottom = -100; sc.near = 1; sc.far = 500; // shadows for 100 m round the car
   scene.add(sun, sun.target);
 
   if (!T.runL) fitRunoff(T, CAR.runoff);
@@ -198,16 +200,20 @@ export async function buildWorld(renderer, T, line) {
     const line = new THREE.Mesh(new THREE.PlaneGeometry(2 * W - 0.6, 1.4), new THREE.MeshStandardMaterial({ map: check, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     line.rotation.x = -Math.PI / 2; const hold = new THREE.Group(); hold.add(line);
     hold.position.set(T.x[0], T.y[0] + 0.006, T.z[0]); hold.rotation.y = T.th[0]; line.receiveShadow = true; scene.add(hold);
-    { // the starting grid: 22 boxes painted on the road, each a white line across at the car's nose with a short tab back at each end
-      const pos = [], idx = [], NOSE = 3.05, HALF = 1.2;
+    { // the starting grid: 22 boxes painted on the road, as on a real grid: a thick white line across in front of the car, a
+      // line back along each side, and a short yellow mark on the middle for the driver to stop on
+      const pos = [], idx = [], ypos = [], yidx = [], NOSE = 3.05, HALF = 1.35;
       const quad = (i, d, f0, f1, l0, l1) => { // a patch from f0 to f1 metres ahead of the slot and l0 to l1 metres to its left
-        const b = pos.length / 3; for (const [f, l] of [[f0, l0], [f1, l0], [f1, l1], [f0, l1]]) pos.push(T.x[i] + T.nx[i] * (d + l) + T.tx[i] * f, T.y[i] + T.slope[i] * f + 0.009, T.z[i] + T.nz[i] * (d + l) + T.tz[i] * f);
-        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+        const P = quad.yellow ? ypos : pos, I = quad.yellow ? yidx : idx, b = P.length / 3; for (const [f, l] of [[f0, l0], [f1, l0], [f1, l1], [f0, l1]]) P.push(T.x[i] + T.nx[i] * (d + l) + T.tx[i] * f, T.y[i] + T.slope[i] * f + 0.009, T.z[i] + T.nz[i] * (d + l) + T.tz[i] * f);
+        I.push(b, b + 1, b + 2, b, b + 2, b + 3);
       };
       for (let k = 0; k < 22; k++) { const g = gridSlot(T, k), i = Math.round(g.s / T.ds) % T.N;
-        quad(i, g.d, NOSE, NOSE + 0.22, -HALF, HALF); quad(i, g.d, NOSE - 1.3, NOSE, HALF - 0.18, HALF); quad(i, g.d, NOSE - 1.3, NOSE, -HALF, -HALF + 0.18); }
+        quad.yellow = false; quad(i, g.d, NOSE, NOSE + 0.34, -HALF, HALF); quad(i, g.d, NOSE - 2.6, NOSE, HALF - 0.16, HALF); quad(i, g.d, NOSE - 2.6, NOSE, -HALF, -HALF + 0.16);
+        quad.yellow = true; quad(i, g.d, NOSE - 1.1, NOSE, -0.08, 0.08); }
       const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setIndex(idx); gg.computeVertexNormals();
       const marks = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ color: 0xe9e9e4, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); marks.receiveShadow = true; scene.add(marks);
+      const yg = new THREE.BufferGeometry(); yg.setAttribute('position', new THREE.Float32BufferAttribute(ypos, 3)); yg.setIndex(yidx); yg.computeVertexNormals();
+      const ym = new THREE.Mesh(yg, new THREE.MeshStandardMaterial({ color: 0xf2c81d, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); ym.receiveShadow = true; scene.add(ym);
     }
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.7, roughness: 0.45 }), gan = new THREE.Group();
     const span = 2 * W + 5;
@@ -259,7 +265,7 @@ export async function buildWorld(renderer, T, line) {
   // keep the shadow box around the car, snapped to whole shadow pixels so shadows do not shimmer
   const tmp = new THREE.Vector3();
   function follow(x, y, z) {
-    const px = 140 / 4096; tmp.set(Math.round(x / px) * px, y, Math.round(z / px) * px);
+    const px = 200 / 4096; tmp.set(Math.round(x / px) * px, y, Math.round(z / px) * px);
     sun.target.position.copy(tmp); sun.position.copy(tmp).addScaledVector(sunDir, 220);
   }
   buildPit(scene, T, { W, strip, canvasTex, pbr, aniso, noise });
