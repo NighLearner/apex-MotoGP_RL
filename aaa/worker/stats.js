@@ -74,6 +74,10 @@ export async function admin(req, env, url) {
   if (!(await authed(req, env))) return json({ error: 'Wrong key' }, 401);
   const api = url.pathname.slice('/admin/api/'.length), now = Date.now();
   if (api === 'live') return json({ now, ...(await statsOf(env).live()) });
+  if (api === 'lap' && req.method === 'POST') { // set one leaderboard lap by hand: ?circuit=monza&handle=name&time=seconds
+    const q = url.searchParams, time = +q.get('time'); if (!(time > 20 && time < 1200)) return json({ error: 'Bad time' }, 400);
+    return json(await env.BOARD.get(env.BOARD.idFromName('board')).setLap(q.get('circuit') || '', (q.get('handle') || '').toLowerCase(), time));
+  }
   if (api === 'summary') {
     // since=all is everything; otherwise at most 8 days back. tz = the viewer's minutes ahead of UTC, for the hour and day columns.
     const p = url.searchParams.get('since');

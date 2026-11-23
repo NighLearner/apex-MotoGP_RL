@@ -36,6 +36,8 @@ export class Board extends DurableObject {
     return { ...this.sql.exec('SELECT COUNT(*) handles, COUNT(google) google FROM users').one(), laps: this.sql.exec('SELECT COUNT(*) n FROM laps').one().n,
       circuits: this.sql.exec('SELECT circuit k, COUNT(*) n, MIN(time) best FROM laps GROUP BY circuit ORDER BY n DESC').toArray() };
   }
+  // the owner's correction of one lap by hand (only the admin page's key reaches this: worker/stats.js)
+  setLap(circuit, id, time) { this.sql.exec('UPDATE laps SET time = ? WHERE circuit = ? AND id = ?', time, circuit, id); return { laps: this.sql.exec('SELECT circuit, handle, time FROM laps WHERE circuit = ? AND id = ?', circuit, id).toArray() }; }
   tooMany(ip) { const now = Date.now(), list = (this.recent.get(ip) || []).filter(t => now - t < 60000); list.push(now); this.recent.set(ip, list); if (this.recent.size > 5000) this.recent.clear(); return list.length > WRITES_A_MINUTE; }
 
   async fetch(req) {
