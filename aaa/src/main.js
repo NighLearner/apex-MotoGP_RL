@@ -16,7 +16,7 @@ import { makeStudio } from './studio.js';
 import { makeRivals, raceDistance } from './rivals.js';
 import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
-import { stat, presence } from './stats.js';
+import { stat, presence, device } from './stats.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -1062,6 +1062,15 @@ async function loadCars(id) {
   if (view && view !== v) view.root.removeFromParent(); // kept in carViews for the team select screen
   if (ghostView) { ghostView.root.removeFromParent(); ghostView.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   view = v; ghostView = g; CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
+}
+// A phone cannot play: the game needs a keyboard or a controller, and a 31 MB download. It gets a screen that says so
+// and hands the link on (with the room code, if it came by an invite), and nothing more is loaded.
+if (device === 'phone') {
+  $('bootTitle').textContent = 'Made for a laptop or desktop'; $('bootTip').textContent = 'Browser GP needs a keyboard or a controller. Open this page on your computer to play.';
+  document.querySelector('#s-boot .tag').classList.add('hidden'); $('bootFoot').classList.add('hidden');
+  const send = $('bootSend'); send.classList.remove('hidden');
+  send.onclick = async () => { const url = location.href; if (navigator.share) { try { await navigator.share({ title: 'Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } } try { await navigator.clipboard.writeText(url); send.textContent = 'Link copied'; } catch { send.textContent = url; } };
+  await new Promise(() => {});
 }
 loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});

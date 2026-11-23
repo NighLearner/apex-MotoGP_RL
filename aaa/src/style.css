@@ -40,6 +40,7 @@ h3{margin:0;font-size:22px;font-weight:800;font-stretch:112%}
 #s-boot .mark{font-size:clamp(46px,8.4vw,150px)}
 #bootTitle{margin:14px 0 0;font-size:clamp(17px,1.5vw,22px);font-weight:700}
 #bootTip{margin:8px 0 0;max-width:46ch;font-size:15px;line-height:1.45;color:var(--dim)}
+#bootSend{margin-top:22px;padding:13px 20px;border:0;background:var(--red);color:var(--ink);font:inherit;font-size:17px;font-weight:800;font-stretch:112%}
 #bootFoot{left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr auto;align-items:end;gap:0 20px;padding:0 5vw}
 #bootMsg{margin:0 0 12px;font-size:15px;color:var(--dim)}
 #bootPct{margin:0 0 6px;font-size:clamp(30px,3vw,46px);font-weight:900;font-stretch:112%;line-height:1}
