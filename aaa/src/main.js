@@ -17,7 +17,6 @@ import { makeRivals, raceDistance } from './rivals.js';
 import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
 import { stat, presence } from './stats.js';
-import { makeEffects } from './effects.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -148,7 +147,7 @@ async function openSession(c) {
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
-  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12), fx: makeEffects(world.scene) };
+  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) };
   c.lengthKm = c.lengthKm || T.len / 1000;
   toGrid(); $('miniPath').setAttribute('d', S.map.d); $('miniEdge').setAttribute('d', S.map.d); setMap();
 }
@@ -1039,7 +1038,6 @@ function frame(now) {
     if (mp && mp.racing) mpFrame(now, dt);
     if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     audio.update(car, dt); hud(now); radioWatch(now);
-    S.fx.update(dt, S.rivals ? [car, ...S.rivals.list.map(r => r.car)] : [car], camera, renderer.domElement.height); // dust off the grass
   } else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);
   S.world.follow(car.x, car.y, car.z);
   composer.render(dt);

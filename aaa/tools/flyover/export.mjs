@@ -31,7 +31,7 @@ console.log(await ev(`(async () => {
   const trees = []; let hid = 0;
   for (const o of scene.children) {
     let car = false; o.traverse(q => { if (/^(body|wheel_|ground-shade|driver)/.test(q.name)) car = true; });
-    if (car || o.isLight || o === S.lineView.mesh || ['effects', 'trees', 'tree-shade'].includes(o.name)) { o.visible = false; hid++; }
+    if (car || o.isLight || o === S.lineView.mesh || ['trees', 'tree-shade'].includes(o.name)) { o.visible = false; hid++; }
     if (o.name === 'trees') { const p = o.geometry.attributes.position, u = o.geometry.attributes.uv;
       for (let k = 0; k < p.count; k += 8) { const x0 = p.getX(k), z0 = p.getZ(k), x1 = p.getX(k + 1), z1 = p.getZ(k + 1), tile = Math.round(u.getX(k) * 4) + 4 * Math.round((1 - u.getY(k)) * 4 - 1);
         trees.push([+((x0 + x1) / 2).toFixed(2), +p.getY(k).toFixed(2), +((z0 + z1) / 2).toFixed(2), +(p.getY(k + 3) - p.getY(k)).toFixed(2), +Math.hypot(x1 - x0, z1 - z0).toFixed(2), tile >> 1, +Math.atan2(z1 - z0, x1 - x0).toFixed(3)]); } }
