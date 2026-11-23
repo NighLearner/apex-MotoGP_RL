@@ -8,7 +8,8 @@ straight. Without the map data, forest is put in clumps where the game has only 
     Blender -b -P build.py -- <circuit> clip [seconds]    the film's frames (out/<circuit>_frames/f0001.jpg ...)
     add  save  to keep the set as out/<circuit>.blend
 Options by environment: SAMPLES (48), W and H (1920 x 1080), FPS (24), FILL=0 for no extra forest, ENGINE=EEVEE,
-LAST=n to stop a clip after frame n, BLUR=0 for no motion blur.
+LAST=n to stop a clip after frame n, FIRST=n to start it at frame n, BLUR=0 for no motion blur, DEVICE=CPU to draw on
+the processor (about 5 GB; the graphics card took 12 GB and more on this Mac), THREADS=n processor threads.
 """
 import bpy, bmesh, sys, os, json, math, random, resource
 import numpy as np
@@ -221,6 +222,7 @@ if ENGINE == 'CYCLES':
         cy.device = 'GPU'
     except Exception as e: print('no GPU:', e); cy.device = 'CPU'
     scene.render.use_persistent_data = True
+    if env('THREADS', 0): scene.render.threads_mode = 'FIXED'; scene.render.threads = env('THREADS', 0)
 else:
     scene.render.engine = 'BLENDER_EEVEE'
 try: scene.view_settings.look = 'AgX - Medium High Contrast'
@@ -233,7 +235,7 @@ if MODE == 'stills':
     for n, t in enumerate([0.0, 0.42, 0.78, 1.0]):
         pose(t); scene.render.filepath = os.path.join(OUT, f'{CIRCUIT}_still_{n}.jpg'); bpy.ops.render.render(write_still=True); say('STILL', n)
 else:
-    frames = round(SECONDS * FPS); scene.render.fps = FPS; scene.frame_start, scene.frame_end = 1, min(frames, LAST or frames)
+    frames = round(SECONDS * FPS); scene.render.fps = FPS; scene.frame_start, scene.frame_end = max(1, env('FIRST', 1)), min(frames, LAST or frames)
     for k in range(frames): pose(k / (frames - 1), k + 1)
     scene.render.use_motion_blur = bool(BLUR); scene.render.motion_blur_shutter = 0.35
     scene.render.use_overwrite = False  # run again after a stop and it carries on from the last finished frame
