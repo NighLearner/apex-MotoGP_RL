@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR } from './car.js';
+import { dressTrack, advertStretches } from './trackside.js';
 import { fitRunoff, gridSlot } from './track.js';
 
 const TL = new THREE.TextureLoader(), texCache = new Map();
@@ -174,14 +175,15 @@ export async function buildWorld(renderer, T) {
   // steel barriers both sides, with posts
   const steel = new THREE.MeshStandardMaterial({ color: 0xb4b9bd, metalness: 1, roughness: 0.42, roughnessMap: tex('metal_plate_rough.jpg', 1, 1, false, aniso), side: THREE.DoubleSide });
   const wave = s => [0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92].map((h, q) => ({ d: j => s * (W + run(s, j) - (q % 2 ? 0.07 : 0) - (q === 2 || q === 6 ? 0.03 : 0)), h }));
-  for (const s of [1, -1]) strip(scene, T, wave(s), { on: j => hasWall(s, j), uTile: 0.6, vTile: 3 }, steel, { castShadow: true, receiveShadow: true, name: 'barrier' });
+  const advertOn = advertStretches(T, { run, hasWall }); // along these stretches an advert wall stands in place of the steel (trackside.js)
+  for (const s of [1, -1]) strip(scene, T, wave(s), { on: j => hasWall(s, j) && !advertOn(s, j), uTile: 0.6, vTile: 3 }, steel, { castShadow: true, receiveShadow: true, name: 'barrier' });
   // the underside of a bridge deck, so it is solid when seen from the road below
   if (T.bridge && T.bridge.some(v => v)) strip(scene, T, [{ d: j => W + T.runL[j] + 0.75, h: -1.0 }, { d: j => -(W + T.runR[j] + 0.75), h: -1.0 }], { on: j => T.bridge[j] === 1 }, new THREE.MeshStandardMaterial({ color: 0x77797c, roughness: 0.95, side: THREE.DoubleSide }), { castShadow: true, name: 'bridge deck' });
   {
     const step = 2, count = Math.floor(T.N / step) * 2, posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 1.0, 0.12), new THREE.MeshStandardMaterial({ color: 0x8d9296, metalness: 1, roughness: 0.55 }), count), M = new THREE.Matrix4();
     let q = 0;
     for (let i = 0; i < T.N - step + 1; i += step) for (const s of [1, -1]) {
-      if (!hasWall(s, i)) continue; const e = W + run(s, i) + 0.08;
+      if (!hasWall(s, i) || advertOn(s, i)) continue; const e = W + run(s, i) + 0.08;
       M.makeRotationY(T.th[i]); M.setPosition(T.x[i] + T.nx[i] * s * e, T.y[i] + 0.45, T.z[i] + T.nz[i] * s * e);
       if (q < count) posts.setMatrixAt(q++, M);
     }
@@ -259,6 +261,7 @@ export async function buildWorld(renderer, T) {
     const px = 140 / 4096; tmp.set(Math.round(x / px) * px, y, Math.round(z / px) * px);
     sun.target.position.copy(tmp); sun.position.copy(tmp).addScaledVector(sunDir, 220);
   }
+  dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, groundAt: (x, z) => groundAt(x, z) });
   const startLights = n => lamps.forEach((m, q) => { m.emissiveIntensity = q < n ? 9 : 0; });
   function dispose() {
     scene.traverse(o => {
