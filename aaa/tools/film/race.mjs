@@ -11,7 +11,7 @@ import { resolve } from 'node:path';
 
 const args = process.argv.slice(2), OUT = resolve(args[0] || 'film-out'), CIRCUIT = args[1] || 'monza', TEAM = args[2] || 'ferrari';
 const PROBE = !!process.env.PROBE, DIR = OUT + (PROBE ? '/probe' : '/frames'), PROF = OUT + '/chrome', PORT = +(process.env.PORT || 9631), W = +(process.env.W || 720), H = +(process.env.H || 900);
-const BASE = process.env.BASE || 'http://localhost:5392/', DSF = PROBE ? 0.5 : +(process.env.DSF || 1.5), PR = process.env.PR || String(PROBE ? 1 : 2 * DSF), A = +(process.env.A || 2.4), B0 = +(process.env.B0 || 13.5), B1 = +(process.env.B1 || 24.5), SEED = +(process.env.SEED || 1), CAM = process.env.CAM || 'chase';
+const BASE = process.env.BASE || 'http://localhost:5392/', DSF = PROBE ? 0.5 : +(process.env.DSF || 1.5), PR = process.env.PR || String(PROBE ? 1 : 2 * DSF), A = +(process.env.A || 2.4), B0 = +(process.env.B0 || 13.5), B1 = +(process.env.B1 || 24.5), SEED = +(process.env.SEED || 1), CAM = process.env.CAM || 'chase', LEVEL = process.env.LEVEL || 'normal', RIVALS = +(process.env.RIVALS || 10); // LEVEL: the opponents' level (easy, normal, hard)
 rmSync(DIR, { recursive: true, force: true }); mkdirSync(DIR, { recursive: true }); rmSync(PROF, { recursive: true, force: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROF}`, '--use-angle=metal', '--enable-unsafe-swiftshader', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
@@ -28,7 +28,7 @@ await cmd('Runtime.enable'); await cmd('Page.enable');
 await cmd('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF, mobile: false });
 await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 // the same "random" numbers every take, so a take looked through with PROBE=1 is the take that is then recorded
-await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{ let s = ${SEED} * 2654435761 >>> 0; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; localStorage.setItem('apex.set.camera', ${JSON.stringify(JSON.stringify(CAM))}); }` });
+await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{ let s = ${SEED} * 2654435761 >>> 0; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; localStorage.setItem('apex.set.camera', ${JSON.stringify(JSON.stringify(CAM))}); localStorage.setItem('apex.set.level', ${JSON.stringify(JSON.stringify(LEVEL))}); localStorage.setItem('apex.set.rivals', '${RIVALS}'); }` });
 await cmd('Page.navigate', { url: BASE + `?mute&nostats&notutor&circuit=${CIRCUIT}&car=${TEAM}&pr=${PR}` });
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 console.log('loaded; graphics:', await ev(`(() => { const gl = __apx.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()`), '| camera', await ev(`localStorage.getItem('apex.set.camera')`));
@@ -40,16 +40,16 @@ await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 180, 'the cars 
 await ev(`__apx.renderer.setAnimationLoop(null); const st = document.createElement('style'); st.textContent = '#autoTag,#hints,#camName,#flag{display:none!important}'; document.head.append(st); __apx.auto(true); __apx.startGrid(); 1`);
 const lights = () => ev(`document.querySelectorAll('#lights .on').length`);
 let n = 0, shot = 0;
-const shoot = async frames => { for (let k = 0; k < frames; k++) { await ev('__apx.frames(1); 1'); if (PROBE && n++ % 20) continue; if (!PROBE) n++; const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: PROBE ? 80 : 92 }); writeFileSync(`${DIR}/f${String(shot++).padStart(4, '0')}.jpg`, Buffer.from(r.result.data, 'base64')); } };
+const shoot = async frames => { for (let k = 0; k < frames; k++) { if (PROBE) { const m = Math.min(20, frames - k); await ev(`__apx.frames(${m}); 1`); n += m; k += m - 1; } else { await ev('__apx.frames(1); 1'); n++; } const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: PROBE ? 80 : 92 }); writeFileSync(`${DIR}/f${String(shot++).padStart(4, '0')}.jpg`, Buffer.from(r.result.data, 'base64')); } };
 const marks = {};
 for (let k = 0; k < 600 && await lights() < 4; k++) await ev('__apx.frames(1); 1');     // unfilmed, to the fourth red light
 for (let k = 0; k < 400 && await lights() < 5; k++) await shoot(1);                    // the fifth
 await shoot(38); await ev('__apx.lightsOut(); 1'); marks.lightsOut = +(n / 60).toFixed(2);
-const facts = [], note = t => ev(`(() => { const c = __apx.car, R = __apx.S.rivals; let near = 1e9; for (const r of R.list) near = Math.min(near, Math.hypot(r.car.x - c.x, r.car.z - c.z)); return { t: ${t}, kmh: Math.round(c.vx * 3.6), s: Math.round(c.s), nearest: +near.toFixed(1) }; })()`);
+const facts = [], note = t => ev(`(() => { const c = __apx.car, R = __apx.S.rivals; let near = 1e9; for (const r of R.list) near = Math.min(near, Math.hypot(r.car.x - c.x, r.car.z - c.z)); return { t: ${t}, kmh: Math.round(c.vx * 3.6), s: Math.round(c.s), nearest: +near.toFixed(1), place: document.getElementById('posT').textContent }; })()`);
 await shoot(Math.round(A * 60)); marks.cut = +(n / 60).toFixed(2); facts.push(await note(A));
 for (let k = Math.round(A * 60); k < Math.round(B0 * 60); k++) await ev('__apx.frames(1); 1'); // unfilmed
 for (let t = B0; t < B1 - 1e-6; t = Math.min(B1, t + 1)) { await shoot(Math.round((Math.min(B1, t + 1) - t) * 60)); facts.push(await note(Math.min(B1, t + 1))); }
-writeFileSync(OUT + (PROBE ? '/probe.json' : '/marks.json'), JSON.stringify({ fps: 60, frames: n, saved: shot, seconds: +(n / 60).toFixed(2), circuit: CIRCUIT, team: TEAM, camera: CAM, seed: SEED, cuts: [A, B0, B1], marks, facts, errors }, null, 1));
+writeFileSync(OUT + (PROBE ? '/probe.json' : '/marks.json'), JSON.stringify({ fps: 60, frames: n, saved: shot, seconds: +(n / 60).toFixed(2), circuit: CIRCUIT, team: TEAM, camera: CAM, seed: SEED, level: LEVEL, rivals: RIVALS, cuts: [A, B0, B1], marks, facts, errors }, null, 1));
 console.log(n, 'frames,', (n / 60).toFixed(1), 's;', shot, 'saved', errors.length ? '\nERRORS: ' + errors.join('\n') : '');
-console.log(facts.map(f => `${f.t}s ${f.kmh} km/h, ${f.s} m, nearest car ${f.nearest} m`).join('\n'));
+console.log(facts.map(f => `${f.t}s ${f.kmh} km/h, ${f.s} m, nearest car ${f.nearest} m, place ${f.place}`).join('\n'));
 ws.close(); chrome.kill(); process.exit(0);
