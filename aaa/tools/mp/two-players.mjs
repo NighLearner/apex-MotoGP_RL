@@ -22,7 +22,7 @@ async function open(port, tag, extra = '') { // extra: more of the address, e.g.
   const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(tag + ': ' + expr.slice(0, 90) + ' -> ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text)); return r.result?.result?.value; };
   const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error(tag + ': timed out waiting for ' + what + (errors.length ? '\n' + errors.join('\n') : '')); };
   await cmd('Runtime.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await cmd('Page.navigate', { url: BASE + '?mute&nostats&circuit=monza&pr=0.5' + (process.env.RELAY ? '&relay' : '') + extra }); // RELAY=1: no direct links, everything through the room
+  await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&circuit=monza&pr=0.5' + (process.env.RELAY ? '&relay' : '') + extra }); // RELAY=1: no direct links, everything through the room
   await until(`window.__apx && (window.__apx.state === 'title' || window.__apx.state === 'multi')`, 180, 'the game to load');
   return { ev, until, errors, tag };
 }

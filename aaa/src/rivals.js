@@ -68,7 +68,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
       r.off += clamp(r.want - r.off, -0.005, 0.005); // 2.5 m/s sideways at most
       // never aimed off the road; in a corner no further out than the racing line itself goes, which already uses the road it can
       const home = line.d[r.car.idx], edge = room[r.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home);
-      r.tc.step(r.tc.autoInput(line.v, r.inp, r.pace, line, r), hold);
+      r.tc.step(r.tc.autoInput(line.v, r.inp, r.pace * api.level, line, r), hold);
       const c = r.car; if (c.prevS > L * 0.75 && c.s < L * 0.25 && c.vx > 0) { r.crossings++; r.lastCross = raceT; if (r.crossings === api.laps + 1 && !r.finish) r.finish = raceT; }
     }
   }
@@ -76,7 +76,8 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   // guest = { car, off: 0, want: 0, cap: Infinity } for one more car to be given the same manners in traffic (the player's
   // car while Auto drive is on): pass it to that car's autoInput as its lane.
   // extra = more cars on the track for the rivals to mind, each { s, d, vx } (the other players' cars in a multiplayer room)
-  const api = { list, grid, step, laps: 3, guest: null, extra: [] };
+  // level = how hard the rivals drive: 1 is their full pace, less is slower everywhere
+  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [] };
   return api;
 }
 

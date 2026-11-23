@@ -41,6 +41,7 @@
     <button data-go="board"><b>Leaderboards</b><span>Fastest laps on every circuit</span></button>
     <button data-go="account"><b>Player</b><span id="menuPlayer"></span></button>
     <button data-go="settings"><b>Settings</b><span>Sound, camera and controls</span></button>
+    <button data-go="lessons"><b>How to drive</b><span>Five short lessons on the track</span></button>
   </nav>
 </section>
 
@@ -167,6 +168,7 @@
   <div id="lap"><div id="lapTop"><b class="racing" id="posT">–</b><b id="lapT">0:00.000</b></div><div class="row"><span>Best</span><b id="bestT">–</b></div><div class="row"><span>Previous</span><b id="lastT">–</b></div></div>
   <div id="flag" class="hidden">This lap will not count</div>
   <div id="autoTag" class="hidden">Auto drive is on. Press P to take over.</div>
+  <div id="coach" class="hidden"><i id="coachN"></i><b id="coachT"></b><p id="coachP"></p><div id="coachBar"><u></u></div><span id="coachSkip"></span></div>
   <div id="mini"><svg viewBox="0 0 200 160" aria-hidden="true"><g id="miniWorld"><path id="miniEdge"/><path id="miniPath"/><line id="miniStartA"/><line id="miniStartB"/><g id="miniRivals"></g><circle id="miniGhost" r="4"/><path id="miniCar" d="M0-7.500 5.200 6 0 3.200-5.200 6Z"/></g></svg></div>
   <div id="dial"><div id="revs"><i></i></div><div id="dialRow"><div id="rpm"><b id="rpmT">0</b><span>RPM</span></div><div id="gear">N</div><div id="speed"><b>0</b><span>KM/H</span></div></div></div>
   <div id="radio"></div>
@@ -182,6 +184,18 @@
     <button data-pause="restart"><b>Restart session</b></button>
     <button data-pause="quit"><b>Back to main menu</b></button>
   </nav>
+</section>
+
+<section id="s-ready" class="screen panel center">
+  <div id="readyBox">
+    <h2>Ready to race?</h2>
+    <p id="readyLine"></p>
+    <nav class="list tight" id="readyList">
+      <button data-ready="first"><b>Your first race</b><span>Easy opponents · 5 cars · 2 laps</span></button>
+      <button data-ready="setup"><b>Choose a circuit</b><span>Any circuit, your own race settings</span></button>
+      <button data-ready="menu"><b>Main menu</b></button>
+    </nav>
+  </div>
 </section>
 
 <section id="s-results" class="screen panel center">

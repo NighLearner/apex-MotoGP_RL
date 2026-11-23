@@ -187,11 +187,12 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'results'];
+const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results'];
 let state = 'boot';
-const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
+const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
 function show(name) {
   if (state === 'team' && name !== 'team') leaveTeam();
+  if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
@@ -216,7 +217,7 @@ function moveFocus(dx, dy) {
 }
 
 // main menu
-$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); };
+$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); };
 
 // ── the player's handle (account.js) ──
 const menuPlayer = () => { $('menuPlayer').textContent = account.me ? 'Signed in as ' + account.me.handle : 'Choose a handle for the leaderboards'; };
@@ -261,7 +262,8 @@ $('accDone').onclick = () => show('menu');
 $('accLeave').onclick = () => { account.signOut(); openAccount(); };
 
 // single player: circuit and options
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true), brakeHelp: settings.get('brakeHelp', true), steerHelp: settings.get('steerHelp', true) };
+const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1] }; // an AI level's name, and its share of the rivals' full pace
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true), brakeHelp: settings.get('brakeHelp', true), steerHelp: settings.get('steerHelp', true), level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal' };
 const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10];
 const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
@@ -338,6 +340,7 @@ const ICON = { // drawn on a 24 x 24 grid
   team: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.500"/><path d="M12 14.500V21M9.700 11 3.500 9M14.300 11l6.200-2"/>',
   rivals: '<rect x="3" y="3" width="7" height="11" rx="2"/><rect x="14" y="6" width="7" height="11" rx="2"/><rect x="6" y="16" width="7" height="6" rx="2"/>',
   laps: '<path d="M5 3v18M5 4h13l-3 4.500 3 4.500H5"/>',
+  level: '<path d="M4 20V14M10 20V10M16 20V6M21 20H3"/>',
   line: '<path d="M4 20c0-9 4-12 8-12s6-2 8-5" stroke-dasharray="3 3"/>',
   brakeHelp: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M4 4.500a11 11 0 0 0 0 15M20 4.500a11 11 0 0 1 0 15"/>',
   steerHelp: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.500 10.500h6.500M14 10.500h6.500M12 14v7"/>',
@@ -351,6 +354,7 @@ const ICON = { // drawn on a 24 x 24 grid
 const TILES = {
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
   rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
+  level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); } },
   laps: { name: 'Race length', value: () => opts.laps + ' laps', help: 'How long a race against opponents lasts.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); } },
   brakeHelp: { name: 'Braking assist', value: () => opts.brakeHelp ? 'On' : 'Off', help: 'The car brakes for the corners by itself. You can still brake earlier or harder.', go: () => flip('brakeHelp') },
   steerHelp: { name: 'Steering assist', value: () => opts.steerHelp ? 'On' : 'Off', help: 'The wheel is pulled towards the racing line. You can steer against it.', go: () => flip('steerHelp') },
@@ -369,9 +373,9 @@ function drawTiles(holder, ids) {
 // write every tile's current value (and the Start tile's line) again
 const optText = () => {
   for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
-  $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents` : 'Alone against the clock';
+  $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
-drawTiles($('setupTiles'), ['team', 'rivals', 'laps', 'brakeHelp', 'steerHelp', 'line', 'ghost', 'auto', 'camera', 'map', 'sound', 'contact']);
+drawTiles($('setupTiles'), ['team', 'rivals', 'level', 'laps', 'brakeHelp', 'steerHelp', 'line', 'ghost', 'auto', 'camera', 'map', 'contact']);
 drawTiles($('settingsTiles'), ['sound', 'camera', 'map', 'line', 'brakeHelp', 'steerHelp']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
@@ -764,6 +768,7 @@ function startIntro() {
 const playMode = () => mp && mp.racing ? 'room' : S.rivals ? 'ai' : 'solo';
 function startGrid() {
   stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
+  if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[opts.level][1]; }
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone lapStart = -1; lapValid = true; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–'; $('flag').classList.add('hidden');
@@ -831,7 +836,7 @@ function hud(now) {
   $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = Math.round((car.rpmReal || 0) / 10) * 10;
   $('revs').firstElementChild.style.width = clamp((car.rpm - 4000) / 8500, 0, 1) * 100 + '%';
   $('revs').classList.toggle('hot', car.rpm > 11300); $('autoTag').classList.toggle('hidden', !auto);
-  drawMap(car);
+  drawMap(car); if (tut) coach(now);
   if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
   if (race && now - towerT > 200) { towerT = now; drawTower(); }
@@ -841,6 +846,52 @@ function hud(now) {
   if (camToastT && now > camToastT) { $('camName').classList.remove('on'); camToastT = 0; }
 }
 
+// ── the driving lessons ──
+// A first visit goes from the title straight onto the track, alone, with five short lessons shown one at a time. Each
+// has a bar that fills as the player does the thing; two of them move on by themselves after a few seconds. Then a
+// card offers an easy first race. Enter skips the lessons; "How to drive" on the main menu runs them again.
+// p(car, lesson, seconds since the last frame) returns how much to add to the lesson's bar (0..1 fills it).
+const LESSONS = [
+  { name: 'Accelerate', keys: 'Hold <kbd>↑</kbd> or <kbd>W</kbd>.', pad: 'Hold the right trigger.', more: 'Keep it down along the straights.', p: c => c.vx * 3.6 >= 100 ? 1 : 0, show: c => clamp(c.vx * 3.6 / 100, 0, 1) },
+  { name: 'Steer', keys: 'Turn with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>.', pad: 'Turn with the left stick.', more: 'Follow the line painted on the road.', p: (c, L, dt) => tin.left || tin.right || Math.abs(tin.steer || 0) > 0.2 ? dt / 0.8 : 0 },
+  { name: 'Brake', keys: 'Slow down with <kbd>↓</kbd> or <kbd>S</kbd>.', pad: 'Slow down with the left trigger.', more: 'Where the line turns red you are too fast for the corner. Braking assist also brakes for you.', p: (c, L, dt) => c.brk > 0.2 && c.vx > 10 ? dt / 0.8 : 0 },
+  { name: 'Back on the road', keys: 'Spun or stuck? Press <kbd>R</kbd>.', pad: 'Spun or stuck? Press Back.', more: 'It puts the car back on the road.', p: (c, L, dt) => tut.keys.KeyR ? 1 : dt / 9 },
+  { name: 'Camera', keys: 'Press <kbd>C</kbd> for another view.', pad: 'Press Y for another view.', more: 'N changes the map in the corner.', p: (c, L, dt) => tut.keys.KeyC ? 1 : dt / 9 }
+];
+let tut = null;
+function startLessons() {
+  if (busy) return; dropRivals(); auto = false; tut = { i: -1, fill: 0, t: 0, doneAt: 0, keys: {} };
+  $('coach').classList.remove('hidden', 'done'); $('coachSkip').textContent = pad.used ? 'Start: pause' : 'Enter: skip the lessons'; coachText(); startGrid();
+}
+function coachText() {
+  const L = LESSONS[tut.i];
+  $('coachN').textContent = L ? `Lesson ${tut.i + 1} of ${LESSONS.length}` : 'The start'; $('coachT').textContent = L ? L.name : 'Wait for the lights';
+  $('coachP').innerHTML = L ? `${pad.used ? L.pad : L.keys} ${L.more}` : 'Five red lights come on one by one. When they all go out, go.';
+  $('coachBar').firstElementChild.style.width = '0%'; $('coach').classList.remove('done');
+}
+function coach(now) {
+  const dt = Math.min(0.1, (now - (tut.t || now)) / 1000); tut.t = now;
+  if (tut.i < 0) { if (state === 'drive') { tut.i = 0; tut.keys = {}; coachText(); } return; }
+  if (state !== 'drive') return;
+  const L = LESSONS[tut.i];
+  if (tut.doneAt) { if (now - tut.doneAt > 900) { tut.doneAt = 0; tut.fill = 0; tut.keys = {}; if (++tut.i >= LESSONS.length) endLessons(); else coachText(); } return; }
+  tut.fill = Math.min(1, tut.fill + L.p(S.car, L, dt));
+  $('coachBar').firstElementChild.style.width = Math.round((L.show && tut.fill < 1 ? L.show(S.car) : tut.fill) * 100) + '%';
+  if (tut.fill >= 1) { tut.doneAt = now; $('coach').classList.add('done'); $('coachBar').firstElementChild.style.width = '100%'; }
+}
+function endLessons() {
+  tut = null; settings.set('tutored', true); $('coach').classList.add('hidden'); for (const k in keys) keys[k] = false; audio.quiet(); toGrid();
+  $('readyLine').textContent = opts.brakeHelp || opts.steerHelp ? 'You drove with driving assists on. When you want all the control yourself, turn them off in Settings.' : 'The driving assists are off: braking and steering are all yours.';
+  show('ready'); $('readyList').firstElementChild.focus();
+}
+$('readyList').onclick = async e => {
+  const b = e.target.closest('button'); if (!b || busy) return; const a = b.dataset.ready;
+  if (a === 'first') { // five cars, easy, two laps: kept as this player's settings, bar the two laps
+    opts.rivals = 5; settings.set('rivals', 5); opts.level = 'easy'; settings.set('level', 'easy'); opts.laps = 2; optText();
+    await setupRivals(); startIntro();
+  } else if (a === 'setup') openSingle(); else show('menu');
+};
+
 // ── keys ──
 // One place for every key, whether it came from the keyboard or from a controller button standing in for it.
 // e = the keyboard event (absent for a controller).
@@ -849,6 +900,7 @@ function key(code, e) {
     if (e) keys[code] = true;
     if (code === 'KeyC') nextCamera();
     if (code === 'KeyN') nextMap();
+    if (tut) { if (code === 'Enter') { e && e.preventDefault(); endLessons(); return; } tut.keys[code] = true; }
     if (code === 'KeyM') toggleSound();
     if (code === 'KeyL') { opts.line = !opts.line; settings.set('line', opts.line); }
     if (code === 'KeyP' && !(mp && mp.racing)) auto = !auto; // no Auto drive in a race against other players
@@ -880,7 +932,7 @@ addEventListener('keydown', e => {
 // Driving: left stick steers, the triggers are throttle and brake (read in input()), Y camera, X driving line, Back puts the
 // car on the track, Start pauses. Button numbers are the browser's standard layout, the same on Xbox and PlayStation pads.
 const pad = { was: [], dir: '', dirT: 0, used: false };
-const PAD_HINTS = { title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select' };
+const PAD_HINTS = { ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
   $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = on ? 'Press Ⓐ to start' : 'Press Enter to start';
@@ -905,7 +957,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let pausedFrom = 'drive';
 const resume = () => { show(pausedFrom); last = performance.now(); };
 $('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); } else if (mp && mp.racing) mpLeave(); else { toGrid(); show('menu'); } };
-$('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); show('menu'); };
+$('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) startLessons(); else show('menu'); }; // a first visit goes straight to the lessons
 
 // ── loop ──
 const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0, perfN = 0, perfSum = 0;

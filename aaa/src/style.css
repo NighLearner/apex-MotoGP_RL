@@ -133,6 +133,16 @@ tr.top td{color:var(--purple)}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #miniStartA{stroke:#fff;stroke-width:6}#miniStartB{stroke:#111;stroke-width:6;stroke-dasharray:3.5 3.5}
+/* the driving lessons: one small card at the top of the screen, with a bar that fills as the lesson is done */
+#coach{position:absolute;left:50%;top:128px;transform:translateX(-50%);width:min(500px,84vw);box-sizing:border-box;padding:12px 18px 14px;background:rgba(10,11,18,.84);border-left:4px solid var(--hot);border-radius:0 5px 5px 0}
+#coach i{display:block;font-style:normal;font-size:12.5px;font-weight:700;color:var(--dim)}
+#coach b{display:block;margin:2px 0 3px;font-size:clamp(20px,2vw,26px);font-weight:800;font-stretch:114%;line-height:1.1}
+#coach p{margin:0;font-size:15px;line-height:1.4}
+#coach kbd{display:inline-block;min-width:1.1em;padding:1px 6px;border:1px solid rgba(255,255,255,.45);border-radius:4px;font:inherit;font-weight:700;text-align:center}
+#coachBar{height:4px;margin-top:10px;background:rgba(255,255,255,.14)}#coachBar u{display:block;height:100%;width:0;background:var(--green)}
+#coach.done{border-left-color:var(--green)}
+#coachSkip{display:block;margin-top:7px;font-size:12.5px;color:var(--dim)}
+#readyBox{width:min(460px,86vw)}#readyBox .list{width:100%}#readyLine{margin:0 0 16px;font-size:15px;line-height:1.45;color:var(--dim)}
 #autoTag{position:absolute;left:50%;top:30px;transform:translateX(-50%);padding:7px 14px;background:rgba(10,11,18,.78);border-left:4px solid var(--green);font-size:15px;font-weight:700}
 
 /* team select: the car is the picture; words top left, the teams along the bottom */

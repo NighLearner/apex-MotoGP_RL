@@ -29,7 +29,7 @@ await cmd('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceSca
 await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 // the same "random" numbers every take, so a take looked through with PROBE=1 is the take that is then recorded
 await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{ let s = ${SEED} * 2654435761 >>> 0; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; localStorage.setItem('apex.set.camera', ${JSON.stringify(JSON.stringify(CAM))}); }` });
-await cmd('Page.navigate', { url: BASE + `?mute&nostats&circuit=${CIRCUIT}&car=${TEAM}&pr=${PR}` });
+await cmd('Page.navigate', { url: BASE + `?mute&nostats&notutor&circuit=${CIRCUIT}&car=${TEAM}&pr=${PR}` });
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 console.log('loaded; graphics:', await ev(`(() => { const gl = __apx.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()`), '| camera', await ev(`localStorage.getItem('apex.set.camera')`));
 await ev(`document.getElementById('titleGo').click(); document.querySelector('#menuList [data-go=single]').click(); 1`); await sleep(400);
