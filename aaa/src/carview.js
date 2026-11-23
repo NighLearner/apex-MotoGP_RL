@@ -46,6 +46,27 @@ function placeholder(src, root, body) {
   });
 }
 
+// How a model's surfaces are shown in the game. The files come with the paint as bare metal and some tyres as
+// mirrors. Here the paint is a colour coat under a clear coat, carbon has a satin sheen, tyres are the dull grey of
+// rubber, and every part gives off a little light of its own colour, standing in for the light a road throws back
+// up at a car (without it the shaded half of a car is black).
+function finish(src) {
+  const done = new Map();
+  const fix = m => {
+    if (done.has(m)) return done.get(m);
+    let o = m; const n = m.name;
+    const coat = (cc, rough) => { if (!o.isMeshPhysicalMaterial) { o = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(o, m); o.defines = { STANDARD: '', PHYSICAL: '' }; } o.clearcoat = cc; o.clearcoatRoughness = rough; };
+    if (m.isMeshStandardMaterial) {
+      if (/paint|chasis|chassis|_color$/i.test(n) && !/driver/i.test(n)) { coat(1, 0.05); o.metalness = Math.min(m.metalness, 0.35); o.roughness = 0.45; }
+      else if (/carbon/i.test(n)) coat(0.5, 0.28);
+      else if (/tyre|tire/i.test(n)) { o.metalness = 0; o.roughness = /tread/i.test(n) ? 0.9 : 0.6; o.color.multiplyScalar(1.6); }
+      if (o.map && !o.transparent && !o.emissiveMap && !/mirror|glass|lcd|led/i.test(n)) { o.emissive.setScalar(1); o.emissiveMap = o.map; o.emissiveIntensity = 0.06; }
+    }
+    done.set(m, o); return o;
+  };
+  src.traverse(q => { if (q.isMesh) q.material = Array.isArray(q.material) ? q.material.map(fix) : fix(q.material); });
+}
+
 function gameCar(src, root, body) {
   const get = n => src.getObjectByName(n), parts = { wheel: KEYS.map(k => get('wheel_' + k)), body: get('body'), sw: get('steering_wheel'), driver: get('driver'), helmet: get('helmet') };
   for (const o of [parts.body, parts.sw, parts.driver, parts.helmet]) if (o) body.add(o);
@@ -85,12 +106,14 @@ export async function loadCar(id, data) {
   const loader = new GLTFLoader(); let src = null, game = false;
   if (id) try { src = (data ? await loader.parseAsync(data, '/cars/') : await loader.loadAsync('/cars/' + id + '.glb')).scene; game = !!src.getObjectByName('wheel_FL'); } catch { src = null; }
   if (!src) src = (await loader.loadAsync('/car.glb')).scene;
+  if (game) finish(src);
   const wheels = game ? gameCar(src, rig, body) : placeholder(src, rig, body), info = measure(body, wheels);
   const driver = game ? makeDriver(body, body.userData.steeringWheel?.node) : null; // null for a car with no rigged driver
   if (driver?.eye) { body.updateWorldMatrix(true, true); info.eye = driver.eye.getWorldPosition(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().copy(body.matrixWorld).invert()).toArray(); }
   // soft dark patch under the car so it sits on the road even where the sun shadow is thin
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), gr = x.createRadialGradient(64, 64, 8, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  // (the shape of the car seen from above, dark under the floor and soft at its edge)
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const x = cv.getContext('2d');
+  x.shadowColor = 'rgba(0,0,0,0.9)'; x.shadowBlur = 26; x.shadowOffsetX = 400; x.fillStyle = '#000'; x.fillRect(27 - 400, 36, 74, 184); // only the rectangle's soft shadow lands on the picture
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, (info.frontZ - info.rearZ) * 1.25), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   blob.rotation.x = -Math.PI / 2; blob.position.set(0, 0.012, (info.frontZ + info.rearZ) / 2); blob.name = 'ground-shade'; rig.add(blob);
 
