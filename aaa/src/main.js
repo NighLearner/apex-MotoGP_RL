@@ -143,9 +143,9 @@ async function circuitDef(c) {
 let S = null, view = null, ghostView = null, busy = false;
 async function openSession(c) {
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff);
-  const [world, tc] = await Promise.all([buildWorld(renderer, T), loadTorcs(T, CAR.runoff)]);
+  const line = raceLine(T), [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
-  const line = raceLine(T), lineView = makeLineView(T, line);
+  const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
   S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) };
   c.lengthKm = c.lengthKm || T.len / 1000;

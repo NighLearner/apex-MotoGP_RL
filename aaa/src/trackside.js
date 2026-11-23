@@ -98,13 +98,16 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
 
   // adverts along the foot of the barrier and a catch fence above them, wherever the barrier stands off the road
   const wallOn = (s, j) => hasWall(s, j) && run(s, j) >= 1.2, block = PANEL * BRANDS.length, advertOn = advertStretches(T, { run, hasWall });
+  // (with the way these strips are wound, the side towards the road is the back face)
+  const FACE = THREE.BackSide, plain = new THREE.MeshStandardMaterial({ color: 0x8f9499, roughness: 0.9, side: THREE.FrontSide });
   for (const s of [1, -1]) {
     const d = (j, more = 0) => s * (W + run(s, j) + 0.34 + more);
-    const art = adverts(canvasTex, s < 0), board = new THREE.MeshStandardMaterial({ map: art, emissive: 0xffffff, emissiveMap: art, emissiveIntensity: 0.22, roughness: 0.6, side: THREE.DoubleSide }); // a little of its own light, so a wall in shade can still be read
+    const art = adverts(canvasTex, s < 0), board = new THREE.MeshStandardMaterial({ map: art, emissive: 0xffffff, emissiveMap: art, emissiveIntensity: 0.22, roughness: 0.6, side: FACE }); // a little of its own light, so a wall in shade can still be read
     // on the barrier's own line (the steel is not drawn along these stretches: world.js), with a flat top a foot deep
     // (the top is narrow enough that the picture wraps onto it as plain board colour, with none of the lettering)
     let prof = [{ d: j => d(j, -0.38), h: 0.0 }, { d: j => d(j, -0.38), h: 1.15 }, { d: j => d(j, -0.2), h: 1.15 }]; if (s < 0) prof.reverse();
-    strip(scene, T, prof, { on: j => advertOn(s, j), uTile: 1.15, vTile: block }, board, { receiveShadow: true, name: 'adverts' });
+    // the lettering is on the road's side only; from behind (across a hairpin, say) a wall is plain grey
+    for (const m of strip(scene, T, prof, { on: j => advertOn(s, j), uTile: 1.15, vTile: block }, board, { receiveShadow: true, name: 'adverts' })) { const back = new THREE.Mesh(m.geometry, plain); back.name = 'adverts'; scene.add(back); }
     const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: 0xd6dade, roughness: 0.5, metalness: 0.6, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     prof = [{ d: j => d(j, 0.02), h: 1.17 }, { d: j => d(j, 0.02), h: 3.5 }, { d: j => d(j, -0.55), h: 4.25 }]; if (s < 0) prof.reverse();
     strip(scene, T, prof, { on: j => wallOn(s, j), uTile: 0.3, vTile: 0.3 }, mesh, { name: 'fence', renderOrder: 2 });

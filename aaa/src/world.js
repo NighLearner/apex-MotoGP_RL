@@ -4,6 +4,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR } from './car.js';
 import { dressTrack, advertStretches } from './trackside.js';
+import { paintRoad } from './road.js';
 import { fitRunoff, gridSlot } from './track.js';
 
 const TL = new THREE.TextureLoader(), texCache = new Map();
@@ -93,7 +94,8 @@ function findSun(hdr) {
   return a.y > b.y ? a : b; // the sun is above the horizon whichever way up the rows are stored
 }
 
-export async function buildWorld(renderer, T) {
+// line = the racing line (raceline.js), for where the rubber lies on the road
+export async function buildWorld(renderer, T, line) {
   const scene = new THREE.Scene(), aniso = renderer.capabilities.getMaxAnisotropy();
   const hdr = await (skyCache || (skyCache = new HDRLoader().loadAsync('/assets/sky/sky_2k.hdr')));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
@@ -112,12 +114,8 @@ export async function buildWorld(renderer, T) {
   const run = (s, j) => s > 0 ? T.runL[j] : T.runR[j], hasWall = (s, j) => run(s, j) > 0.3;
   const corner = i => Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % T.N]) > 0.0035 || Math.abs(T.k[(i + T.N - 12) % T.N]) > 0.0035;
 
-  // road: darker rubbered-in band down the middle, lighter and patchier towards the edges
-  const cols = 9, roadProf = Array.from({ length: cols }, (_, c) => ({ d: W - (2 * W) * c / (cols - 1), h: 0 }));
-  strip(scene, T, roadProf, { uTile: 6.5, vTile: 6.5, color: (j, c, x, z) => {
-    const m = 1 - Math.abs(c / (cols - 1) - 0.5) * 2, k = 0.78 + 0.22 * fbm(x * 0.05, z * 0.05) - 0.2 * m * m * (0.6 + 0.4 * noise(j * 0.02, 3));
-    return [k, k, k * 1.02];
-  } }, pbr('asphalt_track', 1, 1, aniso, { vertexColors: true, roughness: 1 }), { receiveShadow: true, name: 'road' });
+  // the road's surface: asphalt, rubber, tyre marks and seams (road.js)
+  paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm });
 
   // painted edge lines
   const paint = new THREE.MeshStandardMaterial({ color: 0xe9e9e4, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
