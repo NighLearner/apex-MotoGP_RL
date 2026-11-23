@@ -66,14 +66,29 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   // or { wheel } = a steering command in [-1, 1] (+ = left) that goes straight to the car (the test driver uses it).
   function step(input, hold) {
     if ((tick & 1) === 0) {
+      const pull = input.help && !hold ? assist(input) : null;
       human.drive(sim.car, input, 2 * DT, time);
       if (input.wheel !== undefined) sim.car.ctrl.steer = input.wheel;
+      else if (pull !== null) sim.car.ctrl.steer += (pull - sim.car.ctrl.steer) * 0.6;
       if (hold) { const c = sim.car.ctrl; c.gear = 0; c.brakeCmd = 1; c.steer = 0; } // waiting for the start lights: out of gear, brakes on, the engine can still be revved
     }
     tick++; time += DT;
     pvx = sim.simu.DynGCg.vel.x; pvy = sim.simu.DynGCg.vel.y;
     sim.step();
     sync();
+  }
+
+  // Help for a person driving, as the official game's braking assist and steering assist. input.help = { line, brake, steer }.
+  // It asks the game's own driver what it would do here at a careful pace. Braking: the brake goes on, and the throttle
+  // off, whenever that driver would be braking (the person can still brake earlier or harder). Steering: returns where
+  // that driver would hold the wheel, and step() pulls the person's wheel most of the way there.
+  const aid = {};
+  function assist(input) {
+    const h = input.help;
+    if (car.vx < 3 || Math.abs(wrapPi(car.h - T.th[car.idx])) > 1.2) return null; // stopped, reversing or turned round: the person has it all
+    bot.back = 0; autoInput(h.line.v, aid, 0.9, h.line);
+    if (h.brake && aid.brakeAxis > 0) { input.brakeAxis = Math.max(aid.brakeAxis, input.brakeAxis || 0, input.brake ? 1 : 0); input.accelAxis = 0; }
+    return h.steer && aid.wheel !== undefined ? aid.wheel : null;
   }
 
   // Test driver: aims at a point ahead on the middle of the road and holds a safe speed.

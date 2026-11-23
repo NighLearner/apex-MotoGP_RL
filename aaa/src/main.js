@@ -261,7 +261,7 @@ $('accDone').onclick = () => show('menu');
 $('accLeave').onclick = () => { account.signOut(); openAccount(); };
 
 // single player: circuit and options
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true) };
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true), brakeHelp: settings.get('brakeHelp', true), steerHelp: settings.get('steerHelp', true) };
 const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10];
 const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
@@ -339,6 +339,8 @@ const ICON = { // drawn on a 24 x 24 grid
   rivals: '<rect x="3" y="3" width="7" height="11" rx="2"/><rect x="14" y="6" width="7" height="11" rx="2"/><rect x="6" y="16" width="7" height="6" rx="2"/>',
   laps: '<path d="M5 3v18M5 4h13l-3 4.500 3 4.500H5"/>',
   line: '<path d="M4 20c0-9 4-12 8-12s6-2 8-5" stroke-dasharray="3 3"/>',
+  brakeHelp: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M4 4.500a11 11 0 0 0 0 15M20 4.500a11 11 0 0 1 0 15"/>',
+  steerHelp: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.500 10.500h6.500M14 10.500h6.500M12 14v7"/>',
   ghost: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.300-2-2.400 2-2.300-2-2.300 2-2.400-2z"/><circle cx="9.500" cy="11" r="1"/><circle cx="14.500" cy="11" r="1"/>',
   auto: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
   camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3z"/>',
@@ -350,6 +352,8 @@ const TILES = {
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
   rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
   laps: { name: 'Race length', value: () => opts.laps + ' laps', help: 'How long a race against opponents lasts.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); } },
+  brakeHelp: { name: 'Braking assist', value: () => opts.brakeHelp ? 'On' : 'Off', help: 'The car brakes for the corners by itself. You can still brake earlier or harder.', go: () => flip('brakeHelp') },
+  steerHelp: { name: 'Steering assist', value: () => opts.steerHelp ? 'On' : 'Off', help: 'The wheel is pulled towards the racing line. You can steer against it.', go: () => flip('steerHelp') },
   line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
   auto: { name: 'Auto drive', value: () => auto ? 'On' : 'Off', help: 'The car drives itself. Laps driven this way do not count.', go: () => { auto = !auto; } },
@@ -367,8 +371,8 @@ const optText = () => {
   for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
   $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents` : 'Alone against the clock';
 };
-drawTiles($('setupTiles'), ['team', 'rivals', 'laps', 'line', 'ghost', 'auto', 'camera', 'sound', 'contact']);
-drawTiles($('settingsTiles'), ['sound', 'camera', 'map', 'line']);
+drawTiles($('setupTiles'), ['team', 'rivals', 'laps', 'brakeHelp', 'steerHelp', 'line', 'ghost', 'auto', 'camera', 'map', 'sound', 'contact']);
+drawTiles($('settingsTiles'), ['sound', 'camera', 'map', 'line', 'brakeHelp', 'steerHelp']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -768,13 +772,13 @@ function startGrid() {
 function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').children].forEach((el, q) => el.classList.toggle('on', q < n)); }
 
 // ── driving ──
-const keys = {}, tin = {};
+const keys = {}, tin = {}, help = {};
 let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, best = 0, lastLap = 0, camSnap = true, toastT = 0;
 function input() {
   if (auto) { // in a race the driver that takes over has the rivals' manners: it goes round cars or follows them, it does not ram them
     const rv = S.rivals; if (rv && !rv.guest) rv.guest = { car: S.car, off: 0, want: 0, cap: Infinity };
-    return S.tc.autoInput(S.line.v, tin, 1, S.line, rv ? rv.guest : null);
+    tin.help = null; return S.tc.autoInput(S.line.v, tin, 1, S.line, rv ? rv.guest : null);
   }
   if (S.rivals) S.rivals.guest = null;
   tin.wheel = tin.steer = tin.accelAxis = tin.brakeAxis = undefined;
@@ -787,6 +791,7 @@ function input() {
     if (b[7] && b[7].value > 0.03) tin.accelAxis = b[7].value;
     if (b[6] && b[6].value > 0.03) tin.brakeAxis = b[6].value;
   }
+  help.line = S.line; help.brake = opts.brakeHelp; help.steer = opts.steerHelp; tin.help = help.brake || help.steer ? help : null; // the assists (torcsCar.js)
   return tin;
 }
 function lapDone(time) {
