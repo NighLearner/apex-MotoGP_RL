@@ -26,7 +26,7 @@ const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) {
 await cmd('Runtime.enable');
 await cmd('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF, mobile: false });
 await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
-await cmd('Page.navigate', { url: BASE + '?mute&circuit=monza&car=ferrari&pr=' + PR });
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&circuit=monza&car=ferrari&pr=' + PR });
 await until(`window.__apx && window.__apx.state === 'title'`, 120, 'the game to load');
 console.log('loaded; graphics:', await ev(`(() => { const gl = __apx.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()`));
 // the game's own clock off: from here every frame is one we ask for

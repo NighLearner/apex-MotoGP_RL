@@ -16,6 +16,7 @@ import { makeStudio } from './studio.js';
 import { makeRivals, raceDistance } from './rivals.js';
 import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
+import { stat, presence } from './stats.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -237,7 +238,7 @@ async function onGoogle(credential) {
 const sendOldLaps = () => { for (const c of circuits) { const t = bestLap(c.id); if (t) account.lap(c.id, carId, t); } };
 $('handleGo').onclick = async () => {
   const name = $('handleIn').value.trim();
-  try { const r = gCred ? await account.google(gCred, name) : await account.claim(name); sendOldLaps(); openAccount(r.code); }
+  try { const r = gCred ? await account.google(gCred, name) : await account.claim(name); stat('handle', { why: gCred ? 'google' : 'code' }); sendOldLaps(); openAccount(r.code); }
   catch (e) { if (gCred && /Google/.test(e.message)) { gCred = null; openAccount(); } $('handleMsg').textContent = e.message; } // Google's confirmation lasts an hour: after that, press its button again
 };
 $('codeGo').onclick = async () => { try { await account.signIn($('handleIn').value.trim(), $('codeIn').value.trim()); sendOldLaps(); openAccount(); } catch (e) { $('handleMsg').textContent = e.message; } };
@@ -431,6 +432,7 @@ function drawTower() {
 }
 function finishRace() {
   race.finish = raceT; if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'finish', time: +raceT.toFixed(3) }));
+  stat('finish', { mode: playMode(), circuit: S.c.id, team: carId, time: +raceT.toFixed(3), n: standings().findIndex(e => e.me) + 1 });
   for (const k in keys) keys[k] = false; audio.quiet(); drawResults(); show('results');
 }
 function drawResults() {
@@ -535,16 +537,16 @@ function mpLinks(m) {
   for (const id of [...m.links.keys()]) if (!m.players.some(p => p.id === id)) mpDrop(m, id);
   for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
-function mpConnect(code) {
+function mpConnect(code, how = 'code') {
   if (mp) return; $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: account.me ? account.me.handle : 'Player', team: carId }); if (code) q.set('room', code);
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [] };
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '' };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } mpGot(m, d); };
   ws.onclose = () => { for (const id of [...m.links.keys()]) mpDrop(m, id); if (m.left) return; if (mp === m) mpGone('The connection to the room was lost.'); else $('mpMsg').textContent = m.why || 'The room server could not be reached.'; };
 }
 function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
-  if (d.t === 'hello') { m.id = d.id; m.offset = d.now - clock(); mp = m; mpPing(m, 8); }
+  if (d.t === 'hello') { m.id = d.id; m.offset = d.now - clock(); mp = m; mpPing(m, 8); stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
   // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
   if (d.t === 'pong') {
     // the room's clock: of the last dozen there-and-back messages, the quickest gives the best reading (the last dozen, not ever: two computers' clocks drift apart over an hour)
@@ -738,7 +740,9 @@ function startIntro() {
   $('introFacts').textContent = [c.lengthKm.toFixed(3) + ' km', c.turns && c.turns + ' turns'].filter(Boolean).join('   ');
   seqT = 0; show('intro');
 }
+const playMode = () => mp && mp.racing ? 'room' : S.rivals ? 'ai' : 'solo';
 function startGrid() {
+  stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone lapStart = -1; lapValid = true; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–'; $('flag').classList.add('hidden');
@@ -769,6 +773,7 @@ function input() {
   return tin;
 }
 function lapDone(time) {
+  stat('lap', { mode: playMode(), circuit: S.c.id, team: carId, time: +time.toFixed(3), n: lapValid ? 1 : 0 });
   lastLap = time; const pb = lapValid && (!best || time < best);
   if (lapValid) { addLap(S.c.id, time); if (pb) { best = time; const c = S.c; account.lap(c.id, carId, time).then(r => { if (r && S.c === c && toastT) $('lapToast').lastElementChild.textContent = `New best lap · ${r.place} of ${r.of} on the leaderboard`; }); } }
   S.ghost.finish(time, lapValid);
@@ -880,7 +885,7 @@ $('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) re
 $('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); show('menu'); };
 
 // ── loop ──
-const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0;
+const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0, perfN = 0, perfSum = 0;
 // The physics runs in fixed 2 ms steps and a frame rarely ends exactly on one, so the car is drawn part-way between its last two steps.
 let R = null;
 function renderCar(car, a) { if (!R || Object.getPrototypeOf(R) !== car) R = Object.create(car); return between(car, a, R); }
@@ -924,7 +929,9 @@ function frame(now) {
   watchFrames(now, now - last);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   frames++; worst = Math.max(worst, now - prevNow); prevNow = now;
-  if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
+  if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now;
+    if (state === 'drive' && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
+    if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
   if (!S) return;
   if (state === 'team') {
     // a car still on its way: how much has arrived, as a number, a bar, and the glowing shape filling up from tail to nose
@@ -985,9 +992,11 @@ await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get(
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
 show('title'); loader.close();
+stat('loaded', { time: Math.round(performance.now()) / 1000 });
+presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined }));
 // opened from an invite link (/?room=ABCD): straight into that room
 { const code = (Q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-  if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code); } }
+  if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { get S() { return S; }, get view() { return view; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,

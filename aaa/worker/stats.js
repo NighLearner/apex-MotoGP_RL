@@ -1,0 +1,177 @@
+// Anonymous play counts: what the game reports (/t), who has the game open right now (/hb), and the private admin page
+// (/admin, opened with the ADMIN_KEY secret). One Durable Object, Stats, keeps the events and the room history in its
+// own small database, and the open tabs and live rooms in memory. No names and no addresses are kept: a random id made
+// in the browser tells one visitor from another, and the country comes from Cloudflare.
+import { DurableObject } from 'cloudflare:workers';
+import ADMIN_HTML from './admin.html';
+
+const ONLINE_MS = 70000;      // pages check in every 30 s
+const ROOM_QUIET_MS = 6 * 3600000; // a live room with no news for this long is taken as gone
+const MAX_BODY = 1024;
+const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave'];
+const SCREENS = ['boot', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'grid', 'drive', 'pause', 'results'];
+const DEVICES = ['phone', 'tablet', 'desktop'], MODES = ['solo', 'ai', 'room'], CTLS = ['keys', 'pad'];
+const SLUG = /^[a-z0-9-]{2,24}$/;
+
+const pick = (v, list) => (list.includes(v) ? v : null);
+const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+const num = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? Math.round(v * 1000) / 1000 : null);
+const slug = v => (typeof v === 'string' && SLUG.test(v) ? v : null);
+const id = v => (typeof v === 'string' && /^[a-z0-9]{8,32}$/.test(v) ? v : null);
+const roomCode = v => (typeof v === 'string' && /^[A-Z]{4}$/.test(v) ? v : null);
+const country = req => { const c = req.cf && req.cf.country; return typeof c === 'string' && /^[A-Z0-9]{2}$/.test(c) ? c : null; };
+export const statsOf = env => env.STATS.get(env.STATS.idFromName('main'));
+
+// requests a minute from one address, counted in this copy of the Worker only; the address is scrambled with a number that
+// changes every minute, and nothing is kept past the minute
+let rlMinute = 0, rlCounts = new Map(), rlSalt = 0;
+function limited(req, bucket, max) {
+  const m = Math.floor(Date.now() / 60000);
+  if (m !== rlMinute) { rlMinute = m; rlCounts = new Map(); rlSalt = crypto.getRandomValues(new Uint32Array(1))[0]; }
+  let h = (0x811c9dc5 ^ rlSalt) >>> 0;
+  for (const c of req.headers.get('CF-Connecting-IP') || '') h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const k = bucket + h, n = (rlCounts.get(k) || 0) + 1; rlCounts.set(k, n);
+  return n > max;
+}
+
+// POST /t (one event) and POST /hb (still here)
+export async function intake(req, env, ctx, kind) {
+  const done = status => new Response(null, { status });
+  if (req.method !== 'POST') return done(405);
+  if (limited(req, kind, kind === 'hb' ? 30 : 120)) return done(429);
+  let b; try { const text = await req.text(); if (text.length > MAX_BODY) return done(400); b = JSON.parse(text); } catch { return done(400); }
+  if (!b || typeof b !== 'object') return done(400);
+  const vid = id(b.vid), sid = id(b.sid); if (!vid || !sid) return done(400);
+  if (kind === 'hb') {
+    ctx.waitUntil(statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) }).catch(e => console.error('hb', e)));
+    return done(204);
+  }
+  const type = pick(b.type, EVENTS); if (!type) return done(400);
+  const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
+  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google']) : type === 'room_join' ? pick(b.why, ['link', 'code']) : null;
+  ctx.waitUntil(statsOf(env).event([Date.now(), type, vid, sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
+    roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)]).catch(e => console.error('event', e)));
+  return done(204);
+}
+
+const enc = new TextEncoder();
+async function authed(req, env) {
+  const h = req.headers.get('Authorization') || '', got = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!env.ADMIN_KEY || !got) return false;
+  const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(got)), crypto.subtle.digest('SHA-256', enc.encode(env.ADMIN_KEY))]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+const PAGE_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow',
+  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+};
+const json = (v, status = 200) => Response.json(v, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+
+// /admin (the page: it holds nothing until a key is typed) and /admin/api/* (the numbers, for a caller with the key)
+export async function admin(req, env, url) {
+  if (url.pathname === '/admin' || url.pathname === '/admin/') return new Response(ADMIN_HTML, { headers: PAGE_HEADERS });
+  if (limited(req, 'admin', 120)) return json({ error: 'Too many requests' }, 429);
+  if (!(await authed(req, env))) return json({ error: 'Wrong key' }, 401);
+  const api = url.pathname.slice('/admin/api/'.length), now = Date.now();
+  if (api === 'live') return json({ now, ...(await statsOf(env).live()) });
+  if (api === 'summary') {
+    // since=all is everything; otherwise at most 8 days back. tz = the viewer's minutes ahead of UTC, for the hour and day columns.
+    const p = url.searchParams.get('since');
+    const since = p === 'all' ? 0 : Math.max(now - 8 * 86400000, Math.min(now, Math.floor(+p / 1000) * 1000 || now - 86400000));
+    const tz = int(+url.searchParams.get('tz'), -840, 840) ?? 0, step = since && now - since <= 86400000 ? 3600000 : 86400000;
+    const [s, board] = await Promise.all([statsOf(env).summary(since, tz, step), env.BOARD.get(env.BOARD.idFromName('board')).counts().catch(() => null)]);
+    return json({ ...s, board });
+  }
+  return json({ error: 'Not found' }, 404);
+}
+
+const COLS = 'ts, type, vid, sid, circuit, team, mode, device, time, n, room, why, ref, country, fps, q, ctl, cam';
+export class Stats extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env); this.sql = ctx.storage.sql;
+    this.seen = new Map();  // open tabs: sid -> its latest check-in
+    this.rooms = new Map(); // live rooms: code -> { id, code, created, updated, state, circuit, players, bots, races, max, joins, country }
+    this.cache = new Map();
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL, vid TEXT, sid TEXT, circuit TEXT, team TEXT, mode TEXT, device TEXT,
+      time REAL, n INTEGER, room TEXT, why TEXT, ref TEXT, country TEXT, fps INTEGER, q INTEGER, ctl TEXT, cam TEXT)`);
+    this.sql.exec('CREATE INDEX IF NOT EXISTS events_ts ON events (ts)');
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER, circuit TEXT,
+      max_players INTEGER NOT NULL DEFAULT 0, joins INTEGER NOT NULL DEFAULT 0, races INTEGER NOT NULL DEFAULT 0, bots INTEGER NOT NULL DEFAULT 0, country TEXT, state TEXT, players INTEGER NOT NULL DEFAULT 0, laps INTEGER)`);
+    this.sql.exec('CREATE INDEX IF NOT EXISTS rooms_created ON rooms (created_at)');
+    // Cloudflare drops this object from memory when it has been idle, so the rooms still open are read back from the database
+    for (const r of this.all('SELECT * FROM rooms WHERE closed_at IS NULL AND updated_at > ?', Date.now() - ROOM_QUIET_MS))
+      this.rooms.set(r.code, { id: r.id, code: r.code, created: r.created_at, updated: r.updated_at, races: r.races, joins: r.joins, max: r.max_players, country: r.country, state: r.state || 'lobby', circuit: r.circuit, players: r.players, bots: r.bots, laps: r.laps });
+  }
+  all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
+
+  event(row) { this.sql.exec(`INSERT INTO events (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...row); }
+  hb(p) { if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: Date.now() }); }
+
+  // called by a Room each time it changes: kind = open, join, leave, setup, start, lobby or close; s = the room afterwards
+  room(kind, s) {
+    if (!s || typeof s.rid !== 'string' || !roomCode(s.code)) return;
+    const now = Date.now(); let r = this.rooms.get(s.code);
+    if (r && r.id !== s.rid) { this.sql.exec('UPDATE rooms SET closed_at = ? WHERE id = ? AND closed_at IS NULL', now, r.id); r = null; }
+    if (!r) { r = { id: s.rid, code: s.code, created: now, races: 0, joins: 0, max: 0, country: s.country || null }; this.rooms.set(s.code, r); }
+    Object.assign(r, { updated: now, state: s.state === 'race' ? 'race' : 'lobby', circuit: slug(s.circuit), players: int(s.players, 0, 64) || 0, bots: int(s.bots, 0, 64) || 0, laps: int(s.laps, 1, 99) });
+    r.max = Math.max(r.max, r.players); if (kind === 'open' || kind === 'join') r.joins++; if (kind === 'start') r.races++;
+    const closing = kind === 'close'; if (closing) this.rooms.delete(s.code);
+    this.sql.exec(`INSERT INTO rooms (id, code, created_at, updated_at, closed_at, circuit, max_players, joins, races, bots, country, state, players, laps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, closed_at = excluded.closed_at, circuit = excluded.circuit, max_players = MAX(rooms.max_players, excluded.max_players),
+      joins = MAX(rooms.joins, excluded.joins), races = MAX(rooms.races, excluded.races), bots = MAX(rooms.bots, excluded.bots), state = excluded.state, players = excluded.players, laps = excluded.laps`,
+      r.id, r.code, r.created, now, closing ? now : null, r.circuit, r.max, r.joins, r.races, r.bots, r.country, r.state, r.players, r.laps);
+  }
+
+  live() {
+    const now = Date.now();
+    for (const [sid, p] of this.seen) if (now - p.t > ONLINE_MS * 2) this.seen.delete(sid);
+    for (const r of [...this.rooms.values()]) if (now - r.updated > ROOM_QUIET_MS) { this.rooms.delete(r.code); this.sql.exec('UPDATE rooms SET closed_at = ? WHERE id = ? AND closed_at IS NULL', r.updated, r.id); }
+    const on = [...this.seen.values()].filter(p => now - p.t < ONLINE_MS);
+    const count = (list, key) => { const o = {}; for (const p of list) { const k = p[key] ?? 'unknown'; o[k] = (o[k] || 0) + 1; } return o; };
+    const driving = on.filter(p => p.screen === 'drive' || p.screen === 'grid' || p.screen === 'pause');
+    return {
+      online: on.length, visitors: new Set(on.map(p => p.vid)).size, driving: driving.length,
+      screens: count(on, 'screen'), devices: count(on, 'device'), countries: count(on, 'country'), circuits: count(driving, 'circuit'), modes: count(driving, 'mode'),
+      rooms: [...this.rooms.values()].sort((a, b) => b.created - a.created),
+      feed: this.all('SELECT ts, type, substr(vid, 1, 4) who, circuit, team, mode, device, time, n, room, why, country, fps, q FROM events ORDER BY id DESC LIMIT 60'),
+      recentRooms: this.all('SELECT id, code, created_at, updated_at, closed_at, circuit, max_players, joins, races, bots, country FROM rooms ORDER BY created_at DESC LIMIT 40'),
+    };
+  }
+
+  summary(since, tz, step) {
+    const key = `${since}|${tz}|${step}`, hit = this.cache.get(key);
+    if (hit && Date.now() - hit.at < (since ? 20000 : 120000)) return hit.v;
+    const one = (q, ...a) => this.all(q, ...a)[0] || {}, by = (col, where = '', lim = 12) =>
+      this.all(`SELECT ${col} k, COUNT(DISTINCT vid) n FROM events WHERE ts >= ? AND ${col} IS NOT NULL ${where} GROUP BY ${col} ORDER BY n DESC LIMIT ${lim}`, since);
+    const v = {
+      since, tz, step, first: one('SELECT MIN(ts) ts FROM events').ts ?? null,
+      ...one(`SELECT COUNT(DISTINCT vid) visitors, COUNT(DISTINCT sid) visits,
+        COUNT(DISTINCT CASE WHEN type = 'visit' AND n = 1 THEN vid END) fresh,
+        COUNT(DISTINCT CASE WHEN type = 'loaded' THEN vid END) loaded, COUNT(DISTINCT CASE WHEN type = 'drive' THEN vid END) drivers,
+        COUNT(DISTINCT CASE WHEN type = 'lap' THEN vid END) lappers, COUNT(DISTINCT CASE WHEN type = 'finish' THEN vid END) finishers,
+        COUNT(DISTINCT CASE WHEN type = 'drive' AND mode = 'room' THEN vid END) room_drivers,
+        SUM(type = 'drive') drives, SUM(type = 'lap') laps, SUM(type = 'lap' AND n = 1) clean_laps, SUM(type = 'finish') finishes, SUM(type = 'finish' AND n = 1) wins,
+        SUM(type = 'room_create') creates, COUNT(DISTINCT CASE WHEN type = 'room_join' THEN vid END) joiners, SUM(type = 'room_join' AND why = 'link') link_joins,
+        SUM(type = 'handle') handles, SUM(type = 'handle' AND why = 'google') google_handles, COUNT(DISTINCT country) country_count,
+        AVG(CASE WHEN type = 'leave' THEN time END) avg_stay, AVG(CASE WHEN type = 'loaded' THEN time END) avg_load FROM events WHERE ts >= ?`, since),
+      circuits: this.all(`SELECT circuit k, COUNT(DISTINCT CASE WHEN type = 'drive' THEN vid END) drivers, SUM(type = 'drive') drives, SUM(type = 'lap') laps, SUM(type = 'lap' AND n = 1) clean,
+        MIN(CASE WHEN type = 'lap' AND n = 1 THEN time END) best, AVG(CASE WHEN type = 'lap' AND n = 1 THEN time END) avg, SUM(type = 'finish') finishes
+        FROM events WHERE ts >= ? AND circuit IS NOT NULL AND type IN ('drive', 'lap', 'finish') GROUP BY circuit ORDER BY drives DESC, laps DESC`, since),
+      teams: by('team', "AND type = 'drive'", 11), cams: by('cam', "AND type = 'drive'"), ctls: by('ctl', "AND type = 'drive'"),
+      devices: by('device'), countries: by('country', '', 10), refs: by('ref', "AND type = 'visit'", 8),
+      modes: this.all(`SELECT mode k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'drive' AND mode IS NOT NULL GROUP BY mode ORDER BY n DESC`, since),
+      // b = the hour or day number in the viewer's time zone
+      series: this.all(`SELECT CAST((ts + ?) / ? AS INTEGER) b, COUNT(DISTINCT vid) visitors, SUM(type = 'drive') drives, SUM(type = 'lap') laps FROM events WHERE ts >= ? GROUP BY b ORDER BY b`, tz * 60000, step, since),
+      leaves: this.all(`SELECT why k, COUNT(*) n, AVG(time) avg_time FROM events WHERE ts >= ? AND type = 'leave' AND why IS NOT NULL GROUP BY why ORDER BY n DESC`, since),
+      stays: this.all(`SELECT CASE WHEN time < 30 THEN 0 WHEN time < 120 THEN 1 WHEN time < 300 THEN 2 WHEN time < 900 THEN 3 ELSE 4 END k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'leave' AND time IS NOT NULL GROUP BY k ORDER BY k`, since),
+      loads: this.all(`SELECT CASE WHEN time < 5 THEN 0 WHEN time < 15 THEN 1 WHEN time < 30 THEN 2 WHEN time < 60 THEN 3 ELSE 4 END k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'loaded' AND time IS NOT NULL GROUP BY k ORDER BY k`, since),
+      fps: this.all(`SELECT CASE WHEN fps < 30 THEN 0 WHEN fps < 50 THEN 1 WHEN fps < 70 THEN 2 WHEN fps < 110 THEN 3 ELSE 4 END k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'perf' AND fps IS NOT NULL GROUP BY k ORDER BY k`, since),
+      fpsBy: this.all(`SELECT device k, COUNT(*) n, AVG(fps) avg FROM events WHERE ts >= ? AND type = 'perf' AND fps IS NOT NULL AND device IS NOT NULL GROUP BY device ORDER BY n DESC`, since),
+      quality: this.all(`SELECT q k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'perf' AND q IS NOT NULL GROUP BY q ORDER BY q`, since),
+      rooms: one('SELECT COUNT(*) rooms, SUM(max_players >= 2) together, SUM(races) races, SUM(bots > 0) with_ai, MAX(max_players) biggest FROM rooms WHERE created_at >= ?', since),
+    };
+    if (this.cache.size > 20) this.cache = new Map();
+    this.cache.set(key, { at: Date.now(), v });
+    return v;
+  }
+}

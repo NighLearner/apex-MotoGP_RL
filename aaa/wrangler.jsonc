@@ -8,8 +8,9 @@
   "assets": { "directory": "./dist", "binding": "ASSETS" },
   "routes": [{ "pattern": "f1.honkpop.com", "custom_domain": true }],
   "workers_dev": false,
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "BOARD", "class_name": "Board" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Board"] }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "BOARD", "class_name": "Board" }, { "name": "STATS", "class_name": "Stats" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Board"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }],
+  // The admin page (/admin) opens with the secret ADMIN_KEY: npx wrangler@4 secret put ADMIN_KEY (the key is kept in ADMIN_KEY.txt, not in git).
   // The Google client ID is public (it is in the page of any site that uses Google sign-in); there is no secret here.
   "vars": { "GOOGLE_CLIENT_ID": "768231098999-aav89pdgncebm011g9esql8me50fvfs7.apps.googleusercontent.com" }
 }

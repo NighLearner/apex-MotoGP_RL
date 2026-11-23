@@ -1,0 +1,34 @@
+// Anonymous play counts, sent to the game's own server (worker/stats.js) for the admin page. No names and no addresses:
+// a random id kept in this browser tells one visitor from another. Nothing is sent from automated test browsers, or
+// with ?nostats in the address (?stats forces it on, for testing the counts themselves).
+const Q = new URLSearchParams(location.search), off = Q.has('nostats') || (navigator.webdriver && !Q.has('stats'));
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+let vid = null, fresh = 0;
+try { vid = localStorage.getItem('apx.vid'); if (!vid) { vid = rid(); fresh = 1; localStorage.setItem('apx.vid', vid); } } catch { vid = rid(); fresh = 1; }
+const sid = rid(), ua = navigator.userAgent;
+const device = /iPad|Tablet/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'phone' : 'desktop';
+let dead = off; // also set when the server has no counts (the game run from a computer with npm run dev)
+
+function post(path, body) {
+  if (dead) return;
+  const s = JSON.stringify({ vid, sid, device, ...body });
+  try { if (!navigator.sendBeacon || !navigator.sendBeacon(path, s)) fetch(path, { method: 'POST', body: s, keepalive: true }).catch(() => {}); } catch { /* counts are never worth an error */ }
+}
+// one thing that happened: see EVENTS in worker/stats.js for the kinds and what each field means
+export const stat = (type, data) => post('/t', { type, ...data });
+
+// who has the game open right now: a check-in every 30 s while the tab is in view. where() = { screen, circuit, mode, room }.
+export function presence(where) {
+  if (off) return;
+  const here = bye => post('/hb', bye ? { bye: true } : where());
+  setInterval(() => { if (!document.hidden) here(); }, 30000);
+  addEventListener('visibilitychange', () => here(document.hidden));
+  addEventListener('pagehide', () => { stat('leave', { why: where().screen, time: Math.round(performance.now() / 1000) }); here(true); });
+  here();
+}
+
+if (!off) {
+  let ref = ''; try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname) ref = h; } catch { /* no referrer */ }
+  // the first report goes by fetch, to see whether this server keeps counts at all
+  fetch('/t', { method: 'POST', body: JSON.stringify({ vid, sid, device, type: 'visit', n: fresh, ref: ref || undefined }), keepalive: true }).then(r => { if (r.status === 404 || r.status === 405) dead = true; }).catch(() => { dead = true; });
+}

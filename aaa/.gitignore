@@ -13,3 +13,4 @@ tools/torcs-ref/harness/diag/
 tools/server-data/
 .wrangler/
 .dev.vars
+ADMIN_KEY.txt

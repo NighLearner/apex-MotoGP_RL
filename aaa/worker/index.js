@@ -3,8 +3,11 @@
 // multiplayer rooms at /mp (the same messages as server/rooms.mjs). Read those two files for what each call means.
 // Board = one Durable Object holding every handle and lap in its own small database.
 // Room  = one Durable Object per four-letter room code, alive while anyone is in the room.
+// Stats = anonymous play counts and the private admin page (worker/stats.js).
 import { DurableObject } from 'cloudflare:workers';
 import { makeGoogleCheck } from '../server/google.mjs';
+import { Stats, intake, admin, statsOf } from './stats.js';
+export { Stats };
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, LAPS = [1, 3, 5, 10], BOTS = [0, 3, 5, 10], LEAD = 9000;
@@ -28,6 +31,11 @@ export class Board extends DurableObject {
   user(id) { const r = this.sql.exec('SELECT * FROM users WHERE id = ?', id).toArray()[0]; return r ? { ...r, keys: JSON.parse(r.keys) } : null; }
   // a new key for a user: what the browser holds from now on to prove the handle is its own
   async key(u) { const key = newKey(), keys = [...u.keys, await hash(key)].slice(-MAX_KEYS); this.sql.exec('UPDATE users SET keys = ? WHERE id = ?', JSON.stringify(keys), u.id); return key; }
+  // for the admin page: how many handles and leaderboard laps there are
+  counts() {
+    return { ...this.sql.exec('SELECT COUNT(*) handles, COUNT(google) google FROM users').one(), laps: this.sql.exec('SELECT COUNT(*) n FROM laps').one().n,
+      circuits: this.sql.exec('SELECT circuit k, COUNT(*) n, MIN(time) best FROM laps GROUP BY circuit ORDER BY n DESC').toArray() };
+  }
   tooMany(ip) { const now = Date.now(), list = (this.recent.get(ip) || []).filter(t => now - t < 60000); list.push(now); this.recent.set(ip, list); if (this.recent.size > 5000) this.recent.clear(); return list.length > WRITES_A_MINUTE; }
 
   async fetch(req) {
@@ -93,21 +101,23 @@ export class Room extends DurableObject {
   async fetch(req) {
     const q = new URL(req.url).searchParams, fresh = req.headers.get('x-new') === '1';
     if (fresh && this.R) return new Response('in use', { status: 409 }); // the code drawn for a new room is taken: the Worker draws another
-    const pair = new WebSocketPair(), ws = pair[1]; ws.accept(); this.join(ws, q, fresh);
+    const pair = new WebSocketPair(), ws = pair[1]; ws.accept(); this.join(ws, q, fresh, req.headers.get('x-country'));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
-  join(ws, q, fresh) {
+  join(ws, q, fresh, country) {
     const bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
-    if (fresh) this.R = { code: q.get('room'), players: new Map(), host: 0, next: 1, state: 'lobby', circuit: 'monza', laps: 3, bots: 0, botDone: new Set() };
+    if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: 'monza', laps: 3, bots: 0, botDone: new Set() };
     const R = this.R; if (!R) return bye('There is no room with that code.');
     const info = () => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
+    // the admin page's list of rooms (worker/stats.js): only counts, never names
+    const note = kind => this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, players: R.players.size }).catch(() => {}));
     const all = (m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but) send(p.ws, s); };
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
     if (R.players.size >= MAX) return bye('That room is full.');
     if (R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
     const id = R.next++, me = { id, ws, name: clean(q.get('name')), team, done: 0, ping: -1 };
     R.players.set(id, me); if (!R.host) R.host = id;
-    send(ws, { t: 'hello', id, now: Date.now(), ...info() }); all({ t: 'room', ...info() }, id);
+    send(ws, { t: 'hello', id, now: Date.now(), ...info() }); all({ t: 'room', ...info() }, id); note(fresh ? 'open' : 'join');
 
     ws.addEventListener('message', e => {
       if (typeof e.data !== 'string' || e.data.length > 8192) return;
@@ -124,11 +134,11 @@ export class Room extends DurableObject {
         send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });
       }
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all({ t: 'room', ...info() }); }
-      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all({ t: 'room', ...info() }); }
+      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all({ t: 'room', ...info() }); note('setup'); }
       else if (m.t === 'start' && host && R.state === 'lobby') {
         R.state = 'race'; for (const p of R.players.values()) p.done = 0; R.botDone.clear();
         const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
-        all({ t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host });
+        all({ t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host }); note('start');
       }
       else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all({ t: 'finish', id: m.b, time: +m.time }, id); } }
       else if (m.t === 'bots') {
@@ -137,26 +147,29 @@ export class Room extends DurableObject {
         const s = JSON.stringify({ t: 'bots', id, l: m.l }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id) send(p.ws, s); }
       }
       else if (m.t === 'finish' && R.state === 'race' && !me.done && m.time > 0 && m.time < 36000) { me.done = +m.time; all({ t: 'finish', id, time: me.done }); }
-      else if (m.t === 'lobby' && host && R.state === 'race') { R.state = 'lobby'; all({ t: 'room', ...info() }); }
+      else if (m.t === 'lobby' && host && R.state === 'race') { R.state = 'lobby'; all({ t: 'room', ...info() }); note('lobby'); }
     });
     let gone = false;
     const leave = () => {
       if (gone) return; gone = true; try { ws.close(1000, 'left'); } catch { /* closed already */ }
       R.players.delete(id);
-      if (!R.players.size) { if (this.R === R) this.R = null; return; } // the room is over: its code is free again
+      if (!R.players.size) { if (this.R === R) this.R = null; note('close'); return; } // the room is over: its code is free again
       if (R.host === id) R.host = R.players.keys().next().value;
-      all({ t: 'room', ...info() });
+      all({ t: 'room', ...info() }); note('leave');
     };
     ws.addEventListener('close', leave); ws.addEventListener('error', leave);
   }
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === '/t' || url.pathname === '/hb') return intake(req, env, ctx, url.pathname.slice(1));
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(req, env, url);
     if (url.pathname === '/mp') {
       if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('This address is for the game.', { status: 426 });
-      const room = code => { url.searchParams.set('room', code); const r = new Request(url, req); r.headers.delete('x-new'); return r; };
+      const from = req.cf && /^[A-Z0-9]{2}$/.test(req.cf.country || '') ? req.cf.country : '';
+      const room = code => { url.searchParams.set('room', code); const r = new Request(url, req); r.headers.delete('x-new'); r.headers.delete('x-country'); if (from) r.headers.set('x-country', from); return r; };
       const code = (url.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
       if (code) return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(room(code));
       for (let i = 0; i < 8; i++) { // a new room: draw codes until one is free
