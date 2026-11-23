@@ -263,8 +263,9 @@ $('accDone').onclick = () => show('menu');
 $('accLeave').onclick = () => { account.signOut(); openAccount(); };
 
 // single player: circuit and options
+const STEER_HELP = ['Off', 'Light', 'Follows the line'];
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1] }; // an AI level's name, and its share of the rivals' full pace
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true), brakeHelp: settings.get('brakeHelp', true), steerHelp: settings.get('steerHelp', true), level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal' };
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true), brakeHelp: settings.get('brakeHelp', true), steer: [0, 1, 2].includes(settings.get('steer', 1)) ? settings.get('steer', 1) : 1, level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal' };
 const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10];
 const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
@@ -344,7 +345,7 @@ const ICON = { // drawn on a 24 x 24 grid
   level: '<path d="M4 20V14M10 20V10M16 20V6M21 20H3"/>',
   line: '<path d="M4 20c0-9 4-12 8-12s6-2 8-5" stroke-dasharray="3 3"/>',
   brakeHelp: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M4 4.500a11 11 0 0 0 0 15M20 4.500a11 11 0 0 1 0 15"/>',
-  steerHelp: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.500 10.500h6.500M14 10.500h6.500M12 14v7"/>',
+  steer: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.500 10.500h6.500M14 10.500h6.500M12 14v7"/>',
   ghost: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.300-2-2.400 2-2.300-2-2.300 2-2.400-2z"/><circle cx="9.500" cy="11" r="1"/><circle cx="14.500" cy="11" r="1"/>',
   auto: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
   camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3z"/>',
@@ -358,7 +359,7 @@ const TILES = {
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); } },
   laps: { name: 'Race length', value: () => opts.laps + ' laps', help: 'How long a race against opponents lasts.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); } },
   brakeHelp: { name: 'Braking assist', value: () => opts.brakeHelp ? 'On' : 'Off', help: 'The car brakes for the corners by itself. You can still brake earlier or harder.', go: () => flip('brakeHelp') },
-  steerHelp: { name: 'Steering assist', value: () => opts.steerHelp ? 'On' : 'Off', help: 'The wheel is pulled towards the racing line. You can steer against it.', go: () => flip('steerHelp') },
+  steer: { name: 'Steering assist', value: () => STEER_HELP[opts.steer], help: 'Light: the wheel turns less the faster you go, and slides are caught. Follows the line: the car is also pulled along the racing line.', go: () => { opts.steer = (opts.steer + 1) % 3; settings.set('steer', opts.steer); } },
   line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
   auto: { name: 'Auto drive', value: () => auto ? 'On' : 'Off', help: 'The car drives itself. Laps driven this way do not count.', go: () => { auto = !auto; } },
@@ -376,8 +377,8 @@ const optText = () => {
   for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
   $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
-drawTiles($('setupTiles'), ['team', 'rivals', 'level', 'laps', 'brakeHelp', 'steerHelp', 'line', 'ghost', 'auto', 'camera', 'map', 'contact']);
-drawTiles($('settingsTiles'), ['sound', 'camera', 'map', 'line', 'brakeHelp', 'steerHelp']);
+drawTiles($('setupTiles'), ['team', 'rivals', 'level', 'laps', 'brakeHelp', 'steer', 'line', 'ghost', 'auto', 'camera', 'map', 'contact']);
+drawTiles($('settingsTiles'), ['sound', 'camera', 'map', 'line', 'brakeHelp', 'steer']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -799,7 +800,7 @@ function input() {
     if (b[7] && b[7].value > 0.03) tin.accelAxis = b[7].value;
     if (b[6] && b[6].value > 0.03) tin.brakeAxis = b[6].value;
   }
-  help.line = S.line; help.brake = opts.brakeHelp; help.steer = opts.steerHelp; tin.help = help.brake || help.steer ? help : null; // the assists (torcsCar.js)
+  help.line = S.line; help.brake = opts.brakeHelp; help.steer = opts.steer; tin.help = help.brake || help.steer ? help : null; // the assists (torcsCar.js)
   return tin;
 }
 function lapDone(time) {
@@ -884,7 +885,7 @@ function coach(now) {
 }
 function endLessons() {
   tut = null; settings.set('tutored', true); $('coach').classList.add('hidden'); for (const k in keys) keys[k] = false; audio.quiet(); toGrid();
-  $('readyLine').textContent = opts.brakeHelp || opts.steerHelp ? 'You drove with driving assists on. When you want all the control yourself, turn them off in Settings.' : 'The driving assists are off: braking and steering are all yours.';
+  $('readyLine').textContent = opts.brakeHelp || opts.steer ? 'You drove with driving assists on. When you want all the control yourself, turn them off in Settings.' : 'The driving assists are off: braking and steering are all yours.';
   show('ready'); $('readyList').firstElementChild.focus();
 }
 $('readyList').onclick = async e => {

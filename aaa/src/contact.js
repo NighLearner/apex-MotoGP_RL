@@ -1,10 +1,12 @@
 // Contact between cars. Each car runs in its own copy of the physics (torcsCar.js); this looks at every pair after a
 // step and, where two cars touch, pushes them apart and changes their speeds.
-// What happens when they touch is TORCS's own rule, ported from SimCarCollideResponse in simuv2/collide.cpp: the same
-// impulse, the same full bounce (e = 1), the same turning effect, the same limits. TORCS finds the touch with the SOLID
-// library; here that part is a test of the two cars' outlines (the four body corners the physics already keeps).
-// Damage is not applied.
-const FR = 0, FL = 1, RR = 2, REACH = 6.6, VELMAX = 3.0, E = 1.0, ROT_K = 1.0; // corner order as TORCS; REACH = no two cars further apart than this can touch
+// What happens when they touch is the ordinary rule for two solid bodies meeting at a point: a push along the line
+// between them, with little bounce (E: cars crumple, they do not spring apart), and a rubbing force across it (MU:
+// tyres and bodywork drag on each other), each turning a car by how far off its middle it lands. So a car that runs
+// into the back of another slows and shoves it on, and two cars that touch side by side lean on each other and carry
+// on. (TORCS's own rule, used here before, bounced them apart in full and spun cars round after a light side touch.)
+// The touch is found by a test of the two cars' outlines (the four body corners the physics already keeps). No damage.
+const FR = 0, FL = 1, RR = 2, REACH = 6.6, VELMAX = 1.6, E = 0.15, MU = 0.4, ROT_K = 0.7; // corner order as TORCS; REACH = no two cars further apart than this can touch; VELMAX = the fastest a hit may leave a car turning (rad/s)
 
 const box = { cx: 0, cy: 0, ux: 0, uy: 0, wx: 0, wy: 0, hx: 0, hy: 0 }, boxB = { ...box };
 function outline(g, b) { // a car's body as a rectangle: middle, the unit vectors along and across it, half length and half width
@@ -56,20 +58,20 @@ export function collideCars(tcs) {
     }
     if (m) { px /= m; py /= m; } else { px = (a.cx + b.cx) / 2; py = (a.cy + b.cy) / 2; }
     touches++;
-    // ── from here on, SimCarCollideResponse ──
     const car = [g0, g1], rg = [[px - P0.x, py - P0.y], [px - P1.x, py - P1.y]], vp = [[0, 0], [0, 0]]; // rg = the touching point from each car's centre of gravity
     for (let k = 0; k < 2; k++) { const v = car[k].DynGCg.vel; vp[k][0] = v.x - v.az * rg[k][1]; vp[k][1] = v.y + v.az * rg[k][0]; }
     const vabx = vp[0][0] - vp[1][0], vaby = vp[0][1] - vp[1][1], push = Math.min(depth, 0.05);
     if (g0.blocked === 0) { P0.x += nx * push; P0.y += ny * push; g0.blocked = 1; }
     if (g1.blocked === 0) { P1.x -= nx * push; P1.y -= ny * push; g1.blocked = 1; }
     const closing = vabx * nx + vaby * ny; if (closing > 0) continue; // already moving apart
-    const rpn = [rg[0][0] * nx + rg[0][1] * ny, rg[1][0] * nx + rg[1][1] * ny];
-    const rpsign = [nx * rg[0][1] - ny * rg[0][0], -nx * rg[1][1] + ny * rg[1][0]];
-    const J = -(1 + E) * closing / (g0.Minv + g1.Minv + rpn[0] * rpn[0] * g0.Iinv.z + rpn[1] * rpn[1] * g1.Iinv.z);
+    // how hard a push along n (and across it, along t) it takes to change the two cars' speeds at that point by one
+    const tx = -ny, ty = nx, arm = (r, x, y) => r[0] * y - r[1] * x, an = [arm(rg[0], nx, ny), arm(rg[1], nx, ny)], at = [arm(rg[0], tx, ty), arm(rg[1], tx, ty)];
+    const J = -(1 + E) * closing / (g0.Minv + g1.Minv + an[0] * an[0] * g0.Iinv.z + an[1] * an[1] * g1.Iinv.z);
+    const slide = vabx * tx + vaby * ty, Jt = Math.max(-MU * J, Math.min(MU * J, -slide / (g0.Minv + g1.Minv + at[0] * at[0] * g0.Iinv.z + at[1] * at[1] * g1.Iinv.z)));
     for (let k = 0; k < 2; k++) {
-      const g = car[k], tc = k ? tcs[j] : tcs[i], js = k ? -J : J, v = tc.coll || (tc.coll = { x: g.DynGCg.vel.x, y: g.DynGCg.vel.y, az: g.DynGCg.vel.az });
-      v.x += nx * js * g.Minv; v.y += ny * js * g.Minv;
-      v.az += js * rpsign[k] * rpn[k] * g.Iinv.z * ROT_K; if (Math.abs(v.az) > VELMAX) v.az = Math.sign(v.az) * VELMAX;
+      const g = car[k], tc = k ? tcs[j] : tcs[i], sg = k ? -1 : 1, v = tc.coll || (tc.coll = { x: g.DynGCg.vel.x, y: g.DynGCg.vel.y, az: g.DynGCg.vel.az });
+      v.x += sg * (nx * J + tx * Jt) * g.Minv; v.y += sg * (ny * J + ty * Jt) * g.Minv;
+      v.az += sg * (an[k] * J + at[k] * Jt) * g.Iinv.z * ROT_K; if (Math.abs(v.az) > VELMAX) v.az = Math.sign(v.az) * VELMAX;
       tc.car.hit = Math.max(tc.car.hit, Math.min(1, Math.abs(J) * g.Minv / 8)); tc.car.bumped = (tc.car.bumped || 0) + 1; // for the camera, the sound and the tests
     }
   }

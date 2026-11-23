@@ -70,6 +70,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
       human.drive(sim.car, input, 2 * DT, time);
       if (input.wheel !== undefined) sim.car.ctrl.steer = input.wheel;
       else if (pull !== null) sim.car.ctrl.steer += (pull - sim.car.ctrl.steer) * 0.6;
+      else if (input.help && input.help.steer === 1 && !hold) steady(sim.car.ctrl);
       if (hold) { const c = sim.car.ctrl; c.gear = 0; c.brakeCmd = 1; c.steer = 0; } // waiting for the start lights: out of gear, brakes on, the engine can still be revved
     }
     tick++; time += DT;
@@ -78,7 +79,8 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     sync();
   }
 
-  // Help for a person driving, as the official game's braking assist and steering assist. input.help = { line, brake, steer }.
+  // Help for a person driving, as the official game's braking assist and steering assist. input.help = { line, brake, steer },
+  // steer: 0 = none, 1 = light (see steady), 2 = the wheel is pulled towards the racing line.
   // It asks the game's own driver what it would do here at a careful pace. Braking: the brake goes on, and the throttle
   // off, whenever that driver would be braking (the person can still brake earlier or harder). Steering: returns where
   // that driver would hold the wheel, and step() pulls the person's wheel most of the way there.
@@ -88,7 +90,18 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     if (car.vx < 3 || Math.abs(wrapPi(car.h - T.th[car.idx])) > 1.2) return null; // stopped, reversing or turned round: the person has it all
     bot.back = 0; autoInput(h.line.v, aid, 0.9, h.line);
     if (h.brake && aid.brakeAxis > 0) { input.brakeAxis = Math.max(aid.brakeAxis, input.brakeAxis || 0, input.brake ? 1 : 0); input.accelAxis = 0; }
-    return h.steer && aid.wheel !== undefined ? aid.wheel : null;
+    return h.steer === 2 && aid.wheel !== undefined ? aid.wheel : null;
+  }
+  // Light steering help. A keyboard gives full lock (21 degrees) half a second after a key goes down, whatever the speed,
+  // and at 200 km/h that is ten times what the tyres can use: the car skids and spins. So (1) a full key press asks only
+  // for as much lock as the tyres can use at this speed, and a part press for that share of it; (2) when the car does
+  // start to slide, a little opposite lock and less throttle, as a steady driver gives. The car is not steered for the player.
+  function steady(ctrl) {
+    const v = Math.max(car.vx, 0); if (v < 6) return;
+    const grip = 1.5 * (9.81 + 0.0035 * v * v), most = Math.min(1, 1.5 * wheelbase() * grip / (v * v) / steerLock()); // the lock that corners at the tyres' limit, and half as much again
+    ctrl.steer *= Math.max(0.07, most);
+    const slide = Math.atan2(car.vy, v);
+    if (Math.abs(slide) > 0.05) { ctrl.steer = clamp(ctrl.steer + slide * 1.1 / steerLock(), -1, 1); ctrl.accelCmd = Math.min(ctrl.accelCmd, Math.max(0.15, 1 - Math.abs(slide) * 5)); }
   }
 
   // Test driver: aims at a point ahead on the middle of the road and holds a safe speed.

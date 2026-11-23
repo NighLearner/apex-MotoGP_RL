@@ -1,7 +1,8 @@
 // Does the driving help let a careless driver finish laps? A pretend beginner on a keyboard: the throttle is held down
 // all the time and the brake is never used for a corner. The steering keys are tapped towards the middle of the road
 // ahead, in longer taps the further off the aim is. Stopped for 2 s, it backs up for 2 s, as a person would.
-// (Last case: the wheel is never touched at all.) 5 minutes each.
+// 5 minutes each, with no help, the light steering help alone, braking assist with it, and braking assist with the
+// stronger steering help that pulls the car along the racing line.
 //   node assist-check.mjs [id ...]
 import fs from 'node:fs';
 import { buildTrack, fitRunoff } from '../../src/track.js';
@@ -13,7 +14,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = t => Math.floor(t 
 for (const id of ids) {
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
   const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
-  for (const [name, brake, steer, hands] of [['no help', false, false, true], ['braking assist', true, false, true], ['both assists', true, true, true], ['both, wheel never touched', true, true, false]]) {
+  for (const [name, brake, steer, hands] of [['no help', false, 0, true], ['light steering', false, 1, true], ['braking + light steering', true, 1, true], ['braking + follows the line', true, 2, true]]) {
     const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}; tc.place(T.len - 26, 0);
     let t = 0, laps = [], lapStart = -1, off = 0, hits = 0, stuck = 0, still = 0, back = 0;
     for (let n = 0; n < 300 / tc.H; n++) {
