@@ -175,6 +175,7 @@ const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team',
 let state = 'boot';
 const HINTS = { title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select' };
 function show(name) {
+  if (state === 'team' && name !== 'team') leaveTeam();
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
@@ -302,10 +303,16 @@ async function confirmTeam(id) {
   }
   closeTeam();
 }
-function closeTeam() {
+// Team Select draws its own room in place of the track. This puts the track back; show() calls it whichever way the
+// screen is left (a race starting, the room closing), so no path can leave the room on screen.
+function leaveTeam() {
+  if (!studio || scenePass.scene !== studio.scene) return;
   clearTimeout(teamTimer); teamSeq++; studio.leave();
   if (teamView && teamView !== view) teamView.root.removeFromParent(); teamView = null;
-  S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene; toGrid(); optText();
+  S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene;
+}
+function closeTeam() {
+  leaveTeam(); toGrid(); optText();
   if (teamFrom === 'multi') { if (mp) mp.ws.send(JSON.stringify({ t: 'team', team: carId })); drawLobby(); show('multi'); $('mpTeam').focus(); }
   else { show('setup'); $('setupTiles').querySelector('[data-tile=team]').focus(); }
 }
@@ -586,7 +593,9 @@ $('mpStart').onclick = () => mp.ws.send(JSON.stringify({ t: 'start' }));
 $('mpLeave').onclick = () => mpLeave();
 // The host has started the race: build the circuit, bring every other player's car in, and line up on the drawn grid.
 async function mpStart(d) {
-  const m = mp; if (!m || busy) return;
+  const m = mp; if (!m) return;
+  if (busy) { if (clock() + m.offset < d.at + 20000) setTimeout(() => { if (mp === m) mpStart(d); }, 100); return; } // a car still loading in Team Select: start as soon as it is in
+  if (state === 'team') show('multi');
   Object.assign(m, { racing: true, lobby: false, laps: d.laps, circuit: d.circuit, driver: d.driver || 0, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)) }); m.finish.clear(); auto = false;
   const c = circuits.find(x => x.id === d.circuit) || S.c;
   // AI cars: numbers above 100 on the grid. The browser of the player named as "driver" (the host) runs them, on the full
