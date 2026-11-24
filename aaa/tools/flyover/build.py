@@ -8,7 +8,7 @@ straight. Without the map data, forest is put in clumps where the game has only 
     Blender -b -P build.py -- <circuit> clip [seconds]    the film's frames (out/<circuit>_frames/f0001.jpg ...)
     add  save  to keep the set as out/<circuit>.blend
 Options by environment: SAMPLES (48), W and H (1920 x 1080), FPS (24), FILL=0 for no extra forest, ENGINE=EEVEE,
-LAST=n to stop a clip after frame n, FIRST=n to start it at frame n, BLUR=0 for no motion blur, DEVICE=CPU to draw on
+LAST=n to stop a clip after frame n, FIRST=n to start it at frame n, FRAMES=name for another frames folder (render.sh's drafts), BLUR=0 for no motion blur, DEVICE=CPU to draw on
 the processor (about 5 GB; the graphics card took 12 GB and more on this Mac), THREADS=n processor threads.
 """
 import bpy, bmesh, sys, os, json, math, random, resource
@@ -439,7 +439,7 @@ if MODE == 'stills':
 else:
     frames = round(SECONDS * FPS); scene.render.fps = FPS; scene.frame_start, scene.frame_end = max(1, env('FIRST', 1)), min(frames, LAST or frames)
     for k in range(frames): pose(k / (frames - 1), k + 1)
-    scene.render.use_motion_blur = bool(BLUR); scene.render.motion_blur_shutter = 0.2
+    scene.render.use_motion_blur = bool(BLUR); scene.render.motion_blur_shutter = 0.2 * FPS / 24  # the same blur in real time at any frame rate (a draft has half the frames)
     scene.render.use_overwrite = False  # run again after a stop and it carries on from the last finished frame
-    scene.render.filepath = os.path.join(OUT, CIRCUIT + '_frames', 'f'); bpy.ops.render.render(animation=True)
+    scene.render.filepath = os.path.join(OUT, CIRCUIT + '_' + os.environ.get('FRAMES', 'frames'), 'f'); bpy.ops.render.render(animation=True)
 print('DONE')
