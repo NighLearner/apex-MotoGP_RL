@@ -309,3 +309,7 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #mpNameRow{width:min(320px,80vw);margin-bottom:1.6vh}
 #mpNameRow input{padding:8px 12px;font-size:16px}
 #mpIn .lead{margin-bottom:1.2vh}
+
+/* Beginner level: the note shown when the game puts a stuck car back on the road */
+#backTag{position:absolute;left:50%;top:30px;transform:translateX(-50%);padding:7px 14px;background:rgba(10,11,18,.78);border-left:4px solid var(--yellow);font-size:15px;font-weight:700}
+#hud.after #backTag{display:none}

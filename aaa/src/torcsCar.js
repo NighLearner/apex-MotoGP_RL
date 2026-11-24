@@ -85,8 +85,8 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     sync();
   }
 
-  // Help for a person driving, as the official game's braking assist and steering assist. input.help = { line, brake, steer },
-  // steer: 0 = none, 1 = light (see steady), 2 = the wheel is pulled towards the racing line.
+  // Help for a person driving, as the official game's braking assist and steering assist. input.help = { line, brake, steer, pace },
+  // steer: 0 = none, 1 = light (see steady), 2 = the wheel is pulled towards the racing line (tests only: no screen offers it).
   // It asks the game's own driver what it would do here at a careful pace. Braking: the brake goes on, and the throttle
   // off, whenever that driver would be braking (the person can still brake earlier or harder). Steering: returns where
   // that driver would hold the wheel, and step() pulls the person's wheel most of the way there.
@@ -94,7 +94,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   function assist(input) {
     const h = input.help;
     if (car.vx < 3 || Math.abs(wrapPi(car.h - T.th[car.idx])) > 1.2) return null; // stopped, reversing or turned round: the person has it all
-    bot.back = 0; autoInput(h.line.v, aid, 0.9, h.line);
+    bot.back = 0; autoInput(h.line.v, aid, h.pace || 0.9, h.line); // pace: how careful a driver is asked (lower brakes earlier)
     if (h.brake && aid.brakeAxis > 0) { input.brakeAxis = Math.max(aid.brakeAxis, input.brakeAxis || 0, input.brake ? 1 : 0); input.accelAxis = 0; }
     return h.steer === 2 && aid.wheel !== undefined ? aid.wheel : null;
   }
@@ -160,5 +160,5 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     return out;
   }
 
-  return { H: DT, car, place, step, autoInput, setSens, get sim() { return sim; }, get human() { return human; } };
+  return { H: DT, car, place, step, autoInput, setSens, easyGrass: on => ground.easyGrass(on), get sim() { return sim; }, get human() { return human; } };
 }

@@ -148,7 +148,7 @@ async function openSession(c) {
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
-  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) }; applySens();
+  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) }; applySens(); applyDrive();
   c.lengthKm = c.lengthKm || T.len / 1000;
   toGrid(); $('miniPath').setAttribute('d', S.map.d); $('miniEdge').setAttribute('d', S.map.d); setMap();
 }
@@ -189,12 +189,12 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium'];
+const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more'];
 let state = 'boot';
-const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip' };
+const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip' };
 function show(name) {
   if (state === 'team' && name !== 'team') leaveTeam();
-  if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
+  if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
@@ -265,15 +265,22 @@ $('accDone').onclick = () => show('menu');
 $('accLeave').onclick = () => { account.signOut(); openAccount(); };
 
 // single player: circuit and options
-const STEER_HELP = ['Off', 'Light', 'Follows the line'];
+// One choice sets all the driving help, as the official game's Driving Proficiency does. brake: the car brakes for corners
+// (pace: how early, lower = earlier); steer: the steering is steadied; grass: grass is easy to drive over; reset: a car
+// that is stuck or lost off the road is put back by itself.
+const DRIVE = { beginner: ['Beginner', { brake: true, pace: 0.82, steer: 1, grass: true, reset: true }], standard: ['Standard', { brake: true, pace: 0.9, steer: 1, grass: false, reset: false }], pro: ['Pro', { brake: false, pace: 0.9, steer: 0, grass: false, reset: false }] };
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1] }; // an AI level's name, and its share of the rivals' full pace
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true), brakeHelp: settings.get('brakeHelp', true), steer: [0, 1, 2].includes(settings.get('steer', 1)) ? settings.get('steer', 1) : 1, level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
+// drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
+  drive: DRIVE[settings.get('drive', '')] ? settings.get('drive', '') : settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? 'pro' : 'beginner',
+  level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10];
 // Steering sensitivity, five steps each, the middle one being TORCS's own setting. Keys: how fast the wheel turns while a
 // key is held (times the stock rate: centre to full lock in 1.6, 1.15, 0.8, 0.57 and 0.4 s). Stick: the power its travel
 // is raised to (half stick asks for 21, 28, 37, 45 and 53% of full lock; full stick stays between 91 and 96%).
 const KEY_SENS = [['Very slow', 0.5], ['Slow', 0.7], ['Normal', 1], ['Fast', 1.4], ['Very fast', 2]], STICK_SENS = [['Very gentle', 2], ['Gentle', 1.6], ['Normal', 1.25], ['Sharp', 1], ['Very sharp', 0.8]];
+const applyDrive = () => { if (S && S.tc) S.tc.easyGrass(DRIVE[opts.drive][1].grass); };
 const applySens = () => { if (S && S.tc) S.tc.setSens(KEY_SENS[opts.keySens][1], STICK_SENS[opts.stickSens][1]); };
 // The two sensitivities follow the player's handle: saved with it when changed, and fetched by a browser that signs in.
 // Of this browser's and the handle's, the one changed last wins.
@@ -363,10 +370,9 @@ const ICON = { // drawn on a 24 x 24 grid
   laps: '<path d="M5 3v18M5 4h13l-3 4.500 3 4.500H5"/>',
   level: '<path d="M4 20V14M10 20V10M16 20V6M21 20H3"/>',
   line: '<path d="M4 20c0-9 4-12 8-12s6-2 8-5" stroke-dasharray="3 3"/>',
-  brakeHelp: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M4 4.500a11 11 0 0 0 0 15M20 4.500a11 11 0 0 1 0 15"/>',
-  steer: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.500 10.500h6.500M14 10.500h6.500M12 14v7"/>',
+  drive: '<path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+  more: '<circle cx="5" cy="12" r="1.600"/><circle cx="12" cy="12" r="1.600"/><circle cx="19" cy="12" r="1.600"/>',
   ghost: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.300-2-2.400 2-2.300-2-2.300 2-2.400-2z"/><circle cx="9.500" cy="11" r="1"/><circle cx="14.500" cy="11" r="1"/>',
-  auto: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
   camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3z"/>',
   map: '<path d="M6 20c-3-4 1-8 5-8s6-2 5-5-5-3-7-1"/><circle cx="6" cy="20" r="1.500"/><circle cx="9" cy="6" r="1.500"/>',
   sound: '<path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M18.800 6.500a7.500 7.500 0 0 1 0 11"/>',
@@ -379,11 +385,10 @@ const TILES = {
   rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); if (S.rivals) S.rivals.level = AI_LEVELS[opts.level][1]; } }, // takes effect at once, also in the middle of a race
   laps: { name: 'Race length', value: () => opts.laps + ' laps', help: 'How long a race against opponents lasts.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); } },
-  brakeHelp: { name: 'Braking assist', value: () => opts.brakeHelp ? 'On' : 'Off', help: 'The car brakes for the corners by itself. You can still brake earlier or harder.', go: () => flip('brakeHelp') },
-  steer: { name: 'Steering assist', value: () => STEER_HELP[opts.steer], help: 'Light: the wheel turns less the faster you go, and slides are caught. Follows the line: the car is also pulled along the racing line.', go: () => { opts.steer = (opts.steer + 1) % 3; settings.set('steer', opts.steer); } },
+  drive: { name: 'Driving level', value: () => DRIVE[opts.drive][0], help: 'Beginner: the car brakes for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: braking and steering help, real grass. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
+  more: { name: 'More settings', value: () => 'Steering feel, contact, ghost', help: 'Keyboard and stick sensitivity, contact between cars, ghost car.', go: () => show('more') },
   line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
-  auto: { name: 'Auto drive', value: () => auto ? 'On' : 'Off', help: 'The car drives itself. Laps driven this way do not count.', go: () => { auto = !auto; } },
   camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
   map: { name: 'Track map', value: () => MAPS[mapKind], help: 'The mini-map shows the road close round your car; the full map shows the whole lap. N changes it while driving.', go: () => nextMap() },
   sound: { name: 'Sound', value: () => soundOn ? 'On' : 'Off', help: 'Engine sound and the start beeps.', go: () => toggleSound() },
@@ -400,8 +405,9 @@ const optText = () => {
   for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
   $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
-drawTiles($('setupTiles'), ['team', 'rivals', 'level', 'laps', 'brakeHelp', 'steer', 'line', 'ghost', 'auto', 'camera', 'map', 'contact']);
-drawTiles($('settingsTiles'), ['brakeHelp', 'steer', 'keySens', 'stickSens', 'level', 'contact', 'line', 'camera', 'map', 'sound']);
+drawTiles($('setupTiles'), ['drive', 'team', 'rivals', 'level', 'laps']);
+drawTiles($('settingsTiles'), ['drive', 'camera', 'line', 'map', 'sound', 'more']);
+drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -708,7 +714,7 @@ function mpOver(m, d) {
   m.over = true; m.dnf = new Set(Array.isArray(d.dnf) ? d.dnf : []); view.root.visible = true;
   if (!after) { for (const k in keys) keys[k] = false; after = { why: 'dnf', t: MOMENT, spot: null, rest: [], watch: null, snap: true }; }
   if (after.why === 'finish' && after.t < MOMENT && state === 'drive') return;
-  if (['drive', 'grid', 'results', 'pause', 'settings'].includes(state)) { after.podium = true; startPodium(); }
+  if (['drive', 'grid', 'results', 'pause', 'settings', 'more'].includes(state)) { after.podium = true; startPodium(); }
 }
 // Retire from a room's race and watch the others. The car leaves the track for everyone.
 function mpRetire() {
@@ -913,7 +919,7 @@ function startGrid() {
   stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
   if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[opts.level][1]; }
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
-  seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone lapStart = -1; lapValid = true; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
+  stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone lapStart = -1; lapValid = true; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–'; $('flag').classList.add('hidden');
   show('grid');
 }
@@ -923,6 +929,7 @@ function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').ch
 const keys = {}, tin = {}, help = {};
 let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let after = null; // set once the player is out of the race (finishRace)
+let stuckT = 0, lostT = 0, backT = 0; // Beginner level: how long the car has been stuck, or off the road; the race time at which the "put back" note goes
 let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, best = 0, lastLap = 0, camSnap = true, toastT = 0;
 function input() {
   if (after) { if (S.rivals) S.rivals.guest = null; tin.help = null; return S.tc.autoInput(S.line.v, tin, after.t < 2 ? 0.8 : 0.55, S.line, null); } // the slow-down lap drives itself
@@ -941,7 +948,7 @@ function input() {
     if (b[7] && b[7].value > 0.03) tin.accelAxis = b[7].value;
     if (b[6] && b[6].value > 0.03) tin.brakeAxis = b[6].value;
   }
-  help.line = S.line; help.brake = opts.brakeHelp; help.steer = opts.steer; tin.help = help.brake || help.steer ? help : null; // the assists (torcsCar.js)
+  const D = DRIVE[opts.drive][1]; help.line = S.line; help.brake = D.brake; help.steer = D.steer; help.pace = D.pace; tin.help = D.brake || D.steer ? help : null; // the driving level's help (torcsCar.js)
   return tin;
 }
 function lapDone(time) {
@@ -962,6 +969,13 @@ function simStep(dt) {
   if (S.rivals) { S.rivals.step(gone ? null : car, false, raceT); if (opts.contact && !(mp && mp.racing)) collideCars(after ? after.rest : S.everyone); } // in a room, mpTouch does the contact
   if (mp && mp.racing) mpTouch(dt);
   if (after) return; // this player's race is run: no more laps are timed
+  // Beginner level: a car that has been trying to move and going nowhere for 3 s (against a barrier, beached), or that has
+  // had all four wheels off the road for 6 s, is put back in the middle of the road, as the R key does.
+  if (DRIVE[opts.drive][1].reset && !auto && !tut) {
+    const slow = Math.hypot(car.vx, car.vy) < 2, trying = tin.accel || tin.brake || (tin.accelAxis || 0) > 0.2 || (tin.brakeAxis || 0) > 0.2;
+    lostT = car.grassWheels === 4 ? lostT + dt : 0; stuckT = slow && trying && raceT > 4 ? stuckT + dt : 0;
+    if (stuckT > 3 || lostT > 6) { stuckT = lostT = 0; S.tc.place(S.car.s, 0); if (lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); } backT = raceT + 2.2; $('backTag').classList.remove('hidden'); }
+  }
   if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); }
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
   if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
@@ -991,6 +1005,7 @@ function hud(now) {
   $('gear').textContent = car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear;
   if (lapStart >= 0) $('lapT').textContent = fmtLap(raceT - lapStart);
   if (toastT && now > toastT) { $('lapToast').className = ''; toastT = 0; }
+  if (backT && raceT > backT) { $('backTag').classList.add('hidden'); backT = 0; }
   if (camToastT && now > camToastT) { $('camName').classList.remove('on'); camToastT = 0; }
 }
 
@@ -1002,7 +1017,7 @@ function hud(now) {
 const LESSONS = [
   { name: 'Accelerate', keys: 'Hold <kbd>↑</kbd> or <kbd>W</kbd>.', pad: 'Hold the right trigger.', more: 'Keep it down along the straights.', p: c => c.vx * 3.6 >= 100 ? 1 : 0, show: c => clamp(c.vx * 3.6 / 100, 0, 1) },
   { name: 'Steer', keys: 'Turn with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>.', pad: 'Turn with the left stick.', more: 'Follow the line painted on the road.', p: (c, L, dt) => tin.left || tin.right || Math.abs(tin.steer || 0) > 0.2 ? dt / 0.8 : 0 },
-  { name: 'Brake', keys: 'Slow down with <kbd>↓</kbd> or <kbd>S</kbd>.', pad: 'Slow down with the left trigger.', more: 'Where the line turns red you are too fast for the corner. Braking assist also brakes for you.', p: (c, L, dt) => c.brk > 0.2 && c.vx > 10 ? dt / 0.8 : 0 },
+  { name: 'Brake', keys: 'Slow down with <kbd>↓</kbd> or <kbd>S</kbd>.', pad: 'Slow down with the left trigger.', more: 'Where the line turns red you are too fast for the corner. At the Beginner and Standard levels the car also brakes for you.', p: (c, L, dt) => c.brk > 0.2 && c.vx > 10 ? dt / 0.8 : 0 },
   { name: 'Back on the road', keys: 'Spun or stuck? Press <kbd>R</kbd>.', pad: 'Spun or stuck? Press Back.', more: 'It puts the car back on the road.', p: (c, L, dt) => tut.keys.KeyR ? 1 : dt / 9 },
   { name: 'Camera', keys: 'Press <kbd>C</kbd> for another view.', pad: 'Press Y for another view.', more: 'N changes the map in the corner.', p: (c, L, dt) => tut.keys.KeyC ? 1 : dt / 9 }
 ];
@@ -1029,7 +1044,7 @@ function coach(now) {
 }
 function endLessons() {
   tut = null; settings.set('tutored', true); $('coach').classList.add('hidden'); for (const k in keys) keys[k] = false; audio.quiet(); toGrid();
-  $('readyLine').textContent = opts.brakeHelp || opts.steer ? 'You drove with driving assists on. When you want all the control yourself, turn them off in Settings.' : 'The driving assists are off: braking and steering are all yours.';
+  $('readyLine').textContent = opts.drive === 'pro' ? 'You are driving at the Pro level: braking and steering are all yours.' : `You are driving at the ${DRIVE[opts.drive][0]} level, with help on. When you want more of the control yourself, change the Driving level in Settings.`;
   show('ready'); $('readyList').firstElementChild.focus();
 }
 $('readyList').onclick = async e => {
@@ -1088,7 +1103,7 @@ addEventListener('keydown', e => {
 // Driving: left stick steers, the triggers are throttle and brake (read in input()), Y camera, X driving line, Back puts the
 // car on the track, Start pauses. Button numbers are the browser's standard layout, the same on Xbox and PlayStation pads.
 const pad = { was: [], dir: '', dirT: 0, used: false };
-const PAD_HINTS = { ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip' };
+const PAD_HINTS = { ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
   $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = on ? 'Press Ⓐ to start' : 'Press Enter to start';
@@ -1185,7 +1200,7 @@ function frame(now) {
   }
   // A room's race carries on behind the result, the pause menu and the settings for a player who is out of it: the cars
   // being watched keep moving, and the host's browser keeps driving the AI cars.
-  const behind = !!after && !!mp && mp.racing && !mp.over && (state === 'results' || state === 'pause' || state === 'settings');
+  const behind = !!after && !!mp && mp.racing && !mp.over && (state === 'results' || state === 'pause' || state === 'settings' || state === 'more');
   if (state === 'grid' || state === 'drive' || behind) {
     if (state === 'grid') {
       seqT += dt; if (mp && mp.racing) seqT = lightsOutAt - (mp.startLocal - now) / 1000; // online: counted down to the moment the room set

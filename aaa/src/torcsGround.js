@@ -5,7 +5,7 @@ import { TR_STR, TR_LFT, TR_RGT, TR_LPOS_MAIN, TR_LPOS_TRACK, TR_SIDE_LFT, TR_SI
 
 // Surface values of TORCS's e-track-3, as its track module loads them (tools/torcs-ref/js/surfaces-dump.mjs prints them).
 const surf = (kFriction, kRollRes, kRoughness, kRoughWaveLen) => ({ kFriction, kRollRes, kRoughness, kRoughWaveLen, kDammage: 10, kRebound: 0.5 });
-const ROAD = surf(1.1, 0.02, 0.00025, Math.PI), KERB = surf(1.0, 0.02, 0.01, 2 * Math.PI), GRASS = surf(0.4, 0.04, 0.005, 4 * Math.PI), BARRIER = surf(0.0, 0.001, 0.015, Math.PI / 2);
+const ROAD = surf(1.1, 0.02, 0.00025, Math.PI), KERB = surf(1.0, 0.02, 0.01, 2 * Math.PI), GRASS = surf(0.4, 0.04, 0.005, 4 * Math.PI), GRASS_EASY = surf(0.9, 0.07, 0.002, 4 * Math.PI), BARRIER = surf(0.0, 0.001, 0.015, Math.PI / 2);
 export const KERB_W = 1.3, KERB_H = 0.05; // e-track-3's kerbs are 5 cm high; 1.3 m is the width of the kerbs drawn in world.js
 const FAR = 1e4;
 
@@ -67,6 +67,10 @@ export function makeGround(T, runoff) {
   }
   return {
     reset() { hint = -1; },
+    // The official game's "Surface Type: Simplified": grass that is easy to drive over. It grips nearly as the road does
+    // and drags more, so a car that runs wide is slowed and can be steered back, where real grass (a third of the road's
+    // grip) sends it on. For this car only; the road itself is never changed.
+    easyGrass(on) { grassL.surface = grassR.surface = on ? GRASS_EASY : GRASS; },
     wallL, wallR,
     RtTrackGlobal2Local: global2Local,
     RtTrackGlobal2LocalD: global2Local,
