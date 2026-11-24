@@ -6,6 +6,7 @@ straight. Without the map data, forest is put in clumps where the game has only 
 
     Blender -b -P build.py -- <circuit> stills            four test pictures (out/<circuit>_still_N.jpg)
     Blender -b -P build.py -- <circuit> clip [seconds]    the film's frames (out/<circuit>_frames/f0001.jpg ...)
+    with out/<circuit>_race.json beside the world (export.mjs makes it) the cars drive as they did in that race
     add  save  to keep the set as out/<circuit>.blend
 Options by environment: SAMPLES (48), W and H (1920 x 1080), FPS (24), FILL=0 for no extra forest, ENGINE=EEVEE,
 LAST=n to stop a clip after frame n, FIRST=n to start it at frame n, FRAMES=name for another frames folder (render.sh's drafts), BLUR=0 for no motion blur, DEVICE=CPU to draw on
@@ -26,6 +27,7 @@ LAST, BLUR, WOOD = env('LAST', 0), env('BLUR', 1), env('WOOD', 110000)  # WOOD: 
 HAZE, HAZE_TOP, MOUNT, SKY_STR, SUN_STR, EXPO = env('HAZE', 2.6e-5), env('HAZE_TOP', 1300.0), env('MOUNT', 1), env('SKY', 1.0), env('SUN', 4.0), env('EXPO', 0.2)
 SECONDS = float(args[2]) if MODE == 'clip' and len(args) > 2 and args[2].replace('.', '').isdigit() else 8.0
 meta = json.load(open(os.path.join(OUT, CIRCUIT + '.json')))
+MOVING = os.path.exists(os.path.join(OUT, CIRCUIT + '_race.json')) and os.environ.get('CARS') != 'still'  # the cars drive (see "the cars in motion")
 G = lambda p: Vector((p[0], -p[2], p[1]))  # a point in the game (y up) to Blender (z up)
 random.seed(7)
 say = lambda *a: print(*a, '| most memory so far', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1048576, 'MB', flush=True)
@@ -404,9 +406,44 @@ cam.data.lens = 26; cam.data.clip_start = 0.5; cam.data.clip_end = 200000
 aim = bpy.data.objects.new('aim', None); scene.collection.objects.link(aim)
 tr = cam.constraints.new('TRACK_TO'); tr.target = aim; tr.track_axis = 'TRACK_NEGATIVE_Z'; tr.up_axis = 'UP_Y'
 ease = lambda t: (lambda e: e * 0.85 + t * 0.15)(t * t * (3 - 2 * t))  # a gentle start, and a slow glide to the stop
+if MOVING:
+    # With the cars racing the film does not come to rest behind a grid: it drops onto the straight and runs along it at
+    # about the cars' own speed, so the group it has caught stays in the picture as it pulls slowly away.
+    cams[3:] = [S - f * 250 + Vector((0, 0, 34)), S - f * 85 + Vector((0, 0, 5.0))]; looks[3:] = [S - f * 60 + Vector((0, 0, 2)), S + f * 140 + Vector((0, 0, 1.5))]
+    ease = lambda t: (lambda e: e * 0.45 + t * 0.55)(t * t * (3 - 2 * t))
 def pose(t, frame=None):
     cam.location = along(cams, ease(t)); aim.location = along(looks, ease(t))
     if frame is not None: cam.keyframe_insert('location', frame=frame); aim.keyframe_insert('location', frame=frame)
+
+# ── the cars in motion: where each one was in a real race in the game (export.mjs), played back ──
+# The race file holds every car 60 times a second. The film's 8 seconds are laid over it so that the fourth car crosses
+# the line RACE_AT seconds into the film (8.15, just after its end: that car and the one behind it come past the camera
+# about a second before the end and are a few car lengths ahead of it at the last frame, the leaders further up the road).
+# CARS=still leaves them parked on the grid.
+RACE = os.path.join(OUT, CIRCUIT + '_race.json'); race = json.load(open(RACE)) if os.path.exists(RACE) and os.environ.get('CARS') != 'still' else None
+car_at = None
+if race:
+    roots = {}
+    for o in world_objs:
+        if o.name.startswith('body'):
+            r = o
+            while r.parent: r = r.parent
+            roots[r.name] = r
+    roots = list(roots.values()); F = race['frames']; n = len(race['cars']); half = race['len'] / 2
+    # which recorded car is which model: each was saved standing on the grid, where the recording starts it
+    who = []
+    for c in race['cars']:
+        p = Vector((c['at'][0], -c['at'][1], 0)); who.append(min(roots, key=lambda r: (Vector((r.matrix_world.translation.x, r.matrix_world.translation.y, 0)) - p).length))
+    crossed = sorted(next((k for k in range(1, len(F)) if F[k - 1][c * 8 + 7] - F[k][c * 8 + 7] > half), 10 ** 9) for c in range(n))  # the frame each car first crosses the line
+    start = (crossed[min(3, n - 1)] / race['fps'] - env('RACE_AT', 8.15)) if crossed[min(3, n - 1)] < 10 ** 9 else 0.0
+    from mathutils import Quaternion
+    def car_at(sec):  # put every car where it was `sec` seconds into the film
+        u = min(max((start + sec) * race['fps'], 0), len(F) - 1.001); k = int(u); u -= k; a, b = F[k], F[k + 1]
+        for c, root in enumerate(who):
+            i = c * 8; p = Vector(a[i:i + 3]).lerp(Vector(b[i:i + 3]), u)
+            q = Quaternion((a[i + 6], a[i + 3], -a[i + 5], a[i + 4])).slerp(Quaternion((b[i + 6], b[i + 3], -b[i + 5], b[i + 4])), u)  # three.js (x, y, z, w), y up -> Blender (w, x, -z, y)
+            root.rotation_mode = 'QUATERNION'; root.location = (p.x, -p.z, p.y); root.rotation_quaternion = q
+    say('RACE', n, 'cars moving; the film starts', round(race['from'] + start, 1), 's into the race; models matched', len(set(r.name for r in who)), 'of', n)
 
 # ── how it is drawn ──
 scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = W, H, 100
@@ -435,10 +472,16 @@ say('READY to draw:', len(bpy.data.meshes), 'meshes,', round(tris / 1e6, 2), 'M 
 if 'save' in args: bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, CIRCUIT + '.blend'))
 if MODE == 'stills':
     for n, t in enumerate([float(v) for v in os.environ['AT'].split(',')] if os.environ.get('AT') else [0.0, 0.3, 0.6, 0.85, 1.0]):
-        pose(t); scene.render.filepath = os.path.join(OUT, f'{CIRCUIT}_still_{n}.jpg'); bpy.ops.render.render(write_still=True); say('STILL', n)
+        pose(t)
+        if car_at: car_at(t * SECONDS)  # the cars as they are at that moment of the film (the camera eases, the clock does not)
+        scene.render.filepath = os.path.join(OUT, f'{CIRCUIT}_still_{n}.jpg'); bpy.ops.render.render(write_still=True); say('STILL', n)
 else:
     frames = round(SECONDS * FPS); scene.render.fps = FPS; scene.frame_start, scene.frame_end = max(1, env('FIRST', 1)), min(frames, LAST or frames)
-    for k in range(frames): pose(k / (frames - 1), k + 1)
+    for k in range(frames):
+        pose(k / (frames - 1), k + 1)
+        if car_at:
+            car_at(k / FPS)
+            for r in who: r.keyframe_insert('location', frame=k + 1); r.keyframe_insert('rotation_quaternion', frame=k + 1)
     scene.render.use_motion_blur = bool(BLUR); scene.render.motion_blur_shutter = 0.2 * FPS / 24  # the same blur in real time at any frame rate (a draft has half the frames)
     scene.render.use_overwrite = False  # run again after a stop and it carries on from the last finished frame
     scene.render.filepath = os.path.join(OUT, CIRCUIT + '_' + os.environ.get('FRAMES', 'frames'), 'f'); bpy.ops.render.render(animation=True)

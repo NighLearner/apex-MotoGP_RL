@@ -1,16 +1,20 @@
 // Saves a circuit's whole world, as the game builds it, to a file Blender can open (out/<circuit>.glb), with the facts
 // the film needs beside it (out/<circuit>.json: the lap's middle line, the sun's direction, every tree).
+// Then the race is run (the game's own cars, the player's on Auto drive) and where every car is, 60 times a second from
+// FROM to TO seconds after the lights (default 55 to 140: the end of the first lap), is saved to out/<circuit>_race.json,
+// for the film's moving cars.
 //   node tools/flyover/export.mjs [circuit]        needs the dev server on port 5391
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { writeFileSync, mkdirSync, rmSync, createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';
+const RACE = process.env.GRID !== '0' && process.env.RACE !== '0', WANT = RACE ? 3 : 2; // RACE=0: the world and the cars on the grid only
 const circuit = process.argv[2] || 'monza', OUT = new URL('./out/', import.meta.url).pathname, PORT = 9641, TAKE = 9642, BASE = process.env.BASE || 'http://localhost:5391/';
 mkdirSync(OUT, { recursive: true });
 // the page sends the two files here
 let got = 0; const done = new Promise(res => createServer((req, r) => {
   r.setHeader('Access-Control-Allow-Origin', '*'); if (req.method !== 'POST') { r.end(); return; }
-  const f = createWriteStream(OUT + circuit + (req.url.includes('json') ? '.json' : '.glb')); req.pipe(f); f.on('finish', () => { r.end('ok'); if (++got === 2) res(); });
+  const f = createWriteStream(OUT + circuit + (req.url.includes('race') ? '_race.json' : req.url.includes('json') ? '.json' : '.glb')); req.pipe(f); f.on('finish', () => { r.end('ok'); if (++got === WANT) res(); });
 }).listen(TAKE));
 const prof = `${tmpdir()}/apex-flyover-export`; rmSync(prof, { recursive: true, force: true });
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--use-angle=metal', '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
@@ -51,4 +55,14 @@ console.log(await ev(`(async () => {
   await fetch('http://127.0.0.1:${TAKE}/glb', { method: 'POST', body: glb }); await fetch('http://127.0.0.1:${TAKE}/json', { method: 'POST', body: JSON.stringify(meta) });
   return 'sent: ' + (glb.byteLength / 1e6).toFixed(0) + ' MB, ' + cars.length + ' cars on the grid, ' + trees.length + ' trees, ' + hid + ' things left out, ' + line.length + ' points of the lap';
 })()`));
+if (RACE) {
+  const FROM = +(process.env.FROM || 55), TO = +(process.env.TO || 140);
+  await ev(`(() => { const S = __apx.S; window.__cars = [{ view: __apx.view, car: S.car }, ...S.rivals.list.map(r => ({ view: r.view, car: r.car }))]; window.__rec = { fps: 60, from: ${FROM}, len: S.T.len, cars: __cars.map(c => ({ at: [+c.view.root.position.x.toFixed(2), +c.view.root.position.z.toFixed(2)] })), frames: [] }; __apx.auto(true); __apx.startGrid(); return 1; })()`);
+  for (let k = 0; k < 80 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');
+  // each car on each frame: where it is, how it is turned (as three.js has it, y up), and how far round the lap
+  const step = `(n, keep) => { for (let i = 0; i < n; i++) { __apx.frames(1); if (keep) __rec.frames.push(__cars.flatMap(c => { const p = c.view.root.position, q = c.view.root.quaternion; return [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +q.x.toFixed(5), +q.y.toFixed(5), +q.z.toFixed(5), +q.w.toFixed(5), +c.car.s.toFixed(1)]; })); } return __rec.frames.length; }`;
+  for (let t = 0; t < FROM; t += 2) await ev(`(${step})(120, false)`);
+  for (let t = FROM; t < TO; t += 2) await ev(`(${step})(120, true)`);
+  console.log(await ev(`(async () => { await fetch('http://127.0.0.1:${TAKE}/race', { method: 'POST', body: JSON.stringify(__rec) }); return 'race: ' + __rec.frames.length + ' frames of ' + __rec.cars.length + ' cars, from ' + __rec.from + ' s; state ' + __apx.state; })()`));
+}
 await done; ws.close(); chrome.kill(); process.exit(0);
