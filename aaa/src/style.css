@@ -294,3 +294,12 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #watchBar span{margin-right:9px;font-size:14px;color:var(--dim)}#watchBar b{font-size:21px;font-weight:800}#watchBar em{display:block;margin-top:2px;font-style:normal;font-size:13px;color:var(--dim)}
 #raceClock{position:absolute;left:50%;top:30px;transform:translateX(-50%);padding:7px 14px;background:var(--yellow);color:#111;font-size:16px;font-weight:800;text-shadow:none}
 #resultsClock{margin:-8px 0 12px;font-size:16px;font-weight:800;color:var(--yellow)}#resultsClock:empty{display:none}
+
+/* the award ceremony: a tag and the circuit's name top left, and a card under each driver's close-up */
+#podiumTag{position:absolute}
+#podiumPlace{position:absolute;left:5vw;top:calc(8vh + 44px);margin:0;font-size:17px;font-weight:600;color:var(--dim);text-shadow:0 1px 8px rgba(0,0,0,.6)}
+#podiumCard{position:absolute;left:5vw;bottom:13vh;display:flex;align-items:center;gap:18px;padding:12px 26px 12px 0;background:linear-gradient(90deg,rgba(10,11,18,.96),rgba(10,11,18,.88));border-left:6px solid var(--red);animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+#podiumN{min-width:92px;text-align:center;font-size:clamp(64px,7vw,104px);font-weight:900;font-stretch:112%;line-height:.9}
+#podiumName{display:block;font-size:clamp(28px,3.4vw,54px);font-weight:900;font-style:italic;font-stretch:108%;line-height:1;text-transform:uppercase}
+#podiumCard span{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:18px;font-weight:700}
+#podiumCard u{width:5px;height:18px;text-decoration:none}#podiumCard em{font-style:normal}#podiumTime{color:var(--dim)}#podiumTime:empty{display:none}

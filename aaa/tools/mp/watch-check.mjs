@@ -1,5 +1,6 @@
 // The end of a room's race from one real copy of the game (hidden Chrome) with two scripted players beside it:
-// the finish shot, watching the cars still racing, retiring from the pause menu, the clock, "did not finish", the result.
+// the finish shot, watching the cars still racing, retiring from the pause menu, the clock, "did not finish", the award
+// ceremony, the result.
 //   node tools/mp/watch-check.mjs [folder for pictures]      needs the dev server on port 5391; takes about 2 minutes
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -49,6 +50,8 @@ await until(`__apx.mp.players.length === 3`, 20, 'three players'); await sleep(1
 const start = async () => { bob.got.length = cy.got.length = 0; bob.stop(); cy.stop(); await ev(`document.getElementById('mpStart').click(); 1`); await until(`__apx.state === 'drive'`, 90, 'the lights'); bob.go(400); cy.go(250); await sleep(1500); };
 const disp = id => ev(`getComputedStyle(document.getElementById('${id}')).display`);
 const rows = () => ev(`[...document.querySelectorAll('#resultsTable tr')].slice(1).map(r => r.innerText.replace(/\\s+/g, ' '))`);
+// when a room's race is over the award ceremony plays first: how many stand on the podium, a picture, then Enter to skip to the result
+const ceremony = async (n, pic) => { const ok = await until(`__apx.state === 'podium'`, 8, 'the ceremony'); check(`the ceremony plays, with ${n} on the podium`, ok && await ev(`__apx.podium.top.length`) === n, await ev(`__apx.state`)); await sleep(2600); await shot(pic); await ev(`__apx.press('Enter'); 1`); await sleep(400); };
 const camTo = name => ev(`(() => { const r = [...__apx.mp.remotes.values()].find(r => r.name === '${name}'), p = __apx.camera.position; return r ? Math.hypot(p.x - r.car.x, p.z - r.car.z) : -1; })()`);
 
 // ── race 1: the game finishes first, watches, and the others end the race ──
@@ -79,7 +82,7 @@ check('the race keeps running behind the result', t2 - t1 > 0.7, [t1, t2]);
 await shot('room-result-live');
 await ev(`document.querySelector('[data-result=watch]').click(); 1`); await sleep(400);
 check('Watch the race goes back to the cars', await ev(`__apx.state === 'drive'`) && await disp('watchBar') === 'block', await ev('__apx.state'));
-bob.send({ t: 'finish', time: 250.5 }); await sleep(900);
+bob.send({ t: 'finish', time: 250.5 }); await sleep(900); await ceremony(2, 'room-podium-two');
 R = await rows();
 check('Bob finishes: the race is over and the result is final', await ev(`__apx.state === 'results' && __apx.mp.over === true`) && /Player|\(you\)/.test(R[0] || '') && R.some(r => /Bob.*\+\d/.test(r)) && R.some(r => /Cy.*Retired/.test(r)), R);
 check('no Watch button and no clock once it is over', await ev(`document.querySelector('[data-result=watch]').classList.contains('hidden') && document.getElementById('resultsClock').textContent === ''`), await ev(`document.getElementById('resultsClock').textContent`));
@@ -97,7 +100,7 @@ check('the game is watching the leader straight away, with no finish card', awai
 await ev(`__apx.press('Escape'); 1`); await sleep(300);
 check('once retired, the pause menu no longer offers it', await ev(`document.getElementById('pauseRetire').classList.contains('hidden')`), 0);
 await ev(`document.querySelector('[data-pause=resume]').click(); 1`); await sleep(300);
-bob.send({ t: 'finish', time: 200 }); cy.send({ t: 'finish', time: 204.25 }); await sleep(900);
+bob.send({ t: 'finish', time: 200 }); cy.send({ t: 'finish', time: 204.25 }); await sleep(900); await ceremony(2, 'room-podium-others');
 R = await rows();
 check('when the others finish, the result says the game retired', await ev(`__apx.state === 'results'`) && /retired/i.test(await ev(`document.getElementById('resultsLine').textContent`) || '') && /Bob.*3:20\.000/.test(R[0] || '') && /Cy.*\+4\.250/.test(R[1] || '') && /you.*Retired/.test(R[2] || ''), [await ev(`document.getElementById('resultsLine').textContent`), R]);
 await ev(`document.querySelector('[data-result=room]').click(); 1`); await sleep(800);
@@ -108,7 +111,7 @@ check('a new race starts clean: own car back, dials back', await ev(`!__apx.afte
 bob.send({ t: 'finish', time: 190 }); cy.send({ t: 'retire' }); cy.stop(); await sleep(1500);
 check('while still driving, the game shows the clock', /^Race ends in 0:4\d$/.test(await ev(`document.getElementById('raceClock').textContent`) || '') && await ev(`__apx.state === 'drive' && !__apx.after`), await ev(`document.getElementById('raceClock').textContent`));
 await shot('room-clock-driving');
-console.log('     (waiting for the 45 s clock)'); await sleep(44500);
+console.log('     (waiting for the 45 s clock)'); await sleep(44500); await ceremony(1, 'room-podium-one');
 R = await rows();
 check('the clock runs out: the game did not finish', await ev(`__apx.state === 'results' && __apx.after.why === 'dnf'`) && /did not finish/i.test(await ev(`document.getElementById('resultsLine').textContent`) || '') && R.some(r => /you.*Did not finish/.test(r)) && /Bob.*3:10\.000/.test(R[0] || ''), [await ev('__apx.state'), R]);
 await shot('room-result-dnf');

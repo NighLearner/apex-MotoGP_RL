@@ -20,7 +20,7 @@ const shot = async name => { if (!OUT) return; const r = await cmd('Page.capture
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
 await cmd('Runtime.enable'); await cmd('Page.enable');
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor' });
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nopodium' }); // nopodium: without the award ceremony, which has its own check (podium-check.mjs)
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 await ev(`document.getElementById('titleGo').click(); document.querySelector('#menuList [data-go=single]').click(); 1`); await sleep(400);
 await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.state === 'setup'`, 20, 'the set-up screen');
