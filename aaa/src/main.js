@@ -147,7 +147,7 @@ async function openSession(c) {
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
-  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) };
+  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) }; applySens();
   c.lengthKm = c.lengthKm || T.len / 1000;
   toGrid(); $('miniPath').setAttribute('d', S.map.d); $('miniEdge').setAttribute('d', S.map.d); setMap();
 }
@@ -247,25 +247,42 @@ async function onGoogle(credential) {
     if (signedIn) { await account.link(credential); openAccount(); return; }
     const r = await account.google(credential);
     if (r.needHandle) { gCred = credential; openAccount(); $('handleMsg').textContent = 'Google sign-in worked. Now choose a handle and press Claim handle.'; }
-    else { sendOldLaps(); openAccount(); menuPlayer(); }
+    else { sendOldLaps(); prefsSync(); openAccount(); menuPlayer(); }
   } catch (e) { $(signedIn ? 'linkMsg' : 'handleMsg').textContent = e.message; }
 }
 // laps set before the handle was claimed go on the board too
 const sendOldLaps = () => { for (const c of circuits) { const t = bestLap(c.id); if (t) account.lap(c.id, carId, t); } };
 $('handleGo').onclick = async () => {
   const name = $('handleIn').value.trim();
-  try { const r = gCred ? await account.google(gCred, name) : await account.claim(name); stat('handle', { why: gCred ? 'google' : 'code' }); sendOldLaps(); openAccount(r.code); }
+  try { const r = gCred ? await account.google(gCred, name) : await account.claim(name); stat('handle', { why: gCred ? 'google' : 'code' }); sendOldLaps(); prefsSync(); openAccount(r.code); }
   catch (e) { if (gCred && /Google/.test(e.message)) { gCred = null; openAccount(); } $('handleMsg').textContent = e.message; } // Google's confirmation lasts an hour: after that, press its button again
 };
-$('codeGo').onclick = async () => { try { await account.signIn($('handleIn').value.trim(), $('codeIn').value.trim()); sendOldLaps(); openAccount(); } catch (e) { $('handleMsg').textContent = e.message; } };
+$('codeGo').onclick = async () => { try { await account.signIn($('handleIn').value.trim(), $('codeIn').value.trim()); sendOldLaps(); prefsSync(); openAccount(); } catch (e) { $('handleMsg').textContent = e.message; } };
 $('accDone').onclick = () => show('menu');
 $('accLeave').onclick = () => { account.signOut(); openAccount(); };
 
 // single player: circuit and options
 const STEER_HELP = ['Off', 'Light', 'Follows the line'];
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1] }; // an AI level's name, and its share of the rivals' full pace
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true), brakeHelp: settings.get('brakeHelp', true), steer: [0, 1, 2].includes(settings.get('steer', 1)) ? settings.get('steer', 1) : 1, level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal' };
+const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true), brakeHelp: settings.get('brakeHelp', true), steer: [0, 1, 2].includes(settings.get('steer', 1)) ? settings.get('steer', 1) : 1, level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
+  keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10];
+// Steering sensitivity, five steps each, the middle one being TORCS's own setting. Keys: how fast the wheel turns while a
+// key is held (times the stock rate: centre to full lock in 1.6, 1.15, 0.8, 0.57 and 0.4 s). Stick: the power its travel
+// is raised to (half stick asks for 21, 28, 37, 45 and 53% of full lock; full stick stays between 91 and 96%).
+const KEY_SENS = [['Very slow', 0.5], ['Slow', 0.7], ['Normal', 1], ['Fast', 1.4], ['Very fast', 2]], STICK_SENS = [['Very gentle', 2], ['Gentle', 1.6], ['Normal', 1.25], ['Sharp', 1], ['Very sharp', 0.8]];
+const applySens = () => { if (S && S.tc) S.tc.setSens(KEY_SENS[opts.keySens][1], STICK_SENS[opts.stickSens][1]); };
+// The two sensitivities follow the player's handle: saved with it when changed, and fetched by a browser that signs in.
+// Of this browser's and the handle's, the one changed last wins.
+let prefsT = 0;
+const prefsNow = () => ({ keySens: opts.keySens, stickSens: opts.stickSens, at: settings.get('prefsAt', 0) });
+function setSens(k) { opts[k] = (opts[k] + 1) % 5; settings.set(k, opts[k]); settings.set('prefsAt', Date.now()); applySens(); clearTimeout(prefsT); prefsT = setTimeout(() => account.prefs(prefsNow()), 1200); }
+async function prefsSync() {
+  const r = await account.prefs(); if (!r) return;
+  const p = r.prefs, mine = settings.get('prefsAt', 0), good = v => [0, 1, 2, 3, 4].includes(v);
+  if (p && p.at > mine && good(p.keySens) && good(p.stickSens)) { opts.keySens = p.keySens; opts.stickSens = p.stickSens; settings.set('keySens', p.keySens); settings.set('stickSens', p.stickSens); settings.set('prefsAt', p.at); applySens(); optText(); }
+  else if (mine > ((p && p.at) || 0)) account.prefs(prefsNow());
+}
 const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
 let carId = TEAMS.includes(Q.get('car') || settings.get('car', 'ferrari')) ? (Q.get('car') || settings.get('car', 'ferrari')) : 'ferrari';
@@ -350,7 +367,9 @@ const ICON = { // drawn on a 24 x 24 grid
   camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3z"/>',
   map: '<path d="M6 20c-3-4 1-8 5-8s6-2 5-5-5-3-7-1"/><circle cx="6" cy="20" r="1.500"/><circle cx="9" cy="6" r="1.500"/>',
   sound: '<path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M18.800 6.500a7.500 7.500 0 0 1 0 11"/>',
-  contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>'
+  contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>',
+  keySens: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/>',
+  stickSens: '<circle cx="12" cy="6" r="3"/><path d="M12 9v7M5 20a7 4 0 0 1 14 0z"/>'
 };
 const TILES = {
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
@@ -365,6 +384,8 @@ const TILES = {
   camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
   map: { name: 'Track map', value: () => MAPS[mapKind], help: 'The mini-map shows the road close round your car; the full map shows the whole lap. N changes it while driving.', go: () => nextMap() },
   sound: { name: 'Sound', value: () => soundOn ? 'On' : 'Off', help: 'Engine sound and the start beeps.', go: () => toggleSound() },
+  keySens: { name: 'Keyboard steering', value: () => KEY_SENS[opts.keySens][0], help: 'How fast the wheel turns while you hold a steering key. Slower is calmer; faster reacts sooner.', go: () => setSens('keySens') },
+  stickSens: { name: 'Stick steering', value: () => STICK_SENS[opts.stickSens][0], help: 'How much the car turns for a small push of the stick. Gentle is steadier on the straights; sharp turns in sooner.', go: () => setSens('stickSens') },
   contact: { name: 'Contact between cars', value: () => opts.contact ? 'On' : 'Off', help: 'On: cars bump and push each other. Off: they pass through each other. There is no damage either way.', go: () => flip('contact') }
 };
 function drawTiles(holder, ids) {
@@ -377,7 +398,7 @@ const optText = () => {
   $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['team', 'rivals', 'level', 'laps', 'brakeHelp', 'steer', 'line', 'ghost', 'auto', 'camera', 'map', 'contact']);
-drawTiles($('settingsTiles'), ['brakeHelp', 'steer', 'level', 'contact', 'line', 'camera', 'map', 'sound']);
+drawTiles($('settingsTiles'), ['brakeHelp', 'steer', 'keySens', 'stickSens', 'level', 'contact', 'line', 'camera', 'map', 'sound']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -1079,7 +1100,7 @@ await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);
 await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits[0]);
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
-show('title'); loader.close();
+show('title'); loader.close(); prefsSync();
 stat('loaded', { time: Math.round(performance.now()) / 1000 });
 presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined }));
 // opened from an invite link (/?room=ABCD): straight into that room

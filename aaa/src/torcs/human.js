@@ -960,5 +960,24 @@ export function createHuman(prefs = {})
 		}
 	}
 
-	return { initTrack, newRace, drive, HCtx };
+	/*
+	 * Not in TORCS, where "steer sensitivity" is read once from preferences.xml:
+	 * the game's settings screen changes it while driving. keys multiplies how
+	 * fast a held key turns the wheel (1 = the stock 0.8 s from centre to full
+	 * lock). stick is the power the stick's travel is raised to (stock 1.25;
+	 * lower turns more for a small push; full stick is full lock at any value).
+	 */
+	function setSteerSens(keys, stick)
+	{
+		for (const i of [CMD_LEFTSTEER, CMD_RIGHTSTEER]) {
+			const k = HCtx.CmdControl[i], a = cmdAxis[i];
+			if (k !== a) {
+				if (k.sens0 === undefined) k.sens0 = k.sens;
+				k.sens = k.sens0 * keys;
+			}
+			a.sens = stick;
+		}
+	}
+
+	return { initTrack, newRace, drive, setSteerSens, HCtx };
 }

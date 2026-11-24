@@ -16,6 +16,9 @@ const hash = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncode
 const newKey = () => hex(crypto.getRandomValues(new Uint8Array(24)));
 const newCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(10)); let s = ''; for (let i = 0; i < 10; i++) s += A[b[i] % A.length] + (i === 4 ? '-' : ''); return s; };
 const roomCode = () => { const b = crypto.getRandomValues(new Uint8Array(4)); let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[b[i] % LETTERS.length]; return c; };
+// a player's saved settings: up to 16 short names, each a number, yes/no or a short word; anything else is refused
+const cleanPrefs = p => { if (!p || typeof p !== 'object' || Array.isArray(p)) return null; const k = Object.keys(p); if (k.length > 16) return null; const out = {};
+  for (const n of k) { const v = p[n]; if (!/^[A-Za-z]{1,16}$/.test(n) || !(typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 16))) return null; out[n] = v; } return out; };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 export class Board extends DurableObject {
@@ -23,6 +26,7 @@ export class Board extends DurableObject {
     super(ctx, env); this.sql = ctx.storage.sql; this.recent = new Map();
     this.sql.exec('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, handle TEXT NOT NULL, keys TEXT NOT NULL, code TEXT, google TEXT, at TEXT NOT NULL)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS users_google ON users (google)');
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN prefs TEXT'); } catch { /* the column is there already */ }
     this.sql.exec('CREATE TABLE IF NOT EXISTS laps (circuit TEXT NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (circuit, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS laps_time ON laps (circuit, time)');
     const id = env.GOOGLE_CLIENT_ID || '', keysUrl = env.GOOGLE_KEYS_URL; // GOOGLE_KEYS_URL: tests only, a stand-in for Google's keys
@@ -80,6 +84,12 @@ export class Board extends DurableObject {
       if (path === '/login') {
         if (!u || !u.code || u.code !== await hash(String(b.code || '').trim().toUpperCase())) return json(403, { error: 'That handle and code do not match.' });
         return json(200, { handle: u.handle, key: await this.key(u), linked: !!u.google });
+      }
+      if (path === '/prefs') { // the player's control settings, kept with the handle so they follow it to another device; no `prefs` = read them
+        if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
+        if (b.prefs === undefined || b.prefs === null) return json(200, { prefs: u.prefs ? JSON.parse(u.prefs) : null });
+        const p = cleanPrefs(b.prefs); if (!p) return json(400, { error: 'Those settings could not be read.' });
+        this.sql.exec('UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify(p), id); return json(200, { prefs: p });
       }
       if (path === '/lap') {
         if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });

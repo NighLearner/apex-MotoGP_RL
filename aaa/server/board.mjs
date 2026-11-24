@@ -24,6 +24,9 @@ const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const code = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.randomBytes(10); let s = ''; for (let i = 0; i < 10; i++) s += A[b[i] % A.length] + (i === 4 ? '-' : ''); return s; };
 
+// a player's saved settings: up to 16 short names, each a number, yes/no or a short word; anything else is refused
+const cleanPrefs = p => { if (!p || typeof p !== 'object' || Array.isArray(p)) return null; const k = Object.keys(p); if (k.length > 16) return null; const out = {};
+  for (const n of k) { const v = p[n]; if (!/^[A-Za-z]{1,16}$/.test(n) || !(typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 16))) return null; out[n] = v; } return out; };
 // google = { clientId, check } or nothing: check(credential) resolves to the Google account number or throws
 export function makeBoard(file, google) {
   let db = { users: {}, laps: {} };
@@ -78,6 +81,12 @@ export function makeBoard(file, google) {
         if (!u || u.code !== hash(String(b.code || '').trim().toUpperCase())) return send(res, 403, { error: 'That handle and code do not match.' });
         const key = crypto.randomBytes(24).toString('hex'); u.keys = [...u.keys, hash(key)].slice(-MAX_KEYS); save();
         return send(res, 200, { handle: u.handle, key, linked: !!u.google });
+      }
+      if (url.pathname === '/prefs') { // the player's control settings, kept with the handle; no `prefs` = read them
+        if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });
+        if (b.prefs === undefined || b.prefs === null) return send(res, 200, { prefs: u.prefs || null });
+        const p = cleanPrefs(b.prefs); if (!p) return send(res, 400, { error: 'Those settings could not be read.' });
+        u.prefs = p; save(); return send(res, 200, { prefs: p });
       }
       if (url.pathname === '/lap') {
         if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });

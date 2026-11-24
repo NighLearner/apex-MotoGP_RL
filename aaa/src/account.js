@@ -26,6 +26,9 @@ export const account = {
   signOut() { try { localStorage.removeItem(SLOT); } catch { /* nothing kept */ } held = null; },
   // send a lap; resolves to { place, of, best } or null when not signed in or the board cannot be reached
   async lap(circuit, team, time) { const a = this.me; if (!a) return null; try { return await call('lap', { handle: a.handle, key: a.key, circuit, team, time }); } catch { return null; } },
+  // the player's control settings, kept with the handle: prefs(p) saves them, prefs() fetches them; { prefs } (null when
+  // none are saved yet), or null when not signed in or the server cannot be reached
+  async prefs(p) { const a = this.me; if (!a) return null; try { return await call('prefs', { handle: a.handle, key: a.key, prefs: p }); } catch { return null; } },
   // the fastest laps on a circuit: { laps: [{ handle, team, time, at }], of }
   board: circuit => call('board?circuit=' + encodeURIComponent(circuit))
 };

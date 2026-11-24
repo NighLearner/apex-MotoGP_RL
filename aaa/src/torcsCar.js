@@ -46,12 +46,18 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     if (g.collision & SEM_COLLISION_XYSCENE) car.hit = Math.max(car.hit, Math.min(1, 2 * Math.hypot(g.DynGCg.vel.x - pvx, g.DynGCg.vel.y - pvy) / 12));
   }
 
+  // How quickly the steering answers the player (the settings screen): keys = how fast a held key turns the wheel, times
+  // TORCS's own rate; stick = the power the stick's travel is raised to. Only what the player's hands ask for changes.
+  let sens = null;
+  function setSens(keys, stick) { sens = { keys, stick }; if (human) human.setSteerSens(keys, stick); }
+
   // skillLevel 0 = "rookie", the player setting TORCS ships with (human.xml): tyres keep more grip while sliding
   function place(s, d = 0, turned = 0, speed = 0) { // turned = radians to the left of the track's direction; speed = m/s along the car, for tests
     const i = Math.round(s / T.ds) % T.N;
     ground.reset();
     sim = createSim(xml, ground, { skillLevel: 0, ...simOptions, x: T.z[i] + T.nz[i] * d, y: T.x[i] + T.nx[i] * d, yaw: T.th[i] + turned, speed });
     human = createHuman(humanPrefs);
+    if (sens) human.setSteerSens(sens.keys, sens.stick);
     human.newRace(sim.car, GfParmGetStr(sim.carHandle, 'Drivetrain', 'type', 'RWD'));
     if (!speed) for (let k = 0; k < 500; k++) sim.step({ brakeCmd: 1, accelCmd: 0, steer: 0, gear: 0 }); // let it settle on its springs with the brakes on, as TORCS does before a start
     const P = sim.simu.DynGCg.pos;
@@ -154,5 +160,5 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     return out;
   }
 
-  return { H: DT, car, place, step, autoInput, get sim() { return sim; }, get human() { return human; } };
+  return { H: DT, car, place, step, autoInput, setSens, get sim() { return sim; }, get human() { return human; } };
 }
