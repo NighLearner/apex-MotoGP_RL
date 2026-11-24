@@ -24,14 +24,23 @@ const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression:
 await cmd('Runtime.enable');
 await cmd('Page.navigate', { url: BASE + `?mute&nostats&notutor&all&circuit=${circuit}&pr=1` });
 for (let i = 0; i < 900; i++) { if (await ev(`!!(window.__apx && window.__apx.state === 'title')`)) break; await sleep(200); }
+if (process.env.GRID !== '0') {  // start a race, so the film has the game's own cars standing on the grid (GRID=0: an empty road)
+  await ev(`document.getElementById('titleGo').click(); document.querySelector('#menuList [data-go=single]').click(); 1`); await sleep(400);
+  await ev(`document.getElementById('toSetup').click(); 1`); for (let i = 0; i < 100; i++) { if (await ev(`__apx.state === 'setup'`)) break; await sleep(200); }
+  await ev(`document.getElementById('startRace').click(); 1`);
+  for (let i = 0; i < 900; i++) { if (await ev(`__apx.state === 'intro' || __apx.state === 'grid'`)) break; await sleep(200); }
+  await sleep(1500);
+}
 console.log(await ev(`(async () => {
   const { GLTFExporter } = await import('/node_modules/three/examples/jsm/exporters/GLTFExporter.js');
   const A = __apx, S = A.S, T = S.T, scene = S.world.scene; A.renderer.setAnimationLoop(null);
-  // not for the film: the cars, the driving line, smoke and sparks, the lamps; and the flat tree pictures, which Blender replaces with whole trees
-  const trees = []; let hid = 0;
+  // not for the film: the driving line, the lamps, the cars' painted shadows (and the cars themselves when no race was started); and the flat tree pictures, which Blender replaces with whole trees
+  const trees = [], cars = []; let hid = 0;
   for (const o of scene.children) {
     let car = false; o.traverse(q => { if (/^(body|wheel_|ground-shade|driver)/.test(q.name)) car = true; });
-    if (car || o.isLight || o === S.lineView.mesh || ['trees', 'tree-shade'].includes(o.name)) { o.visible = false; hid++; }
+    const racing = A.state !== 'title';
+    if (car && racing) { cars.push(o.name || 'car'); o.traverse(q => { if (q.name === 'ground-shade') q.visible = false; }); }
+    if ((car && !racing) || o.isLight || o === S.lineView.mesh || ['trees', 'tree-shade'].includes(o.name)) { o.visible = false; hid++; }
     if (o.name === 'trees') { const p = o.geometry.attributes.position, u = o.geometry.attributes.uv;
       for (let k = 0; k < p.count; k += 8) { const x0 = p.getX(k), z0 = p.getZ(k), x1 = p.getX(k + 1), z1 = p.getZ(k + 1), tile = Math.round(u.getX(k) * 4) + 4 * Math.round((1 - u.getY(k)) * 4 - 1);
         trees.push([+((x0 + x1) / 2).toFixed(2), +p.getY(k).toFixed(2), +((z0 + z1) / 2).toFixed(2), +(p.getY(k + 3) - p.getY(k)).toFixed(2), +Math.hypot(x1 - x0, z1 - z0).toFixed(2), tile >> 1, +Math.atan2(z1 - z0, x1 - x0).toFixed(3)]); } }
@@ -40,6 +49,6 @@ console.log(await ev(`(async () => {
   const line = []; for (let i = 0; i < T.N; i += 4) line.push([+T.x[i].toFixed(2), +T.y[i].toFixed(2), +T.z[i].toFixed(2)]);
   const d = S.world.sunDir, meta = { circuit: S.c.id, name: S.c.fullName || S.c.name, len: T.len, halfW: T.halfW, sun: [d.x, d.y, d.z], line, pit: T.pit ? { side: T.pit.side, from: T.pit.from / 4 | 0, count: T.pit.count / 4 | 0 } : null, kinds: ['fir_sapling_medium', 'island_tree_01', 'island_tree_02', 'island_tree_03', 'jacaranda_tree', 'searsia_lucida', 'tree_small_02'], trees };
   await fetch('http://127.0.0.1:${TAKE}/glb', { method: 'POST', body: glb }); await fetch('http://127.0.0.1:${TAKE}/json', { method: 'POST', body: JSON.stringify(meta) });
-  return 'sent: ' + (glb.byteLength / 1e6).toFixed(0) + ' MB, ' + trees.length + ' trees, ' + hid + ' things left out, ' + line.length + ' points of the lap';
+  return 'sent: ' + (glb.byteLength / 1e6).toFixed(0) + ' MB, ' + cars.length + ' cars on the grid, ' + trees.length + ' trees, ' + hid + ' things left out, ' + line.length + ' points of the lap';
 })()`));
 await done; ws.close(); chrome.kill(); process.exit(0);

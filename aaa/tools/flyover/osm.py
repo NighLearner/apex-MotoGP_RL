@@ -1,5 +1,5 @@
 """What really stands round a circuit, from OpenStreetMap (ODbL, (c) OpenStreetMap contributors): buildings with their
-heights, woods, water and roads, within `pad` metres of the lap, turned into the game's own metres (x east, z south,
+heights, woods, water, roads, railways and how the land is used (fields, housing, industry, parks), within `pad` metres of the lap, turned into the game's own metres (x east, z south,
 the same frame as public/circuits/<id>.json).   python3 osm.py <circuit> [pad]   ->  out/<circuit>_osm.json"""
 import json, math, os, sys, time, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
@@ -13,18 +13,20 @@ xs = [p[0] for p in c['pts']]; zs = [p[1] for p in c['pts']]
 west, east = lon_s + (min(xs) - pad - x0) / mx, lon_s + (max(xs) + pad - x0) / mx
 north, south = lat_s - (min(zs) - pad - z0) / my, lat_s - (max(zs) + pad - z0) / my
 box = f'{south:.5f},{west:.5f},{north:.5f},{east:.5f}'
-raw = os.path.join(OUT, cid + '_osm_raw.json')
+raw = os.path.join(OUT, f'{cid}_osm_raw_{int(pad)}.json')
 if not os.path.exists(raw) or os.path.getsize(raw) < 1000:
-    q = f'''[out:json][timeout:150];(
+    q = f'''[out:json][timeout:300][maxsize:1073741824];(
       way["building"]({box}); relation["building"]({box});
       way["natural"="wood"]({box}); relation["natural"="wood"]({box}); way["landuse"="forest"]({box}); relation["landuse"="forest"]({box});
       way["natural"="water"]({box}); relation["natural"="water"]({box}); way["natural"="coastline"]({box});
       way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified)$"]({box});
+      way["landuse"~"^(farmland|meadow|grass|residential|industrial|commercial|retail|orchard|cemetery|railway)$"]({box}); relation["landuse"~"^(farmland|meadow|grass|residential|industrial|commercial|retail)$"]({box});
+      way["leisure"~"^(pitch|park|golf_course|sports_centre)$"]({box}); way["railway"="rail"]({box});
     );out geom;'''
     for k in range(4):
         try:
             req = urllib.request.Request('https://overpass-api.de/api/interpreter', data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'circuit-fetch/1.0'})
-            body = urllib.request.urlopen(req, timeout=200).read(); json.loads(body); open(raw, 'wb').write(body); break
+            body = urllib.request.urlopen(req, timeout=330).read(); json.loads(body); open(raw, 'wb').write(body); break
         except Exception as e:
             print('retry after', e); time.sleep(8 + 10 * k)
 els = json.load(open(raw))['elements']
@@ -39,7 +41,7 @@ def height(t):
     except Exception: pass
     kind = t.get('building', 'yes')
     return {'house': 7, 'detached': 7, 'residential': 10, 'apartments': 16, 'industrial': 9, 'warehouse': 9, 'retail': 7, 'commercial': 12, 'church': 18, 'garage': 3, 'garages': 3, 'shed': 3, 'roof': 5, 'grandstand': 12, 'stadium': 14, 'hotel': 20, 'office': 18}.get(kind, 0)
-out = {'circuit': cid, 'pad': pad, 'credit': '(c) OpenStreetMap contributors, ODbL 1.0', 'buildings': [], 'woods': [], 'water': [], 'coast': [], 'roads': []}
+out = {'circuit': cid, 'pad': pad, 'credit': '(c) OpenStreetMap contributors, ODbL 1.0', 'buildings': [], 'woods': [], 'water': [], 'coast': [], 'roads': [], 'land': []}
 for e in els:
     t = e.get('tags', {})
     for r in rings(e):
@@ -50,6 +52,9 @@ for e in els:
         elif t.get('natural') == 'water':
             if len(r) >= 4: out['water'].append(r)
         elif t.get('natural') == 'coastline': out['coast'].append(r)
+        elif t.get('railway') == 'rail': out['roads'].append({'p': r, 'k': 'rail', 'w': 4.5})
+        elif t.get('landuse') or t.get('leisure'):
+            if len(r) >= 4: out['land'].append({'p': r, 'k': t.get('landuse') or t.get('leisure')})
         elif 'highway' in t: out['roads'].append({'p': r, 'k': t['highway'], 'w': {'motorway': 14, 'trunk': 12, 'primary': 9, 'secondary': 8, 'tertiary': 7}.get(t['highway'], 5.5)})
 json.dump(out, open(os.path.join(OUT, cid + '_osm.json'), 'w'), separators=(',', ':'))
 known = sum(1 for b in out['buildings'] if b['h'] > 0)
