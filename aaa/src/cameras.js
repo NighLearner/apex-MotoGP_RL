@@ -102,5 +102,11 @@ export function makeCameras(camera, lens) {
     look.set(car.x + fx * 12, car.y + 1.6, car.z + fz * 12); camera.lookAt(look); setFov(42 + 10 * u, true, 0); lens.uniforms.amt.value = 0;
     st.h = car.h;
   }
-  return { drive, orbit, flyover, grid, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
+  // a fixed trackside camera that turns to follow a car and zooms to keep it about the same size: the TV picture of a car taking the flag
+  function tv(spot, car, dt, snap) {
+    const d = Math.hypot(car.x - spot.x, car.z - spot.z);
+    camera.position.set(spot.x, spot.y, spot.z); look.set(car.x, car.y + 0.5, car.z); camera.lookAt(look);
+    setFov(clamp(2 * Math.atan(3.6 / Math.max(d, 4)) * 180 / Math.PI, 4, 48), snap, dt); lens.uniforms.amt.value = 0; st.h = car.h;
+  }
+  return { drive, orbit, flyover, grid, tv, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
 }

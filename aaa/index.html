@@ -192,6 +192,9 @@
   <div id="camName"></div>
   <div id="fps"></div>
   <div id="lapToast"><b></b><span></span></div>
+  <div id="finishCard"><i></i><b>Finish</b><span><em id="finishPlace"></em> · <em id="finishTime"></em></span></div>
+  <div id="watchBar"><span>Watching</span><b id="watchName"></b><em>← → another car · Enter result</em></div>
+  <div id="raceClock" class="hidden"></div>
 </div>
 
 <section id="s-pause" class="screen panel center">
@@ -199,7 +202,8 @@
   <nav class="list tight" id="pauseList">
     <button data-pause="resume"><b>Resume</b></button>
     <button data-pause="settings"><b>Settings</b><span>Assists, opponents, camera, sound</span></button>
-    <button data-pause="restart"><b>Restart session</b></button>
+    <button data-pause="retire" id="pauseRetire" class="hidden"><b>Retire and watch</b><span>Leave the race and follow the other cars</span></button>
+    <button data-pause="restart" id="pauseRestart"><b>Restart session</b></button>
     <button data-pause="quit"><b>Back to main menu</b></button>
   </nav>
 </section>
@@ -220,8 +224,10 @@
   <div id="resultsBox">
     <h2>Race result</h2>
     <p id="resultsLine"></p>
+    <p id="resultsClock"></p>
     <div id="resultsTable"></div>
     <nav class="list tight" id="resultsList">
+      <button data-result="watch" class="hidden"><b>Watch the race</b><span>Follow the cars still racing</span></button>
       <button data-result="again"><b>Race again</b></button>
       <button data-result="room"><b>Back to the room</b></button>
       <button data-result="menu"><b>Back to main menu</b></button>

@@ -280,3 +280,17 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #mpList .primary{margin:10px 0 4px}
 #mpMsg,#mpNote{min-height:1.4em}
 #mpMsg{color:var(--yellow)}
+
+/* out of the race: the finish card, the bar that names the car being watched, the clock that counts down to the end of a room's race */
+#hud.after #lap,#hud.after #dial,#hud.after #flag,#hud.after #autoTag,#hud.after #lapToast,#hud.after #radio,#hud.after #coach,#hud.after #camName{display:none}
+#hud.moment #tower,#hud.moment #mini{display:none}
+#finishCard{position:absolute;left:50%;top:12vh;transform:translateX(-50%);display:none;min-width:380px;padding-bottom:15px;background:rgba(10,11,18,.9);text-align:center;text-shadow:none}
+#hud.moment #finishCard{display:block}
+#finishCard i{display:block;height:24px;background:repeating-conic-gradient(#f4f3ef 0 25%,#0a0b12 0 50%) 0 0/24px 24px}
+#finishCard b{display:block;margin:12px 0 4px;font-size:58px;font-weight:900;font-style:italic;font-stretch:112%;line-height:1;text-transform:uppercase}
+#finishCard span{font-size:18px;color:var(--dim)}#finishCard em{font-style:normal;font-weight:700;color:var(--ink)}
+#watchBar{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);display:none;padding:9px 18px 10px;background:rgba(10,11,18,.86);border-left:5px solid var(--red);text-shadow:none;white-space:nowrap}
+#hud.after:not(.moment) #watchBar.on{display:block}
+#watchBar span{margin-right:9px;font-size:14px;color:var(--dim)}#watchBar b{font-size:21px;font-weight:800}#watchBar em{display:block;margin-top:2px;font-style:normal;font-size:13px;color:var(--dim)}
+#raceClock{position:absolute;left:50%;top:30px;transform:translateX(-50%);padding:7px 14px;background:var(--yellow);color:#111;font-size:16px;font-weight:800;text-shadow:none}
+#resultsClock{margin:-8px 0 12px;font-size:16px;font-weight:800;color:var(--yellow)}#resultsClock:empty{display:none}
