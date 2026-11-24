@@ -3,9 +3,10 @@
 #   sh guard.sh <most GB> <log file> <program> [its arguments...]
 # Every second it reads the program's real memory (what Activity Monitor shows: this counts memory the Mac has
 # squeezed or moved to disk, which the usual "rss" figure leaves out), and the share of the Mac's memory still free.
-# It stops the program when it passes <most GB>, or when less than 12% of the Mac's memory is free.
+# It stops the program when it passes <most GB>, or when less than 12% of the Mac's memory is free (FLOOR=20 in the
+# environment makes that 20%).
 # Prints a line every 10 seconds, and the highest figure at the end. Exit code 9 = stopped for memory.
-CAP_MB=$(($1 * 1024)); LOG=$2; shift 2
+CAP_MB=$(($1 * 1024)); LOG=$2; shift 2; FLOOR=${FLOOR:-12}
 "$@" >> "$LOG" 2>&1 &
 B=$!
 PEAK=0; N=0; WHY=
@@ -15,7 +16,7 @@ while kill -0 $B 2>/dev/null; do
   FREE=$(sysctl -n kern.memorystatus_level 2>/dev/null); FREE=${FREE:-100}
   [ $((N % 10)) -eq 0 ] && echo "$N s: $M MB, Mac free $FREE%"
   if [ "$M" -gt "$CAP_MB" ]; then WHY="passed $((CAP_MB / 1024)) GB ($M MB)"; fi
-  if [ "$FREE" -lt 12 ]; then WHY="the Mac had $FREE% of its memory free"; fi
+  if [ "$FREE" -lt "$FLOOR" ]; then WHY="the Mac had $FREE% of its memory free"; fi
   if [ -n "$WHY" ]; then kill -9 $B; echo "STOPPED: $WHY"; wait $B 2>/dev/null; echo "peak $PEAK MB"; exit 9; fi
   N=$((N + 1)); sleep 1
 done
