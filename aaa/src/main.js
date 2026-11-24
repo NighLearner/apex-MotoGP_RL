@@ -473,7 +473,7 @@ function standings() {
 }
 const placeName = n => ['1st', '2nd', '3rd'][n] || (n + 1) + 'th';
 const raceLaps = () => mp && mp.racing ? mp.laps : opts.laps;
-const who = e => (e.me ? (account.me ? account.me.handle : e.team.driver || e.team.name) : e.name || e.team.driver || e.team.name); // the player's own row carries the handle; another player's, their name
+const who = e => (e.me ? (mp && mp.racing ? myRoomName() : account.me ? account.me.handle : e.team.driver || e.team.name) : e.name || e.team.driver || e.team.name); // the player's own row carries the handle; another player's, their name
 // The tower top left, as in the official game: the two cars ahead, the player, the two behind, with each one's gap to the player.
 function drawTower() {
   const st = standings(), me = st.findIndex(e => e.me), n = st.length, from = clamp(me - 2, 0, Math.max(0, n - 5));
@@ -674,7 +674,7 @@ function mpLinks(m) {
 }
 function mpConnect(code, how = 'code') {
   if (mp) return; $('mpMsg').textContent = 'Connecting';
-  const q = new URLSearchParams({ name: account.me ? account.me.handle : 'Player', team: carId }); if (code) q.set('room', code);
+  const q = new URLSearchParams({ name: myName(), team: carId }); if (code) q.set('room', code);
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '' };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } mpGot(m, d); };
   ws.onclose = () => { for (const id of [...m.links.keys()]) mpDrop(m, id); if (m.left) return; if (mp === m) mpGone('The connection to the room was lost.'); else $('mpMsg').textContent = m.why || 'The room server could not be reached.'; };
@@ -730,6 +730,7 @@ $('mpInvite').onclick = async () => {
 };
 function openMulti() { drawLobby(); show('multi'); (mp ? $('mpStart') : $('mpCreate')).focus(); }
 function drawLobby() {
+  const nm = $('mpName'); if (document.activeElement !== nm) nm.value = cleanName(settings.get('name', '')); nm.placeholder = account.me ? account.me.handle : 'Player'; // not while it is being typed in
   $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); if (!mp) return;
   const host = mp.host === mp.id, c = circuits.find(x => x.id === mp.circuit);
   $('mpRoom').textContent = mp.room;
@@ -739,6 +740,15 @@ function drawLobby() {
   $('mpCircuit').disabled = $('mpLaps').disabled = $('mpBots').disabled = $('mpStart').disabled = !host || !mp.lobby;
   $('mpNote').textContent = !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : host ? (mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.') : 'Waiting for the host to start the race.';
 }
+// The name the others see in a room: what the player typed on the Multiplayer screen, else the handle, else "Player".
+// Letters, digits, spaces and underscores, 16 at most (the room server holds every name to the same rule). It is kept in
+// this browser, and in the lobby a change is sent to the room as it is typed.
+const cleanName = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').replace(/ +/g, ' ').trim().slice(0, 16);
+const myName = () => cleanName(settings.get('name', '')) || (account.me ? account.me.handle : 'Player');
+const myRoomName = () => { const p = mp && mp.players.find(q => q.id === mp.id); return p ? p.name : myName(); };
+let nameT = 0;
+$('mpName').oninput = e => { settings.set('name', cleanName(e.target.value)); clearTimeout(nameT); nameT = setTimeout(() => { if (mp && mp.lobby && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'name', name: myName() })); }, 300); };
+$('mpName').onblur = e => { e.target.value = cleanName(settings.get('name', '')); };
 $('mpCreate').onclick = () => mpConnect('');
 $('mpJoin').onclick = () => { const code = $('mpCode').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('mpMsg').textContent = 'A room code is four letters.'; return; } mpConnect(code); };
 $('mpCircuit').onclick = () => mp.ws.send(JSON.stringify({ t: 'setup', circuit: circuits[(circuits.findIndex(c => c.id === mp.circuit) + 1) % circuits.length].id, laps: mp.laps }));
@@ -1065,7 +1075,7 @@ function key(code, e) {
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { // typing: only Enter, Esc and up/down are the game's
     usePad(false);
-    if (e.code === 'Enter') { e.preventDefault(); e.target.parentElement.querySelector('button').click(); } else if (e.code === 'Escape' || e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); key(e.code, e); }
+    if (e.code === 'Enter') { e.preventDefault(); const b = e.target.parentElement.querySelector('button'); if (b) b.click(); else key('ArrowDown', e); } // a field with no button of its own (the name): Enter moves on else if (e.code === 'Escape' || e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); key(e.code, e); }
     return;
   }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();

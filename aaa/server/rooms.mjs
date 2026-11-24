@@ -4,7 +4,7 @@
 // own car and sends where it is 30 times a second. Players send that straight to each other where they can (a direct
 // link, set up with the 'sig' messages below); the server passes it on only for pairs with no direct link.
 //
-// To the server:  { t: 'team', team } · host only: { t: 'setup', circuit, laps, bots } { t: 'start' } { t: 'lobby' }
+// To the server:  { t: 'team', team } · { t: 'name', name } (in the lobby: the name the others see) · host only: { t: 'setup', circuit, laps, bots } { t: 'start' } { t: 'lobby' }
 //                 host only, for the AI cars its browser drives: { t: 'bots', l: [[number, report]], to? } { t: 'finish', b, time }
 //                 { t: 'sig', to, d } (passed to that player as { t: 'sig', from, d }: how two players set up a direct link)
 //                 { t: 'pose', p: [numbers], to?: [ids] } · { t: 'finish', time } · { t: 'retire' } · { t: 'ping', c, ms } (answered with the server's clock)
@@ -61,6 +61,7 @@ export function makeRooms() {
       }
       else if (m.t === 'sig') { const p = R.players.get(m.to); if (p && p.id !== id && m.d && typeof m.d === 'object') send(p.ws, { t: 'sig', from: id, d: m.d }); } // two players setting up their direct link
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all(R, { t: 'room', ...info(R) }); }
+      else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = clean(m.name); all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'start' && host && R.state === 'lobby') {
         R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer);

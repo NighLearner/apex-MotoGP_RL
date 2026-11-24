@@ -303,3 +303,9 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #podiumName{display:block;font-size:clamp(28px,3.4vw,54px);font-weight:900;font-style:italic;font-stretch:108%;line-height:1;text-transform:uppercase}
 #podiumCard span{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:18px;font-weight:700}
 #podiumCard u{width:5px;height:18px;text-decoration:none}#podiumCard em{font-style:normal}#podiumTime{color:var(--dim)}#podiumTime:empty{display:none}
+
+/* the name a player gives themselves for multiplayer */
+#s-multi h2 + label{margin-top:0}
+#mpNameRow{width:min(320px,80vw);margin-bottom:1.6vh}
+#mpNameRow input{padding:8px 12px;font-size:16px}
+#mpIn .lead{margin-bottom:1.2vh}
