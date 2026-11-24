@@ -2,9 +2,11 @@
 // the clock that starts when the first player finishes, retiring, "did not finish", and a player leaving mid-race.
 //   node tools/mp/finish-check.mjs                       against the dev server (ws://localhost:5391/mp)
 //   BASE=ws://localhost:8788/mp node ...                 against the Cloudflare version run locally
+//   BASE=wss://f1.honkpop.com/mp node ...                against the live game (it makes one real room)
 // Takes about 50 s: one test waits for the real 45 s clock.
 const BASE = process.env.BASE || 'ws://localhost:5391/mp';
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const FAR = /^wss:/.test(BASE) ? 4 : 1; // over the internet a message takes about 0.2 s there and back: wait four times as long
+const sleep = ms => new Promise(r => setTimeout(r, ms * (ms < 1000 ? FAR : 1)));
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
 function player(name, room) {
   const ws = new WebSocket(`${BASE}?name=${name}&team=ferrari${room ? '&room=' + room : ''}`), p = { ws, got: [], id: 0, room: '', name };
@@ -37,7 +39,7 @@ a.send({ t: 'lobby' }); await sleep(200); await start();
 const t0 = Date.now(); a.send({ t: 'finish', time: 180 }); await sleep(300); c.ws.close(); await sleep(300);
 check('one player leaving does not end the race while another is still racing', !a.seen('over').length, a.seen('over'));
 console.log('     (waiting for the 45 s clock)');
-while (!a.seen('over').length && Date.now() - t0 < 50000) await sleep(250);
+while (!a.seen('over').length && Date.now() - t0 < 50000) await new Promise(r => setTimeout(r, 250));
 const ov = a.seen('over')[0], took = (Date.now() - t0) / 1000;
 check('the clock ends the race', !!ov && took > 44 && took < 47, took);
 check('the idle player is the one who did not finish', !!ov && ov.dnf.length === 1 && ov.dnf[0] === b.id, ov);
