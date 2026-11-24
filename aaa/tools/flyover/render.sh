@@ -10,8 +10,12 @@ cd "$D" || exit 1
 if pgrep -f "Blender.app/Contents/MacOS/Blender -b" >/dev/null; then echo "another Blender is running: not starting"; exit 2; fi
 if [ "$MODE" = draft ]; then W=960; H=540; SAMPLES=16; FPS=12; FR=draft; NAME=browser-gp-flyover-$C-draft; rm -rf "$D/out/${C}_draft"
 else W=1920; H=1080; SAMPLES=32; FPS=24; FR=frames; NAME=browser-gp-flyover-$C; fi
+# DEV=GPU draws on the graphics card: several times faster here, but Blender then holds far more memory, so give it room:
+#   DEV=GPU CAP=18 FLOOR=10 sh render.sh monza draft        (CAP = most GB for Blender, FLOOR = stop under this % of memory free)
+# The defaults are the careful ones: processor, 11 GB, 20%.
+DEV=${DEV:-CPU}; CAP=${CAP:-11}; FLOOR=${FLOOR:-20}; THREADS=${THREADS:-10}
 N=$((8 * FPS)); T0=$(date +%s)
-FRAMES=$FR FLOOR=20 DEVICE=CPU THREADS=10 W=$W H=$H SAMPLES=$SAMPLES FPS=$FPS sh guard.sh 11 out/${C}_clip.log /Applications/Blender.app/Contents/MacOS/Blender -b -P build.py -- "$C" clip 8 | tee -a out/${C}_guard.log | grep -E "STOPPED|peak|00 s:"
+FRAMES=$FR FLOOR=$FLOOR DEVICE=$DEV THREADS=$THREADS W=$W H=$H SAMPLES=$SAMPLES FPS=$FPS sh guard.sh $CAP out/${C}_clip.log /Applications/Blender.app/Contents/MacOS/Blender -b -P build.py -- "$C" clip 8 | tee -a out/${C}_guard.log | grep -E "STOPPED|peak|00 s:"
 HAVE=$(ls out/${C}_$FR | wc -l | tr -d ' ')
 echo "frames: $HAVE of $N, in $(( ($(date +%s) - T0) / 60 )) min"
 [ "$HAVE" -lt "$N" ] && { grep -E "Error|Traceback" -A3 out/${C}_clip.log | tail -8; exit 1; }
