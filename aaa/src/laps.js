@@ -5,9 +5,14 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 
 export const fmtLap = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); };
 
+// No lap of any circuit here takes 20 s or less (the leaderboard server uses the same floor). A stored time at or under it
+// came from a fault in the lap clock (a second race in one visit kept the first race's clock, giving times below zero),
+// so it is dropped wherever laps are read.
+export const MIN_LAP = 20;
 // fastest laps on one circuit, quickest first
-export const topLaps = id => read('apex.laps.' + id, []);
+export const topLaps = id => { const all = read('apex.laps.' + id, []), ok = Array.isArray(all) ? all.filter(l => l && l.t > MIN_LAP) : []; if (ok.length !== all.length) write('apex.laps.' + id, ok); return ok; };
 export function addLap(id, time) {
+  if (!(time > MIN_LAP)) return topLaps(id);
   const laps = topLaps(id); laps.push({ t: Math.round(time * 1000) / 1000, at: new Date().toISOString().slice(0, 10) });
   laps.sort((a, b) => a.t - b.t); laps.length = Math.min(laps.length, KEEP); write('apex.laps.' + id, laps);
   return laps;
@@ -17,12 +22,13 @@ export const bestLap = id => { const l = topLaps(id); return l.length ? l[0].t :
 // Ghost: where the car was through a lap, 20 times a second, in centimetres and milliradians.
 export function makeGhost(id) {
   let best = read('apex.ghost.' + id, null), rec = null, next = 0;
+  if (best && !(best.t > MIN_LAP)) { best = null; try { localStorage.removeItem('apex.ghost.' + id); } catch { /* storage blocked */ } }
   return {
     get time() { return best ? best.t : 0; },
     begin() { rec = []; next = 0; },
     sample(t, car) { if (!rec || t < next) return; next += 1 / HZ; rec.push(Math.round(car.x * 100), Math.round(car.y * 100), Math.round(car.z * 100), Math.round(car.h * 1000), Math.round((car.pitch || 0) * 1000), Math.round((car.roll || 0) * 1000)); },
     // keep the lap just finished if it is the quickest valid one
-    finish(time, valid) { if (rec && valid && (!best || time < best.t)) { best = { t: time, f: rec }; write('apex.ghost.' + id, best); } rec = null; },
+    finish(time, valid) { if (rec && valid && time > MIN_LAP && (!best || time < best.t)) { best = { t: time, f: rec }; write('apex.ghost.' + id, best); } rec = null; },
     // where the ghost is t seconds into its lap; false when there is none or its lap is over
     pose(t, out) {
       if (!best || t < 0 || t > best.t) return false;

@@ -127,6 +127,36 @@ tr.top td{color:var(--purple)}
 #introName{margin:4px 0 6px;font-size:clamp(34px,5vw,84px);line-height:.95;max-width:70vw}
 .skip{position:absolute;right:5vw;bottom:5vh;margin:0;font-size:14px;color:var(--dim)}
 
+/* the starting grid: two drivers in the room behind (lineup.js); positions, names and the grid slots over them */
+#s-lineup{background:linear-gradient(to right,rgba(10,11,18,0) 34%,rgba(10,11,18,.9) 42%,rgba(10,11,18,.9) 58%,rgba(10,11,18,0) 66%),linear-gradient(to top,rgba(10,11,18,.8),rgba(10,11,18,0) 36%),linear-gradient(to bottom,rgba(10,11,18,.5),rgba(10,11,18,0) 22%)}
+#luPlace{position:absolute;left:0;right:0;top:4.6vh;margin:0;text-align:center;font-size:15px;font-weight:500;color:var(--dim)}
+#luTitle{position:absolute;left:0;right:0;top:8.2vh;margin:0;padding:0;display:block;background:none;text-align:center;font-size:clamp(24px,3vw,44px);font-weight:900;font-stretch:112%;text-transform:uppercase}
+#luSlots{position:absolute;left:50%;top:20vh;bottom:13vh;width:min(230px,19vw);transform:translateX(-50%);margin:0;padding:0;list-style:none}
+#luSlots li{position:absolute;width:38%;text-align:center;opacity:.4;transition:opacity .3s}
+#luSlots li:nth-child(odd){left:0}
+#luSlots li:nth-child(even){right:0}
+#luSlots li i{display:block;font-style:normal;font-size:13px;font-weight:600}
+#luSlots li b{display:block;min-height:1.2em;margin-top:3px;padding-top:4px;border-top:2px solid var(--ink);font-size:15px;font-weight:800;font-stretch:112%;letter-spacing:.04em;text-transform:uppercase}
+#luSlots li.on{opacity:1}
+#luSlots li.me b{border-color:var(--red)}
+.lu .pos{position:absolute;top:3.6vh;font-style:normal;font-size:clamp(64px,9.2vw,150px);font-weight:900;font-stretch:112%;line-height:1}
+.lu.l .pos{left:3.4vw}
+.lu.r .pos{right:3.4vw}
+.lu .pos sup{position:relative;top:.12em;margin-left:.06em;font-size:.34em;vertical-align:top;text-transform:uppercase}
+.lu .who{position:absolute;bottom:9vh;display:flex;align-items:center;gap:18px}
+.lu.l .who{left:3.4vw}
+.lu.r .who{right:3.4vw;flex-direction:row-reverse;text-align:right}
+.lu .who img{height:clamp(36px,4.6vw,64px)}
+.lu .who span{display:block}
+.lu.l .who span{padding-left:18px;border-left:2px solid var(--ink)}
+.lu.r .who span{padding-right:18px;border-right:2px solid var(--ink)}
+.lu .who em{display:block;font-style:normal;font-size:clamp(14px,1.5vw,22px);font-weight:500}
+.lu .who b{display:block;font-size:clamp(22px,min(4.2vw,calc(32vw/var(--n,6))),62px);font-weight:900;font-stretch:112%;line-height:1;text-transform:uppercase}
+.lu .who u{display:none;margin-top:8px;padding:3px 9px;background:var(--red);text-decoration:none;font-size:13px;font-weight:800;text-transform:uppercase}
+.lu.me .who u{display:inline-block}
+.lu.in .pos,.lu.in .who{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+#luFade{position:absolute;inset:0;background:var(--night);opacity:0;pointer-events:none}
+
 #lights{position:fixed;left:50%;top:7vh;transform:translateX(-50%);display:flex;gap:14px;padding:14px 18px;background:rgba(10,11,18,.88);border-radius:10px}
 #lights i{width:38px;height:38px;border-radius:50%;background:#2a0b0d;box-shadow:inset 0 0 0 3px rgba(0,0,0,.5)}
 #lights i.on{background:#ff1a12;box-shadow:0 0 26px 6px rgba(255,26,18,.75),inset 0 0 0 3px rgba(0,0,0,.25)}
