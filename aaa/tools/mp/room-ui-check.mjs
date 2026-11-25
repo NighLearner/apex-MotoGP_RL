@@ -38,16 +38,18 @@ check('the keyboard starts on Start race', await ev(`document.activeElement.id`)
 const friend = await player(code, 'Friend', 'mclaren'); await until(`document.querySelectorAll('#mpPlayers > div:not(.open)').length === 2`, 8, 'the second player');
 check('a friend who joins takes a seat, with name and team', /Friend/.test(await text('mpPlayers') || '') && /McLaren/.test(await text('mpPlayers') || ''), await text('mpPlayers'));
 check('race length starts at 3 laps', await text('mpLapsV') === '3 laps', await text('mpLapsV'));
-await click('#mpLaps [data-step="1"]'); await until(`document.getElementById('mpLapsV').textContent === '4 laps'`, 5, '4 laps');
+await click('#mpLaps [data-step="1"]'); await until(`document.getElementById('mpLapsV').textContent === '4 laps'`, 5, '4 laps'); for (let i = 0; i < 25 && !(friend.room && friend.room.laps === 4); i++) await sleep(200); // the host sees its own press at once; the friend hears from the server
 check('plus makes it 4 laps, a length the presets do not have, and the friend is told', friend.room && friend.room.laps === 4, friend.room && friend.room.laps);
 await ev(`document.getElementById('mpLaps').focus(); 1`); await press('Minus'); await press('Minus'); await press('Minus'); await until(`document.getElementById('mpLapsV').textContent === '1 lap'`, 5, '1 lap');
 await press('Minus'); await sleep(500);
 check('the minus key takes it down to 1 lap and no lower', await text('mpLapsV') === '1 lap', await text('mpLapsV'));
 await press('Enter'); await until(`document.getElementById('mpLapsV').textContent === '3 laps'`, 5, '3 laps');
 check('Enter on the tile steps through the usual lengths', await text('mpLapsV') === '3 laps', await text('mpLapsV'));
+await click('#mpBots'); await click('#mpBots'); for (let i = 0; i < 25 && !(friend.room && friend.room.bots === 5); i++) await sleep(200);
+check('two quick presses on AI cars give 5, here and for the friend, and the race length is kept', friend.room && friend.room.bots === 5 && friend.room.laps === 3 && /5/.test(await text('mpBots') || ''), friend.room && [friend.room.bots, friend.room.laps]);
 friend.ws.send(JSON.stringify({ t: 'setup', circuit: 'spa', laps: 9 })); await sleep(600);
 check('a guest cannot change the race', await text('mpLapsV') === '3 laps' && /Monza/.test(await text('mpCircuitV') || ''), await text('mpLapsV'));
-await ev(`[...document.querySelectorAll('#mpCircuits button')].find(b => b.textContent.includes('Suzuka')).click(); 1`); await until(`/Suzuka/.test(document.getElementById('mpCircuitV').textContent)`, 5, 'Suzuka');
+await ev(`[...document.querySelectorAll('#mpCircuits button')].find(b => b.textContent.includes('Suzuka')).click(); 1`); await until(`/Suzuka/.test(document.getElementById('mpCircuitV').textContent)`, 5, 'Suzuka'); for (let i = 0; i < 25 && !(friend.room && friend.room.circuit === 'suzuka'); i++) await sleep(200);
 check('pressing a circuit card chooses it for the room, and only that card is marked', friend.room && friend.room.circuit === 'suzuka' && await ev(`[...document.querySelectorAll('#mpCircuits .sel')].map(b => b.textContent).join('|')`) === 'JapanSuzuka', friend.room && friend.room.circuit);
 const box = await ev(`(() => { const R = id => document.getElementById(id).getBoundingClientRect(), c = R('mpCols'), l = R('mpCircuitV'), s = R('mpCircuits'), last = [...document.querySelectorAll('#mpCircuits button')].pop().getBoundingClientRect(); return { colsEnd: c.bottom, label: l.top, strip: s.top, stripEnd: s.bottom, lastRight: last.right, h: innerHeight, w: innerWidth, wide: document.documentElement.scrollWidth > innerWidth }; })()`);
 check('on 1280 x 720 nothing overlaps or runs off', box && box.colsEnd <= box.label && box.stripEnd <= box.h && box.lastRight <= box.w && !box.wide, box);

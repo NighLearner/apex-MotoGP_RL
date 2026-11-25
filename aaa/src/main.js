@@ -752,7 +752,8 @@ function mpGot(m, d) {
     m.ping = m.ping < 0 ? rtt : m.ping + (rtt - m.ping) * 0.3; m.pongAt = performance.now(); m.pings = new Map(d.pings || []); m.pings.set(m.id, Math.round(m.ping)); mpNet(); return;
   }
   if (d.t === 'hello' || d.t === 'room') {
-    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: d.circuit, laps: m.racing ? m.laps : d.laps, bots: d.bots || 0, lobby: d.state === 'lobby' });
+    const own = d.host === m.id && performance.now() - (m.setAt || 0) < 1500; // the host's own presses stand until the server has caught up: on a slow line its answers trail the keys
+    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
     mpLinks(m); drawLobby(); if (d.t === 'hello') { show('multi'); mpFocus(); }
   } else if (d.t === 'start') mpStart(d);
@@ -797,7 +798,7 @@ function openMulti() { drawLobby(); show('multi'); mpFocus(); }
 // room message does not take the keyboard off the card it is on.
 function mpStrip(host) {
   const h = $('mpCircuits');
-  if (h.children.length !== circuits.length) circuitCards(h, mp.circuit, null, c => { if (mp && mp.lobby && mp.host === mp.id) mp.ws.send(JSON.stringify({ t: 'setup', circuit: c.id, laps: mp.laps })); });
+  if (h.children.length !== circuits.length) circuitCards(h, mp.circuit, null, c => { if (mp && mp.lobby) mpSet({ circuit: c.id }); });
   [...h.children].forEach((b, i) => { b.classList.toggle('sel', circuits[i].id === mp.circuit); b.disabled = !host || !mp.lobby; });
 }
 function drawLobby() {
@@ -823,8 +824,10 @@ $('mpName').onblur = e => { e.target.value = cleanName(settings.get('name', ''))
 $('mpCreate').onclick = () => mpConnect('');
 $('mpJoin').onclick = () => { const code = $('mpCode').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('mpMsg').textContent = 'A room code is four letters.'; return; } mpConnect(code); };
 // Race length: a press steps through the usual lengths, minus and plus set any number of laps from 1 to LAP_MAX
-$('mpLaps').onclick = e => { const st = e.target.closest('[data-step]'); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: st ? clamp(mp.laps + +st.dataset.step, 1, LAP_MAX) : next(MP_LAPS, mp.laps) })); };
-$('mpBots').onclick = () => mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: next(MP_BOTS, mp.bots) }));
+// The host changes the room: shown at once, then sent. Each press builds on the last press, not on the server's last answer.
+function mpSet(o) { if (mp.host !== mp.id) return; Object.assign(mp, o); mp.setAt = performance.now(); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: mp.bots })); drawLobby(); }
+$('mpLaps').onclick = e => { const st = e.target.closest('[data-step]'); mpSet({ laps: st ? clamp(mp.laps + +st.dataset.step, 1, LAP_MAX) : next(MP_LAPS, mp.laps) }); };
+$('mpBots').onclick = () => mpSet({ bots: next(MP_BOTS, mp.bots) });
 $('mpTeam').onclick = () => openTeam('multi');
 $('mpStart').onclick = () => mp.ws.send(JSON.stringify({ t: 'start' }));
 $('mpLeave').onclick = () => mpLeave();
