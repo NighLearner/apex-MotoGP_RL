@@ -187,9 +187,21 @@ export class Room extends DurableObject {
   }
 }
 
+// Safari plays a film only from a server that can send a named part of the file, and the static files cannot (they
+// answer with the whole file). So a request for a part of something in /media is cut here.
+async function part(req, env) {
+  const whole = await env.ASSETS.fetch(new Request(req.url)), m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+  if (whole.status !== 200 || !m || (!m[1] && !m[2])) return whole;
+  const buf = await whole.arrayBuffer(), n = buf.byteLength, a = m[1] ? +m[1] : Math.max(0, n - +m[2]), b = m[1] && m[2] ? Math.min(+m[2], n - 1) : n - 1; // "-500" = the last 500 bytes
+  if (a >= n || a > b) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${n}` } });
+  const h = new Headers(whole.headers); h.set('content-range', `bytes ${a}-${b}/${n}`); h.set('content-length', String(b - a + 1)); h.set('accept-ranges', 'bytes');
+  return new Response(req.method === 'HEAD' ? null : buf.slice(a, b + 1), { status: 206, headers: h });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/media/') && req.headers.has('range')) return part(req, env);
     if (url.pathname === '/t' || url.pathname === '/hb') return intake(req, env, ctx, url.pathname.slice(1));
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(req, env, url);
     if (url.pathname === '/mp') {
