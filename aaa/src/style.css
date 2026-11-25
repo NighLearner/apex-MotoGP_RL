@@ -82,7 +82,7 @@ dt{color:var(--dim)}dd{margin:0;font-size:17px;font-weight:800}
 .keys{margin-top:4vh;width:min(460px,40vw);grid-template-columns:auto 1fr;gap:7px 18px}
 .keys dt{color:var(--ink);font-weight:700}.keys dd{font-size:14px;font-weight:400;color:var(--dim)}
 
-#boardTable{grid-column:span 2;padding:18px 22px;background:rgba(14,14,20,.78);border-radius:10px;max-width:560px}
+#boardTable{padding:18px 22px;background:rgba(14,14,20,.78);border-radius:10px;max-width:560px;max-height:78vh;overflow-y:auto;box-sizing:border-box}
 table{width:100%;border-collapse:collapse;margin-top:12px;font-size:16px}
 th{font-weight:500;color:var(--dim);text-align:left;font-size:13px;padding:4px 0}
 td{padding:7px 0;border-top:1px solid rgba(255,255,255,.1);font-weight:700}
@@ -247,6 +247,7 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #s-settings .keys{margin-top:1.4vh;width:min(560px,60vw)}
 #toSetup{display:block;width:100%;margin-top:18px}
 .wide .cols{grid-template-columns:minmax(230px,22vw) minmax(320px,34vw)}
+#s-board .cols{grid-template-columns:minmax(230px,22vw) minmax(320px,560px)} /* the table beside the circuit list, not under it */
 
 /* player handle */
 #s-account .lead{margin:0 0 3vh;max-width:46ch;font-size:17px;line-height:1.45}
