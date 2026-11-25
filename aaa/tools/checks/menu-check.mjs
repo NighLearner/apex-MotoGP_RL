@@ -1,6 +1,7 @@
 // The main menu, in a hidden copy of the game: three big items, a line, three small ones; one description for the item
 // that has the keyboard; the player's team and handle top right; the player's car and driver in the team's room behind
-// it; and the Race again card, which is hidden until there is a race or a lap to go back to.
+// it; and the Race again card, which is hidden until there is a race or a lap to go back to. Settings, More settings and
+// Player keep that room behind them when they are opened from the menu; Settings from the pause menu keeps the track.
 //   node tools/checks/menu-check.mjs [folder for pictures]        needs the dev server on port 5391 (or BASE=...)
 // It claims no handle and sends no laps, so it is safe against the live site.
 import { spawn } from 'node:child_process';
@@ -25,6 +26,7 @@ const focus = () => ev(`(document.activeElement.dataset.go || document.activeEle
 const help = () => ev(`document.getElementById('menuHelp').textContent`);
 const inRoom = () => ev(`!!__apx.studio && __apx.view.root.parent === __apx.studio.scene`);
 // how far the drawn car is from where the car really is on the track, in metres
+const shade = () => ev(`document.getElementById('shade').className`);
 const carOff = () => ev(`Math.hypot(__apx.view.root.position.x - __apx.car.x, __apx.view.root.position.z - __apx.car.z)`);
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
@@ -49,9 +51,24 @@ await shot('menu-new-player');
 // a lap on this circuit: the card appears
 await ev(`localStorage.setItem('apex.laps.monza', JSON.stringify([{ t: 83.456, at: '2026-11-25' }])); document.querySelector('#menuList [data-go=settings]').click(); 1`);
 await until(`__apx.state === 'settings'`, 5, 'Settings');
-check('Settings: the track is back behind the screen, with the car standing where it was', !(await inRoom()) && await ev(`__apx.view.root.parent === __apx.S.world.scene`) && await carOff() < 0.5, await carOff());
+check('Settings from the menu: the room stays behind it, under the menu\'s shade', await inRoom() && await shade() === 'menu', await shade());
+await shot('settings-room');
+await ev(`document.querySelector('#settingsTiles [data-tile=more]').click(); 1`); await until(`__apx.state === 'more'`, 5, 'More settings');
+check('More settings: the room still', await inRoom() && await shade() === 'menu', await shade());
+await shot('more-room');
+await press('Escape'); await until(`__apx.state === 'settings'`, 5, 'Settings again');
+check('back to Settings: the room still', await inRoom(), 0);
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 check('back on the menu: the room again', await inRoom(), 0);
+await ev(`document.querySelector('#menuList [data-go=account]').click(); 1`); await until(`__apx.state === 'account'`, 5, 'Player');
+check('Player from the menu: the room stays behind it', await inRoom() && await shade() === 'menu', await shade());
+await shot('player-room');
+await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
+await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`); await until(`__apx.state === 'board'`, 5, 'Leaderboards');
+check('Leaderboards: the track behind it, with the car standing where it was', !(await inRoom()) && await ev(`__apx.view.root.parent === __apx.S.world.scene`) && await carOff() < 0.5 && await shade() === 'side', [await carOff(), await shade()]);
+await shot('board-track');
+await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
+check('and the room again on the menu', await inRoom(), 0);
 const card = await ev(`(() => { const b = document.getElementById('menuAgain'); return b.classList.contains('hidden') ? null : b.innerText.replace(/\\s+/g, ' ').trim(); })()`);
 check('with a lap: the card names the circuit, the race and the best lap', /Race again/.test(card || '') && /Monza/.test(card || '') && /3 laps against 10 cars/.test(card || '') && /1:23\.456/.test(card || ''), card);
 check('the card carries the circuit\'s outline', (await ev(`(document.querySelector('#menuAgain path').getAttribute('d') || '').length`)) > 100, 0);
@@ -72,5 +89,17 @@ check('the card follows the race settings', /Alone against the clock/.test(await
 await ev(`document.getElementById('menuAgain').click(); 1`);
 await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 20, 'the race to start');
 check('Enter on the card starts the race, with the car back on the track', await ev(`__apx.view.root.parent === __apx.S.world.scene`) && !(await inRoom()) && await ev(`localStorage.getItem('apex.set.raced')`) === 'true', await ev(`__apx.state`));
+// Settings opened from the pause menu in a race: the track stays behind it
+await ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
+for (let k = 0; k < 60 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');
+await ev('__apx.frames(60); 1'); await press('Escape');
+check('in the race, Escape pauses', await ev(`__apx.state`) === 'pause', await ev(`__apx.state`));
+await ev(`document.querySelector('[data-pause=settings]').click(); __apx.frames(3); 1`);
+check('Settings from the pause menu: the track behind it, with the car on it', await ev(`__apx.state`) === 'settings' && !(await inRoom()) && await shade() === 'side' && await carOff() < 0.5, [await ev(`__apx.state`), await shade(), await carOff()]);
+await shot('settings-paused');
+await ev(`document.querySelector('#settingsTiles [data-tile=more]').click(); __apx.frames(3); 1`);
+check('More settings from there: the track still', await ev(`__apx.state`) === 'more' && !(await inRoom()) && await shade() === 'side', [await ev(`__apx.state`), await shade()]);
+await press('Escape'); await press('Escape');
+check('two presses of Escape: back on the pause menu', await ev(`__apx.state`) === 'pause', await ev(`__apx.state`));
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

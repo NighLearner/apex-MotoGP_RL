@@ -200,15 +200,18 @@ function outline(pts, w, h, pad) {
 const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more'];
 let state = 'boot';
 const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip' };
+// The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
+const ROOM = ['menu', 'settings', 'more', 'account'];
+const inRoom = () => !!studio && scenePass.scene === studio.scene;
 function show(name) {
-  if ((state === 'team' || state === 'menu') && name !== state) leaveTeam();
+  if (name !== state && !(ROOM.includes(state) && ROOM.includes(name))) leaveTeam(); // Settings from the pause menu, and Player from the leaderboard, never entered the room: the track stays behind them
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('lights').classList.toggle('hidden', name !== 'grid');
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing); }
-  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' ? 'menu' : name === 'single' ? 'pick' : 'side';
+  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : 'side';
   $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') { menuRoom(); menuPlayer(); }
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
@@ -1293,7 +1296,7 @@ function frame(now) {
     if (state === 'drive' && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
     if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
   if (!S) return;
-  if (state === 'menu' && studio && scenePass.scene === studio.scene) { studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, null, true); composer.render(dt); return; }
+  if (ROOM.includes(state) && inRoom()) { studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, null, true); composer.render(dt); return; }
   if (state === 'team') {
     // a car still on its way: how much has arrived, as a number, a bar, and the glowing shape filling up from tail to nose
     const coming = teamPick && !carViews.has(teamPick), pct = coming ? carPct.get(teamPick) || 0 : null;
