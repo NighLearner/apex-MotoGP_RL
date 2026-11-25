@@ -1,4 +1,5 @@
 // Downloads the CC0 Poly Haven files the game uses into public/assets. Run: node tools/fetch-assets.mjs
+// Then: sh tools/textures/make.sh, which re-saves the pictures the game loads as WebP (the game does not load the JPEGs).
 import fs from 'node:fs'; import path from 'node:path';
 const OUT = path.resolve('public/assets'); const UA = { 'User-Agent': 'asset-fetch' };
 const get = async u => { const r = await fetch(u, { headers: UA }); if (!r.ok) throw new Error(r.status + ' ' + u); return r; };

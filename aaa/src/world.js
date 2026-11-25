@@ -11,7 +11,7 @@ import { buildPit } from './pit.js';
 const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
 // a file missing from this list still loads, only without being counted.
-export const WORLD_FILES = ['/assets/sky/sky_2k.hdr', '/assets/trees.webp', '/assets/tex/metal_plate_rough.jpg', ...['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `/assets/tex/${n}_${k}.jpg`))];
+export const WORLD_FILES = ['/assets/sky/sky_2k.hdr', '/assets/trees.webp', '/assets/tex/metal_plate_rough.webp', ...['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `/assets/tex/${n}_${k}.webp`))];
 let skyCache = null;
 function tex(file, rx, ry, srgb, aniso) {
   const key = file + '|' + rx + '|' + ry + '|' + srgb; if (texCache.has(key)) return texCache.get(key);
@@ -21,8 +21,8 @@ function tex(file, rx, ry, srgb, aniso) {
   return t;
 }
 function pbr(name, rx, ry, aniso, extra = {}) {
-  const arm = tex(name + '_arm.jpg', rx, ry, false, aniso);
-  return new THREE.MeshStandardMaterial({ map: tex(name + '_diff.jpg', rx, ry, true, aniso), normalMap: tex(name + '_nor.jpg', rx, ry, false, aniso), roughnessMap: arm, aoMap: arm, metalness: 0, ...extra });
+  const arm = tex(name + '_arm.webp', rx, ry, false, aniso);
+  return new THREE.MeshStandardMaterial({ map: tex(name + '_diff.webp', rx, ry, true, aniso), normalMap: tex(name + '_nor.webp', rx, ry, false, aniso), roughnessMap: arm, aoMap: arm, metalness: 0, ...extra });
 }
 // smooth 2D noise, 0..1
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -176,7 +176,7 @@ export async function buildWorld(renderer, T, line) {
   }
 
   // steel barriers both sides, with posts
-  const steel = new THREE.MeshStandardMaterial({ color: 0xb4b9bd, metalness: 1, roughness: 0.42, roughnessMap: tex('metal_plate_rough.jpg', 1, 1, false, aniso), side: THREE.DoubleSide });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb4b9bd, metalness: 1, roughness: 0.42, roughnessMap: tex('metal_plate_rough.webp', 1, 1, false, aniso), side: THREE.DoubleSide });
   const wave = s => [0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92].map((h, q) => ({ d: j => s * (W + run(s, j) - (q % 2 ? 0.07 : 0) - (q === 2 || q === 6 ? 0.03 : 0)), h }));
   const advertOn = advertStretches(T, { run, hasWall }); // along these stretches an advert wall stands in place of the steel (trackside.js)
   for (const s of [1, -1]) strip(scene, T, wave(s), { on: j => hasWall(s, j) && !advertOn(s, j), uTile: 0.6, vTile: 3 }, steel, { castShadow: true, receiveShadow: true, name: 'barrier' });
