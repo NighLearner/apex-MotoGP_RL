@@ -34,7 +34,7 @@ await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.st
 // from race settings to the end of the fly-over, with the game stepped by hand from then on
 const toShow = async () => {
   await ev(`document.getElementById('startRace').click(); 1`); await until(`__apx.state === 'intro'`, 240, 'the cars to load');
-  await until(`!__apx.S.rivals || !!__apx.lineupSet`, 60, 'the drivers to load'); await ev(`__apx.renderer.setAnimationLoop(null); 1`);
+  await until(`!__apx.S.rivals || (!!__apx.lineupSet && __apx.lineupFor)`, 60, 'the drivers and their suits to load'); await ev(`__apx.renderer.setAnimationLoop(null); 1`);
   for (let k = 0; k < 120 && await ev('__apx.state') === 'intro'; k++) await step(10);
 };
 const toSetup = async () => { // out of the race, back to race settings
@@ -48,7 +48,7 @@ await toShow();
 check('after the fly-over: the starting grid', await ev('__apx.state') === 'lineup', await ev('__apx.state'));
 const order = await ev(`__apx.lineup.order.map(e => e.team.id + (e.me ? '*' : ''))`);
 check('eleven cars, the player last', !!order && order.length === 11 && order[10] === 'ferrari*' && order[0] === 'mclaren', order);
-await sleep(900); await step(1);
+await sleep(900); await step(50); // most of a second in, past the blink of dark that opens each card
 check('both drivers of the first pair are standing in the room', await ev('__apx.lineupSet.ready'), 0);
 let c = await cards();
 check('first card: 1st McLaren Norris and 2nd Mercedes Russell', !!c && c.length === 2 && /^1ST McLaren NORRIS$/i.test(c[0]) && /^2ND Mercedes RUSSELL$/i.test(c[1]), c);
@@ -57,10 +57,10 @@ check('eleven slots; the first two filled in, the player\'s marked', !!s && s.le
 check('title, circuit and race length', await ev(`document.getElementById('luTitle').textContent`) === 'Starting grid' && await ev(`document.getElementById('luPlace').textContent`) === 'Autodromo Nazionale Monza, 3 laps', await ev(`document.getElementById('luPlace').textContent`));
 check('the hint says how to skip, once', await ev(`document.getElementById('hints').textContent`) === 'Enter skip' && await ev(`document.querySelectorAll('#s-lineup .skip').length`) === 0, await ev(`document.getElementById('hints').textContent`));
 await shot('lineup-pair-1');
-let frames = 1, seen = [0]; // one frame was stepped above
+let frames = 50, seen = [0]; // fifty frames were stepped above
 for (let i = 0; i < 1200 && await ev('__apx.state') === 'lineup'; i++) {
   await step(1); frames++; const k = await ev('__apx.lineup ? __apx.lineup.k : -1');
-  if (k >= 0 && k !== seen[seen.length - 1]) { seen.push(k); if (k === 5) { c = await cards(); s = await slots(); await sleep(900); await step(1); frames++; await shot('lineup-last'); } }
+  if (k >= 0 && k !== seen[seen.length - 1]) { seen.push(k); if (k === 5) { c = await cards(); s = await slots(); await sleep(900); await step(50); frames += 50; await shot('lineup-last'); } }
 }
 check('six cards in turn', JSON.stringify(seen) === '[0,1,2,3,4,5]', seen);
 check('the last card: the player alone, marked You', !!c && c.length === 1 && /^11TH Ferrari HAMILTON YOU$/i.test(c[0]), c);
@@ -104,4 +104,15 @@ await ev(`document.getElementById('startRace').click(); 1`); await until(`__apx.
 let was = false; for (let k = 0; k < 120 && await ev('__apx.state') !== 'grid'; k++) { await step(10); if (await ev('__apx.state') === 'lineup') was = true; }
 check('alone against the clock: the fly-over, then the lights', !was && await ev('__apx.state') === 'grid', was);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
+// 6. a line too slow for the suits (here: they never arrive): no card with an empty side, straight to the lights
+await ev(`localStorage.setItem('apex.set.rivals', '3'); 1`); await cmd('Network.enable'); await cmd('Network.setBlockedURLs', { urls: ['*/driver/skins/*'] });
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&circuit=monza' }); await sleep(1500);
+await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load again');
+await ev(`document.getElementById('titleGo').click(); document.querySelector('#menuList [data-go=single]').click(); 1`); await sleep(400);
+await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.state === 'setup'`, 20, 'race settings');
+await ev(`document.getElementById('startRace').click(); 1`); await until(`__apx.state === 'intro' && __apx.S.rivals && __apx.S.rivals.list.length === 3`, 240, 'the three cars');
+await sleep(1500); await ev(`__apx.renderer.setAnimationLoop(null); 1`);
+was = false; for (let k = 0; k < 120 && await ev('__apx.state') !== 'grid'; k++) { await step(10); if (await ev('__apx.state') === 'lineup') was = true; }
+check('suits that have not arrived: the fly-over, then the lights', !was && await ev('__apx.state') === 'grid' && await ev('__apx.lineupFor') === false, was);
+
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

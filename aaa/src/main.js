@@ -505,6 +505,7 @@ async function setupRivals() {
   busy = true; loader.open('Race', `Bringing ${ids.length} cars to the grid`);
   try {
     await wait(60);
+    if (!mp) preloadLineup([...ids, carId]).catch(() => {}); // the drivers' suits for the starting grid screen come down beside the cars
     const need = ids.filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb'); if (need.length) await loader.download(need);
     const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, ids), Promise.all(ids.map(getCar))]);
     $('miniRivals').innerHTML = ''; dressRivals(rv, views);
@@ -1018,12 +1019,13 @@ function startIntro() {
   toGrid(); audio.start(); audio.setOn(soundOn);
   const c = S.c; $('introPlace').textContent = [c.city, c.country].filter(Boolean).join(', '); $('introName').textContent = c.fullName || c.name;
   $('introFacts').textContent = [c.lengthKm.toFixed(3) + ' km', c.turns && c.turns + ' turns'].filter(Boolean).join('   ');
-  if (S.rivals && !mp) { preloadLineup(gridOrder().map(e => e.team.id)); if (!lineupSet && !lineupWait) lineupWait = makeLineup(S.world.scene.environment).then(s => { lineupSet = s; }).catch(() => { /* no driver file: straight to the lights */ }); }
+  lineupFor = null;
+  if (S.rivals && !mp) { const rv = S.rivals; preloadLineup(gridOrder().map(e => e.team.id)).then(() => { lineupFor = rv; }).catch(() => {}); if (!lineupSet && !lineupWait) lineupWait = makeLineup(S.world.scene.environment).then(s => { lineupSet = s; }).catch(() => { /* no driver file: straight to the lights */ }); }
   seqT = 0; show('intro');
 }
 // ── the starting grid (lineup.js): after the fly-over, the drivers two at a time, from the front of the grid to the back ──
 const PAIR_T = 2;
-let lineupSet = null, lineupWait = null, lineup = null; // the room, once it has loaded; and the showing in progress: { order, k (pair), t (seconds into it) }
+let lineupSet = null, lineupWait = null, lineupFor = null, lineup = null; // the room, once it has loaded; the field whose suits have all arrived; and the showing in progress: { order, k (pair), t (seconds into it) }
 const gridOrder = () => [...S.rivals.list].sort((a, b) => a.slot - b.slot).map(r => ({ team: r.team })).concat({ me: true, team: teamOf(carId) }); // the player starts last
 const code3 = e => who(e).normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
 function startLineup() {
@@ -1345,7 +1347,7 @@ function frame(now) {
   const T = S.T; let car = S.car;
   if (state === 'intro') {
     seqT += dt; const k = Math.floor(seqT / SHOT_T);
-    if (k >= SHOTS.length) { if (lineupSet && S.rivals && !mp && !tut && !Q.has('nolineup')) startLineup(); else startGrid(); return; } else cams.flyover(T, SHOTS[k], (seqT - k * SHOT_T) / SHOT_T);
+    if (k >= SHOTS.length) { if (lineupSet && S.rivals && lineupFor === S.rivals && !mp && !tut && !Q.has('nolineup')) startLineup(); else startGrid(); return; } // on a slow line, with a suit still on its way: straight to the lights else cams.flyover(T, SHOTS[k], (seqT - k * SHOT_T) / SHOT_T);
   }
   // A room's race carries on behind the result, the pause menu and the settings for a player who is out of it: the cars
   // being watched keep moving, and the host's browser keeps driving the AI cars.
@@ -1418,7 +1420,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
-  auto(v) { auto = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
+  auto(v) { auto = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
   // at up to five places across the road:

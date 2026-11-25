@@ -10,8 +10,8 @@ const WALL = { w: 10, h: 5, z: -3 }, EYE = 1.36, FOV = 30, NEAR = 2.2; // the wa
 const OUT = 0.6, WORD = 1.5;                                             // each driver's distance from the middle, and his team's name's on the wall, in metres
 const STANCE = ['Formal', 'Formal']; // the other stances move about, and a pair is on screen for two seconds: a driver caught mid-gesture looks wrong
 
-// fetch the figure and the suits ahead of time, during the fly-over
-export const preloadLineup = teams => { loadFigure().catch(() => {}); for (const t of teams) loadSkin(t).catch(() => {}); };
+// fetch the figure and the suits ahead of time; resolves once all of them are here
+export const preloadLineup = teams => Promise.all([loadFigure(), ...teams.map(loadSkin)]);
 
 export async function makeLineup(env) {
   const file = await loadFigure(), scene = new THREE.Scene(); scene.environment = env; scene.environmentIntensity = 0.7; scene.background = new THREE.Color(0x0a0b12);
