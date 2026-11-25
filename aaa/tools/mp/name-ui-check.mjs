@@ -28,7 +28,7 @@ check('the Multiplayer screen has an empty name field that says Player', await e
 await type('Gourav <3 !!'); await shot('name-typed');
 await ev(`document.getElementById('mpCreate').click(); 1`); await until(`__apx.mp && __apx.mp.room`, 20, 'a room');
 const code = await ev('__apx.mp.room'), me = await ev('__apx.mp.id');
-const names = () => ev(`[...document.querySelectorAll('#mpPlayers > div')].map(d => d.childNodes[1].textContent.trim()).join('|')`);
+const names = () => ev(`[...document.querySelectorAll('#mpPlayers > div:not(.open)')].map(d => d.childNodes[1].textContent.trim()).join('|')`);
 check('the room is made with the typed name, symbols taken out', (await names()) === 'Gourav 3', await names());
 // a scripted friend joins and sees it
 const bob = { last: null }; bob.ws = new WebSocket(`${WS}?name=Bob&team=mclaren&room=${code}`); bob.ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'hello' || m.t === 'room') bob.last = m; };

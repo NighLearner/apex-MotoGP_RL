@@ -71,7 +71,7 @@
     <dl id="cFacts"></dl>
   </div>
   <div id="pickGo"><button id="toBoard">View leaderboard</button><button id="toSetup" class="primary">Continue</button></div>
-  <nav id="circuitList" aria-label="Circuits"></nav>
+  <nav id="circuitList" class="cstrip" aria-label="Circuits"></nav>
 </section>
 
 <section id="s-setup" class="screen" data-back="single">
@@ -111,28 +111,32 @@
 
 <section id="s-multi" class="screen panel" data-back="menu">
   <h2>Multiplayer</h2>
-  <label for="mpName">Your name in the race</label>
-  <div class="field" id="mpNameRow"><input id="mpName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Player"></div>
+  <div id="mpHead">
+    <div id="mpWho"><label for="mpName">Your name in the race</label><div class="field" id="mpNameRow"><input id="mpName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Player"></div></div>
+    <div id="mpTop" class="hidden"><span>Room</span><b id="mpRoom"></b><button id="mpInvite" class="ghost">Copy invite link</button><span id="mpInviteMsg" role="status"></span></div>
+  </div>
   <div id="mpOut">
-    <p class="lead">Race up to seven friends. One of you makes a room and shares its four-letter code.</p>
-    <nav class="list tight"><button id="mpCreate"><b>Make a room</b><span>You will be the host</span></button></nav>
-    <label for="mpCode">Or join a room with its code</label>
-    <div class="field"><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button id="mpJoin" class="primary">Join room</button></div>
+    <div id="mpWays">
+      <div class="way"><b>Make a room</b><p>You are the host: you choose the circuit and start the race. Up to seven friends join with your four-letter code.</p><button id="mpCreate" class="primary">Make a room</button></div>
+      <div class="way"><b>Join a room</b><p>Type the four-letter code your friend sent you.</p><div class="field"><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="Room code"><button id="mpJoin" class="primary">Join room</button></div></div>
+    </div>
     <p id="mpMsg" class="note" role="status"></p>
   </div>
   <div id="mpIn" class="hidden">
-    <p class="lead">Room code <b id="mpRoom"></b></p>
-    <p id="mpInviteRow"><button id="mpInvite" class="ghost">Copy invite link</button><span id="mpInviteMsg" role="status"></span></p>
-    <div id="mpPlayers"></div>
-    <nav class="list tight" id="mpList">
-      <button id="mpCircuit"><b>Circuit</b><span id="mpCircuitV"></span></button>
-      <button id="mpLaps"><b>Race length</b><span id="mpLapsV"></span></button>
-      <button id="mpBots"><b>AI cars</b><span id="mpBotsV"></span></button>
-      <button id="mpTeam"><b>Your team</b><span id="mpTeamV"></span></button>
-      <button id="mpStart" class="primary">Start race</button>
-      <button id="mpLeave"><b>Leave room</b></button>
-    </nav>
-    <p id="mpNote" class="note"></p>
+    <div id="mpCols">
+      <div id="mpPlayers"></div>
+      <div id="mpSide">
+        <div id="mpTiles">
+          <button id="mpLaps"><b>Race length</b><em id="mpLapsV"></em><span class="step"><i data-step="-1" aria-label="One less">−</i><i data-step="1" aria-label="One more">+</i></span></button>
+          <button id="mpBots"><b>AI cars</b><em id="mpBotsV"></em></button>
+          <button id="mpTeam"><b>Your team</b><em id="mpTeamV"></em></button>
+        </div>
+        <div id="mpGo"><button id="mpStart" class="primary">Start race</button><button id="mpLeave">Leave room</button></div>
+        <p id="mpNote" class="note"></p>
+      </div>
+    </div>
+    <p id="mpCircuitV"></p>
+    <nav id="mpCircuits" class="cstrip" aria-label="Circuit"></nav>
   </div>
 </section>
 

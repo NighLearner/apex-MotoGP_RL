@@ -72,7 +72,7 @@ h3{margin:0;font-size:22px;font-weight:800;font-stretch:112%}
 
 .wide .cols{display:grid;grid-template-columns:minmax(210px,20vw) minmax(280px,26vw) minmax(260px,24vw);gap:2.4vw;align-items:start}
 .wide .list{width:auto;max-height:70vh;overflow:auto;align-items:stretch}
-#circuitCard,#raceOpts,#circuitList,#boardCircuits{padding:16px 18px 18px;background:rgba(14,14,20,.78);border-radius:10px;box-sizing:border-box}
+#circuitCard,#raceOpts,#boardCircuits{padding:16px 18px 18px;background:rgba(14,14,20,.78);border-radius:10px;box-sizing:border-box}
 #circuitMap{width:100%;max-height:17vh;display:block;margin-bottom:6px}
 #circuitPath,#miniPath{fill:none;stroke:var(--ink);stroke-width:5;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000)}
 #circuitStart{fill:var(--red);stroke:#fff;stroke-width:1.5}
@@ -275,17 +275,6 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 /* multiplayer room */
 #s-multi .lead{margin:0 0 2.4vh;max-width:46ch;font-size:17px;line-height:1.45}
 #s-multi label{display:block;margin:2.2vh 0 6px;font-size:14px;color:var(--dim)}
-#mpInviteRow{display:flex;align-items:center;gap:14px;margin:-1.4vh 0 2.4vh;min-height:40px}#mpInvite{padding:9px 16px;border:2px solid rgba(255,255,255,.35);border-radius:9px;background:rgba(14,14,20,.82);color:var(--ink);font:inherit;font-size:14px;font-weight:800;cursor:pointer}#mpInvite:hover,#mpInvite:focus-visible{border-color:var(--ink);outline:none}#mpInviteMsg{font-size:14px;color:var(--dim);user-select:all}
-#mpRoom{margin-left:8px;font-size:34px;font-weight:900;font-stretch:118%;letter-spacing:.12em;user-select:all}
-#mpPlayers{width:min(520px,80vw);margin:0 0 2.4vh;padding:8px 16px;box-sizing:border-box;background:rgba(14,14,20,.82);border-radius:10px}
-#mpPlayers div{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.1);font-size:16px;font-weight:700}
-#mpPlayers div:first-child{border-top:0}
-#mpPlayers u{width:4px;height:18px;text-decoration:none}
-#mpPlayers span{margin-left:auto;font-size:13px;font-weight:500;color:var(--dim)}
-#mpPlayers .ping{min-width:60px;white-space:nowrap;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
-#mpPlayers em{font-style:normal;font-size:12px;font-weight:800;padding:2px 7px;border-radius:4px;background:rgba(255,255,255,.16)}
-#mpList{width:min(520px,80vw)}
-#mpList .primary{margin:10px 0 4px}
 #mpMsg,#mpNote{min-height:1.4em}
 #mpMsg{color:var(--yellow)}
 
@@ -314,9 +303,6 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 
 /* the name a player gives themselves for multiplayer */
 #s-multi h2 + label{margin-top:0}
-#mpNameRow{width:min(320px,80vw);margin-bottom:1.6vh}
-#mpNameRow input{padding:8px 12px;font-size:16px}
-#mpIn .lead{margin-bottom:1.2vh}
 
 /* Beginner level: the note shown when the game puts a stuck car back on the road */
 #backTag{position:absolute;left:50%;top:30px;transform:translateX(-50%);padding:7px 14px;background:rgba(10,11,18,.78);border-left:4px solid var(--yellow);font-size:15px;font-weight:700}
@@ -333,12 +319,52 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #pickGo .primary{align-self:auto;padding:11px 26px;font-size:17px}
 #toBoard{padding:11px 18px;background:rgba(14,14,20,.78);border:2px solid rgba(255,255,255,.28);border-radius:11px;font-size:15px;font-weight:800;font-stretch:108%;text-transform:uppercase}
 #toBoard:focus,#toBoard:hover{border-color:var(--ink);background:rgba(255,255,255,.16)}
-#circuitList{position:absolute;left:5vw;right:5vw;bottom:10.5vh;display:flex;gap:10px;padding:4px;overflow-x:auto;background:none;border-radius:0;scrollbar-width:none}
-#circuitList::-webkit-scrollbar{display:none}
-#circuitList button{flex:1 0 clamp(126px,11.2vw,190px);min-width:0;max-width:210px;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px 6px;background:rgba(14,14,20,.8);border:2px solid rgba(255,255,255,.14);border-radius:10px;text-align:left;transition:background .1s,border-color .1s}
-#circuitList button b{font-size:14px;font-weight:800;font-stretch:108%;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-#circuitList button span{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-#circuitList button svg{width:100%;height:50px;margin-top:3px}
-#circuitList button path{fill:none;stroke:rgba(244,243,239,.55);stroke-width:3.2;stroke-linejoin:round}
-#circuitList button.sel{border-color:var(--ink);background:rgba(255,255,255,.15)}#circuitList button.sel path{stroke:#fff}
-#circuitList button:focus,#circuitList button:hover{border-color:var(--ink)}
+.cstrip{position:absolute;left:5vw;right:5vw;bottom:10.5vh;display:flex;gap:10px;padding:4px;overflow-x:auto;background:none;border-radius:0;scrollbar-width:none}
+.cstrip::-webkit-scrollbar{display:none}
+.cstrip button{flex:1 0 clamp(126px,11.2vw,190px);min-width:0;max-width:210px;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;padding:8px 8px 6px;background:rgba(14,14,20,.8);border:2px solid rgba(255,255,255,.14);border-radius:10px;text-align:left;transition:background .1s,border-color .1s}
+.cstrip button b{font-size:13px;font-weight:800;font-stretch:100%;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cstrip button span{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cstrip button svg{width:100%;height:50px;margin-top:3px}
+.cstrip button path{fill:none;stroke:rgba(244,243,239,.55);stroke-width:3.2;stroke-linejoin:round}
+.cstrip button.sel{border-color:var(--ink);background:rgba(255,255,255,.15)}.cstrip button.sel path{stroke:#fff}
+.cstrip button:focus,.cstrip button:hover:not([disabled]){border-color:var(--ink)}
+.cstrip button[disabled]{cursor:default}.cstrip button[disabled]:not(.sel){opacity:.5}
+
+/* minus and plus on a tile whose value is a number (race length) */
+.step{display:inline-flex;gap:6px;margin-left:auto}
+.step i{display:grid;place-items:center;width:30px;height:30px;border:2px solid rgba(255,255,255,.3);border-radius:8px;font-style:normal;font-size:20px;font-weight:800;line-height:1;cursor:pointer}
+.step i:hover{border-color:var(--ink);background:rgba(255,255,255,.18)}
+.tile .step{position:absolute;right:12px;top:12px}
+button[disabled] .step{display:none}
+
+/* multiplayer: before a room, two ways in; in a room, the seats, the race settings and the circuit strip */
+#mpHead{display:flex;align-items:flex-end;gap:3.4vw;margin:-1.2vh 0 2.2vh;min-height:62px}
+#mpWho label{margin:0 0 6px}#mpNameRow{width:min(260px,60vw)}#mpNameRow input{padding:8px 12px;font-size:16px}
+#mpTop{display:flex;align-items:center;gap:14px;padding-bottom:2px}
+#mpTop>span:first-child{font-size:15px;color:var(--dim)}
+#mpRoom{font-size:38px;font-weight:900;font-stretch:118%;letter-spacing:.12em;line-height:1;user-select:all}
+#mpInvite{padding:9px 16px;border:2px solid rgba(255,255,255,.35);border-radius:9px;background:rgba(14,14,20,.82);color:var(--ink);font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+#mpInvite:hover,#mpInvite:focus-visible{border-color:var(--ink);outline:none}#mpInviteMsg{font-size:14px;color:var(--dim)}
+#mpWays{display:flex;gap:16px;flex-wrap:wrap}
+.way{display:flex;flex-direction:column;gap:10px;width:min(340px,40vw);padding:18px 20px 20px;box-sizing:border-box;background:rgba(14,14,20,.8);border-radius:10px}
+.way>b{font-size:clamp(20px,1.9vw,27px);font-weight:800;font-stretch:110%;text-transform:uppercase;line-height:1.05}
+.way p{margin:0;flex:1;font-size:15px;line-height:1.45;color:var(--dim)}.way .field{width:auto}.way .field input{text-transform:uppercase;letter-spacing:.18em;min-width:0}
+#mpCols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;width:min(840px,66vw);align-items:start}
+#mpPlayers{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#mpPlayers div{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px;min-height:50px;padding:6px 10px 6px 16px;box-sizing:border-box;background:rgba(14,14,20,.82);border-radius:6px;font-size:15px;font-weight:700;overflow:hidden}
+#mpPlayers u{position:absolute;left:0;top:0;bottom:0;width:5px;text-decoration:none}
+#mpPlayers em{font-style:normal;font-size:11px;font-weight:800;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.16)}
+#mpPlayers span{flex:1 0 100%;font-size:12px;font-weight:500;color:var(--dim)}
+#mpPlayers .ping{position:absolute;right:10px;bottom:6px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+#mpPlayers .open{background:none;border:1.5px dashed rgba(255,255,255,.18);color:rgba(244,243,239,.4);font-weight:500;font-size:13px}
+#mpTiles{display:flex;flex-direction:column;gap:6px}
+#mpTiles button{display:flex;align-items:center;gap:12px;min-height:50px;padding:8px 12px 8px 14px;background:rgba(17,16,24,.84);border:2px solid transparent;border-radius:6px;text-align:left;transition:background .1s,border-color .1s}
+#mpTiles button b{font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase}#mpTiles button em{font-style:normal;font-size:15px;font-weight:700;color:var(--dim)}
+#mpTiles button:not(:has(.step)) em,#mpTiles button[disabled] em{margin-left:auto}
+#mpTiles button:focus,#mpTiles button:hover:not([disabled]){border-color:var(--ink);background:rgba(66,68,78,.86)}#mpTiles button:focus em,#mpTiles button:hover:not([disabled]) em{color:var(--ink)}
+#mpTiles button[disabled]{cursor:default;opacity:.7}
+#mpGo{display:flex;gap:8px;margin-top:8px}#mpGo .primary{flex:1;align-self:auto;padding:11px 14px;font-size:17px}
+#mpLeave{flex:1;padding:11px 14px;background:rgba(14,14,20,.78);border:2px solid rgba(255,255,255,.28);border-radius:11px;font-size:15px;font-weight:800;font-stretch:108%;text-transform:uppercase}
+#mpLeave:focus,#mpLeave:hover{border-color:var(--ink);background:rgba(255,255,255,.16)}
+#mpNote{margin:8px 0 0}
+#mpCircuitV{position:absolute;left:5vw;bottom:calc(10.5vh + 116px);margin:0;font-size:14px;font-weight:700}

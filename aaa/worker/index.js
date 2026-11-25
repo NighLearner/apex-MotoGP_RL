@@ -10,7 +10,7 @@ import { Stats, intake, admin, statsOf } from './stats.js';
 export { Stats };
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
-const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, LAPS = [1, 3, 5, 10], BOTS = [0, 3, 5, 10], LEAD = 9000, CLOCK = 45000; // CLOCK = ms the others have once the first player has finished
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, LAP_MAX = 60, BOTS = [0, 3, 5, 10], LEAD = 9000, CLOCK = 45000; // CLOCK = ms the others have once the first player has finished
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const hash = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s))));
 const newKey = () => hex(crypto.getRandomValues(new Uint8Array(24)));
@@ -155,7 +155,7 @@ export class Room extends DurableObject {
       }
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all({ t: 'room', ...info() }); }
       else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = clean(m.name); all({ t: 'room', ...info() }); }
-      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (LAPS.includes(m.laps)) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all({ t: 'room', ...info() }); note('setup'); }
+      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all({ t: 'room', ...info() }); note('setup'); }
       else if (m.t === 'start' && host && R.state === 'lobby') {
         R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer);
         const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }

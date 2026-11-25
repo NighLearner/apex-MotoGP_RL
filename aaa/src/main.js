@@ -199,7 +199,7 @@ function outline(pts, w, h, pad) {
 // ── screens ──
 const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more'];
 let state = 'boot';
-const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip' };
+const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip' };
 function show(name) {
   if (state === 'team' && name !== 'team') leaveTeam();
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
@@ -283,7 +283,8 @@ const opts = { ghost: settings.get('ghost', true), line: settings.get('line', tr
   drive: DRIVE[settings.get('drive', '')] ? settings.get('drive', '') : settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? 'pro' : 'beginner',
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
-const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10];
+const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10], LAP_MAX = 60; // Enter steps through the usual lengths; minus and plus set any length from 1 to LAP_MAX
+const lapsText = n => n + (n === 1 ? ' lap' : ' laps');
 // Steering sensitivity, five steps each, the middle one being TORCS's own setting. Keys: how fast the wheel turns while a
 // key is held (times the stock rate: centre to full lock in 1.6, 1.15, 0.8, 0.57 and 0.4 s). Stick: the power its travel
 // is raised to (half stick asks for 21, 28, 37, 45 and 53% of full lock; full stick stays between 91 and 96%).
@@ -392,7 +393,7 @@ const TILES = {
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
   rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); if (S.rivals) S.rivals.level = AI_LEVELS[opts.level][1]; } }, // takes effect at once, also in the middle of a race
-  laps: { name: 'Race length', value: () => opts.laps + ' laps', help: 'How long a race against opponents lasts.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); } },
+  laps: { name: 'Race length', value: () => lapsText(opts.laps), help: 'How long a race against opponents lasts. Enter: 3, 5 or 10 laps. Minus and plus: any number, one lap at a time.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); }, step: d => { opts.laps = clamp(opts.laps + d, 1, LAP_MAX); settings.set('laps', opts.laps); } },
   drive: { name: 'Driving level', value: () => DRIVE[opts.drive][0], help: 'Beginner: the car brakes for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: braking and steering help, real grass. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
   more: { name: 'More settings', value: () => 'Steering feel, contact, ghost', help: 'Keyboard and stick sensitivity, contact between cars, ghost car.', go: () => show('more') },
   line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
@@ -404,14 +405,15 @@ const TILES = {
   stickSens: { name: 'Stick steering', value: () => STICK_SENS[opts.stickSens][0], help: 'How much the car turns for a small push of the stick. Gentle is steadier on the straights; sharp turns in sooner.', go: () => setSens('stickSens') },
   contact: { name: 'Contact between cars', value: () => opts.contact ? 'On' : 'Off', help: 'On: cars bump and push each other. Off: they pass through each other. There is no damage either way.', go: () => flip('contact') }
 };
+const STEPPER = '<span class="step"><i data-step="-1" aria-label="One less">−</i><i data-step="1" aria-label="One more">+</i></span>'; // minus and plus on a tile whose value is a number
 function drawTiles(holder, ids) {
-  holder.innerHTML = ids.map(id => { const t = TILES[id]; return `<button class="tile" data-tile="${id}"${t.locked ? ' disabled' : ''}><b>${t.name}</b><em></em><p>${t.help}</p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id]}</svg></button>`; }).join('');
-  holder.onclick = e => { const b = e.target.closest('.tile'); if (!b || b.disabled) return; TILES[b.dataset.tile].go(); optText(); };
+  holder.innerHTML = ids.map(id => { const t = TILES[id]; return `<button class="tile" data-tile="${id}"${t.locked ? ' disabled' : ''}><b>${t.name}</b><em></em>${t.step ? STEPPER : ''}<p>${t.help}</p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id]}</svg></button>`; }).join('');
+  holder.onclick = e => { const b = e.target.closest('.tile'), st = e.target.closest('[data-step]'); if (!b || b.disabled) return; if (st) TILES[b.dataset.tile].step(+st.dataset.step); else TILES[b.dataset.tile].go(); optText(); };
 }
 // write every tile's current value (and the Start tile's line) again
 const optText = () => {
   for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
-  $('startSub').textContent = opts.rivals ? `Race · ${opts.laps} laps · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
+  $('startSub').textContent = opts.rivals ? `Race · ${lapsText(opts.laps)} · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['drive', 'team', 'rivals', 'level', 'laps']);
 drawTiles($('settingsTiles'), ['drive', 'camera', 'line', 'map', 'sound', 'more']);
@@ -428,17 +430,18 @@ function circuitButtons(holder, onPick) {
 }
 // The single-player circuit screen: a strip of circuit cards along the bottom (country, name, outline), the chosen
 // circuit's facts top left, its country in huge outlined letters, and the car side-on (cams.side).
-function circuitCards(holder) {
+// onLook(c, b): the card has the keyboard or the pointer; onPress(c, b): it was pressed. The room's strip only has onPress.
+function circuitCards(holder, chosen, onLook, onPress) {
   holder.innerHTML = '';
   for (const c of circuits) {
     const b = document.createElement('button'); b.innerHTML = `<b>${c.countryCode ? c.country : 'Test'}</b><span>${c.name || c.id}</span><svg viewBox="0 0 120 50" aria-hidden="true"><path/></svg>`;
-    b.onfocus = () => { pickCircuit(c, b); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }; b.onmouseenter = () => pickCircuit(c, b); b.onclick = () => { pickCircuit(c, b); $('toSetup').focus(); };
-    c.id === pick.id && b.classList.add('sel'); holder.append(b);
+    b.onfocus = () => { if (onLook) onLook(c, b); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }; if (onLook) b.onmouseenter = () => onLook(c, b); b.onclick = () => onPress(c, b);
+    c.id === chosen && b.classList.add('sel'); holder.append(b);
     circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 120, 50, 5))).catch(() => { /* the card keeps its name without an outline */ });
   }
 }
 function openSingle(keep) {
-  pick = keep || S.c; circuitCards($('circuitList'));
+  pick = keep || S.c; circuitCards($('circuitList'), pick.id, pickCircuit, (c, b) => { pickCircuit(c, b); $('toSetup').focus(); });
   showCircuit(pick); show('single');
 }
 async function showCircuit(c) {
@@ -645,7 +648,7 @@ $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) 
 // carries the room's clock time, its speed and how fast it is turning, and the car is moved on from there (mpWhere).
 // That is what lets cars touch: both players see the two cars in nearly the same places.
 let mp = null;
-const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
+const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], MP_SEATS = 8, STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
 // A there-and-back message to the room: a few quickly on joining (to set the clock), then one every 2 s for as long as
 // the connection lasts. Each carries this player's ping so far, and the answer brings everyone's.
@@ -751,7 +754,7 @@ function mpGot(m, d) {
   if (d.t === 'hello' || d.t === 'room') {
     Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: d.circuit, laps: m.racing ? m.laps : d.laps, bots: d.bots || 0, lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
-    mpLinks(m); drawLobby(); if (d.t === 'hello') { show('multi'); $('mpStart').focus(); }
+    mpLinks(m); drawLobby(); if (d.t === 'hello') { show('multi'); mpFocus(); }
   } else if (d.t === 'start') mpStart(d);
   else if (d.t === 'sig') mpSignal(m, d.from, d.d);
   else if (d.t === 'bots') { if (d.id === m.driver) mpBots(m, d.l); }
@@ -788,16 +791,24 @@ $('mpInvite').onclick = async () => {
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Browser GP', text: 'Race me in Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
   try { await navigator.clipboard.writeText(url); say('Link copied. Send it to your friends.'); } catch { say(url); }
 };
-function openMulti() { drawLobby(); show('multi'); (mp ? $('mpStart') : $('mpCreate')).focus(); }
+const mpFocus = () => (!mp ? $('mpCreate') : mp.host === mp.id ? $('mpStart') : $('mpTeam')).focus(); // where the keyboard starts: Make a room, or in a room Start race (the host) or Your team (a guest)
+function openMulti() { drawLobby(); show('multi'); mpFocus(); }
+// the room's circuit strip: the host presses a card to choose; everyone sees the chosen one marked. Built once, so a
+// room message does not take the keyboard off the card it is on.
+function mpStrip(host) {
+  const h = $('mpCircuits');
+  if (h.children.length !== circuits.length) circuitCards(h, mp.circuit, null, c => { if (mp && mp.lobby && mp.host === mp.id) mp.ws.send(JSON.stringify({ t: 'setup', circuit: c.id, laps: mp.laps })); });
+  [...h.children].forEach((b, i) => { b.classList.toggle('sel', circuits[i].id === mp.circuit); b.disabled = !host || !mp.lobby; });
+}
 function drawLobby() {
   const nm = $('mpName'); if (document.activeElement !== nm) nm.value = cleanName(settings.get('name', '')); nm.placeholder = account.me ? account.me.handle : 'Player'; // not while it is being typed in
-  $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); if (!mp) return;
+  $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); $('mpTop').classList.toggle('hidden', !mp); if (!mp) return;
   const host = mp.host === mp.id, c = circuits.find(x => x.id === mp.circuit);
   $('mpRoom').textContent = mp.room;
-  $('mpPlayers').innerHTML = mp.players.map(p => { const t = teamOf(p.team); return `<div><u style="background:${t.colour}"></u>${p.name}${p.id === mp.id ? ' <em>You</em>' : ''}${p.id === mp.host ? ' <em>Host</em>' : ''}<span>${t.name}</span><b class="ping" data-ping="${p.id}"></b></div>`; }).join(''); mpNet();
-  $('mpCircuitV').textContent = (c ? c.name : mp.circuit) + (host ? '' : ' (the host chooses)'); $('mpLapsV').textContent = mp.laps + (mp.laps === 1 ? ' lap' : ' laps') + (host ? '' : ' (the host chooses)'); $('mpTeamV').textContent = teamName(carId);
-  $('mpBotsV').textContent = (mp.bots ? mp.bots + ' cars' : 'None') + (host ? '' : ' (the host chooses)');
-  $('mpCircuit').disabled = $('mpLaps').disabled = $('mpBots').disabled = $('mpStart').disabled = !host || !mp.lobby;
+  $('mpPlayers').innerHTML = mp.players.map(p => { const t = teamOf(p.team); return `<div><u style="background:${t.colour}"></u>${p.name}${p.id === mp.id ? ' <em>You</em>' : ''}${p.id === mp.host ? ' <em>Host</em>' : ''}<span>${t.name}</span><b class="ping" data-ping="${p.id}"></b></div>`; }).join('') + '<div class="open"><u></u>Open seat</div>'.repeat(Math.max(0, MP_SEATS - mp.players.length)); mpNet();
+  $('mpCircuitV').textContent = 'Circuit · ' + (c ? c.fullName || c.name : mp.circuit) + (host ? '' : ' · the host chooses');
+  $('mpLapsV').textContent = lapsText(mp.laps); $('mpTeamV').textContent = teamName(carId); $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None';
+  $('mpLaps').disabled = $('mpBots').disabled = $('mpStart').disabled = !host || !mp.lobby; $('mpStart').classList.toggle('hidden', !host); mpStrip(host);
   $('mpNote').textContent = !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : host ? (mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.') : 'Waiting for the host to start the race.';
 }
 // The name the others see in a room: what the player typed on the Multiplayer screen, else the handle, else "Player".
@@ -811,8 +822,8 @@ $('mpName').oninput = e => { settings.set('name', cleanName(e.target.value)); cl
 $('mpName').onblur = e => { e.target.value = cleanName(settings.get('name', '')); };
 $('mpCreate').onclick = () => mpConnect('');
 $('mpJoin').onclick = () => { const code = $('mpCode').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('mpMsg').textContent = 'A room code is four letters.'; return; } mpConnect(code); };
-$('mpCircuit').onclick = () => mp.ws.send(JSON.stringify({ t: 'setup', circuit: circuits[(circuits.findIndex(c => c.id === mp.circuit) + 1) % circuits.length].id, laps: mp.laps }));
-$('mpLaps').onclick = () => mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: next(MP_LAPS, mp.laps) }));
+// Race length: a press steps through the usual lengths, minus and plus set any number of laps from 1 to LAP_MAX
+$('mpLaps').onclick = e => { const st = e.target.closest('[data-step]'); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: st ? clamp(mp.laps + +st.dataset.step, 1, LAP_MAX) : next(MP_LAPS, mp.laps) })); };
 $('mpBots').onclick = () => mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: next(MP_BOTS, mp.bots) }));
 $('mpTeam').onclick = () => openTeam('multi');
 $('mpStart').onclick = () => mp.ws.send(JSON.stringify({ t: 'start' }));
@@ -1153,6 +1164,8 @@ function key(code, e) {
   if (state === 'title') { if (code === 'Enter' || code === 'Space') { e && e.preventDefault(); $('titleGo').click(); } return; }
   if (state === 'intro') { if (code === 'Enter' || code === 'Space' || code === 'Escape') { e && e.preventDefault(); startGrid(); } return; }
   if (state === 'podium') { if (code === 'Enter' || code === 'Space' || code === 'Escape') { e && e.preventDefault(); toResults(); } return; }
+  // minus and plus change the number on the tile that has the keyboard, where it has one (race length)
+  if (/^(Minus|NumpadSubtract|Equal|NumpadAdd)$/.test(code)) { const a = document.activeElement, st = a && a.querySelector && a.querySelector(`[data-step="${/Minus|Subtract/.test(code) ? -1 : 1}"]`); if (st && !a.disabled) st.click(); return; }
   // the circuit screen: up from any card goes to Continue, and down from the buttons goes back to the chosen card (the
   // nearest card below them is another circuit, and a card that has the keyboard is the chosen one)
   const at = document.activeElement;
