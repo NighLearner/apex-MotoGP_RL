@@ -201,15 +201,15 @@ const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team',
 let state = 'boot';
 const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip' };
 function show(name) {
-  if (state === 'team' && name !== 'team') leaveTeam();
+  if ((state === 'team' || state === 'menu') && name !== state) leaveTeam();
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('lights').classList.toggle('hidden', name !== 'grid');
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing); }
-  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'single' ? 'pick' : 'side';
-  $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') menuPlayer();
+  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' ? 'menu' : name === 'single' ? 'pick' : 'side';
+  $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') { menuRoom(); menuPlayer(); }
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
 const focusables = () => [...document.querySelectorAll('.screen.on button:not([disabled]), .screen.on input')].filter(b => b.offsetParent);
@@ -229,9 +229,29 @@ function moveFocus(dx, dy) {
 
 // main menu
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); };
+// one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
+for (const b of document.querySelectorAll('#menuList button, #menuAgain')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your clean laps go on the leaderboards under this name.` : 'Choose a handle and your clean laps go on the leaderboards.') : b.dataset.help || ''; };
+// The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
+// and race settings as they stand. Shown once the player has started a race or set a lap.
+$('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
+// Behind the menu: the player's own car and the team's driver in the team's room (studio.js), as on Team Select.
+function menuRoom() {
+  if (!S || !view) return;
+  if (!studio) studio = makeStudio();
+  if (scenePass.scene === studio.scene) return;
+  studio.show(view, teamOf(carId), S.world.scene.environment, true); teamView = view; scenePass.scene = studio.scene; lens.uniforms.amt.value = 0;
+}
 
 // ── the player's handle (account.js) ──
-const menuPlayer = () => { $('menuPlayer').textContent = account.me ? 'Signed in as ' + account.me.handle : 'Choose a handle for the leaderboards'; };
+// the menu's player bar (team and handle, top right) and its Race again card
+function menuPlayer() {
+  const t = teamOf(carId), c = S.c, best = bestLap(c.id), again = $('menuAgain'), on = !mp && (!!best || settings.get('raced', false)); // not while in a room
+  $('menuWhoLogo').src = '/teams/' + carId + '.png'; $('menuPlayer').textContent = account.me ? account.me.handle : 'No handle yet'; $('menuWhoTeam').textContent = t.name;
+  again.classList.toggle('hidden', !on); if (!on) return;
+  again.style.setProperty('--c', t.colour); $('againName').textContent = c.name || c.id;
+  $('againFacts').textContent = (opts.rivals ? `${lapsText(opts.laps)} against ${opts.rivals} cars` : 'Alone against the clock') + (best ? `, your best ${fmtLap(best)}` : '');
+  circuitDef(c).then(() => again.querySelector('path').setAttribute('d', outline(c.def.pts, 96, 64, 4))).catch(() => { /* the card keeps its name without an outline */ });
+}
 function openAccount(code) {
   const me = account.me; $('accOut').classList.toggle('hidden', !!me); $('accIn').classList.toggle('hidden', !me); $('handleMsg').textContent = $('linkMsg').textContent = '';
   if (me) { gCred = null; $('accName').textContent = me.handle; $('codeBox').classList.toggle('hidden', !code); $('accCode').textContent = code || ''; }
@@ -988,6 +1008,7 @@ const SHOTS = [{ from: 0.30, span: 0.05, lead: 0.03, side: 130, height: 95, rise
 const SHOT_T = 4.2;
 let seqT = 0, lightsOn = 0, lightsOutAt = 0;
 function startIntro() {
+  if (!mp) settings.set('raced', true); // the menu then offers Race again
   toGrid(); audio.start(); audio.setOn(soundOn);
   const c = S.c; $('introPlace').textContent = [c.city, c.country].filter(Boolean).join(', '); $('introName').textContent = c.fullName || c.name;
   $('introFacts').textContent = [c.lengthKm.toFixed(3) + ' km', c.turns && c.turns + ' turns'].filter(Boolean).join('   ');
@@ -1271,6 +1292,7 @@ function frame(now) {
     if (state === 'drive' && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
     if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
   if (!S) return;
+  if (state === 'menu' && studio && scenePass.scene === studio.scene) { studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, null, true); composer.render(dt); return; }
   if (state === 'team') {
     // a car still on its way: how much has arrived, as a number, a bar, and the glowing shape filling up from tail to nose
     const coming = teamPick && !carViews.has(teamPick), pct = coming ? carPct.get(teamPick) || 0 : null;
@@ -1360,7 +1382,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
-  auto(v) { auto = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, startIntro, startGrid, swapCircuit,
+  auto(v) { auto = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
   // at up to five places across the road:

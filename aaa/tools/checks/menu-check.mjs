@@ -1,0 +1,74 @@
+// The main menu, in a hidden copy of the game: three big items, a line, three small ones; one description for the item
+// that has the keyboard; the player's team and handle top right; the player's car and driver in the team's room behind
+// it; and the Race again card, which is hidden until there is a race or a lap to go back to.
+//   node tools/checks/menu-check.mjs [folder for pictures]        needs the dev server on port 5391 (or BASE=...)
+// It claims no handle and sends no laps, so it is safe against the live site.
+import { spawn } from 'node:child_process';
+import { writeFileSync, rmSync } from 'node:fs';
+const PORT = 9663, PROF = '/tmp/browser-gp-menu-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
+rmSync(PROF, { recursive: true, force: true });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROF}`, '--use-angle=metal', '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
+process.on('exit', () => chrome.kill());
+await sleep(2500);
+let t; for (let i = 0; i < 60 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json(); } catch { await sleep(500); } }
+const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
+let id = 0; const waiting = new Map(), errs = [];
+ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
+const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { errs.push(r.result.exceptionDetails.exception?.description || 'error in ' + expr.slice(0, 60)); return undefined; } return r.result?.result?.value; };
+const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error('timed out waiting for ' + what); };
+let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
+const shot = async name => { if (!OUT) return; await sleep(700); const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); writeFileSync(`${OUT}/${name}.jpg`, Buffer.from(r.result.data, 'base64')); };
+const press = code => ev(`__apx.press(${JSON.stringify(code)}); 1`);
+const focus = () => ev(`(document.activeElement.dataset.go || document.activeElement.id || '')`);
+const help = () => ev(`document.getElementById('menuHelp').textContent`);
+const inRoom = () => ev(`!!__apx.studio && __apx.view.root.parent === __apx.studio.scene`);
+await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
+await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&circuit=monza' });
+await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
+await ev(`document.getElementById('titleGo').click(); 1`); await sleep(400);
+
+const items = await ev(`[...document.querySelectorAll('#menuList button')].map(b => [b.dataset.go, b.parentElement.className, parseFloat(getComputedStyle(b).fontSize)])`);
+check('three big items, then three small ones, in order', JSON.stringify((items || []).map(i => i[0] + ':' + i[1])) === JSON.stringify(['single:main', 'multi:main', 'board:main', 'account:rest', 'settings:rest', 'lessons:rest']), items);
+check('the big items are at least 1.8 times the size of the small ones', !!items && items[0][2] >= 1.8 * items[3][2], items && [items[0][2], items[3][2]]);
+check('Single player has the keyboard, and the one description is about it', await focus() === 'single' && /Race the AI cars/.test(await help() || ''), [await focus(), await help()]);
+check('no item carries its own line of small text any more', await ev(`document.querySelectorAll('#menuList button span').length`) === 0, 0);
+await press('ArrowDown'); await press('ArrowDown'); await press('ArrowDown');
+check('three presses down: Player, and the description changes to it', await focus() === 'account' && /Choose a handle/.test(await help() || ''), [await focus(), await help()]);
+check('top right: no handle yet, and the team', await ev(`document.getElementById('menuPlayer').textContent`) === 'No handle yet' && await ev(`document.getElementById('menuWhoTeam').textContent`) === 'Ferrari' && /ferrari\.png$/.test(await ev(`document.getElementById('menuWhoLogo').src`) || ''), await ev(`document.getElementById('menuWho').innerText`));
+check('behind the menu: the player\'s car stands in the team\'s room', await inRoom(), 0);
+check('a new player sees no Race again card', await ev(`document.getElementById('menuAgain').classList.contains('hidden')`), 0);
+await press('ArrowDown'); await press('ArrowDown'); await press('ArrowDown');
+check('down from the last item stays on it while the card is hidden', await focus() === 'lessons', await focus());
+await shot('menu-new-player');
+
+// a lap on this circuit: the card appears
+await ev(`localStorage.setItem('apex.laps.monza', JSON.stringify([{ t: 83.456, at: '2026-11-25' }])); document.querySelector('#menuList [data-go=settings]').click(); 1`);
+await until(`__apx.state === 'settings'`, 5, 'Settings');
+check('Settings: the track is back behind the screen', !(await inRoom()) && await ev(`__apx.view.root.parent === __apx.S.world.scene`), 0);
+await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
+check('back on the menu: the room again', await inRoom(), 0);
+const card = await ev(`(() => { const b = document.getElementById('menuAgain'); return b.classList.contains('hidden') ? null : b.innerText.replace(/\\s+/g, ' ').trim(); })()`);
+check('with a lap: the card names the circuit, the race and the best lap', /Race again/.test(card || '') && /Monza/.test(card || '') && /3 laps against 10 cars/.test(card || '') && /1:23\.456/.test(card || ''), card);
+check('the card carries the circuit\'s outline', (await ev(`(document.querySelector('#menuAgain path').getAttribute('d') || '').length`)) > 100, 0);
+for (let i = 0; i < 6; i++) await press('ArrowDown');
+check('down from How to drive reaches the card, with its own description', await focus() === 'menuAgain' && /Straight to the grid/.test(await help() || ''), [await focus(), await help()]);
+await shot('menu-card');
+await press('ArrowUp');
+check('up from the card goes back to How to drive', await focus() === 'lessons', await focus());
+
+// driving alone, so that the card's race starts without ten more cars being loaded
+await ev(`document.querySelector('#menuList [data-go=single]').click(); 1`); await until(`__apx.state === 'single'`, 5, 'the circuit screen');
+check('the circuit screen: the track is back', !(await inRoom()), 0);
+await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.state === 'setup'`, 10, 'race settings');
+await ev(`document.querySelector('[data-tile=rivals]').click(); 1`);
+check('opponents switched off for the test', await ev(`localStorage.getItem('apex.set.rivals')`) === '0', await ev(`localStorage.getItem('apex.set.rivals')`));
+await press('Escape'); await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
+check('the card follows the race settings', /Alone against the clock/.test(await ev(`document.getElementById('againFacts').textContent`) || ''), await ev(`document.getElementById('againFacts').textContent`));
+await ev(`document.getElementById('menuAgain').click(); 1`);
+await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 20, 'the race to start');
+check('Enter on the card starts the race, with the car back on the track', await ev(`__apx.view.root.parent === __apx.S.world.scene`) && !(await inRoom()) && await ev(`localStorage.getItem('apex.set.raced')`) === 'true', await ev(`__apx.state`));
+check('no page errors', errs.length === 0, errs.slice(0, 3));
+console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

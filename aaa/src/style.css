@@ -20,6 +20,10 @@ button:focus{outline:none}
   linear-gradient(to right,rgba(6,6,10,.95) 0,rgba(6,6,10,.8) 27%,rgba(6,6,10,.16) 52%,rgba(6,6,10,.1) 100%),
   linear-gradient(to top,rgba(6,6,10,.96) 0,rgba(6,6,10,.72) 22%,rgba(6,6,10,0) 40%),
   linear-gradient(to bottom,rgba(6,6,10,.6),rgba(6,6,10,0) 34%)}
+#shade.menu{background:
+  linear-gradient(96deg,rgba(6,6,10,.94) 0,rgba(6,6,10,.84) 26%,rgba(6,6,10,.22) 50%,rgba(6,6,10,0) 70%),
+  linear-gradient(to top,rgba(6,6,10,.62),rgba(6,6,10,0) 30%),
+  linear-gradient(to bottom,rgba(6,6,10,.4),rgba(6,6,10,0) 24%)}
 #shade.black{background:var(--night)!important}
 
 .screen{position:fixed;inset:0;display:none}
@@ -58,6 +62,32 @@ h3{margin:0;font-size:22px;font-weight:800;font-stretch:112%}
 
 .panel{padding:8vh 5vw 0;box-sizing:border-box}
 .mark.small{font-size:clamp(26px,2.6vw,40px);margin-bottom:6vh}
+/* main menu, after the official game's: the big modes, a thin line, the smaller items, one description for the item in focus;
+   the player's team and handle top right; a card bottom left that goes straight back to the last race */
+#s-menu{padding:8vh 5vw 9.5vh;box-sizing:border-box;flex-direction:column;align-items:flex-start}
+#s-menu.on{display:flex}
+#s-menu .mark.small{margin-bottom:4.4vh}
+#menuList{display:flex;flex-direction:column;align-items:flex-start}
+#menuList div{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+#menuList button{border:2px solid transparent;border-radius:11px;text-transform:uppercase;line-height:1.02;transition:background .1s,border-color .1s}
+#menuList .main button{padding:5px 14px 7px;font-size:clamp(30px,3.5vw,54px);font-weight:900;font-stretch:112%;letter-spacing:-.005em}
+#menuList .rest{margin-top:2.4vh;padding-top:2.2vh;border-top:1px solid rgba(244,243,239,.3);min-width:min(340px,30vw)}
+#menuList .rest button{padding:5px 14px 6px;font-size:clamp(16px,1.5vw,22px);font-weight:700;font-stretch:108%;color:rgba(244,243,239,.84)}
+#menuList button:focus,#menuList button:hover{border-color:var(--ink);background:rgba(255,255,255,.16);color:var(--ink)}
+#menuHelp{margin:2.6vh 0 0 16px;width:min(390px,34vw);min-height:4.4em;font-size:15px;line-height:1.45;color:var(--dim)}
+#menuAgain{margin-top:auto;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:16px;width:min(430px,38vw);padding:12px 18px 12px 12px;background:rgba(8,8,12,.66);border:2px solid transparent;border-left:4px solid var(--c,var(--red));border-radius:10px;transition:background .1s,border-color .1s}
+#menuAgain:focus,#menuAgain:hover{border-color:var(--ink);background:rgba(8,8,12,.9)}
+#menuAgain svg{width:96px;height:64px}
+#menuAgain path{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linejoin:round}
+#menuAgain span{display:flex;flex-direction:column;gap:2px;min-width:0}
+#menuAgain i{font-style:normal;font-size:13px;font-weight:700;color:var(--dim)}
+#menuAgain b{font-size:clamp(17px,1.5vw,21px);font-weight:800;font-stretch:108%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#menuAgain em{font-style:normal;font-size:14px;color:var(--dim)}
+#menuWho{position:absolute;right:4vw;top:5vh;display:flex;align-items:center;gap:12px;padding:8px 16px 8px 12px;background:rgba(8,8,12,.55);border-radius:9px}
+#menuWho img{height:30px;width:auto;max-width:54px;object-fit:contain}
+#menuWho span{display:flex;flex-direction:column;gap:1px}
+#menuWho b{font-size:16px;font-weight:800}
+#menuWho em{font-style:normal;font-size:13px;color:var(--dim)}
 .list{display:flex;flex-direction:column;gap:2px;width:min(460px,40vw);align-items:flex-start}
 .list button{display:flex;flex-direction:column;gap:1px;padding:7px 12px 8px;border:2px solid transparent;border-radius:11px;transition:background .1s,border-color .1s}
 .list button b{font-size:clamp(22px,2.15vw,31px);font-weight:800;font-stretch:108%;text-transform:uppercase;letter-spacing:.005em;line-height:1.05}

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const WALL_W = 44, WALL_H = 14, WALL_Z = -6.5;
+const MENU = [9, 1.5, 8, -2.4, 0.95, -0.6], MENU_WORD = 0.4; // the main menu's camera: where it stands (x, y, z) and the point it looks at; and where along the wall the team's name then goes
 
 export function makeStudio() {
   const scene = new THREE.Scene(), t = { time: 0 };
@@ -105,7 +106,8 @@ export function makeStudio() {
   const whole = () => { wipe = 1; behind.constant = 1e6; ahead.constant = 1e6; glow.uniforms.uF.value = -1e3; glow.uniforms.uB.value = 0; spill.visible = false; };
 
   // team = an entry of /teams.json
-  function paint(team) {
+  // at = where along the wall the name is centred, 0..1 (the main menu's camera sees a different part of the wall)
+  function paint(team, at = 0.5) {
     const x = cv.getContext('2d'), w = cv.width, h = cv.height, c = new THREE.Color(team.colour), hsl = {}; c.getHSL(hsl);
     const tone = (l, s = hsl.s) => '#' + new THREE.Color().setHSL(hsl.h, Math.min(s, 0.92), l).getHexString(), mid = Math.min(0.42, Math.max(0.3, hsl.l * 0.8));
     const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, tone(mid * 0.55)); g.addColorStop(0.62, tone(mid)); g.addColorStop(1, tone(mid * 0.5)); x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -115,7 +117,7 @@ export function makeStudio() {
     // the name: outlined capitals as wide as the part of the wall the camera sees
     const word = team.word.toUpperCase(); x.font = '900 300px Archivo, Helvetica, Arial, sans-serif'; try { x.fontStretch = 'extra-expanded'; } catch { /* older browsers: normal width */ }
     const size = Math.min(300, 300 * (w * 0.235) / x.measureText(word).width); x.font = `900 ${size}px Archivo, Helvetica, Arial, sans-serif`;
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = Math.max(3, size * 0.014); x.strokeStyle = 'rgba(255,255,255,.62)'; x.strokeText(word, w / 2, h * 0.745); // just above the car's roof line
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = Math.max(3, size * 0.014); x.strokeStyle = 'rgba(255,255,255,.62)'; x.strokeText(word, w * at, h * 0.745); // just above the car's roof line
     tex.needsUpdate = true;
     scene.background = new THREE.Color(tone(mid * 0.5)); scene.fog = new THREE.Fog(scene.background, 14, 34);
     floor.material.color.set(tone(0.035, 0.5)); rim.color.set(team.colour);
@@ -126,11 +128,11 @@ export function makeStudio() {
   return {
     scene,
     // put a loaded car (carview.js) in the room, in the given team's colours
-    show(view, team, env) {
+    show(view, team, env, menu) {
       if (stand === view) dropStand();                                                      // came back to the car that was standing in: it is simply shown
       else if (!stand && car && car !== view) { stand = car; glowOn(stand); }               // the car on show becomes the shape the new one is drawn in over
       if (car && car !== view && car !== stand) { cut(car, false); if (car.root.parent === scene) scene.remove(car.root); } // a car that was itself still being drawn in
-      car = view; scene.add(view.root); scene.environment = env; scene.environmentIntensity = 0.7; paint(team); man.react = t.time + 2.4;
+      car = view; scene.add(view.root); scene.environment = env; scene.environmentIntensity = 0.7; paint(team, menu ? MENU_WORD : 0.5); man.react = t.time + 2.4;
       if (stand) { wipe = 0; cut(view, true); behind.constant = X0; ahead.constant = -X0; glow.uniforms.uF.value = X0; glow.uniforms.uB.value = 1; glow.uniforms.uP.value = 1; manDraw(); } else { whole(); manWhole(); }
     },
     // the given team's car is not loaded yet: the car on show becomes the glowing shape, in that team's colours
@@ -143,7 +145,8 @@ export function makeStudio() {
     leave() { dropStand(); if (car) cut(car, false); whole(); manWhole(); },
     // base = the game car's state, used for everything but where the car is and which way it faces
     // arrived = how much of the awaited car's file is here, 0..1 (null when nothing is awaited)
-    frame(camera, base, groundY, dt, arrived) {
+    // menu = the main menu's view: from ahead of the nose, with car and driver in the right-hand part of the picture
+    frame(camera, base, groundY, dt, arrived, menu) {
       t.time += dt; glow.uniforms.uT.value = t.time; const c = Object.create(base);
       glowMan.uniforms.uT.value = t.time; glowMan.uniforms.uP.value = glow.uniforms.uP.value;
       if (man.wipe < 1 && man.mesh && man.mesh.material.map === man.skins.get(man.team)) { // his new suit is here: draw him in, feet to helmet
@@ -167,7 +170,8 @@ export function makeStudio() {
       if (car) car.update(c, null, dt);
       if (stand && stand !== car) stand.update(c, null, dt);
       const wide = camera.aspect < 1.5 ? 1.5 / camera.aspect : 1; // a narrow window stands further back
-      camera.position.set(-0.05, 1.2, 9.9 * wide); camera.lookAt(-0.55, 1.02, 0); // the car sits right of the middle and low, clear of the words top left
+      if (menu) { const k = Math.max(1, 1.78 / camera.aspect); camera.position.set(MENU[3] + (MENU[0] - MENU[3]) * k, MENU[4] + (MENU[1] - MENU[4]) * k, MENU[5] + (MENU[2] - MENU[5]) * k); camera.lookAt(MENU[3], MENU[4], MENU[5]); } // a narrower window stands further back along the same line
+      else { camera.position.set(-0.05, 1.2, 9.9 * wide); camera.lookAt(-0.55, 1.02, 0); } // the car sits right of the middle and low, clear of the words top left
       if (Math.abs(camera.fov - 28) > 0.01) { camera.fov = 28; camera.updateProjectionMatrix(); }
     }
   };

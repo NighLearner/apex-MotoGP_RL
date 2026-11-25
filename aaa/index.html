@@ -50,16 +50,26 @@
   <button id="titleGo" class="prompt">Press Enter to start</button>
 </section>
 
-<section id="s-menu" class="screen panel">
+<section id="s-menu" class="screen">
   <h1 class="mark small">Browser GP</h1>
-  <nav class="list" id="menuList">
-    <button data-go="single"><b>Single player</b><span>Set fast laps against your ghost</span></button>
-    <button data-go="multi"><b>Multiplayer</b><span>Race friends in a private room</span></button>
-    <button data-go="board"><b>Leaderboards</b><span>Fastest laps on every circuit</span></button>
-    <button data-go="account"><b>Player</b><span id="menuPlayer"></span></button>
-    <button data-go="settings"><b>Settings</b><span>Sound, camera and controls</span></button>
-    <button data-go="lessons"><b>How to drive</b><span>Five short lessons on the track</span></button>
+  <nav id="menuList" aria-label="Main menu">
+    <div class="main">
+      <button data-go="single" data-help="Race the AI cars or chase your own best lap. You pick the circuit, the team and the race length.">Single player</button>
+      <button data-go="multi" data-help="Make a private room and send friends the link. Up to eight players, with AI cars if you want them.">Multiplayer</button>
+      <button data-go="board" data-help="The fastest clean laps on every circuit, from every player.">Leaderboards</button>
+    </div>
+    <div class="rest">
+      <button data-go="account">Player</button>
+      <button data-go="settings" data-help="Driving level, camera, driving line, track map and sound.">Settings</button>
+      <button data-go="lessons" data-help="Five short lessons on the track: speeding up, steering, braking, getting back on the road and the cameras.">How to drive</button>
+    </div>
   </nav>
+  <p id="menuHelp"></p>
+  <button id="menuAgain" class="hidden" data-help="Straight to the grid: the same circuit, team and race settings as last time.">
+    <svg viewBox="0 0 96 64" aria-hidden="true"><path/></svg>
+    <span><i>Race again</i><b id="againName"></b><em id="againFacts"></em></span>
+  </button>
+  <div id="menuWho"><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span></div>
 </section>
 
 <section id="s-single" class="screen panel" data-back="menu">
