@@ -40,7 +40,9 @@ if (OUT) { const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quali
 const type = v => ev(`(() => { const i = document.getElementById('boardName'); i.focus(); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true })); })()`);
 await type('a'); await until(`document.getElementById('boardMsg').textContent`, 5, 'the refusal');
 check('a name too short is refused in place', /3 to 16/.test(await ev(`document.getElementById('boardMsg').textContent`) || '') && await ev(`__apx.state === 'board' && !localStorage.getItem('apex.account')`), 0);
-const name = 't_' + Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, 'x').padEnd(6, 'x');
+// on the live site: NOCLAIM=1 BASE=https://f1.honkpop.com/ stops here, before a handle is claimed
+if (process.env.NOCLAIM) { check('no page errors', errs.length === 0, errs.slice(0, 3)); console.log(bad ? `FAILED: ${bad}` : 'all passed (no handle claimed)'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0); }
+const name = 't_' +Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, 'x').padEnd(6, 'x');
 await type(name); await until(`__apx.state === 'account'`, 8, 'the Player screen');
 check('a good name is claimed and the Player screen shows the name and its code', await ev(`document.getElementById('accName').textContent`) === name && /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(await ev(`document.getElementById('accCode').textContent`) || ''), await ev(`document.getElementById('accName').textContent`));
 const live = await ev(`fetch('/api/board?circuit=monza').then(r => r.json())`), mine = live && live.laps.find(l => l.handle === name);
