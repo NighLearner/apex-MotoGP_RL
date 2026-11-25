@@ -61,7 +61,7 @@ const TIPS = [
   'Press R to put the car back on the track. That lap will not count.'
 ];
 const loader = (() => {
-  const LM = THREE.DefaultLoadingManager, waiting = [], box = $('s-boot'), shot = $('bootShot'); let files = false, shown = 0, tip = Math.floor(Math.random() * TIPS.length);
+  const LM = THREE.DefaultLoadingManager, waiting = [], box = $('s-boot'), shot = $('bootShot'), snd = $('bootSound'); let filmOver = false, files = false, shown = 0, tip = Math.floor(Math.random() * TIPS.length);
   // the number only ever goes up: files join the queue while others are still loading, which used to pull it back
   const set = (p, msg) => {
     shown = Math.max(shown, p); $('bootBar').style.width = shown + '%'; $('bootPct').textContent = Math.round(shown) + '%';
@@ -73,27 +73,33 @@ const loader = (() => {
   let base = 5, span = 80;
   LM.onProgress = (url, n, total) => set(base + span * n / total, (base > 5 ? 'Unpacking ' : 'Loading ') + what(url));
   LM.onLoad = () => { files = false; waiting.splice(0).forEach(r => r()); };
-  // The picture behind the loading screen: a film at /media/boot.mp4 if there is one, else a still at /media/boot.jpg,
-  // else the red streaks. Put the file in public/media and it is used; nothing else to change.
+  // The picture behind the loading screen: a film at /media/boot.mp4 if there is one (with /media/boot.jpg shown until
+  // it starts), else a still at /media/boot.jpg, else the red streaks. Put the file in public/media and it is used;
+  // nothing else to change. The film is for the first loading screen only: it plays without sound until the player
+  // asks for it, and plays on behind the title screen until the player goes in (hold, end).
   const has = async (url, kind) => { try { const r = await fetch(url, { method: 'HEAD' }); return r.ok && (r.headers.get('content-type') || '').startsWith(kind); } catch { return false; } };
   (async () => {
-    if (await has('/media/boot.mp4', 'video')) { shot.src = '/media/boot.mp4'; box.classList.add('shot'); if (box.classList.contains('on')) shot.play().catch(() => {}); }
+    if (await has('/media/boot.mp4', 'video')) { if (filmOver) return; shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {}); }
     else if (await has('/media/boot.jpg', 'image')) { box.classList.add('still'); box.style.backgroundImage = 'url(/media/boot.jpg)'; }
   })();
+  const sound = on => { shot.muted = !on; snd.textContent = on ? 'Turn sound off' : 'Turn sound on'; };
+  snd.onclick = () => { sound(shot.muted); shot.play().catch(() => { sound(false); shot.play().catch(() => {}); }); snd.blur(); }; // a browser that will not play it with sound: without, rather than stopped
   // Downloads the given files, moving the bar by the bytes that have really arrived out of the real total
   // (/sizes.json), and hands each file to three.js's loaders so that nothing is downloaded twice.
   async function download(urls) {
     const size = await sizes(); // with no list the bar moves by files, as before
-    const total = urls.reduce((a, u) => a + (size[u] || 0), 0); if (!total) return;
+    // The sky and the cars have a gzipped copy beside them (vite.config.js), a third smaller: taken where the browser can unpack it.
+    const from = u => typeof DecompressionStream === 'function' && size[u + '.packed'] ? u + '.packed' : u;
+    const total = urls.reduce((a, u) => a + (size[from(u)] || 0), 0); if (!total) return;
     let got = 0; const MB = n => (n / 1048576).toFixed(0); THREE.Cache.enabled = true;
     await Promise.all(urls.map(async url => {
       try {
-        const r = await fetch(url); if (!r.ok || !r.body) return;
+        const src = from(url), r = await fetch(src); if (!r.ok || !r.body) return;
         const rd = r.body.getReader(), parts = [];
         for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; set(3 + 69 * Math.min(1, got / total), `Downloading · ${MB(got)} of ${MB(total)} MB`); }
         const blob = new Blob(parts, { type: r.headers.get('content-type') || '' });
         if (/\.(jpe?g|png|webp)$/.test(url)) { const img = new Image(); await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = URL.createObjectURL(blob); }); THREE.Cache.add('image:' + url, img); } // not img.decode(): that waits for ever while the tab is in the background
-        else THREE.Cache.add('file:' + url, await blob.arrayBuffer());
+        else THREE.Cache.add('file:' + url, await (src === url ? blob : new Response(blob.stream().pipeThrough(new DecompressionStream('gzip')))).arrayBuffer());
       } catch { /* three.js will fetch this one itself */ }
     }));
     base = 72; span = 14;
@@ -110,6 +116,10 @@ const loader = (() => {
       box.classList.add('on'); if (box.classList.contains('shot')) shot.play().catch(() => {});
     },
     close() { box.classList.remove('on'); shot.pause(); },
+    // the first load is over: the film plays on behind the title screen
+    hold() { if (box.classList.contains('shot')) box.classList.add('held'); else { filmOver = true; this.close(); } },
+    // the player has gone in: the film is over, and later loading screens are plain
+    end() { if (filmOver) return; filmOver = true; box.classList.remove('on', 'shot', 'held'); snd.classList.add('hidden'); shot.pause(); shot.removeAttribute('src'); shot.load(); },
     // wait for every file, hand the textures and programs to the graphics card, and draw once, so nothing pops in later
     async settle() {
       if (files) await new Promise(r => waiting.push(r));
@@ -205,6 +215,7 @@ const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ �
 const ROOM = ['menu', 'settings', 'more', 'account'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
 function show(name) {
+  if (name !== 'title') loader.end();
   if (name !== state && !(ROOM.includes(state) && ROOM.includes(name))) leaveTeam(); // Settings from the pause menu, and Player from the leaderboard, never entered the room: the track stays behind them
   if (state === 'lineup' && name !== 'lineup') lineupOff();
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
@@ -1411,7 +1422,7 @@ await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);
 await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits[0]);
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
-show('title'); loader.close(); prefsSync();
+show('title'); loader.hold(); prefsSync();
 stat('loaded', { time: Math.round(performance.now()) / 1000 });
 presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined }));
 // opened from an invite link (/?room=ABCD): straight into that room

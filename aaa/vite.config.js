@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import { defineConfig } from 'vite';
 import { makeBoard } from './server/board.mjs';
 import { makeGoogleCheck } from './server/google.mjs';
@@ -27,7 +28,10 @@ const sizes = () => ({
   name: 'apex-sizes',
   config() {
     const out = {}, walk = dir => { for (const f of fs.readdirSync('public/' + dir, { withFileTypes: true })) { const p = dir + '/' + f.name; if (f.isDirectory()) walk(p); else out['/' + p] = fs.statSync('public/' + p).size; } };
-    for (const d of ['assets', 'cars']) if (fs.existsSync('public/' + d)) walk(d);
+    // The sky and the cars also go out gzipped (a third smaller); the loading screen takes that copy where the browser
+    // can unpack it. Made here, so that a copy can never be older than its file.
+    const pack = dir => { for (const f of fs.readdirSync('public/' + dir, { withFileTypes: true })) { const p = 'public/' + dir + '/' + f.name; if (f.isDirectory()) pack(dir + '/' + f.name); else if (/\.(hdr|glb)$/.test(f.name) && !(fs.existsSync(p + '.packed') && fs.statSync(p + '.packed').mtimeMs >= fs.statSync(p).mtimeMs)) fs.writeFileSync(p + '.packed', zlib.gzipSync(fs.readFileSync(p), { level: 9 })); } };
+    for (const d of ['assets', 'cars']) if (fs.existsSync('public/' + d)) { pack(d); walk(d); }
     fs.writeFileSync('public/sizes.json', JSON.stringify(out));
   }
 });

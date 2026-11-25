@@ -44,6 +44,14 @@ h3{margin:0;font-size:22px;font-weight:800;font-stretch:112%}
 #s-boot.shot::after,#s-boot.still::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(6,6,10,.92),rgba(6,6,10,.25) 42%,rgba(6,6,10,.1) 70%,rgba(6,6,10,.45))}
 #s-boot.still{background-size:cover;background-position:center}
 #s-boot>*:not(video){position:absolute;z-index:1}
+#s-boot.shot::after{background:linear-gradient(to top,rgba(6,6,10,.92),rgba(6,6,10,.2) 38%,rgba(6,6,10,0) 60%)}
+#s-boot.shot #bootBig{display:none}
+#s-boot.held{z-index:auto}
+#s-boot.held>*:not(video){display:none}
+#s-boot.held::after{background:linear-gradient(to top,rgba(6,6,10,.85),rgba(6,6,10,0) 24%)}
+#s-boot.held~#s-title .mark.big{display:none}
+#bootSound{position:fixed;z-index:60;right:5vw;top:8vh;padding:10px 16px;border:1px solid rgba(255,255,255,.5);background:rgba(14,14,20,.7);color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+#bootSound:hover,#bootSound:focus-visible{background:var(--ink);color:var(--night)}
 .tag{margin:0;left:5vw;top:8vh;padding:7px 14px;background:var(--red);font-size:clamp(15px,1.3vw,19px);font-weight:800;font-stretch:112%;text-transform:uppercase}
 #bootHead{left:5vw;right:5vw;bottom:15vh}
 #s-boot .mark{font-size:clamp(46px,8.4vw,150px)}
