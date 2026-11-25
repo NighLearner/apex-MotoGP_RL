@@ -15,6 +15,11 @@ button:focus{outline:none}
   radial-gradient(ellipse 55% 4% at 60% 71%,rgba(255,42,109,.38),transparent 70%),
   radial-gradient(ellipse 90% 60% at 80% 45%,rgba(190,10,35,.3),transparent 72%),
   linear-gradient(96deg,rgba(6,6,10,.97) 0,rgba(6,6,10,.93) 36%,rgba(6,6,10,.5) 66%,rgba(6,6,10,.3) 100%)}
+#shade.pick{background:
+  radial-gradient(ellipse 70% 5% at 72% 34%,rgba(232,17,45,.34),transparent 70%),
+  linear-gradient(to right,rgba(6,6,10,.95) 0,rgba(6,6,10,.8) 27%,rgba(6,6,10,.16) 52%,rgba(6,6,10,.1) 100%),
+  linear-gradient(to top,rgba(6,6,10,.96) 0,rgba(6,6,10,.72) 22%,rgba(6,6,10,0) 40%),
+  linear-gradient(to bottom,rgba(6,6,10,.6),rgba(6,6,10,0) 34%)}
 #shade.black{background:var(--night)!important}
 
 .screen{position:fixed;inset:0;display:none}
@@ -68,11 +73,9 @@ h3{margin:0;font-size:22px;font-weight:800;font-stretch:112%}
 .wide .cols{display:grid;grid-template-columns:minmax(210px,20vw) minmax(280px,26vw) minmax(260px,24vw);gap:2.4vw;align-items:start}
 .wide .list{width:auto;max-height:70vh;overflow:auto;align-items:stretch}
 #circuitCard,#raceOpts,#circuitList,#boardCircuits{padding:16px 18px 18px;background:rgba(14,14,20,.78);border-radius:10px;box-sizing:border-box}
-#circuitMap{width:100%;display:block;margin-bottom:8px}
+#circuitMap{width:100%;max-height:17vh;display:block;margin-bottom:6px}
 #circuitPath,#miniPath{fill:none;stroke:var(--ink);stroke-width:5;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000)}
 #circuitStart{fill:var(--red);stroke:#fff;stroke-width:1.5}
-#cName{padding-top:12px;border-top:1px solid var(--red)}
-#cPlace{margin:3px 0 14px;color:var(--dim);font-size:14px}
 dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;font-size:14px}
 dl>div{display:flex;flex-direction:column;gap:1px}
 dt{color:var(--dim)}dd{margin:0;font-size:17px;font-weight:800}
@@ -245,7 +248,6 @@ tr.top td{color:var(--purple)}
 @media (max-width:1150px),(max-height:780px){.tiles.two .tile{padding:11px 13px}.tiles.two .tile p{display:none}}
 h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-transform:uppercase}
 #s-settings .keys{margin-top:1.4vh;width:min(560px,60vw)}
-#toSetup{display:block;width:100%;margin-top:18px}
 .wide .cols{grid-template-columns:minmax(230px,22vw) minmax(320px,34vw)}
 #s-board .cols{grid-template-columns:minmax(230px,22vw) minmax(320px,560px)} /* the table beside the circuit list, not under it */
 
@@ -319,3 +321,24 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 /* Beginner level: the note shown when the game puts a stuck car back on the road */
 #backTag{position:absolute;left:50%;top:30px;transform:translateX(-50%);padding:7px 14px;background:rgba(10,11,18,.78);border-left:4px solid var(--yellow);font-size:15px;font-weight:700}
 #hud.after #backTag{display:none}
+
+/* single player: choose a circuit (facts top left, the country in outlined letters, the car side-on, a strip of circuit cards) */
+#pickHead{display:flex;flex-direction:column;gap:2px;margin:-1.2vh 0 1.6vh}
+#pickHead b{font-size:clamp(24px,2.5vw,36px);font-weight:800;font-stretch:112%;text-transform:uppercase;line-height:1.05}
+#cName{font-size:15px;font-weight:700}#cPlace{font-size:13px;color:var(--dim)}
+#circuitCard{width:clamp(270px,26vw,360px);padding:12px 16px 14px}
+#cFacts{grid-template-columns:.8fr 1.2fr;gap:8px 14px}#cFacts dd{font-size:15px}#cFacts div:last-child{grid-column:span 2}
+#pickCountry{position:absolute;left:calc(8vw + clamp(270px,26vw,360px));right:3vw;top:11vh;margin:0;font-size:min(15vh,calc(58vw / (var(--n,5) * .78)));font-weight:800;font-stretch:112%;text-transform:uppercase;white-space:nowrap;line-height:1;color:transparent;-webkit-text-stroke:1.5px rgba(244,243,239,.82);pointer-events:none}
+#pickGo{position:absolute;right:5vw;bottom:calc(10.5vh + 124px);display:flex;gap:10px;align-items:stretch}
+#pickGo .primary{align-self:auto;padding:11px 26px;font-size:17px}
+#toBoard{padding:11px 18px;background:rgba(14,14,20,.78);border:2px solid rgba(255,255,255,.28);border-radius:11px;font-size:15px;font-weight:800;font-stretch:108%;text-transform:uppercase}
+#toBoard:focus,#toBoard:hover{border-color:var(--ink);background:rgba(255,255,255,.16)}
+#circuitList{position:absolute;left:5vw;right:5vw;bottom:10.5vh;display:flex;gap:10px;padding:4px;overflow-x:auto;background:none;border-radius:0;scrollbar-width:none}
+#circuitList::-webkit-scrollbar{display:none}
+#circuitList button{flex:1 0 clamp(126px,11.2vw,190px);min-width:0;max-width:210px;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px 6px;background:rgba(14,14,20,.8);border:2px solid rgba(255,255,255,.14);border-radius:10px;text-align:left;transition:background .1s,border-color .1s}
+#circuitList button b{font-size:14px;font-weight:800;font-stretch:108%;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#circuitList button span{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#circuitList button svg{width:100%;height:50px;margin-top:3px}
+#circuitList button path{fill:none;stroke:rgba(244,243,239,.55);stroke-width:3.2;stroke-linejoin:round}
+#circuitList button.sel{border-color:var(--ink);background:rgba(255,255,255,.15)}#circuitList button.sel path{stroke:#fff}
+#circuitList button:focus,#circuitList button:hover{border-color:var(--ink)}

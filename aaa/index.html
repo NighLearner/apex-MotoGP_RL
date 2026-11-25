@@ -62,18 +62,16 @@
   </nav>
 </section>
 
-<section id="s-single" class="screen panel wide" data-back="menu">
+<section id="s-single" class="screen panel" data-back="menu">
   <h2>Single player</h2>
-  <div class="cols">
-    <nav class="list tight" id="circuitList"></nav>
-    <div id="circuitCard">
-      <svg id="circuitMap" viewBox="0 0 300 220" aria-hidden="true"><path id="circuitPath"/><circle id="circuitStart" r="4"/></svg>
-      <h3 id="cName"></h3>
-      <p id="cPlace"></p>
-      <dl id="cFacts"></dl>
-      <button id="toSetup" class="primary">Continue</button>
-    </div>
+  <div id="pickHead"><b>Select circuit</b><span id="cName"></span><span id="cPlace"></span></div>
+  <p id="pickCountry" aria-hidden="true"></p>
+  <div id="circuitCard">
+    <svg id="circuitMap" viewBox="0 0 300 150" aria-hidden="true"><path id="circuitPath"/><circle id="circuitStart" r="4"/></svg>
+    <dl id="cFacts"></dl>
   </div>
+  <div id="pickGo"><button id="toBoard">View leaderboard</button><button id="toSetup" class="primary">Continue</button></div>
+  <nav id="circuitList" aria-label="Circuits"></nav>
 </section>
 
 <section id="s-setup" class="screen" data-back="single">

@@ -87,6 +87,16 @@ export function makeCameras(camera, lens) {
     camera.lookAt(look); setFov(36, true, dt); lens.uniforms.amt.value = 0;
   }
 
+  // the parked car seen side-on, low, at the right of the frame, drifting a little (the circuit screen)
+  function side(car, dt) {
+    st.t += dt;
+    const a = Math.PI / 2 + Math.sin(st.t * 0.16) * 0.09, r = 10.8;
+    camera.position.set(car.x + Math.sin(car.h + a) * r, car.y + 0.8 + Math.sin(st.t * 0.11) * 0.08, car.z + Math.cos(car.h + a) * r);
+    look.set(car.x, car.y + 0.2, car.z);
+    off.subVectors(look, camera.position); look.x += off.z / r * 2.3; look.z += -off.x / r * 2.3;
+    camera.lookAt(look); setFov(36, true, dt); lens.uniforms.amt.value = 0;
+  }
+
   // helicopter pass along a stretch of the circuit; u runs 0..1 over the shot
   function flyover(T, shot, u) {
     const n = T.N, i0 = Math.floor(shot.from * n), span = shot.span * n, i = (i0 + Math.floor(u * span)) % n, j = (i + Math.floor(shot.lead * n)) % n;
@@ -108,5 +118,5 @@ export function makeCameras(camera, lens) {
     camera.position.set(spot.x, spot.y, spot.z); look.set(car.x, car.y + 0.5, car.z); camera.lookAt(look);
     setFov(clamp(2 * Math.atan(3.6 / Math.max(d, 4)) * 180 / Math.PI, 4, 48), snap, dt); lens.uniforms.amt.value = 0; st.h = car.h;
   }
-  return { drive, orbit, flyover, grid, tv, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
+  return { drive, orbit, side, flyover, grid, tv, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
 }

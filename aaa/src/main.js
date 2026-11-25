@@ -187,11 +187,19 @@ function mapPath(T, w, h, pad) {
   let d = ''; for (let i = 0; i < T.N; i += 2) d += (i ? 'L' : 'M') + (T.x[i] * k + ox).toFixed(2) + ' ' + (T.z[i] * k + oz).toFixed(2);
   return { d: d + 'Z', k, at: (x, z) => [x * k + ox, z * k + oz] };
 }
+// the same outline from a circuit's own points alone (no track built): a closed smooth line, for the small circuit cards
+function outline(pts, w, h, pad) {
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+  const k = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (z1 - z0)), ox = (w - (x1 - x0) * k) / 2 - x0 * k, oz = (h - (z1 - z0) * k) / 2 - z0 * k;
+  const q = pts.map(p => [p[0] * k + ox, p[1] * k + oz]), n = q.length, f = v => v.toFixed(1); let d = 'M' + f(q[0][0]) + ' ' + f(q[0][1]);
+  for (let i = 0; i < n; i++) { const a = q[(i + n - 1) % n], b = q[i], c = q[(i + 1) % n], e = q[(i + 2) % n]; d += 'C' + f(b[0] + (c[0] - a[0]) / 6) + ' ' + f(b[1] + (c[1] - a[1]) / 6) + ' ' + f(c[0] - (e[0] - b[0]) / 6) + ' ' + f(c[1] - (e[1] - b[1]) / 6) + ' ' + f(c[0]) + ' ' + f(c[1]); }
+  return d + 'Z';
+}
 
 // ── screens ──
 const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more'];
 let state = 'boot';
-const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '↑ ↓ ← → choose · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip' };
+const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip' };
 function show(name) {
   if (state === 'team' && name !== 'team') leaveTeam();
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
@@ -200,7 +208,7 @@ function show(name) {
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('lights').classList.toggle('hidden', name !== 'grid');
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing); }
-  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : 'side';
+  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'single' ? 'pick' : 'side';
   $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') menuPlayer();
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
@@ -418,19 +426,34 @@ function circuitButtons(holder, onPick) {
     c.id === (pick || S.c).id && b.classList.add('sel'); holder.append(b);
   }
 }
-function openSingle() {
-  pick = S.c; circuitButtons($('circuitList'), pickCircuit); $('circuitList').dataset.enter = 'toSetup';
+// The single-player circuit screen: a strip of circuit cards along the bottom (country, name, outline), the chosen
+// circuit's facts top left, its country in huge outlined letters, and the car side-on (cams.side).
+function circuitCards(holder) {
+  holder.innerHTML = '';
+  for (const c of circuits) {
+    const b = document.createElement('button'); b.innerHTML = `<b>${c.countryCode ? c.country : 'Test'}</b><span>${c.name || c.id}</span><svg viewBox="0 0 120 50" aria-hidden="true"><path/></svg>`;
+    b.onfocus = () => { pickCircuit(c, b); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }; b.onmouseenter = () => pickCircuit(c, b); b.onclick = () => { pickCircuit(c, b); $('toSetup').focus(); };
+    c.id === pick.id && b.classList.add('sel'); holder.append(b);
+    circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 120, 50, 5))).catch(() => { /* the card keeps its name without an outline */ });
+  }
+}
+function openSingle(keep) {
+  pick = keep || S.c; circuitCards($('circuitList'));
   showCircuit(pick); show('single');
 }
 async function showCircuit(c) {
   await circuitDef(c);
-  const T = c === S.c ? S.T : buildTrack(c.def), m = mapPath(T, 300, 220, 16), s = m.at(T.x[0], T.z[0]);
+  const T = c === S.c ? S.T : buildTrack(c.def), m = mapPath(T, 300, 150, 12), s = m.at(T.x[0], T.z[0]);
   c.lengthKm = c.lengthKm || T.len / 1000;
   if (c !== pick) return;
   $('circuitPath').setAttribute('d', m.d); $('circuitStart').setAttribute('cx', s[0]); $('circuitStart').setAttribute('cy', s[1]);
   $('cName').textContent = c.fullName || c.name; $('cPlace').textContent = [c.city, c.country].filter(Boolean).join(', ');
-  const best = bestLap(c.id), facts = [['Length', c.lengthKm.toFixed(3) + ' km'], c.turns && ['Turns', c.turns], c.firstGrandPrix && ['First Grand Prix', c.firstGrandPrix], ['Your best lap', best ? fmtLap(best) : 'No lap yet']].filter(Boolean);
+  const big = $('pickCountry'), land = c.countryCode ? c.country : 'Test circuit'; big.textContent = land; big.style.setProperty('--n', land.length);
+  const best = bestLap(c.id), facts = [['Turns', c.turns || '–'], ['Circuit length', `${c.lengthKm.toFixed(3)} km / ${(c.lengthKm * 0.621371).toFixed(3)} mi`], ['First Grand Prix', c.firstGrandPrix || '–'], ['Your best lap', best ? fmtLap(best) : 'No lap yet'], ['Leaderboard best', '<span id="cTop">…</span>']];
   $('cFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  // the fastest lap anyone has put on the shared board here, and whose it is
+  let top = null; try { top = await account.board(c.id); } catch { top = null; }
+  if (c === pick && $('cTop')) $('cTop').textContent = !top ? 'Board not reachable' : top.laps.length ? `${fmtLap(top.laps[0].time)} · ${top.laps[0].handle}` : 'No lap yet';
 }
 function pickCircuit(c, b) {
   if (pick === c) return; pick = c;
@@ -442,6 +465,7 @@ async function swapCircuit(c) {
   try { await wait(60); loader.stage(20, 'Building the circuit'); await wait(30); await openSession(c); await loader.settle(); settings.set('circuit', c.id); } finally { busy = false; loader.close(); }
 }
 $('toSetup').onclick = async () => { if (busy) return; if (pick !== S.c) await swapCircuit(pick); openSetup(); };
+$('toBoard').onclick = () => openBoard(pick, 'single');
 $('startRace').onclick = async () => { if (busy) return; await setupRivals(); startIntro(); };
 
 // ── the other cars in a race (rivals.js): one per other team, in the order of TEAMS ──
@@ -906,7 +930,7 @@ function mpTouch(dt) {
 }
 
 // leaderboards (this browser's laps for now)
-function openBoard() { pick = S.c; circuitButtons($('boardCircuits'), (c, b) => { pick = c; for (const q of b.parentElement.children) q.classList.toggle('sel', q === b); drawBoard(c); }); drawBoard(pick); show('board'); }
+function openBoard(c, back) { pick = c || S.c; $('s-board').dataset.back = back || 'menu'; circuitButtons($('boardCircuits'), (c, b) => { pick = c; for (const q of b.parentElement.children) q.classList.toggle('sel', q === b); drawBoard(c); }); drawBoard(pick); show('board'); }
 // A circuit's board: the shared one if it can be reached, else the laps set in this browser.
 let boardFor = null;
 async function drawBoard(c) {
@@ -1129,9 +1153,14 @@ function key(code, e) {
   if (state === 'title') { if (code === 'Enter' || code === 'Space') { e && e.preventDefault(); $('titleGo').click(); } return; }
   if (state === 'intro') { if (code === 'Enter' || code === 'Space' || code === 'Escape') { e && e.preventDefault(); startGrid(); } return; }
   if (state === 'podium') { if (code === 'Enter' || code === 'Space' || code === 'Escape') { e && e.preventDefault(); toResults(); } return; }
-  if (code === 'ArrowDown') moveFocus(0, 1); else if (code === 'ArrowUp') moveFocus(0, -1); else if (code === 'ArrowRight') moveFocus(1, 0); else if (code === 'ArrowLeft') moveFocus(-1, 0);
+  // the circuit screen: up from any card goes to Continue, and down from the buttons goes back to the chosen card (the
+  // nearest card below them is another circuit, and a card that has the keyboard is the chosen one)
+  const at = document.activeElement;
+  if (state === 'single' && code === 'ArrowUp' && at && at.closest('#circuitList')) $('toSetup').focus();
+  else if (state === 'single' && code === 'ArrowDown' && at && at.closest('#pickGo')) { const b = document.querySelector('#circuitList button.sel'); if (b) b.focus(); }
+  else if (code === 'ArrowDown') moveFocus(0, 1); else if (code === 'ArrowUp') moveFocus(0, -1); else if (code === 'ArrowRight') moveFocus(1, 0); else if (code === 'ArrowLeft') moveFocus(-1, 0);
   else if (code === 'Enter' && !e) { const b = document.activeElement; if (b && b.tagName === 'BUTTON' && b.closest('.screen.on')) b.click(); else moveFocus(0, 1); } // a keyboard's Enter presses the button by itself
-  else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = state === 'settings' ? settingsBack : $('s-' + state).dataset.back; if (back) show(back); } }
+  else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = state === 'settings' ? settingsBack : $('s-' + state).dataset.back; if (state === 'board' && back === 'single') openSingle(pick); else if (back) show(back); } }
 }
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { // typing: only Enter, Esc and up/down are the game's
@@ -1264,6 +1293,7 @@ function frame(now) {
     if (!after || (after.why === 'finish' && after.t < MOMENT)) audio.update(S.car, dt);
     if (state === 'drive' || state === 'grid') { hud(now); if (!after) radioWatch(now); }
   } else if (podium) { podium.set.rest(camera, dt); lens.uniforms.amt.value = 0; car = podium.set.mid; } // behind the result: the podium
+  else if (state === 'single') cams.side(car, dt);
   else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);
   S.world.follow(car.x, car.y, car.z);
   composer.render(dt);
