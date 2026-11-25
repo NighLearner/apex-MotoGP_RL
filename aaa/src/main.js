@@ -472,7 +472,8 @@ function standings() {
   const all = [], T = S.T;
   if (S.rivals) for (const r of S.rivals.list) all.push({ team: r.team, dist: raceDistance(T, r.crossings, r.car.s), finish: r.finish, v: r.car.vx, bot: true, view: r.view });
   if (mp && mp.racing) for (const r of mp.remotes.values()) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.s), finish: mp.finish.get(r.id) || 0, v: r.car.vx, bot: r.bot, view: r.view, out: r.out || (mp.dnf && mp.dnf.has(r.id) ? 'dnf' : ''), lost: !r.out && !!r.last && clock() + mp.offset - r.last[13] > 1500 });
-  all.push({ me: true, team: teamOf(carId), dist: raceDistance(T, race.crossings, S.car.s), finish: race.finish, v: S.car.vx, view, out: after && after.why !== 'finish' ? after.why : '' });
+  const back = race.crossings > 0 && lapQ === 0 && S.car.s > T.len * 0.75 ? T.len : 0; // the player has backed over the line: behind it, not a lap ahead
+  all.push({ me: true, team: teamOf(carId), dist: raceDistance(T, race.crossings, S.car.s) - back, finish: race.finish, v: S.car.vx, view, out: after && after.why !== 'finish' ? after.why : '' });
   // finishers by their time, then the cars still racing by distance, then those who retired or ran out of time
   const rank = e => e.finish ? 0 : e.out ? 2 : 1;
   return all.sort((a, b) => rank(a) - rank(b) || (a.finish && b.finish ? a.finish - b.finish : b.dist - a.dist));
@@ -949,7 +950,7 @@ function startGrid() {
   stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
   if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[opts.level][1]; }
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
-  stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone lapStart = -1; lapValid = true; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
+  stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–'; $('flag').classList.add('hidden');
   show('grid');
 }
@@ -960,7 +961,7 @@ const keys = {}, tin = {}, help = {};
 let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let after = null; // set once the player is out of the race (finishRace)
 let stuckT = 0, lostT = 0, backT = 0; // Beginner level: how long the car has been stuck, or off the road; the race time at which the "put back" note goes
-let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, best = 0, lastLap = 0, camSnap = true, toastT = 0;
+let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, lapQ = 0, best = 0, lastLap = 0, camSnap = true, toastT = 0;
 function input() {
   if (after) { if (S.rivals) S.rivals.guest = null; tin.help = null; return S.tc.autoInput(S.line.v, tin, after.t < 2 ? 0.8 : 0.55, S.line, null); } // the slow-down lap drives itself
   if (auto) { // in a race the driver that takes over has the rivals' manners: it goes round cars or follows them, it does not ram them
@@ -1008,9 +1009,12 @@ function simStep(dt) {
   }
   if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); }
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
-  if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
+  // A crossing of the line ends a lap only if the car has been round it: through each quarter of the lap in turn since the
+  // last crossing that counted (lapQ). Without that, backing over the line and coming forward again was a lap of half a second.
+  const q = Math.min(3, Math.floor(4 * car.s / T.len)); if (q === lapQ + 1) lapQ = q;
+  if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0 && (lapStart < 0 || lapQ === 3)) {
     if (lapStart >= 0) lapDone(raceT - lapStart);
-    lapStart = raceT; lapValid = true; $('flag').classList.add('hidden'); S.ghost.begin();
+    lapStart = raceT; lapValid = true; lapQ = 0; $('flag').classList.add('hidden'); S.ghost.begin();
     if (race && ++race.crossings === raceLaps() + 1) finishRace();
   }
 }
