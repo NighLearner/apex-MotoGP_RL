@@ -2,7 +2,8 @@
 // player with a lap and no handle, a bad name refused in place, a good one claimed (the lap goes on the leaderboard and
 // the code is shown once), and gone at the next result. The races are cut short (the test hook __apx.finish()).
 //   node tools/checks/save-lap-check.mjs [folder for two pictures]        needs the dev server on port 5391
-// It claims one handle (t_ and six letters) on whichever leaderboard BASE points at: keep it to this Mac.
+// It claims one handle (t_ and six letters) on whichever leaderboard BASE points at: keep that to this Mac. On the live
+// site use NOCLAIM=1, which stops before the claim:  NOCLAIM=1 BASE=https://f1.honkpop.com/ node tools/checks/save-lap-check.mjs
 import { spawn } from 'node:child_process';
 import { writeFileSync, rmSync } from 'node:fs';
 const PORT = 9657, PROF = '/tmp/browser-gp-save-lap-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
@@ -49,8 +50,9 @@ const type = v => ev(`(() => { const i = document.getElementById('saveName'); i.
 await type('a'); await until(`document.getElementById('saveMsg').textContent`, 5, 'the refusal');
 check('a name too short is refused in place, by Enter in the field', /3 to 16/.test(await text('saveMsg') || '') && await seen('saveLap') && await ev(`!localStorage.getItem('apex.account')`), await text('saveMsg'));
 check('letters typed in the field do not reach the game', await ev(`__apx.state === 'results'`), await ev('__apx.state'));
+if (process.env.NOCLAIM) { check('no page errors', errs.length === 0, errs.slice(0, 3)); console.log(bad ? `FAILED: ${bad}` : 'all passed (no handle claimed)'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0); }
 
-const name = 't_' + Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, 'x').padEnd(6, 'x');
+const name = 't_' +Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, 'x').padEnd(6, 'x');
 await type(name); await until(`getComputedStyle(document.getElementById('savedLap')).display !== 'none'`, 8, 'the saved note');
 check('a good name is claimed: the field goes, the note shows', !(await seen('saveLap')) && await seen('savedLap'), 0);
 const said = await text('savedLine');
