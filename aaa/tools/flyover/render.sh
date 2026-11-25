@@ -1,7 +1,7 @@
 #!/bin/sh
 # A circuit's fly-over, one Blender, inside the memory guard (on the processor: 11 GB, or under 20% of the Mac free:
 # the Mac restarted once mid-render on 24 Nov with the floor at 12%, cause not found, so it now stops earlier).
-#   sh render.sh [circuit, default monza]          the film: 1080p, 192 frames, about 2 h 20 on the processor
+#   sh render.sh [circuit, default monza]          the film: 1080p, 192 frames, about 40 minutes (2 h 20 on the processor)
 #   sh render.sh [circuit] draft                   a draft of the whole move to look at: quarter size, 16 samples, every
 #                                                  second frame (96), about 6 minutes; started afresh each time
 # The film carries on from the last finished frame if it was stopped. Both end with the video and a sheet of frames.
@@ -14,11 +14,16 @@ else W=1920; H=1080; SAMPLES=32; FPS=24; FR=frames; NAME=browser-gp-flyover-$C; 
 # memory free. Measured on Monza, 25 Nov (the scene takes 2.6 min to build either way):
 #   draft   processor 6.7 s a frame, 13 min, 8.5 GB, Mac 52% free   graphics card 2.1 s a frame, 6 min, 15.4 GB, Mac 23% free
 #   film    processor about 43 s a frame, 2 h 20, 9 GB               graphics card 12 s a frame (four pictures), 17.4 GB, Mac 22% free
-# The graphics card also added about 5 GB of swap, which comes off the free disk. So a draft uses the graphics card unless
-# told otherwise. The film stays on the processor unless asked, because 17.4 GB is close to all this Mac has:
-#   DEV=CPU sh render.sh monza draft          DEV=GPU CAP=20 FLOOR=10 sh render.sh monza     (about 40 min, not yet run whole)
-if [ "$MODE" = draft ] && [ -z "$DEV" ]; then DEV=GPU; CAP=${CAP:-18}; FLOOR=${FLOOR:-10}; fi
-DEV=${DEV:-CPU}; CAP=${CAP:-11}; FLOOR=${FLOOR:-20}; THREADS=${THREADS:-10}
+# The graphics card also added about 5 GB of swap, which comes off the free disk, so it is not started with under 15 GB of
+# disk free. Both the draft and the film use the graphics card unless told otherwise (the film about 40 min, not yet run
+# whole that way: 17.4 GB is close to all this Mac has, so the guard may stop it, and it then carries on when run again):
+#   DEV=CPU sh render.sh monza draft          DEV=CPU sh render.sh monza
+DEV=${DEV:-GPU}; THREADS=${THREADS:-10}
+if [ "$DEV" = GPU ]; then
+  [ "$MODE" = draft ] && CAP=${CAP:-18} || CAP=${CAP:-20}; FLOOR=${FLOOR:-10}
+  GB=$(df -g /System/Volumes/Data | awk 'NR==2 { print $4 }')
+  if [ "$GB" -lt 15 ]; then echo "only $GB GB of disk free: not starting on the graphics card (DEV=CPU uses less)"; exit 3; fi
+else CAP=${CAP:-11}; FLOOR=${FLOOR:-20}; fi
 N=$((8 * FPS)); T0=$(date +%s)
 FRAMES=$FR FLOOR=$FLOOR DEVICE=$DEV THREADS=$THREADS W=$W H=$H SAMPLES=$SAMPLES FPS=$FPS sh guard.sh $CAP out/${C}_clip.log /Applications/Blender.app/Contents/MacOS/Blender -b -P build.py -- "$C" clip 8 | tee -a out/${C}_guard.log | grep -E "STOPPED|peak|00 s:"
 HAVE=$(ls out/${C}_$FR | wc -l | tr -d ' ')
