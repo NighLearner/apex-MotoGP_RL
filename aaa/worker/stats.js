@@ -48,7 +48,7 @@ export async function intake(req, env, ctx, kind) {
   }
   const type = pick(b.type, EVENTS); if (!type) return done(400);
   const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
-  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google']) : type === 'room_join' ? pick(b.why, ['link', 'code']) : null;
+  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results']) : type === 'room_join' ? pick(b.why, ['link', 'code']) : null;
   ctx.waitUntil(statsOf(env).event([Date.now(), type, vid, sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
     roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)]).catch(e => console.error('event', e)));
   return done(204);

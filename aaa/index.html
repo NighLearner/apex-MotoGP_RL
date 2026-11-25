@@ -240,6 +240,15 @@
     <p id="resultsLine"></p>
     <p id="resultsClock"></p>
     <div id="resultsTable"></div>
+    <div id="saveLap" class="hidden">
+      <p id="saveLine"></p>
+      <div class="field"><input id="saveName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your name, 3 to 16 letters, digits or _" aria-label="Your name on the leaderboard"><button id="saveGo" class="primary">Save lap</button></div>
+      <p id="saveMsg" class="note" role="status"></p>
+    </div>
+    <div id="savedLap" class="hidden">
+      <p id="savedLine"></p>
+      <p id="savedHow"></p><b id="savedCode"></b>
+    </div>
     <nav class="list tight" id="resultsList">
       <button data-result="watch" class="hidden"><b>Watch the race</b><span>Follow the cars still racing</span></button>
       <button data-result="again"><b>Race again</b></button>

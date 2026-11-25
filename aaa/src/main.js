@@ -509,7 +509,36 @@ function finishSpot() {
   return { x: T.x[i] + T.nx[i] * off, y: T.y[i] + 2.3, z: T.z[i] + T.nz[i] * off };
 }
 function endAfter() { endPodium(); after = null; if (view) view.root.visible = true; $('hud').classList.remove('after', 'moment'); $('watchBar').classList.remove('on'); $('raceClock').classList.add('hidden'); }
-const toResults = () => { audio.quiet(); drawResults(); show('results'); };
+const resultFocus = () => { const b = [...$('resultsList').children].find(q => !q.classList.contains('hidden')); if (b) b.focus(); }; // the keyboard starts on the result's own buttons, not on Save lap above them
+const toResults = () => { audio.quiet(); drawResults(); askSave(); show('results'); resultFocus(); };
+// A player with no handle and a clean lap here is asked, on the result, to put a name on it: one field, one button, and
+// where the lap would stand on the circuit's leaderboard once that has been fetched. saved = what the result shows after
+// the name is claimed, until the next race: the place, and the handle's code (the server gives it once).
+let saved = null, askFor = null;
+async function askSave() {
+  const c = S.c, t = bestLap(c.id), where = c.name || c.id;
+  $('savedLap').classList.toggle('hidden', !saved);
+  if (saved) { $('savedLine').textContent = `Saved as ${saved.handle}.${saved.line}`; $('savedHow').textContent = 'This is your code. Write it down: it is the only way to use this name on another device, and it is shown once.' + (saved.google ? ' Or add Google to it under Player on the main menu.' : ''); $('savedCode').textContent = saved.code; }
+  const ask = !account.me && t > 20; $('saveLap').classList.toggle('hidden', !ask); if (!ask) return;
+  const nm = $('saveName'), room = cleanName(settings.get('name', '')).replace(/ /g, '_'); if (!nm.value && document.activeElement !== nm && room.length >= 3) nm.value = room;
+  const line = rest => { $('saveLine').textContent = `Your best lap here is ${fmtLap(t)}. ${rest}`; };
+  line(`Put a name on it to save it on the ${where} leaderboard.`);
+  askFor = c; let data = null; try { data = await account.board(c.id); } catch { data = null; }
+  if (askFor !== c || !data) return;
+  const ahead = data.laps.filter(l => l.time < t).length;
+  line(!data.of ? `It would be the first on the ${where} leaderboard. Put a name on it to save it.`
+    : ahead < data.laps.length || data.of <= data.laps.length ? `It would be ${placeName(ahead)} of ${data.of + 1} on the ${where} leaderboard. Put a name on it to save it.`
+    : `Put a name on it to save it on the ${where} leaderboard.`);
+}
+$('saveGo').onclick = async () => {
+  const c = S.c, t = bestLap(c.id); $('saveMsg').textContent = '';
+  try {
+    const r = await account.claim($('saveName').value.trim()); stat('handle', { why: 'results' });
+    const at = await account.lap(c.id, carId, t), cfg = await account.config(); sendOldLaps(); prefsSync(); menuPlayer();
+    saved = { handle: r.handle, code: r.code, google: !!cfg.google, line: at ? ` You are ${placeName(at.place - 1)} of ${at.of} at ${c.name || c.id}.` : '' };
+    askSave(); resultFocus();
+  } catch (e) { $('saveMsg').textContent = e.message; }
+};
 // The cars a spectator can follow, in race order, those still racing first.
 function watchList() {
   const L = [], T = S.T;
@@ -915,6 +944,7 @@ function startIntro() {
 }
 const playMode = () => mp && mp.racing ? 'room' : S.rivals ? 'ai' : 'solo';
 function startGrid() {
+  saved = null;
   endAfter(); if (S.rivals || (mp && mp.racing)) preloadPodium([carId]);
   stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
   if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[opts.level][1]; }

@@ -261,6 +261,10 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #gLink{margin:0 0 2.4vh}#gLink .note{margin:0 0 10px}#gLinked{margin:0 0 2.4vh}#linkMsg:empty{display:none}
 #codeBox{margin:0 0 3vh;padding:14px 18px;width:min(520px,80vw);box-sizing:border-box;background:rgba(14,14,20,.82);border-left:4px solid var(--yellow);border-radius:0 9px 9px 0}
 #codeBox p{margin:0 0 8px;font-size:14px;line-height:1.45}
+#saveLap,#savedLap{margin:16px 0 18px;padding:14px 18px;box-sizing:border-box;background:rgba(14,14,20,.82);border-left:4px solid var(--yellow);border-radius:0 9px 9px 0;text-align:left}
+#saveLap p,#savedLap p{margin:0 0 10px;font-size:15px;line-height:1.45}#saveLap .field{width:auto}
+#saveLap #saveMsg{margin:8px 0 0}#saveMsg:empty{display:none}
+#savedLine{font-weight:700}#savedCode{font-size:26px;font-weight:900;font-stretch:112%;letter-spacing:.06em;user-select:all}
 #accCode{font-size:30px;font-weight:900;font-stretch:112%;letter-spacing:.06em;user-select:all}
 #boardTable tr.me td{color:var(--yellow)}
 
