@@ -24,6 +24,8 @@ const press = code => ev(`__apx.press(${JSON.stringify(code)}); 1`);
 const focus = () => ev(`(document.activeElement.dataset.go || document.activeElement.id || '')`);
 const help = () => ev(`document.getElementById('menuHelp').textContent`);
 const inRoom = () => ev(`!!__apx.studio && __apx.view.root.parent === __apx.studio.scene`);
+// how far the drawn car is from where the car really is on the track, in metres
+const carOff = () => ev(`Math.hypot(__apx.view.root.position.x - __apx.car.x, __apx.view.root.position.z - __apx.car.z)`);
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
 await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&circuit=monza' });
@@ -47,7 +49,7 @@ await shot('menu-new-player');
 // a lap on this circuit: the card appears
 await ev(`localStorage.setItem('apex.laps.monza', JSON.stringify([{ t: 83.456, at: '2026-11-25' }])); document.querySelector('#menuList [data-go=settings]').click(); 1`);
 await until(`__apx.state === 'settings'`, 5, 'Settings');
-check('Settings: the track is back behind the screen', !(await inRoom()) && await ev(`__apx.view.root.parent === __apx.S.world.scene`), 0);
+check('Settings: the track is back behind the screen, with the car standing where it was', !(await inRoom()) && await ev(`__apx.view.root.parent === __apx.S.world.scene`) && await carOff() < 0.5, await carOff());
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 check('back on the menu: the room again', await inRoom(), 0);
 const card = await ev(`(() => { const b = document.getElementById('menuAgain'); return b.classList.contains('hidden') ? null : b.innerText.replace(/\\s+/g, ' ').trim(); })()`);
@@ -61,7 +63,7 @@ check('up from the card goes back to How to drive', await focus() === 'lessons',
 
 // driving alone, so that the card's race starts without ten more cars being loaded
 await ev(`document.querySelector('#menuList [data-go=single]').click(); 1`); await until(`__apx.state === 'single'`, 5, 'the circuit screen');
-check('the circuit screen: the track is back', !(await inRoom()), 0);
+check('the circuit screen: the track is back, with the car on it', !(await inRoom()) && await carOff() < 0.5, await carOff());
 await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.state === 'setup'`, 10, 'race settings');
 await ev(`document.querySelector('[data-tile=rivals]').click(); 1`);
 check('opponents switched off for the test', await ev(`localStorage.getItem('apex.set.rivals')`) === '0', await ev(`localStorage.getItem('apex.set.rivals')`));

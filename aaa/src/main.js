@@ -385,6 +385,7 @@ function leaveTeam() {
   clearTimeout(teamTimer); teamSeq++; studio.leave();
   if (teamView && teamView !== view) teamView.root.removeFromParent(); teamView = null;
   S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene;
+  view.update(S.car, S.T, 0); // the room stood the car at its own middle: back to where it is on the track
 }
 function closeTeam() {
   leaveTeam(); toGrid(); optText();
