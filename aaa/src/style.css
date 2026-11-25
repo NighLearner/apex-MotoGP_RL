@@ -267,6 +267,7 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #savedLine{font-weight:700}#savedCode{font-size:26px;font-weight:900;font-stretch:112%;letter-spacing:.06em;user-select:all}
 #accCode{font-size:30px;font-weight:900;font-stretch:112%;letter-spacing:.06em;user-select:all}
 #boardTable tr.me td{color:var(--yellow)}
+#boardTable tr.unsaved td{color:var(--dim);font-style:italic}#boardTable .field{width:auto;margin:10px 0 14px}#boardTable h3+.note{margin-top:8px}#boardMsg:empty{display:none}
 
 /* multiplayer room */
 #s-multi .lead{margin:0 0 2.4vh;max-width:46ch;font-size:17px;line-height:1.45}

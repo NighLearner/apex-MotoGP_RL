@@ -918,12 +918,24 @@ async function drawBoard(c) {
   let data = null; try { data = await account.board(c.id); } catch { data = null; }
   if (boardFor !== c) return; // the player has moved to another circuit meanwhile
   if (!data) { $('boardTable').innerHTML = local(); return; }
-  const L = data.laps, mine = me && L.findIndex(l => l.handle === me.handle), own = bestLap(c.id);
-  $('boardTable').innerHTML = title + (L.length
-    ? '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Lap time</th><th>Gap</th></tr>' + L.map((l, i) => `<tr class="${i ? '' : 'top'}${i === mine ? ' me' : ''}"><td>${i + 1}</td><td>${l.handle}</td><td>${l.team ? teamName(l.team) : ''}</td><td>${fmtLap(l.time)}</td><td>${i ? '+' + (l.time - L[0].time).toFixed(3) : ''}</td></tr>`).join('') + '</table>'
+  const own = bestLap(c.id), ask = !me && own > 20; let L = data.laps; const mine = me && L.findIndex(l => l.handle === me.handle);
+  // a player with a lap here and no handle sees that lap where it would stand, marked as not saved, and a field to save it
+  if (ask) { const k = L.filter(l => l.time < own).length; if (k < L.length || data.of <= L.length) L = [...L.slice(0, k), { handle: 'You (not saved)', team: carId, time: own, unsaved: true }, ...L.slice(k)]; }
+  const room = cleanName(settings.get('name', '')).replace(/ /g, '_');
+  // the field goes above the table: on a small screen the table runs off the bottom
+  const save = ask ? `<p class="note">Your best lap here, ${fmtLap(own)}, is not saved. Put a name on it and it goes on this board.</p><div class="field"><input id="boardName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your name, 3 to 16 letters, digits or _" aria-label="Your name on the leaderboard" value="${room.length >= 3 ? room : ''}"><button id="boardGo" class="primary">Save lap</button></div><p id="boardMsg" class="note" role="status"></p>` : '';
+  $('boardTable').innerHTML = title + save + (L.length
+    ? '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Lap time</th><th>Gap</th></tr>' + L.map((l, i) => `<tr class="${i ? '' : 'top'}${i === mine ? ' me' : ''}${l.unsaved ? ' unsaved' : ''}"><td>${i + 1}</td><td>${l.handle}</td><td>${l.team ? teamName(l.team) : ''}</td><td>${fmtLap(l.time)}</td><td>${i ? '+' + (l.time - L[0].time).toFixed(3) : ''}</td></tr>`).join('') + '</table>'
     : '<p class="note">Nobody has set a lap here yet.</p>')
-    + `<p class="note">${me ? (mine >= 0 ? `You are ${mine + 1} of ${data.of}.` : own ? 'Your best lap here is ' + fmtLap(own) + '.' : 'Set a clean lap here to get on the board.') : 'Choose a handle on the main menu (Player) to put your laps on this board.'}</p>`;
+    + (ask ? '' : `<p class="note">${me ? (mine >= 0 ? `You are ${mine + 1} of ${data.of}.` : own ? 'Your best lap here is ' + fmtLap(own) + '.' : 'Set a clean lap here to get on the board.') : 'Set a clean lap here, then put a name on it to get on this board.'}</p>`);
 }
+// Save lap on the board: the name is claimed, the lap sent, and the Player screen shows the name's code (it is shown once)
+$('boardTable').onclick = async e => {
+  if (!e.target.closest('#boardGo')) return;
+  const c = boardFor, t = bestLap(c.id); $('boardMsg').textContent = '';
+  try { const r = await account.claim($('boardName').value.trim()); stat('handle', { why: 'board' }); await account.lap(c.id, carId, t); sendOldLaps(); prefsSync(); menuPlayer(); openAccount(r.code); }
+  catch (err) { $('boardMsg').textContent = err.message; }
+};
 
 // settings
 let CAMS = Object.keys(CAM_NAMES).map(id => ({ id, name: CAM_NAMES[id] })), camIdx = 0, soundOn = settings.get('sound', true) && !Q.has('mute');
