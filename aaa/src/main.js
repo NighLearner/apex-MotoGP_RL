@@ -1030,11 +1030,12 @@ function nameTags() {
   for (let i = n; i < box.children.length; i++) box.children[i].style.display = 'none';
   proxList.sort((a, b) => a.gap - b.gap); n = 0;
   for (const p of proxList.slice(0, 3)) { // the three nearest: more would be a crowd of arrows
-    const el = arrows.children[n++] || arrows.appendChild(Object.assign(document.createElement('i'), { innerHTML: '<svg viewBox="0 0 12 12"><path d="M6 11 1 2h10z"/></svg><b></b><em></em>' })), words = Math.max(1, Math.round(p.gap)) + ' m';
+    const el = arrows.children[n++] || arrows.appendChild(Object.assign(document.createElement('i'), { innerHTML: '<svg viewBox="0 0 24 24"><path d="M12 22 2 4l10 4 10-4z"/></svg><span><b></b><em></em></span>' })), tag = el.lastChild, words = Math.max(1, Math.round(p.gap)) + ' m';
     el.firstChild.style.transform = `rotate(${(-p.turn * 180 / Math.PI).toFixed(0)}deg)`; // the arrow is drawn pointing down: straight behind
-    if (el.children[1].textContent !== p.name) el.children[1].textContent = p.name; if (el.lastChild.textContent !== words) el.lastChild.textContent = words;
-    el.className = p.gap < 6 ? 'near' : p.gap < 15 ? 'mid' : '';
-    el.style.cssText = `border-color:${p.colour};transform:translate(${(innerWidth / 2 + Math.sin(p.turn) * innerWidth * 0.36).toFixed(1)}px,${(innerHeight - 128 - (1 - Math.cos(p.turn)) * 70).toFixed(1)}px) translate(-50%,-50%)`; // just above the dials; higher up the further round to the side
+    if (tag.firstChild.textContent !== p.name) tag.firstChild.textContent = p.name; if (tag.lastChild.textContent !== words) tag.lastChild.textContent = words;
+    el.className = p.gap < 6 ? 'near' : p.gap < 15 ? 'mid' : ''; tag.style.borderColor = p.colour;
+    const side = (p.turn < 0 ? -1 : 1) * Math.max(0.2, Math.abs(Math.sin(p.turn)) * 0.36); // never in the middle, where the player's own car is: a car straight behind is shown a little to the side it is on
+    el.style.cssText = `transform:translate(${(innerWidth * (0.5 + side)).toFixed(1)}px,${(innerHeight - 150 - (1 - Math.cos(p.turn)) * 70).toFixed(1)}px) translate(-50%,-50%)`; // level with the top of the dials; higher up the further round to the side
   }
   for (let i = n; i < arrows.children.length; i++) arrows.children[i].style.display = 'none';
 }
@@ -1338,17 +1339,25 @@ addEventListener('keydown', e => {
 // Menus: d-pad or left stick moves, A selects, B goes back, Start pauses and resumes.
 // Driving: left stick steers, the triggers are throttle and brake (read in input()), Y camera, X driving line, Back puts the
 // car on the track, Start pauses. Button numbers are the browser's standard layout, the same on Xbox and PlayStation pads.
-const pad = { was: [], dir: '', dirT: 0, used: false, rest: [false, false] };
+const pad = { was: [], dir: '', dirT: 0, used: false, rest: [false, false], index: -1 };
 // The connected controller, in the browser's standard numbering (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back,
 // 9 Start, 12-15 the d-pad; axes 0 and 1 the left stick). Windows hands a browser nearly every pad that way. A Mac
-// passes many USB pads through in their own order (gamepad.mapping is then empty), and the commonest such order is the
-// plain USB gamepad's: 15 buttons and 10 axes, with the d-pad as one eight-way axis (9) and the triggers as axes 3 (RT)
-// and 4 (LT) that rest at -1 (and as buttons 9 and 8: so RT used to arrive as Start). That order is turned round here;
-// any other pad is taken as it comes.
+// passes some USB pads through in their own order (gamepad.mapping is then empty). One such order is known and turned
+// round here: the ShanWan-built pads' (maker number 2563, sold under many names): 15 buttons and 10 axes, with the d-pad
+// as one eight-way axis (9) and the triggers as axes 3 (RT) and 4 (LT) that rest at -1 (and as buttons 9 and 8: so RT used
+// to arrive as Start). Any other pad is taken as it comes: a PlayStation pad in Firefox has the same count of buttons
+// and axes in a different order, so the maker's number is what decides.
+// A computer can list more than one thing as a controller (a wheel, a headset, a second pad). The one read is the one
+// with a button down, and it stays the one until another has a button down.
 const padBtn = (pressed, value = pressed ? 1 : 0) => ({ pressed, value });
 function padNow() {
-  const p = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected !== false) : null;
-  if (!p || p.mapping === 'standard' || p.buttons.length !== 15 || p.axes.length !== 10) return p;
+  const all = navigator.getGamepads ? [...navigator.getGamepads()].filter(g => g && g.connected !== false) : [], held = g => g.buttons.some(b => b.pressed);
+  let p = all.find(g => g.index === pad.index); const busy = all.find(held);
+  if (busy && !(p && held(p))) p = busy;
+  if (!p) p = all.find(g => g.mapping === 'standard') || all[0] || null;
+  if (!p) return null;
+  if (p.index !== pad.index) { pad.index = p.index; pad.rest = [false, false]; }
+  if (p.mapping === 'standard' || !/2563/.test(p.id) || p.buttons.length !== 15 || p.axes.length !== 10) return p;
   const b = i => p.buttons[i].pressed, hat = Math.round((p.axes[9] + 1) * 3.5), at = (...n) => padBtn(n.includes(hat)); // hat: 0 up, then clockwise in eighths; 8 = let go
   // a trigger's axis reads 0 until the pad first reports it, which would be half throttle: its button is used until the axis has been seen at rest
   const trig = (k, axis, btn) => { const v = p.axes[axis]; if (v < -0.8) pad.rest[k] = true; return pad.rest[k] ? padBtn(v > 0, (v + 1) / 2) : padBtn(b(btn)); };

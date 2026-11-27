@@ -26,7 +26,11 @@ await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{
   const mk = (id, mapping, nb, axes) => ({ id, mapping, connected: true, index: 0, timestamp: 0, buttons: Array.from({ length: nb }, () => ({ pressed: false, touched: false, value: 0 })), axes });
   window.__usb = () => { window.__pad = mk('Ares (Vendor: 2563 Product: 0526)', '', 15, [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.29]); };
   window.__std = () => { window.__pad = mk('Standard pad', 'standard', 17, [0, 0, 0, 0]); };
-  window.__usb(); navigator.getGamepads = () => [window.__pad];
+  // a PlayStation 5 pad as Firefox lists it: no standard layout, and the same count of buttons and axes as the USB gamepad above
+  window.__ps = () => { window.__pad = mk('054c-0ce6-DualSense Wireless Controller', '', 15, [0, 0, 0, -1, -1, 0, 0, 0, 0, 1.29]); };
+  // something else listed first that is not the controller in the player's hands
+  window.__other = mk('Some other device', '', 4, [0, 0]); window.__two = false;
+  window.__usb(); navigator.getGamepads = () => window.__two ? [Object.assign(window.__other, { index: 0 }), Object.assign(window.__pad, { index: 1 })] : [window.__pad];
   try { localStorage.setItem('apex.set.rivals', '0'); } catch {}
 }` });
 const btn = (i, on) => ev(`__pad.buttons[${i}].pressed = ${on}; __pad.buttons[${i}].value = ${on ? 1 : 0}; 1`);
@@ -85,5 +89,20 @@ await tap(9); check('standard pad: Start (button 9) pauses', await state() === '
 await tap(9); check('and resumes', await state() === 'drive', await state());
 const s0 = await kmh(); await ev(`__pad.buttons[7].value = 1; __pad.buttons[7].pressed = true; 1`); await sleep(2500); const s1 = await kmh();
 check('standard pad: RT (button 7) drives', await state() === 'drive' && s1 > s0 + 20, [s0, s1]);
+await ev(`__pad.buttons[7].value = 0; __pad.buttons[7].pressed = false; 1`); await sleep(300);
+
+// ── a PlayStation pad that the browser passes through raw: left as it comes, not turned round like the USB gamepad ──
+await ev(`__ps(); 1`); await sleep(300);
+await tap(9); check('PlayStation pad, raw: its button 9 (Options) pauses, as it did before', await state() === 'pause', await state());
+await tap(9); check('and resumes', await state() === 'drive', await state());
+const p0 = await kmh(); await btn(7, true); await sleep(1500); const p1 = await kmh(); await btn(7, false);
+check('its button 7 (R2) drives', await state() === 'drive' && p1 > p0 + 15, [p0, p1]);
+
+// ── two things listed as controllers: the one with a button down is the one read ──
+await ev(`__std(); __two = true; 1`); await sleep(300);
+await tap(9); check('another device is listed first: Start on the real pad still pauses', await state() === 'pause', await state());
+await tap(9); check('and resumes', await state() === 'drive', await state());
+const t0 = await kmh(); await ev(`__pad.buttons[7].value = 1; __pad.buttons[7].pressed = true; 1`); await sleep(1500); const t1 = await kmh();
+check('and its RT drives', await state() === 'drive' && t1 > t0 + 15, [t0, t1]);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

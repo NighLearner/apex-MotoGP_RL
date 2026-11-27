@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- What this browser reports for a controller: its name, whether it uses the standard button layout, and which button or
+     axis number each control is. For a player whose controller does not work in the game: the answers collect in a box
+     to copy and send. (tools/pad/padtest.html is the same test for the dev server, writing to a log on that computer.) -->
+<meta charset="utf-8"><title>Browser GP controller test</title>
+<style>body{margin:0;padding:32px 40px;background:#0b0c12;color:#f2f1ed;font:17px/1.5 system-ui,sans-serif}h1{font-size:22px;margin:0 0 6px}#pad{color:#a9acb8;margin:0 0 22px}#ask{font-size:34px;font-weight:800;margin:0 0 6px}#live{color:#a9acb8;min-height:1.5em;font-family:ui-monospace,monospace;font-size:14px}table{border-collapse:collapse;margin-top:22px}td{padding:3px 18px 3px 0;font-family:ui-monospace,monospace;font-size:14px}td:first-child{font-family:inherit;font-size:16px}button{font:inherit;padding:8px 16px;margin-top:14px}textarea{display:block;width:min(720px,90vw);height:150px;margin-top:22px;background:#14151d;color:#f2f1ed;border:1px solid #444;font:12px/1.4 ui-monospace,monospace;padding:8px}</style>
+<h1>Browser GP controller test</h1><p id="pad">Press any button on the controller to begin. If nothing changes here when you do, this browser cannot see the controller at all: say so.</p>
+<p id="ask"></p><p id="live"></p><button id="skip" hidden>My controller does not have this one: skip</button><table id="done"></table>
+<textarea id="out" readonly></textarea><button id="copy">Copy the answers</button><p id="sent"></p>
+<script>
+const STEPS = ['Right trigger (RT / R2): press it all the way', 'Left trigger (LT / L2): press it all the way', 'A (the bottom face button; Cross on PlayStation)', 'B (the right face button; Circle)', 'X (the left face button; Square)', 'Y (the top face button; Triangle)', 'Start / Menu / Options (the small button right of centre)', 'Back / View / Share (the small button left of centre)', 'Right bumper (RB / R1)', 'Left bumper (LB / L1)', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Left stick: push it fully RIGHT', 'Left stick: push it fully DOWN'];
+const $ = id => document.getElementById(id), post = o => { $('out').value += JSON.stringify(o) + '\n'; };
+let step = -1, base = null, quiet = 0, best = null, told = false;
+const read = p => ({ b: p.buttons.map(b => +b.value.toFixed(2) || (b.pressed ? 1 : 0)), a: p.axes.map(v => +v.toFixed(2)) });
+const diff = (now, was) => ({ buttons: now.b.map((v, i) => v > 0.5 && !(was.b[i] > 0.5) ? i : -1).filter(i => i >= 0), axes: now.a.map((v, i) => Math.abs(v - was.a[i]) > 0.5 ? [i, was.a[i], v] : null).filter(Boolean) });
+const next = found => { if (step >= 0) { const row = $('done').insertRow(); row.insertCell().textContent = STEPS[step].split(':')[0].split('(')[0].trim(); row.insertCell().textContent = found ? (found.buttons.length ? 'button ' + found.buttons.join(', ') : '') + (found.axes.length ? '  axis ' + found.axes.map(a => `${a[0]} (${a[1]} to ${a[2]})`).join(', ') : '') : 'skipped'; post({ step: STEPS[step].split(':')[0], found }); }
+  step++; base = null; quiet = 0; best = null; $('ask').textContent = step < STEPS.length ? `${step + 1} of ${STEPS.length}:  ${STEPS[step]}` : 'Done. Press Copy the answers and send them.'; $('skip').hidden = step >= STEPS.length; };
+$('skip').onclick = () => next(null);
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('out').value); $('sent').textContent = 'Copied. Paste it in a message to whoever asked you to run this test.'; } catch { $('out').select(); $('sent').textContent = 'Select the text in the box and copy it.'; } };
+function tick() {
+  requestAnimationFrame(tick);
+  const p = [...navigator.getGamepads()].find(g => g && g.connected !== false); if (!p) return;
+  const now = read(p);
+  if (!told) { told = true; const info = { id: p.id, mapping: p.mapping || '(none)', buttons: p.buttons.length, axes: p.axes.length, rest: now, browser: navigator.userAgent }; $('pad').textContent = `${p.id}  ·  layout: ${info.mapping === 'standard' ? 'standard' : 'NOT standard'}  ·  ${info.buttons} buttons, ${info.axes} axes`; post(info); }
+  if (step === -1) { step = 0; $('ask').textContent = `1 of ${STEPS.length}:  ${STEPS[0]}`; $('skip').hidden = false; } // the press that woke the controller is not an answer: hands off first
+  if (step >= STEPS.length) return;
+  $('live').textContent = 'buttons down: ' + (now.b.map((v, i) => v > 0.05 ? i + '=' + v : '').filter(Boolean).join(' ') || 'none') + '    axes: ' + now.a.join('  ');
+  if (!base) { if (now.b.every(v => v < 0.2)) { if (++quiet > 20) base = now; } else quiet = 0; return; } // wait for hands off before each question
+  const d = diff(now, base);
+  if (d.buttons.length || d.axes.length) { if (!best || d.buttons.length + d.axes.length >= best.buttons.length + best.axes.length) best = d; }
+  else if (best) next(best); // let go: that was the answer
+}
+tick();
+</script>

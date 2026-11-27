@@ -56,7 +56,7 @@ const tags = () => ev(`(() => { const cars = [...[...__apx.mp.remotes.values()].
 const rgb = hex => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
 const over = t => t.bottom < t.carY && t.carY - t.bottom < 420 && Math.abs(t.x - t.carX) <= Math.max(12, 0.1 * (t.carY - t.bottom)); // a car right beside the camera: the tag is many pixels above it, and a little to one side
 // every arrow on screen: whose it is, the distance it gives, which way it points (0 = straight down, behind; -90 = to the right) and how near it is marked
-const arrows = () => ev(`[...document.querySelectorAll('#prox i')].filter(e => getComputedStyle(e).display !== 'none' && getComputedStyle(document.getElementById('prox')).display !== 'none').map(e => { const b = e.getBoundingClientRect(); return { name: e.children[1].textContent, m: parseInt(e.lastChild.textContent), turn: +(/rotate\\((-?\\d+)deg/.exec(e.firstChild.style.transform) || [0, 999])[1], mark: e.className, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })`);
+const arrows = () => ev(`[...document.querySelectorAll('#prox i')].filter(e => getComputedStyle(e).display !== 'none' && getComputedStyle(document.getElementById('prox')).display !== 'none').map(e => { const b = e.getBoundingClientRect(); return { name: e.querySelector('b').textContent, m: parseInt(e.querySelector('em').textContent), turn: +(/rotate\\((-?\\d+)deg/.exec(e.firstChild.style.transform) || [0, 999])[1], mark: e.className, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })`);
 const gap = name => ev(`(() => { const r = [...__apx.mp.remotes.values()].find(r => r.name === '${name}'); return r ? Math.hypot(r.view.root.position.x - __apx.car.x, r.view.root.position.z - __apx.car.z) : -1; })()`);
 const far = name => ev(`(() => { const r = [...__apx.mp.remotes.values()].find(r => r.name === '${name}'); return r ? r.view.root.position.distanceTo(__apx.camera.position) : -1; })()`);
 
@@ -90,7 +90,7 @@ check('Bob behind the camera: no tag', !(await tags()).some(t => t.name === 'Bob
 // Bob is put behind the game's car at three distances, each measured from where that car is now
 const band = g => g < 6 ? 'near' : g < 15 ? 'mid' : '', seenBands = new Set(), behind = async m => { const s = await ev(`__apx.car.idx * __apx.S.T.ds`); bob.go((s - m + T.len) % T.len); await sleep(1300); return { A: (await arrows()).find(a => a.name === 'Bob'), g: await gap('Bob') }; };
 let R = await behind(24);
-check('but an arrow near the bottom of the screen, pointing down, with his name and the distance', !!R.A && Math.abs(R.A.m - R.g) <= 2 && Math.abs(R.A.turn) < 40 && R.A.y > 460 && R.A.y < 640 && R.A.mark === band(R.g), R);
+check('but an arrow near the bottom of the screen, pointing down, with his name and the distance', !!R.A && Math.abs(R.A.m - R.g) <= 2 && Math.abs(R.A.turn) < 40 && R.A.y > 440 && R.A.y < 620 && R.A.mark === band(R.g), R);
 if (R.A) seenBands.add(R.A.mark); await shot('arrow-behind');
 R = await behind(10);
 check('Bob closes to about 10 m: the arrow gives the new distance and is marked as close', !!R.A && Math.abs(R.A.m - R.g) <= 2 && R.A.mark === band(R.g), R);

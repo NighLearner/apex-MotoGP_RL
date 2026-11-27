@@ -273,11 +273,12 @@ tr.top td{color:var(--purple)}
 #tags em{font-style:normal;font-weight:500;color:var(--dim)}
 #tags em:not(:empty){margin-left:6px}
 #prox{position:absolute;inset:0;overflow:hidden}
-#prox i{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;padding:4px 9px 4px 7px;border-left:3px solid;background:rgba(8,9,13,.82);color:var(--ink);font-style:normal;font-size:12px;font-weight:700;line-height:1.25;white-space:nowrap;text-shadow:none;will-change:transform}
-#prox svg{width:11px;height:11px;fill:currentColor}
-#prox em{font-style:normal;font-weight:500;opacity:.75}
+#prox i{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--ink);font-style:normal;text-shadow:none;will-change:transform}
+#prox svg{width:42px;height:42px;fill:currentColor;stroke:rgba(8,9,13,.75);stroke-width:1.4;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6))}
+#prox span{padding:2px 8px 2px 6px;border-left:3px solid;background:rgba(8,9,13,.82);color:var(--ink);font-size:12px;font-weight:700;line-height:1.25;white-space:nowrap}
+#prox em{margin-left:6px;font-style:normal;font-weight:500;color:var(--dim)}
 #prox i.mid{color:#ffcf3a}
-#prox i.near{background:var(--red)}
+#prox i.near{color:var(--red)}
 #tower{position:absolute;left:38px;top:30px;width:214px;text-shadow:none}
 #tower header{display:flex;align-items:baseline;gap:8px;padding:9px 12px 7px;background:rgba(8,9,13,.9)}
 #tower header b{white-space:nowrap;font-size:17px;font-weight:900;font-style:italic;font-stretch:122%;text-transform:uppercase;letter-spacing:-.02em}
