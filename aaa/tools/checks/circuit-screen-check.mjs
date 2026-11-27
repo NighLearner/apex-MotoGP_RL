@@ -28,7 +28,7 @@ await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleG
 await ev(`document.querySelector('#menuList [data-go=single]').click(); 1`); await until(`__apx.state === 'single'`, 10, 'the circuit screen');
 await until(`[...document.querySelectorAll('#circuitList button path')].every(p => (p.getAttribute('d') || '').length > 20)`, 15, 'the outlines');
 const cards = await ev(`[...document.querySelectorAll('#circuitList button')].map(b => b.innerText.replace(/\\s+/g, ' '))`);
-check('seven cards, each with a country, a name and an outline', (cards || []).length === 7 && /ITALY Monza/i.test(cards[0]) && /Harbor Ring/.test(cards[6]), cards);
+check('eight cards (six real circuits, the Speed Oval, the test circuit), each with a country, a name and an outline', (cards || []).length === 8 && /ITALY Monza/i.test(cards[0]) && /SPEEDWAY Speed Oval/i.test(cards[6]) && /Harbor Ring/.test(cards[7]), cards);
 check('the keyboard starts on the current circuit\'s card', /Monza/.test(await on() || ''), await on());
 check('its facts and country are shown', await text('cName') === 'Autodromo Nazionale Monza' && await text('pickCountry') === 'Italy' && /Turns11/.test(await text('cFacts') || '') && /5\.793 km \/ 3\.600 mi/.test(await text('cFacts') || ''), await text('cFacts'));
 await until(`document.getElementById('cTop').textContent !== '…'`, 8, 'the leaderboard best');

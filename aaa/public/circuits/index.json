@@ -11,7 +11,7 @@
    "turns": 11,
    "direction": "clockwise",
    "firstGrandPrix": 1950,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "monza.json"
   },
@@ -56,7 +56,7 @@
    "turns": 19,
    "direction": "clockwise",
    "firstGrandPrix": 1950,
-   "elevationChangeM": 41.0,
+   "elevationChangeM": 41,
    "heights": "real",
    "file": "monaco.json"
   },
@@ -101,7 +101,7 @@
    "turns": 20,
    "direction": "anticlockwise",
    "firstGrandPrix": 2012,
-   "elevationChangeM": 29.0,
+   "elevationChangeM": 29,
    "heights": "real",
    "file": "cota.json"
   },
@@ -116,7 +116,7 @@
    "turns": 14,
    "direction": "clockwise",
    "firstGrandPrix": 1952,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "zandvoort.json"
   },
@@ -161,7 +161,7 @@
    "turns": 15,
    "direction": "clockwise",
    "firstGrandPrix": 2004,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "bahrain.json"
   },
@@ -176,7 +176,7 @@
    "turns": 16,
    "direction": "anticlockwise",
    "firstGrandPrix": 2009,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "yasmarina.json"
   },
@@ -221,7 +221,7 @@
    "turns": 14,
    "direction": "clockwise",
    "firstGrandPrix": 1978,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "montreal.json"
   },
@@ -236,7 +236,7 @@
    "turns": 17,
    "direction": "clockwise",
    "firstGrandPrix": 1963,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "mexico.json"
   },
@@ -251,7 +251,7 @@
    "turns": 16,
    "direction": "clockwise",
    "firstGrandPrix": 2004,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "shanghai.json"
   },
@@ -266,7 +266,7 @@
    "turns": 20,
    "direction": "anticlockwise",
    "firstGrandPrix": 2016,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "baku.json"
   },
@@ -281,7 +281,7 @@
    "turns": 27,
    "direction": "anticlockwise",
    "firstGrandPrix": 2021,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "jeddah.json"
   },
@@ -296,7 +296,7 @@
    "turns": 19,
    "direction": "anticlockwise",
    "firstGrandPrix": 2022,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "miami.json"
   },
@@ -311,7 +311,7 @@
    "turns": 16,
    "direction": "clockwise",
    "firstGrandPrix": 2021,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "lusail.json"
   },
@@ -326,7 +326,7 @@
    "turns": 22,
    "direction": "clockwise",
    "firstGrandPrix": 2026,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "madrid.json"
   },
@@ -341,9 +341,25 @@
    "turns": 15,
    "direction": "clockwise",
    "firstGrandPrix": 1999,
-   "elevationChangeM": 0.0,
+   "elevationChangeM": 0,
    "heights": "flat",
    "file": "sepang.json"
+  },
+  {
+   "id": "oval",
+   "name": "Speed Oval",
+   "fullName": "Browser GP Speed Oval",
+   "country": "Speedway",
+   "countryCode": "ZZ",
+   "city": "",
+   "lengthKm": 3.057,
+   "turns": 4,
+   "direction": "anticlockwise",
+   "firstGrandPrix": null,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "made": true,
+   "file": "oval.json"
   }
  ]
 }

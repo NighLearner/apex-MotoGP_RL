@@ -746,6 +746,11 @@ def main():
             if os.path.exists(p):
                 d = json.load(open(p, encoding='utf-8'))
                 index.append({k: d[k] for k in ('id', 'name', 'fullName', 'country', 'countryCode', 'city', 'lengthKm', 'turns', 'direction', 'firstGrandPrix', 'elevationChangeM', 'heights')} | {'file': c['id'] + '.json'})
+        # made-up circuits (oval.mjs) are not in CIRCUITS: keep the rows they put in the index themselves
+        try:
+            index += [c for c in json.load(open(os.path.join(OUT, 'index.json'), encoding='utf-8'))['circuits'] if c.get('made') and os.path.exists(os.path.join(OUT, c['file']))]
+        except (OSError, ValueError, KeyError):
+            pass
         json.dump({'circuits': index}, open(os.path.join(OUT, 'index.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 

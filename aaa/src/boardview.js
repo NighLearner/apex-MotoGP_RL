@@ -3,8 +3,8 @@
 // view, and a line saying what that driver needs for the next place.
 import { fmtLap } from './laps.js';
 
-// the circuits the game's menus show, in their order
-export const FEATURED = ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos'];
+// the circuits the game's menus show, in their order (the last is the made-up Speed Oval, tools/circuits/oval.mjs)
+export const FEATURED = ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos', 'oval'];
 // a circuit's outline from its own points alone (no track built): a closed smooth line, for small pictures of it
 export function outline(pts, w, h, pad) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
