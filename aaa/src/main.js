@@ -222,6 +222,7 @@ function show(name) {
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
+  $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names over the cars are not kept up behind the pause menu
   $('lights').classList.toggle('hidden', name !== 'grid');
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing); }
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : 'side';
@@ -963,6 +964,27 @@ function mpFrame(now, dt) {
     r.view.update(q, S.T, dt); const d = S.map.at(q.x, q.z); r.dot.setAttribute('cx', d[0]); r.dot.setAttribute('cy', d[1]);
   }
 }
+// Names over the other cars in a room's race, as the official game shows them: a small tag above each car with the
+// player's name (an AI car: its driver's), fading out between 90 and 140 m. Drawn by the page over the picture, so it is
+// placed after the camera has moved for this frame. Tags are made as they are needed and kept for the next frame.
+const tagAt = new THREE.Vector3(), TAG_UP = 1.35, TAG_NEAR = 90, TAG_FAR = 140;
+function nameTags() {
+  const box = $('tags'); let n = 0;
+  const put = (root, name, colour) => {
+    tagAt.copy(root.position); tagAt.y += TAG_UP; const far = tagAt.distanceTo(camera.position); if (far > TAG_FAR) return;
+    tagAt.applyMatrix4(camera.matrixWorldInverse); if (tagAt.z > -1) return; // behind the camera
+    tagAt.applyMatrix4(camera.projectionMatrix); if (Math.abs(tagAt.x) > 1.1 || Math.abs(tagAt.y) > 1.1) return;
+    const el = box.children[n++] || box.appendChild(document.createElement('i'));
+    if (el.textContent !== name) el.textContent = name;
+    el.style.cssText = `border-color:${colour};opacity:${Math.min(1, (TAG_FAR - far) / (TAG_FAR - TAG_NEAR)).toFixed(2)};transform:translate(${((tagAt.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - tagAt.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+  };
+  if (mp && mp.racing) {
+    camera.updateMatrixWorld();
+    for (const r of mp.remotes.values()) if (!r.out && r.view.root.visible) put(r.view.root, r.name || r.team.driver || r.team.name, r.team.colour);
+    if (S.rivals) for (const r of S.rivals.list) put(r.view.root, r.team.driver || r.team.name, r.team.colour);
+  }
+  for (let i = n; i < box.children.length; i++) box.children[i].style.display = 'none';
+}
 // Contact with the other players' cars, after each step of this player's own car. Each browser moves only its own car:
 // here the others are stand-ins (contact.js) put where they are at this step's moment. The other player's browser does the
 // same the other way round, so each car gets its own half of the bump.
@@ -1378,7 +1400,7 @@ function frame(now) {
     if (after) car = afterFrame(car, T, dt);
     else if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     if (!after || (after.why === 'finish' && after.t < MOMENT)) audio.update(S.car, dt);
-    if (state === 'drive' || state === 'grid') { hud(now); if (!after) radioWatch(now); }
+    if (state === 'drive' || state === 'grid') { hud(now); nameTags(); if (!after) radioWatch(now); }
   } else if (podium) { podium.set.rest(camera, dt); lens.uniforms.amt.value = 0; car = podium.set.mid; } // behind the result: the podium
   else if (state === 'single') cams.side(car, dt);
   else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);

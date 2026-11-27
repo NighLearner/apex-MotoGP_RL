@@ -257,6 +257,8 @@ tr.top td{color:var(--purple)}
 #lap .row span{color:var(--dim)}#lap .row b{font-weight:600}
 #flag{position:absolute;right:38px;top:118px;padding:6px 12px;background:var(--yellow);color:#111;font-size:14px;font-weight:800;text-shadow:none}
 #fps{position:absolute;right:38px;top:158px;font-size:14px;font-weight:700;text-align:right}
+#tags{position:absolute;inset:0;overflow:hidden}
+#tags i{position:absolute;left:0;top:0;padding:3px 9px 3px 7px;border-left:4px solid;background:rgba(8,9,13,.8);color:var(--ink);font-style:normal;font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;text-shadow:none;will-change:transform}
 #tower{position:absolute;left:38px;top:30px;width:214px;text-shadow:none}
 #tower header{display:flex;align-items:baseline;gap:8px;padding:9px 12px 7px;background:rgba(8,9,13,.9)}
 #tower header b{white-space:nowrap;font-size:17px;font-weight:900;font-style:italic;font-stretch:122%;text-transform:uppercase;letter-spacing:-.02em}
