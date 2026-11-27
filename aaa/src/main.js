@@ -19,6 +19,7 @@ import { makeRivals, raceDistance } from './rivals.js';
 import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
 import { record } from './record.js';
+import { makeTow } from './tow.js';
 import { stat, presence, device } from './stats.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -225,7 +226,7 @@ function show(name) {
   if (state === 'drive' && name !== 'drive') bankDrive();
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); $('prox').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names and arrows are not kept up behind the pause menu
-  if (name !== 'drive' && name !== 'grid') $('padView').classList.add('hidden');
+  if (name !== 'drive' && name !== 'grid') { $('padView').classList.add('hidden'); towNow = 0; tow.update(0, 0, 0); $('towTag').classList.remove('on'); }
   $('lights').classList.toggle('hidden', name !== 'grid');
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : 'side';
@@ -1224,6 +1225,14 @@ function lapDone(time) {
 // so does the car in front, a little. In TORCS every car is in one simulation; here each has its own, so each is told
 // which others are about: the AI cars driven in this browser, and in a room the other players' cars (a small stand-in
 // each, moved to where that car is drawn every frame). Linked afresh at each start.
+// What the player sees of it (tow.js): streaks of air past the car and a small tag by the dials, as strong as the tow
+// is at that moment (car.towK from the aero: 1 = clean air). towTest = a strength forced by a test, or -1.
+const tow = makeTow(); let towNow = 0, towTest = -1;
+function towShow(car, dt) {
+  if (tow.mesh.parent !== view.root) view.root.add(tow.mesh);
+  const air = S.tc.sim.simu.towK, want = towTest >= 0 ? towTest : state === 'drive' && !after && car.vx > 15 && air < 0.95 ? Math.min(1, (0.95 - air) / 0.45) : 0;
+  towNow += (want - towNow) * Math.min(1, dt * 5); tow.update(towNow, car.vx, dt); $('towTag').classList.toggle('on', towNow > 0.12);
+}
 const wakeOf = () => ({ DynGCg: { pos: { x: 0, y: 0, az: 0 } }, DynGC: { vel: { x: 0 } }, aero: { Cd: S.tc.sim.simu.aero.Cd } });
 function linkWake() {
   const here = [S.tc, ...(S.rivals ? S.rivals.list.map(r => r.tc) : [])].map(t => t.sim.simu), far = mp && mp.racing ? [...mp.remotes.values()].map(r => r.wake = wakeOf()) : [];
@@ -1519,7 +1528,7 @@ function frame(now) {
     acc += dt; if (mp && mp.racing) { mpTs = clock() + mp.offset; mpBack = acc; }
     let n = 0; while (acc >= H && n++ < MAXN) { simStep(H); acc -= H; } if (acc > H) acc = 0;
     car = renderCar(car, acc / H);
-    view.update(car, T, dt); drawGhost(); S.lineView.update(S.car, opts.line && !after);
+    view.update(car, T, dt); towShow(car, dt); drawGhost(); S.lineView.update(S.car, opts.line && !after);
     if (S.rivals) for (const r of S.rivals.list) r.view.update(between(r.car, acc / H, r.R), T, dt);
     if (mp && mp.racing) mpFrame(now, dt);
     if (after) car = afterFrame(car, T, dt);
@@ -1579,7 +1588,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
-  auto(v) { auto = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
+  auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
   // at up to five places across the road:

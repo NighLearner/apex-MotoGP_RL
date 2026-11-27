@@ -44,6 +44,7 @@ export function SimAeroUpdate(car, s) {
 	let x, y;
 	let yaw, otherYaw, airSpeed, tmpas, spdang, tmpsdpang, dyaw;
 	let dragK = 1.0;
+	let towK = 1.0; // (port) the part of dragK that comes from sitting behind another car, for the game to show
 
 	x = car.DynGCg.pos.x;
 	y = car.DynGCg.pos.y;
@@ -69,6 +70,7 @@ export function SimAeroUpdate(car, s) {
 					if (tmpas < dragK) {
 						dragK = tmpas;
 					}
+					if (tmpas < towK) towK = tmpas; // (port)
 				} else if (Math.abs(tmpsdpang) < 0.1396) {	    /* 8 degrees */
 					// before another car, lower drag by maximum 15% (this is just another guess)
 					tmpas = 1.0 - 0.15 * Math.exp(-8.0 * DIST(x, y, otherCar.DynGCg.pos.x, otherCar.DynGCg.pos.y) / (car.aero.Cd * car.DynGC.vel.x));
@@ -88,7 +90,7 @@ export function SimAeroUpdate(car, s) {
 		}
 		if (car.wake) for (i = 0; i < car.wake.length; i++) wake(car.wake[i]);
 	}
-	car.dragK = dragK; // (port) kept for the game to read: 1 = clean air
+	car.dragK = dragK; car.towK = towK; // (port) kept for the game to read: 1 = clean air
 
 	car.airSpeed2 = airSpeed * airSpeed;
 	const v2 = car.airSpeed2;

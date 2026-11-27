@@ -267,6 +267,9 @@ tr.top td{color:var(--purple)}
 #pvRT{fill:#3fd16b}#pvLT{fill:#ff4b55}
 @media (max-width:1100px){#padView{display:none}}
 #mpAway{position:fixed;z-index:40;left:50%;top:7vh;transform:translateX(-50%);padding:8px 16px;background:var(--yellow);color:#111;font-size:15px;font-weight:800}
+#towTag{position:absolute;left:50%;bottom:132px;transform:translateX(-50%);padding:4px 12px 4px 10px;border-left:3px solid #8fd8ff;background:rgba(8,9,13,.8);font-size:13px;font-weight:800;font-stretch:112%;text-shadow:none;opacity:0;transition:opacity .25s}
+#towTag.on{opacity:1}
+#hud.after #towTag{display:none}
 #tags{position:absolute;inset:0;overflow:hidden}
 #tags i{position:absolute;left:0;top:0;padding:2px 7px 2px 5px;border-left:3px solid;background:rgba(8,9,13,.8);color:var(--ink);font-style:normal;font-size:11px;font-weight:700;line-height:1.25;white-space:nowrap;text-shadow:none;will-change:transform}
 #tags b{font-weight:700}
