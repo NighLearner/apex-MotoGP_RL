@@ -164,7 +164,7 @@ export class Room extends DurableObject {
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all({ t: 'room', ...info() }); }
       else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = clean(m.name); all({ t: 'room', ...info() }); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all({ t: 'room', ...info() }); note('setup'); }
-      else if (m.t === 'start' && host && R.state === 'lobby') {
+      else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone
         R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer);
         const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
         all({ t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host }); note('start');

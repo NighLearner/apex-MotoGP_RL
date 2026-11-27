@@ -227,7 +227,7 @@ function show(name) {
   $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); $('prox').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names and arrows are not kept up behind the pause menu
   if (name !== 'drive' && name !== 'grid') $('padView').classList.add('hidden');
   $('lights').classList.toggle('hidden', name !== 'grid');
-  if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing); }
+  if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : 'side';
   $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') { menuRoom(); menuPlayer(); }
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
@@ -696,11 +696,11 @@ function drawResults() {
     : first.finish && (e.bot || !online) ? '+' + (Math.max(0, raceT - first.finish) + (raceLaps() * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3) : 'Did not finish';
   $('resultsTable').innerHTML = '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Time</th></tr>' + st.map((e, k) =>
     `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${who(e)}${e.me ? ' (you)' : ''}</td><td>${e.team.name}</td><td>${cell(e, k)}</td></tr>`).join('') + '</table>';
-  const shown = { watch: live && !!after, room: online, again: !online, menu: !online };
+  const shown = { watch: live && !!after, room: online, again: !online || mp.host === mp.id, menu: !online }; // in a room Race again is the host's: it restarts the race for everyone
   for (const b of $('resultsList').children) b.classList.toggle('hidden', !shown[b.dataset.result]);
   clockText();
 }
-$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'again') startIntro(); else if (b.dataset.result === 'watch') { show('drive'); last = performance.now(); } else if (b.dataset.result === 'room') mpToRoom(); else { toGrid(); show('menu'); } };
+$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'again') { if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'restart' })); else startIntro(); } else if (b.dataset.result === 'watch') { show('drive'); last = performance.now(); } else if (b.dataset.result === 'room') mpToRoom(); else { toGrid(); show('menu'); } };
 
 // ── multiplayer (server/rooms.mjs): a room of up to 8, every player driving their own car in their own browser ──
 // mp = the room this player is in: { ws, id, room, host, players, circuit, laps, offset (the server's clock minus this one's),
@@ -1388,7 +1388,7 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let pausedFrom = 'drive';
 const resume = () => { show(pausedFrom); last = performance.now(); };
-$('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'settings') openSettings('pause'); else if (a === 'retire') mpRetire(); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); } else if (mp && mp.racing) mpLeave(); else { toGrid(); show('menu'); } };
+$('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'settings') openSettings('pause'); else if (a === 'retire') mpRetire(); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); else if (mp.host === mp.id) mp.ws.send(JSON.stringify({ t: 'restart' })); } else if (mp && mp.racing) mpLeave(); else { toGrid(); show('menu'); } };
 $('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) startLessons(); else show('menu'); }; // a first visit goes straight to the lessons
 
 // ── loop ──

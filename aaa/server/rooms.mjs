@@ -4,7 +4,7 @@
 // own car and sends where it is 30 times a second. Players send that straight to each other where they can (a direct
 // link, set up with the 'sig' messages below); the server passes it on only for pairs with no direct link.
 //
-// To the server:  { t: 'team', team } · { t: 'name', name } (in the lobby: the name the others see) · host only: { t: 'setup', circuit, laps, bots } { t: 'start' } { t: 'lobby' }
+// To the server:  { t: 'team', team } · { t: 'name', name } (in the lobby: the name the others see) · host only: { t: 'setup', circuit, laps, bots } { t: 'start' } { t: 'restart' } (the race again, from the grid, for everyone) { t: 'lobby' }
 //                 host only, for the AI cars its browser drives: { t: 'bots', l: [[number, report]], to? } { t: 'finish', b, time }
 //                 { t: 'sig', to, d } (passed to that player as { t: 'sig', from, d }: how two players set up a direct link)
 //                 { t: 'pose', p: [numbers], to?: [ids] } · { t: 'finish', time } · { t: 'retire' } · { t: 'ping', c, ms } (answered with the server's clock)
@@ -63,9 +63,10 @@ export function makeRooms() {
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = clean(m.name); all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (BOTS.includes(m.bots)) R.bots = m.bots; all(R, { t: 'room', ...info(R) }); }
-      else if (m.t === 'start' && host && R.state === 'lobby') {
+      else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone, at any moment of it
         R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer);
-        const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); // AI cars are numbers above 100 for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; } // a drawn grid
+        const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); // AI cars are numbers above 100
+        for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; } // a drawn grid
         all(R, { t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host }); // driver: whose browser runs the AI cars
       }
       else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all(R, { t: 'finish', id: m.b, time: +m.time }, id); } } // an AI car has finished
