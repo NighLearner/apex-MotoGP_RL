@@ -36,7 +36,7 @@ check('only one clock was started', a.seen('clock').length === 1, a.seen('clock'
 
 // race 2: one finishes, one sits idle, one leaves: the clock ends it and the idle one did not finish
 a.send({ t: 'lobby' }); await sleep(200); await start();
-const t0 = Date.now(); a.send({ t: 'finish', time: 180 }); await sleep(300); c.ws.close(); await sleep(300);
+const t0 = Date.now(); a.send({ t: 'finish', time: 180 }); await sleep(300); c.send({ t: 'leave' }); await sleep(300); // 'leave' is what the game says on its way out: a connection that just closes keeps its seat for 20 s (blip-check.mjs)
 check('one player leaving does not end the race while another is still racing', !a.seen('over').length, a.seen('over'));
 console.log('     (waiting for the 45 s clock)');
 while (!a.seen('over').length && Date.now() - t0 < 50000) await new Promise(r => setTimeout(r, 250));
@@ -55,7 +55,7 @@ check('when everyone has retired the race is over at once, with no clock', a.see
 
 // race 4: the last player still racing leaves
 a.send({ t: 'lobby' }); await sleep(200); await start();
-a.send({ t: 'finish', time: 190 }); await sleep(300); b.ws.close(); await sleep(400);
+a.send({ t: 'finish', time: 190 }); await sleep(300); b.send({ t: 'leave' }); await sleep(400);
 check('when the only player still racing leaves, the race is over', a.seen('over').length === 1, a.seen('over'));
 a.ws.close();
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); process.exit(bad ? 1 : 0);

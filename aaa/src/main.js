@@ -714,10 +714,11 @@ const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], MP_SEATS = 8, STALE = 0.
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
 // A there-and-back message to the room: a few quickly on joining (to set the clock), then one every 2 s for as long as
 // the connection lasts. Each carries this player's ping so far, and the answer brings everyone's.
-function mpPing(m, n) {
-  if (m.ws.readyState !== 1) return; m.ws.send(JSON.stringify({ t: 'ping', c: clock(), ms: Math.round(m.ping) }));
+function mpPing(m, n, run) { // called with no `run`: a new round of pings begins and any older one stops (a connection that dropped and came back)
+  if (run === undefined) run = m.pingRun = (m.pingRun || 0) + 1;
+  if (run !== m.pingRun || m.ws.readyState !== 1) return; m.ws.send(JSON.stringify({ t: 'ping', c: clock(), ms: Math.round(m.ping) }));
   for (const L of m.links.values()) if (L.open) { try { L.ch.send(JSON.stringify({ t: 'pp', c: clock() })); } catch { /* closing */ } } // and the same straight to each player
-  setTimeout(() => mpPing(m, n - 1), n > 1 ? 250 : 2000);
+  setTimeout(() => mpPing(m, n - 1, run), n > 1 ? 250 : 2000);
 }
 const pingClass = ms => !(ms >= 0) ? '' : ms < 80 ? 'good' : ms < 160 ? 'fair' : 'poor';
 // How long a message takes to another player and back: [ms, direct?]. Over the direct link when it is up; otherwise both
@@ -800,13 +801,34 @@ function mpLinks(m) {
 function mpConnect(code, how = 'code') {
   if (mp) return; $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: myName(), team: carId }); if (code) q.set('room', code);
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q), m = { ws, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '' };
-  ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } mpGot(m, d); };
-  ws.onclose = () => { for (const id of [...m.links.keys()]) mpDrop(m, id); if (m.left) return; if (mp === m) mpGone('The connection to the room was lost.'); else $('mpMsg').textContent = m.why || 'The room server could not be reached.'; };
+  const m = { ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
+  m.ws = mpSocket(m, q);
 }
+// A connection to the room. The first one makes or joins it. If it drops (a moment without internet is enough), the
+// room keeps the seat for 20 s and the game tries again every second with the seat's number and key: the race goes on
+// in this browser meanwhile, and the links straight to the other players do not need the room at all.
+const MP_GRACE = 20000;
+function mpSocket(m, q) {
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q);
+  ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t === 'hello') m.ws = ws; if (ws === m.ws || d.t === 'bye') mpGot(m, d); };
+  ws.onclose = () => {
+    if (m.left) return;
+    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; return; } // never got in
+    if (ws === m.ws) { if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
+    else if (m.back) { if (m.why) mpEnd(m, m.why); else setTimeout(() => mpRetry(m), 1000); } // a try that failed: the room said no for good, or try again
+  };
+  return ws;
+}
+function mpRetry(m) {
+  if (mp !== m || !m.back || m.left) return;
+  if (performance.now() > m.back.until) return mpEnd(m, 'The connection to the room was lost.');
+  mpSocket(m, new URLSearchParams({ room: m.room, back: m.id, key: m.key, name: myName(), team: carId }));
+}
+const mpEnd = (m, msg) => { for (const id of [...m.links.keys()]) mpDrop(m, id); if (mp === m) mpGone(msg); };
+const mpAway = on => { $('mpAway').classList.toggle('hidden', !on); };
 function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
-  if (d.t === 'hello') { m.id = d.id; m.offset = d.now - clock(); mp = m; mpPing(m, 8); stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
+  if (d.t === 'hello') { m.id = d.id; m.key = d.key; m.offset = d.now - clock(); mp = m; mpPing(m, 8); if (!d.back) stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
   // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
   if (d.t === 'pong') {
     // the room's clock: of the last dozen there-and-back messages, the quickest gives the best reading (the last dozen, not ever: two computers' clocks drift apart over an hour)
@@ -817,7 +839,14 @@ function mpGot(m, d) {
     const own = d.host === m.id && performance.now() - (m.setAt || 0) < 1500; // the host's own presses stand until the server has caught up: on a slow line its answers trail the keys
     Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
-    mpLinks(m); drawLobby(); if (d.t === 'hello') { show('multi'); mpFocus(); }
+    mpLinks(m); drawLobby(); if (d.t === 'hello' && !d.back) { show('multi'); mpFocus(); }
+    if (d.t === 'hello' && d.back) { // back after a dropped connection: catch up with what the room did meanwhile, and say again what it may have missed
+      m.back = null; mpAway(false);
+      if (d.state !== 'race') { if (m.racing) mpToRoom(); }                                   // the host has taken everyone back to the room
+      else if (d.start && (!m.racing || d.start.at !== m.startAt)) mpStart(d.start);          // a race was started, or started again
+      else if (race && race.finish) m.ws.send(JSON.stringify({ t: 'finish', time: +race.finish.toFixed(3) }));
+      else if (after && after.why === 'retire') m.ws.send(JSON.stringify({ t: 'retire' }));
+    }
   } else if (d.t === 'start') mpStart(d);
   else if (d.t === 'sig') mpSignal(m, d.from, d.d);
   else if (d.t === 'bots') { if (d.id === m.driver) mpBots(m, d.l); }
@@ -844,8 +873,9 @@ function mpRetire() {
   show('drive'); last = performance.now();
 }
 function mpClear() { if (!mp) return; for (const r of mp.remotes.values()) { r.view.root.visible = true; r.view.root.removeFromParent(); r.dot.remove(); } mp.remotes.clear(); }
-function mpGone(msg) { mpClear(); dropRivals(); mp = null; race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); }
-function mpLeave() { const m = mp; if (!m) return; m.left = true; m.ws.close(); mpGone(''); }
+function mpGone(msg) { mpAway(false); mpClear(); dropRivals(); mp = null; race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); }
+function mpLeave() { const m = mp; if (!m) return; m.left = true; if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'leave' })); m.ws.close(); mpEnd(m, ''); } // 'leave': the room frees the seat at once
+addEventListener('pagehide', () => { if (mp && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'leave' })); });
 function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; mpClear(); dropRivals(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
 // A link that opens the game straight into this room: copied, or handed to the phone's share sheet.
 const inviteLink = () => location.origin + '/?room=' + mp.room;
@@ -898,7 +928,7 @@ async function mpStart(d) {
   const m = mp; if (!m) return;
   if (busy) { if (clock() + m.offset < d.at + 20000) setTimeout(() => { if (mp === m) mpStart(d); }, 100); return; } // a car still loading in Team Select: start as soon as it is in
   if (state === 'team') show('multi');
-  Object.assign(m, { racing: true, lobby: false, laps: d.laps, circuit: d.circuit, driver: d.driver || 0, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)), over: false, endAt: 0, dnf: null }); m.finish.clear(); auto = false;
+  Object.assign(m, { racing: true, lobby: false, startAt: d.at, laps: d.laps, circuit: d.circuit, driver: d.driver || 0, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)), over: false, endAt: 0, dnf: null }); m.finish.clear(); auto = false;
   const c = circuits.find(x => x.id === d.circuit) || S.c;
   // AI cars: numbers above 100 on the grid. The browser of the player named as "driver" (the host) runs them, on the full
   // physics, and tells the others where they are, as it does for its own car. Their teams are worked out the same way in

@@ -11,7 +11,7 @@ import { Stats, intake, admin, statsOf } from './stats.js';
 export { Stats };
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
-const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, LAP_MAX = 60, BOTS = [0, 3, 5, 10], LEAD = 9000, CLOCK = 45000; // CLOCK = ms the others have once the first player has finished
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, LAP_MAX = 60, BOTS = [0, 3, 5, 10], LEAD = 9000, CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const hash = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s))));
 const newKey = () => hex(crypto.getRandomValues(new Uint8Array(24)));
@@ -133,9 +133,13 @@ export class Room extends DurableObject {
     const note = kind => this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, players: R.players.size }).catch(() => {}));
     const all = (m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but) send(p.ws, s); };
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
-    if (R.players.size >= MAX) return bye('That room is full.');
-    if (R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
-    const id = R.next++, me = { id, ws, name: clean(q.get('name')), team, done: 0, out: false, ping: -1 };
+    // a player whose connection dropped comes back with the seat's number and its key (the same rules as server/rooms.mjs)
+    const back = +q.get('back') || 0, old = back ? R.players.get(back) : null;
+    if (back && !(old && old.key === q.get('key'))) return bye('Your seat in that room is gone.');
+    if (!old && R.players.size >= MAX) return bye('That room is full.');
+    if (!old && R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
+    const id = old ? old.id : R.next++, me = old || { id, ws, name: clean(q.get('name')), team, done: 0, out: false, ping: -1, key: newKey().slice(0, 24), away: null, left: false };
+    if (old) { clearTimeout(me.away); me.away = null; const was = me.ws; me.ws = ws; try { was.close(1000, 'replaced'); } catch { /* closed already */ } }
     // How a race ends (the same rules as server/rooms.mjs): once the first player has finished, the rest have CLOCK ms; a
     // player may retire; the race is over when nobody is still racing or the clock has run out, and 'over' names those who did not finish.
     const settle = () => {
@@ -145,7 +149,7 @@ export class Room extends DurableObject {
       R.over = true; clearTimeout(R.timer); all({ t: 'over', dnf: open.map(p => p.id) }); note('over');
     };
     R.players.set(id, me); if (!R.host) R.host = id;
-    send(ws, { t: 'hello', id, now: Date.now(), ...info() }); all({ t: 'room', ...info() }, id); note(fresh ? 'open' : 'join');
+    send(ws, { t: 'hello', id, now: Date.now(), key: me.key, back: !!old, start: old && R.state === 'race' ? R.last : undefined, ...info() }); all({ t: 'room', ...info() }, id); if (!old) note(fresh ? 'open' : 'join');
 
     ws.addEventListener('message', e => {
       if (typeof e.data !== 'string' || e.data.length > 8192) return;
@@ -167,7 +171,7 @@ export class Room extends DurableObject {
       else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone
         R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer);
         const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
-        all({ t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host }); note('start');
+        R.last = { t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host }; all(R.last); note('start');
       }
       else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all({ t: 'finish', id: m.b, time: +m.time }, id); } }
       else if (m.t === 'bots') {
@@ -181,17 +185,22 @@ export class Room extends DurableObject {
         settle();
       }
       else if (m.t === 'retire' && R.state === 'race' && !R.over && !me.done && !me.out) { me.out = true; all({ t: 'retire', id }); settle(); }
+      else if (m.t === 'leave') { me.left = true; leave(); }
       else if (m.t === 'lobby' && host && R.state === 'race') { R.state = 'lobby'; clearTimeout(R.timer); all({ t: 'room', ...info() }); note('lobby'); }
     });
-    let gone = false;
-    const leave = () => {
-      if (gone) return; gone = true; try { ws.close(1000, 'left'); } catch { /* closed already */ }
+    const leave = () => { // out of the room for good
+      if (R.players.get(id) !== me) return; clearTimeout(me.away); try { me.ws.close(1000, 'left'); } catch { /* closed already */ }
       R.players.delete(id);
       if (!R.players.size) { clearTimeout(R.timer); if (this.R === R) this.R = null; note('close'); return; } // the room is over: its code is free again
       if (R.host === id) R.host = R.players.keys().next().value;
       all({ t: 'room', ...info() }); note('leave'); settle(); // the one who left may have been the last still racing
     };
-    ws.addEventListener('close', leave); ws.addEventListener('error', leave);
+    const lost = () => {
+      if (me.ws !== ws || me.away) return;         // already back on a new connection, or already counted as dropped
+      if (me.left) return leave();                // said goodbye first: the seat is free at once
+      me.away = setTimeout(leave, GRACE);         // a dropped connection: the seat is kept for a while
+    };
+    ws.addEventListener('close', lost); ws.addEventListener('error', lost);
   }
 }
 
