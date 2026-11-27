@@ -255,7 +255,6 @@ tr.top td{color:var(--purple)}
 #hud .racing{display:none}#hud.race .racing{display:block}
 #lap .row{display:flex;justify-content:space-between;padding:4px 12px;font-size:14px;border-top:1px solid rgba(255,255,255,.08)}
 #lap .row span{color:var(--dim)}#lap .row b{font-weight:600}
-#flag{position:absolute;right:38px;top:118px;padding:6px 12px;background:var(--yellow);color:#111;font-size:14px;font-weight:800;text-shadow:none}
 #fps{position:absolute;right:38px;top:158px;font-size:14px;font-weight:700;text-align:right}
 #padView{position:absolute;right:calc(50% + 176px);bottom:22px;width:150px;height:100px;overflow:visible}
 #padView .body{fill:rgba(8,9,13,.72);stroke:rgba(255,255,255,.55);stroke-width:1.4}
@@ -391,7 +390,7 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #mpMsg{color:var(--yellow)}
 
 /* out of the race: the finish card, the bar that names the car being watched, the clock that counts down to the end of a room's race */
-#hud.after #lap,#hud.after #dial,#hud.after #flag,#hud.after #autoTag,#hud.after #lapToast,#hud.after #radio,#hud.after #coach,#hud.after #camName{display:none}
+#hud.after #lap,#hud.after #dial,#hud.after #autoTag,#hud.after #lapToast,#hud.after #radio,#hud.after #coach,#hud.after #camName{display:none}
 #hud.moment #tower,#hud.moment #mini{display:none}
 #finishCard{position:absolute;left:50%;top:12vh;transform:translateX(-50%);display:none;min-width:380px;padding-bottom:15px;background:rgba(10,11,18,.9);text-align:center;text-shadow:none}
 #hud.moment #finishCard{display:block}

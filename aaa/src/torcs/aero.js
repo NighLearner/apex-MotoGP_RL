@@ -41,7 +41,6 @@ export function SimAeroConfig(car) {
 export function SimAeroUpdate(car, s) {
 	let hm;
 	let i;
-	let otherCar;
 	let x, y;
 	let yaw, otherYaw, airSpeed, tmpas, spdang, tmpsdpang, dyaw;
 	let dragK = 1.0;
@@ -53,13 +52,9 @@ export function SimAeroUpdate(car, s) {
 	spdang = Math.atan2(car.DynGCg.vel.y, car.DynGCg.vel.x);
 
 	if (airSpeed > 10.0) {
-		for (i = 0; i < s.raceInfo.ncars; i++) {
-			if (i === car.carElt.index) {
-				// skip myself
-				continue;
-			}
-
-			otherCar = Sim.SimCarTable[i];
+		// (port) TORCS's loop body, unchanged, as a function: TORCS runs it over the cars of its one simulation; the game
+		// gives each car its own simulation, and names the other cars in car.wake (main.js, linkWake).
+		const wake = otherCar => {
 			otherYaw = otherCar.DynGCg.pos.az;
 			tmpsdpang = spdang - Math.atan2(y - otherCar.DynGCg.pos.y, x - otherCar.DynGCg.pos.x);
 			tmpsdpang = NORM_PI_PI(tmpsdpang);
@@ -82,8 +77,18 @@ export function SimAeroUpdate(car, s) {
 					}
 				}
 			}
+		};
+		for (i = 0; i < s.raceInfo.ncars; i++) {
+			if (i === car.carElt.index) {
+				// skip myself
+				continue;
+			}
+
+			wake(Sim.SimCarTable[i]);
 		}
+		if (car.wake) for (i = 0; i < car.wake.length; i++) wake(car.wake[i]);
 	}
+	car.dragK = dragK; // (port) kept for the game to read: 1 = clean air
 
 	car.airSpeed2 = airSpeed * airSpeed;
 	const v2 = car.airSpeed2;

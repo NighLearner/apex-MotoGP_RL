@@ -78,6 +78,8 @@ const s0 = await ev(`__apx.car.idx * __apx.S.T.ds`); // read now: the standing c
 bob.go(s0 + 22); cy.go(s0 + 45); await sleep(1300);
 G = await tags(); const B = G.find(t => t.name === 'Bob');
 check('Bob, 22 m ahead: his name over his car, fully shown, in McLaren\'s colour', !!B && over(B) && B.opacity === 1 && B.colour === rgb(B.team), [B, await far('Bob')]);
+const wk = await ev(`(() => { const w = __apx.S.tc.sim.simu.wake, r = [...__apx.mp.remotes.values()].find(r => r.name === 'Bob'); return { n: w.length, off: Math.hypot(r.wake.DynGCg.pos.x - r.view.root.position.z, r.wake.DynGCg.pos.y - r.view.root.position.x), mine: w.includes(r.wake) }; })()`);
+check('slipstream: the game\'s car is told of all five others (three AI cars, two players), and Bob\'s stand-in is where his car is drawn', wk.n === 5 && wk.mine && wk.off < 0.5, wk);
 const gB = await gap('Bob'); check('and the distance to him on the tag, to the metre', !!B && Math.abs(B.m - gB) <= 2 && B.m > 10 && B.m < 40, [B && B.m, gB]);
 check('a car in view has no arrow', !(await arrows()).some(a => a.name === 'Bob'), await arrows());
 await shot('tags-bob-ahead');

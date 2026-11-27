@@ -985,6 +985,7 @@ function mpFrame(now, dt) {
     q.x = w.x + r.ex; q.y = w.y + r.ey; q.z = w.z + r.ez; q.h = w.h + r.eh; q.vx = w.v; q.roll += (p[4] - q.roll) * k; q.pitch += (p[5] - q.pitch) * k; q.delta += (p[7] - q.delta) * k;
     const turn = q.vx * dt / 0.358; for (let i = 0; i < 4; i++) q.wrot[i] += turn; q.wsteer[0] = q.wsteer[1] = q.delta;
     r.view.update(q, S.T, dt); const d = S.map.at(q.x, q.z); r.dot.setAttribute('cx', d[0]); r.dot.setAttribute('cy', d[1]);
+    if (r.wake) { const W = r.wake.DynGCg.pos; W.x = q.z; W.y = q.x; W.az = q.h; r.wake.DynGC.vel.x = mp.finish.has(r.id) ? 0 : q.vx; } // TORCS's x is the game's z; a car that has finished tows nobody
   }
 }
 // The controller on screen (a setting, off unless asked for: it is for recording a video): a small drawing of a pad whose
@@ -1136,12 +1137,13 @@ const playMode = () => mp && mp.racing ? 'room' : S.rivals ? 'ai' : 'solo';
 function startGrid() {
   saved = null;
   endAfter(); if (S.rivals || (mp && mp.racing)) preloadPodium([carId]);
+  linkWake();
   stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
   if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[opts.level][1]; }
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
   lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
-  setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–'; $('flag').classList.add('hidden');
+  setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–';
   show('grid');
 }
 function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').children].forEach((el, q) => el.classList.toggle('on', q < n)); }
@@ -1188,6 +1190,15 @@ function lapDone(time) {
   el.lastElementChild.textContent = !lapValid ? (auto ? 'Auto drive lap: not counted' : 'Lap did not count: all four wheels left the track or the car drove itself') : pb ? 'New best lap' : '+' + (time - best).toFixed(3) + ' to your best';
   el.className = 'on ' + (!lapValid ? 'bad' : pb ? 'best' : ''); toastT = performance.now() + 4500;
 }
+// Slipstream, by TORCS's own rule (torcs/aero.js): a car close behind another, going the same way, meets less air, and
+// so does the car in front, a little. In TORCS every car is in one simulation; here each has its own, so each is told
+// which others are about: the AI cars driven in this browser, and in a room the other players' cars (a small stand-in
+// each, moved to where that car is drawn every frame). Linked afresh at each start.
+const wakeOf = () => ({ DynGCg: { pos: { x: 0, y: 0, az: 0 } }, DynGC: { vel: { x: 0 } }, aero: { Cd: S.tc.sim.simu.aero.Cd } });
+function linkWake() {
+  const here = [S.tc, ...(S.rivals ? S.rivals.list.map(r => r.tc) : [])].map(t => t.sim.simu), far = mp && mp.racing ? [...mp.remotes.values()].map(r => r.wake = wakeOf()) : [];
+  for (const c of here) c.wake = here.filter(o => o !== c).concat(far);
+}
 function simStep(dt) {
   const car = S.car, T = S.T;
   if (state === 'grid') { S.tc.step(input(), true); if (S.rivals) S.rivals.step(car, true, 0); return; }
@@ -1201,16 +1212,16 @@ function simStep(dt) {
   if (DRIVE[opts.drive][1].reset && !auto && !tut) {
     const slow = Math.hypot(car.vx, car.vy) < 2, trying = tin.accel || tin.brake || (tin.accelAxis || 0) > 0.2 || (tin.brakeAxis || 0) > 0.2;
     lostT = car.grassWheels === 4 ? lostT + dt : 0; stuckT = slow && trying && raceT > 4 ? stuckT + dt : 0;
-    if (stuckT > 3 || lostT > 6) { stuckT = lostT = 0; S.tc.place(S.car.s, 0); if (lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); } backT = raceT + 2.2; $('backTag').classList.remove('hidden'); }
+    if (stuckT > 3 || lostT > 6) { stuckT = lostT = 0; S.tc.place(S.car.s, 0); if (lapStart >= 0) lapValid = false; backT = raceT + 2.2; $('backTag').classList.remove('hidden'); }
   }
-  if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); }
+  if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) lapValid = false; // all four wheels off the road: this lap is not kept (nothing on screen says so: Gourav asked for the message to go)
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
   // A crossing of the line ends a lap only if the car has been round it: through each quarter of the lap in turn since the
   // last crossing that counted (lapQ). Without that, backing over the line and coming forward again was a lap of half a second.
   const q = Math.min(3, Math.floor(4 * car.s / T.len)); if (q === lapQ + 1) lapQ = q;
   if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0 && (lapStart < 0 || lapQ === 3)) {
     if (lapStart >= 0) lapDone(raceT - lapStart);
-    lapStart = raceT; lapValid = true; lapQ = 0; $('flag').classList.add('hidden'); S.ghost.begin();
+    lapStart = raceT; lapValid = true; lapQ = 0; S.ghost.begin();
     if (race && ++race.crossings === raceLaps() + 1) finishRace();
   }
 }
@@ -1306,7 +1317,7 @@ function key(code, e) {
     if (code === 'KeyL') { opts.line = !opts.line; settings.set('line', opts.line); }
     if (code === 'KeyP' && !(mp && mp.racing)) auto = !auto; // no Auto drive in a race against other players
     if (code === 'KeyF') { showFps = !showFps; $('fps').textContent = ''; }
-    if (code === 'KeyR' && state === 'drive') { S.tc.place(S.car.s, 0); if (lapStart >= 0) { lapValid = false; $('flag').classList.remove('hidden'); } }
+    if (code === 'KeyR' && state === 'drive') { S.tc.place(S.car.s, 0); if (lapStart >= 0) lapValid = false; }
     if (code === 'Escape') { for (const k in keys) keys[k] = false; audio.quiet(); pausedFrom = state; show('pause'); }
     return;
   }

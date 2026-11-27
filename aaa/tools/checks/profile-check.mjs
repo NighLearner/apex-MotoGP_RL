@@ -51,6 +51,8 @@ check('single player, on the grid from the back: names over the AI cars ahead', 
 check('no name lies over another', !overlap, boxes);
 await shot('single-player-name-tags');
 await until(`__apx.state === 'drive'`, 30, 'the lights');
+check('slipstream: every car is told of the ten others', await ev(`[__apx.S.tc, ...__apx.S.rivals.list.map(r => r.tc)].every(t => t.sim.simu.wake.length === 10 && !t.sim.simu.wake.includes(t.sim.simu))`), await ev(`__apx.S.tc.sim.simu.wake && __apx.S.tc.sim.simu.wake.length`));
+check('nothing on screen says the lap will not count', await ev(`!document.getElementById('flag') && !/will not count/i.test(document.getElementById('hud').innerText)`), 0);
 await ev(`__apx.key('ArrowUp', true); 1`); await sleep(5000); await ev(`__apx.key('ArrowUp', false); 1`);
 const went = await ev(`Math.round(__apx.car.idx * __apx.S.T.ds)`);
 await ev(`__apx.lap(88.2); 1`); // a clean lap, as if one had been driven
