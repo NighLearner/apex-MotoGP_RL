@@ -45,16 +45,19 @@ await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to 
 await ev(`document.getElementById('titleGo').click(); document.querySelector('#menuList [data-go=multi]').click(); 1`); await sleep(300);
 await ev(`document.getElementById('mpCreate').click(); 1`); await until(`__apx.mp && __apx.mp.room`, 20, 'a room');
 const code = await ev('__apx.mp.room');
-const bob = await player('Bob', code, 6, 'mclaren').ready, cy = await player('Cy', code, 55, 'mercedes').ready;
+const bob = await player('Bob', code, 0.5, 'mclaren').ready, cy = await player('Cy', code, 55, 'mercedes').ready;
 await until(`__apx.mp.players.length === 3`, 20, 'three players');
 await ev(`document.getElementById('mpBots').click(); 1`); await until(`__apx.mp.bots === 3`, 10, 'three AI cars'); await sleep(1500);
 // every tag on screen: its words, colour, how see-through, where its bottom middle is, and where the car under it is drawn
 const tags = () => ev(`(() => { const cars = [...[...__apx.mp.remotes.values()].map(r => [r.name || r.team.driver, r]), ...(__apx.S.rivals ? __apx.S.rivals.list.map(r => [r.team.driver, r]) : [])];
   __apx.camera.updateMatrixWorld();
-  return [...document.querySelectorAll('#tags i')].filter(e => getComputedStyle(e).display !== 'none').map(e => { const b = e.getBoundingClientRect(), c = cars.find(c => c[0] === e.textContent), q = c && c[1].view.root.position.clone().project(__apx.camera);
-    return { name: e.textContent, colour: getComputedStyle(e).borderLeftColor, team: c ? c[1].team.colour : '', opacity: +getComputedStyle(e).opacity, x: Math.round(b.left + b.width / 2), bottom: Math.round(b.bottom), carX: q ? Math.round((q.x + 1) * 640) : -1, carY: q ? Math.round((1 - q.y) * 360) : -1, known: !!c }; }); })()`);
+  return [...document.querySelectorAll('#tags i')].filter(e => getComputedStyle(e).display !== 'none').map(e => { const b = e.getBoundingClientRect(), c = cars.find(c => c[0] === e.firstChild.textContent), q = c && c[1].view.root.position.clone().project(__apx.camera);
+    return { name: e.firstChild.textContent, m: parseInt(e.lastChild.textContent) || 0, colour: getComputedStyle(e).borderLeftColor, team: c ? c[1].team.colour : '', opacity: +getComputedStyle(e).opacity, x: Math.round(b.left + b.width / 2), bottom: Math.round(b.bottom), carX: q ? Math.round((q.x + 1) * 640) : -1, carY: q ? Math.round((1 - q.y) * 360) : -1, known: !!c }; }); })()`);
 const rgb = hex => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
 const over = t => t.bottom < t.carY && t.carY - t.bottom < 420 && Math.abs(t.x - t.carX) <= Math.max(12, 0.1 * (t.carY - t.bottom)); // a car right beside the camera: the tag is many pixels above it, and a little to one side
+// every arrow on screen: whose it is, the distance it gives, which way it points (0 = straight down, behind; -90 = to the right) and how near it is marked
+const arrows = () => ev(`[...document.querySelectorAll('#prox i')].filter(e => getComputedStyle(e).display !== 'none' && getComputedStyle(document.getElementById('prox')).display !== 'none').map(e => { const b = e.getBoundingClientRect(); return { name: e.children[1].textContent, m: parseInt(e.lastChild.textContent), turn: +(/rotate\\((-?\\d+)deg/.exec(e.firstChild.style.transform) || [0, 999])[1], mark: e.className, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })`);
+const gap = name => ev(`(() => { const r = [...__apx.mp.remotes.values()].find(r => r.name === '${name}'); return r ? Math.hypot(r.view.root.position.x - __apx.car.x, r.view.root.position.z - __apx.car.z) : -1; })()`);
 const far = name => ev(`(() => { const r = [...__apx.mp.remotes.values()].find(r => r.name === '${name}'); return r ? r.view.root.position.distanceTo(__apx.camera.position) : -1; })()`);
 
 await ev(`document.getElementById('mpStart').click(); 1`); await until(`__apx.state === 'grid'`, 90, 'the grid'); await sleep(2800);
@@ -75,12 +78,30 @@ const s0 = await ev(`__apx.car.idx * __apx.S.T.ds`); // read now: the standing c
 bob.go(s0 + 22); cy.go(s0 + 45); await sleep(1300);
 G = await tags(); const B = G.find(t => t.name === 'Bob');
 check('Bob, 22 m ahead: his name over his car, fully shown, in McLaren\'s colour', !!B && over(B) && B.opacity === 1 && B.colour === rgb(B.team), [B, await far('Bob')]);
+const gB = await gap('Bob'); check('and the distance to him on the tag, to the metre', !!B && Math.abs(B.m - gB) <= 2 && B.m > 10 && B.m < 40, [B && B.m, gB]);
+check('a car in view has no arrow', !(await arrows()).some(a => a.name === 'Bob'), await arrows());
 await shot('tags-bob-ahead');
+bob.go(s0 - 80 + (s0 < 80 ? T.len : 0)); cy.go(s0 + 45); await sleep(600); // Bob out of the way: a nearer car's name is shown in place of one that would lie under it
 let faded = false, gone = false, dGone = 0;
 for (let i = 0; i < 60 && !gone; i++) { await sleep(120); const t = (await tags()).find(t => t.name === 'Cy'), d = await far('Cy'); if (t && t.opacity < 1 && t.opacity > 0) faded = true; if (!t && d > 100) { gone = true; dGone = d; } }
 check('Cy drives away: the tag fades, then goes at about 140 m', faded && gone && dGone > 135 && dGone < 175, [faded, gone, dGone]);
 bob.go(s0 - 25 + (s0 < 25 ? T.len : 0)); await sleep(1300);
 check('Bob behind the camera: no tag', !(await tags()).some(t => t.name === 'Bob'), await tags());
+// Bob is put behind the game's car at three distances, each measured from where that car is now
+const band = g => g < 6 ? 'near' : g < 15 ? 'mid' : '', seenBands = new Set(), behind = async m => { const s = await ev(`__apx.car.idx * __apx.S.T.ds`); bob.go((s - m + T.len) % T.len); await sleep(1300); return { A: (await arrows()).find(a => a.name === 'Bob'), g: await gap('Bob') }; };
+let R = await behind(24);
+check('but an arrow near the bottom of the screen, pointing down, with his name and the distance', !!R.A && Math.abs(R.A.m - R.g) <= 2 && Math.abs(R.A.turn) < 40 && R.A.y > 460 && R.A.y < 640 && R.A.mark === band(R.g), R);
+if (R.A) seenBands.add(R.A.mark); await shot('arrow-behind');
+R = await behind(10);
+check('Bob closes to about 10 m: the arrow gives the new distance and is marked as close', !!R.A && Math.abs(R.A.m - R.g) <= 2 && R.A.mark === band(R.g), R);
+if (R.A) seenBands.add(R.A.mark);
+R = await behind(2);
+const inView = (await tags()).some(t => t.name === 'Bob'); // the camera sits behind the game's car: a car on its tail is in the picture, and then has its name over it and no arrow
+check('Bob on the car\'s tail: an arrow marked by how near he is, or, if he is in the picture, his name over him', R.A ? Math.abs(R.A.m - R.g) <= 2 && R.A.mark === band(R.g) && !inView : inView, [R, inView]);
+if (R.A) seenBands.add(R.A.mark); await shot('arrow-close');
+check('the three distances were shown in at least two different ways (plain, close, very close)', seenBands.size >= 2, [...seenBands]);
+cy.go(s0 + 400); bob.go(s0 - 60 + (s0 < 60 ? T.len : 0)); await sleep(1300);
+check('Bob 60 m behind: too far for an arrow', !(await arrows()).some(a => a.name === 'Bob'), [await arrows(), await gap('Bob')]);
 bob.go(s0 + 22); await sleep(1300);
 check('Bob ahead again: the tag is back', (await tags()).some(t => t.name === 'Bob'), await tags());
 bob.send({ t: 'retire' }); bob.stop(); await sleep(800);
@@ -96,5 +117,7 @@ await ev(`document.querySelector('#moreTiles [data-tile=tags]').click(); 1`); aw
 await ev(`__apx.press('Escape'); __apx.press('Escape'); 1`); await sleep(300); await ev(`__apx.press('Escape'); 1`); await sleep(500);
 cy.go(s0 + 30); await sleep(1300);
 check('switched off: back in the race, a car 30 m ahead has no name', await ev(`__apx.state`) === 'drive' && (await tags()).length === 0 && await ev(`localStorage.getItem('apex.set.tags')`) === 'false', [await ev('__apx.state'), await tags()]);
+cy.go(s0 - 12 + (s0 < 12 ? T.len : 0)); await sleep(1300);
+check('and a car 12 m behind has no arrow', (await arrows()).length === 0, await arrows());
 check('no page errors', errs.length === 0, errs.slice(0, 4));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); clearInterval(bob.timer); clearInterval(cy.timer); bob.ws.close(); cy.ws.close(); cdp.close(); chrome.kill(); process.exit(bad ? 1 : 0);

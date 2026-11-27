@@ -44,7 +44,7 @@ await ev(`__apx.show('menu'); document.querySelector('#menuList [data-go=single]
 await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.state === 'setup'`, 10, 'race settings');
 await ev(`document.getElementById('startRace').click(); 1`); await until(`['intro', 'lineup', 'grid'].includes(__apx.state)`, 90, 'the race to load');
 await ev(`__apx.press('Enter'); 1`); await until(`__apx.state === 'grid'`, 10, 'the grid'); await sleep(2800);
-const tags = await ev(`[...document.querySelectorAll('#tags i')].filter(e => getComputedStyle(e).display !== 'none').map(e => e.textContent)`), drivers = await ev(`__apx.S.rivals.list.map(r => r.team.driver)`);
+const tags = await ev(`[...document.querySelectorAll('#tags i')].filter(e => getComputedStyle(e).display !== 'none').map(e => e.firstChild.textContent)`), drivers = await ev(`__apx.S.rivals.list.map(r => r.team.driver)`);
 const boxes = await ev(`[...document.querySelectorAll('#tags i')].filter(e => getComputedStyle(e).display !== 'none').map(e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; })`);
 const overlap = boxes.some((a, i) => boxes.some((b, k) => k > i && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]));
 check('single player, on the grid from the back: names over the AI cars ahead', tags.length >= 2 && tags.every(t => drivers.includes(t)), [tags, drivers]);

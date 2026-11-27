@@ -224,7 +224,8 @@ function show(name) {
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   if (state === 'drive' && name !== 'drive') bankDrive();
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
-  $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names over the cars are not kept up behind the pause menu
+  $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); $('prox').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names and arrows are not kept up behind the pause menu
+  if (name !== 'drive' && name !== 'grid') $('padView').classList.add('hidden');
   $('lights').classList.toggle('hidden', name !== 'grid');
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing); }
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : 'side';
@@ -333,7 +334,7 @@ $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccou
 const DRIVE = { beginner: ['Beginner', { brake: true, pace: 0.82, steer: 1, grass: true, reset: true }], standard: ['Standard', { brake: true, pace: 0.9, steer: 1, grass: false, reset: false }], pro: ['Pro', { brake: false, pace: 0.9, steer: 0, grass: false, reset: false }] };
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1] }; // an AI level's name, and its share of the rivals' full pace
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
-const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
+const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   drive: DRIVE[settings.get('drive', '')] ? settings.get('drive', '') : settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? 'pro' : 'beginner',
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
@@ -442,6 +443,7 @@ const ICON = { // drawn on a 24 x 24 grid
   sound: '<path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M18.800 6.500a7.500 7.500 0 0 1 0 11"/>',
   contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>',
   tags: '<path d="M4 5h16v9H13l-1 3-1-3H4z"/><path d="M8 9.500h8"/>',
+  padView: '<path d="M7 7h10c3 0 4.500 2 5 5l.800 4.500c.400 2.500-2 3.500-3.600 1.600L17 16H7l-2.200 2.100C3.200 20 .800 19 1.200 16.500L2 12c.500-3 2-5 5-5z"/><path d="M7 10.500v3M5.500 12h3"/><circle cx="16.500" cy="12" r="1"/>',
   keySens: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/>',
   stickSens: '<circle cx="12" cy="6" r="3"/><path d="M12 9v7M5 20a7 4 0 0 1 14 0z"/>'
 };
@@ -453,7 +455,8 @@ const TILES = {
   drive: { name: 'Driving level', value: () => DRIVE[opts.drive][0], help: 'Beginner: the car brakes for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: braking and steering help, real grass. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
   more: { name: 'More settings', value: () => 'Steering feel, contact, ghost, names', help: 'Keyboard and stick sensitivity, contact between cars, ghost car, names over cars.', go: () => show('more') },
   line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
-  tags: { name: 'Names over cars', value: () => opts.tags ? 'On' : 'Off', help: 'A small tag with the driver\'s name over each other car in a race.', go: () => flip('tags') },
+  tags: { name: 'Names over cars', value: () => opts.tags ? 'On' : 'Off', help: 'Each other car\'s driver and distance on a small tag over it, and an arrow for a car close behind or beside you.', go: () => flip('tags') },
+  padView: { name: 'Controller on screen', value: () => opts.padView ? 'On' : 'Off', help: 'A small picture of your controller in the race that lights up as you press it. For recording a video.', go: () => flip('padView') },
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
   camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
   map: { name: 'Track map', value: () => MAPS[mapKind], help: 'The mini-map shows the road close round your car; the full map shows the whole lap. N changes it while driving.', go: () => nextMap() },
@@ -474,7 +477,7 @@ const optText = () => {
 };
 drawTiles($('setupTiles'), ['drive', 'team', 'rivals', 'level', 'laps']);
 drawTiles($('settingsTiles'), ['drive', 'camera', 'line', 'map', 'sound', 'more']);
-drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost', 'tags']);
+drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost', 'tags', 'padView']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -984,30 +987,56 @@ function mpFrame(now, dt) {
     r.view.update(q, S.T, dt); const d = S.map.at(q.x, q.z); r.dot.setAttribute('cx', d[0]); r.dot.setAttribute('cy', d[1]);
   }
 }
+// The controller on screen (a setting, off unless asked for: it is for recording a video): a small drawing of a pad whose
+// sticks move, triggers fill and buttons light as the player's own controller is used. Nothing is shown without a pad.
+const PV = { 0: 'pvA', 1: 'pvB', 2: 'pvX', 3: 'pvY', 4: 'pvLB', 5: 'pvRB', 8: 'pvBack', 9: 'pvStart', 12: 'pvUp', 13: 'pvDown', 14: 'pvLeft', 15: 'pvRight' };
+function padView() {
+  const p = opts.padView ? padNow() : null; $('padView').classList.toggle('hidden', !p); if (!p) return;
+  for (const i in PV) $(PV[i]).classList.toggle('on', !!(p.buttons[i] && p.buttons[i].pressed));
+  const trig = (id, b) => { const v = b ? b.value : 0, el = $(id); el.setAttribute('y', (18 - 15 * v).toFixed(1)); el.setAttribute('height', (15 * v).toFixed(1)); };
+  trig('pvLT', p.buttons[6]); trig('pvRT', p.buttons[7]);
+  const stick = (id, cx, cy, x, y) => { const el = $(id); el.setAttribute('cx', (cx + 6 * (x || 0)).toFixed(1)); el.setAttribute('cy', (cy + 6 * (y || 0)).toFixed(1)); };
+  stick('pvLS', 40, 47, p.axes[0], p.axes[1]); stick('pvRS', 93, 66, p.axes[2], p.axes[3]);
+}
 // Names over the other cars in a race, as the official game shows them: a small tag above each car with its driver's
-// name (in a room, another player's car: the name they chose), fading out between 90 and 140 m. Drawn by the page over the picture, so it is
-// placed after the camera has moved for this frame. Tags are made as they are needed and kept for the next frame.
-const tagAt = new THREE.Vector3(), TAG_UP = 1.35, TAG_NEAR = 90, TAG_FAR = 140, tagList = [];
+// name (in a room, another player's car: the name they chose), fading out between 90 and 140 m, and within 100 m the
+// distance to it. A car close by that is not in the picture (behind, or beside the cockpit) gets an arrow near the
+// bottom of the screen instead, pointing to where it is, with its name and distance: the official game's proximity
+// arrows. Both are drawn by the page over the picture, so they are placed after the camera has moved for this frame,
+// and both go with the one setting (Names over cars).
+const tagAt = new THREE.Vector3(), TAG_UP = 1.35, TAG_NEAR = 90, TAG_FAR = 140, TAG_M = 100, PROX = 35, tagList = [], proxList = [];
 function nameTags() {
-  const box = $('tags'); let n = 0; tagList.length = 0;
+  const box = $('tags'), arrows = $('prox'); let n = 0; tagList.length = proxList.length = 0;
   const want = (root, name, colour) => {
-    tagAt.copy(root.position); tagAt.y += TAG_UP; const far = tagAt.distanceTo(camera.position); if (far > TAG_FAR) return;
-    tagAt.applyMatrix4(camera.matrixWorldInverse); if (tagAt.z > -1) return; // behind the camera
-    tagAt.applyMatrix4(camera.projectionMatrix); if (Math.abs(tagAt.x) > 1.1 || Math.abs(tagAt.y) > 1.1) return;
-    tagList.push({ name, colour, far, x: (tagAt.x + 1) / 2 * innerWidth, y: (1 - tagAt.y) / 2 * innerHeight, w: name.length * 7 + 20 });
+    tagAt.copy(root.position); tagAt.y += TAG_UP; const far = tagAt.distanceTo(camera.position), gap = Math.hypot(root.position.x - S.car.x, root.position.z - S.car.z); // gap: car to car
+    if (far > TAG_FAR && gap > PROX) return;
+    tagAt.applyMatrix4(camera.matrixWorldInverse); const vx = tagAt.x, vz = tagAt.z; let seen = vz < -1; // vz: behind the camera when above nought
+    if (seen) { tagAt.applyMatrix4(camera.projectionMatrix); seen = Math.abs(tagAt.x) <= 1 && Math.abs(tagAt.y) <= 1.1; }
+    if (!seen) { if (gap < PROX && !after) proxList.push({ name, colour, gap, turn: Math.atan2(vx, vz) }); return; } // turn: 0 = straight behind, a quarter turn = level with the camera, to the right when above nought
+    const m = !after && gap < TAG_M ? Math.round(gap) : 0;
+    if (far <= TAG_FAR) tagList.push({ name, colour, far, m, x: (tagAt.x + 1) / 2 * innerWidth, y: (1 - tagAt.y) / 2 * innerHeight, w: name.length * 7 + 20 + (m ? 34 : 0) });
   };
   camera.updateMatrixWorld();
   if (opts.tags && mp && mp.racing) for (const r of mp.remotes.values()) if (!r.out && r.view.root.visible) want(r.view.root, r.name || r.team.driver || r.team.name, r.team.colour);
   if (opts.tags && S.rivals) for (const r of S.rivals.list) want(r.view.root, r.team.driver || r.team.name, r.team.colour);
   tagList.sort((a, b) => a.far - b.far); // nearest first: a tag that would lie over a nearer car's tag is left out, so a pack far ahead is not a pile of names
   for (let i = 0; i < tagList.length; i++) {
-    const t = tagList[i]; let clear = true; for (let k = 0; k < i && clear; k++) { const o = tagList[k]; if (o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 26) clear = false; }
+    const t = tagList[i]; let clear = true; for (let k = 0; k < i && clear; k++) { const o = tagList[k]; if (o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 22) clear = false; }
     if (!(t.shown = clear)) continue;
-    const el = box.children[n++] || box.appendChild(document.createElement('i'));
-    if (el.textContent !== t.name) el.textContent = t.name;
+    const el = box.children[n++] || box.appendChild(Object.assign(document.createElement('i'), { innerHTML: '<b></b><em></em>' })), words = t.m ? t.m + ' m' : '';
+    if (el.firstChild.textContent !== t.name) el.firstChild.textContent = t.name; if (el.lastChild.textContent !== words) el.lastChild.textContent = words;
     el.style.cssText = `border-color:${t.colour};opacity:${Math.min(1, (TAG_FAR - t.far) / (TAG_FAR - TAG_NEAR)).toFixed(2)};transform:translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;
   }
   for (let i = n; i < box.children.length; i++) box.children[i].style.display = 'none';
+  proxList.sort((a, b) => a.gap - b.gap); n = 0;
+  for (const p of proxList.slice(0, 3)) { // the three nearest: more would be a crowd of arrows
+    const el = arrows.children[n++] || arrows.appendChild(Object.assign(document.createElement('i'), { innerHTML: '<svg viewBox="0 0 12 12"><path d="M6 11 1 2h10z"/></svg><b></b><em></em>' })), words = Math.max(1, Math.round(p.gap)) + ' m';
+    el.firstChild.style.transform = `rotate(${(-p.turn * 180 / Math.PI).toFixed(0)}deg)`; // the arrow is drawn pointing down: straight behind
+    if (el.children[1].textContent !== p.name) el.children[1].textContent = p.name; if (el.lastChild.textContent !== words) el.lastChild.textContent = words;
+    el.className = p.gap < 6 ? 'near' : p.gap < 15 ? 'mid' : '';
+    el.style.cssText = `border-color:${p.colour};transform:translate(${(innerWidth / 2 + Math.sin(p.turn) * innerWidth * 0.36).toFixed(1)}px,${(innerHeight - 128 - (1 - Math.cos(p.turn)) * 70).toFixed(1)}px) translate(-50%,-50%)`; // just above the dials; higher up the further round to the side
+  }
+  for (let i = n; i < arrows.children.length; i++) arrows.children[i].style.display = 'none';
 }
 // Contact with the other players' cars, after each step of this player's own car. Each browser moves only its own car:
 // here the others are stand-ins (contact.js) put where they are at this step's moment. The other player's browser does the
@@ -1445,7 +1474,7 @@ function frame(now) {
     if (after) car = afterFrame(car, T, dt);
     else if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     if (!after || (after.why === 'finish' && after.t < MOMENT)) audio.update(S.car, dt);
-    if (state === 'drive' || state === 'grid') { hud(now); nameTags(); if (!after) radioWatch(now); }
+    if (state === 'drive' || state === 'grid') { hud(now); nameTags(); padView(); if (!after) radioWatch(now); }
     if (state === 'drive' && !after && !auto) { drove.m += Math.abs(S.car.vx) * dt; drove.s += dt; }
   } else if (podium) { podium.set.rest(camera, dt); lens.uniforms.amt.value = 0; car = podium.set.mid; } // behind the result: the podium
   else if (state === 'single') cams.side(car, dt);

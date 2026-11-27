@@ -1,10 +1,11 @@
 // A controller in a hidden copy of the game, with made-up pads in place of a real one: first a plain USB gamepad as a
 // Mac browser reports it (no standard layout: 15 buttons, 10 axes, the d-pad as one axis, the triggers as axes 3 and 4
 // and as buttons 9 and 8), then a pad in the standard layout. RT must drive and never pause; Start must pause.
-//   node tools/checks/pad-check.mjs        needs the dev server on port 5391 (or BASE=...); about a minute
+// Then the controller on screen (a setting): the drawing follows the pad.
+//   node tools/checks/pad-check.mjs [folder for a picture]       needs the dev server on port 5391 (or BASE=...); about a minute
 import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
-const PORT = 9681, PROF = '/tmp/browser-gp-pad-chrome', BASE = process.env.BASE || 'http://localhost:5391/';
+import { rmSync, writeFileSync } from 'node:fs';
+const PORT = 9681, PROF = '/tmp/browser-gp-pad-chrome', BASE = process.env.BASE || 'http://localhost:5391/', OUT = process.argv[2];
 rmSync(PROF, { recursive: true, force: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROF}`, '--use-angle=metal', '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
@@ -32,7 +33,7 @@ const btn = (i, on) => ev(`__pad.buttons[${i}].pressed = ${on}; __pad.buttons[${
 const tap = async i => { await btn(i, true); await sleep(160); await btn(i, false); await sleep(160); };
 const axis = (i, v) => ev(`__pad.axes[${i}] = ${v}; 1`);
 const hat = async v => { await axis(9, v); await sleep(160); await axis(9, 1.29); await sleep(160); };
-const state = () => ev(`__apx.state`), kmh = () => ev(`Math.round(__apx.car.vx * 3.6)`), focus = () => ev(`(document.activeElement.dataset.go || document.activeElement.id || '')`);
+const state = () => ev(`__apx.state`), kmh = () => ev(`Math.round(__apx.car.vx * 3.6) || 0`), focus = () => ev(`(document.activeElement.dataset.go || document.activeElement.id || '')`);
 await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nolineup&nopodium&circuit=monza' });
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 
@@ -61,6 +62,22 @@ await axis(3, -1);
 await tap(11); check('Start: paused', await state() === 'pause', await state());
 await tap(11); check('Start again: back in the race', await state() === 'drive', await state());
 await tap(10); check('Back (its button 10) is taken as Back, not as a stick click: still driving', await state() === 'drive', await state());
+
+// ── the controller on screen ──
+const pv = () => ev(`(() => { const e = id => document.getElementById(id), on = id => e(id).classList.contains('on'); return { shown: getComputedStyle(e('padView')).display !== 'none', rt: +e('pvRT').getAttribute('height'), lt: +e('pvLT').getAttribute('height'), a: on('pvA'), x: on('pvX'), left: on('pvLeft'), start: on('pvStart'), lsx: +e('pvLS').getAttribute('cx'), lsy: +e('pvLS').getAttribute('cy') }; })()`);
+check('the controller is not drawn on screen unless asked for', !(await pv()).shown, await pv());
+await tap(11); await ev(`document.querySelector('[data-pause=settings]').click(); 1`); await sleep(300); await ev(`document.querySelector('#settingsTiles [data-tile=more]').click(); 1`); await sleep(300);
+await ev(`document.querySelector('#moreTiles [data-tile=padView]').click(); 1`); await sleep(200);
+check('More settings: Controller on screen, switched on', /On/.test(await ev(`document.querySelector('#moreTiles [data-tile=padView]').innerText`) || ''), 0);
+await tap(1); await tap(1); await tap(11); await sleep(300);
+let P = await pv();
+check('back in the race it is drawn, at rest: no trigger filled, the stick in the middle', await state() === 'drive' && P.shown && P.rt === 0 && P.lt === 0 && P.lsx === 40 && P.lsy === 47 && !P.a, [await state(), P]);
+await axis(3, 1); await btn(9, true); await btn(3, true); await axis(0, 1); await axis(9, 0.71); await sleep(250); P = await pv();
+check('RT full, X held, stick right, d-pad left: the drawing shows each of them', P.rt === 15 && P.lt === 0 && P.x && !P.a && P.left && P.lsx === 46 && !P.start, P);
+if (OUT) { const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 90 }); writeFileSync(`${OUT}/controller-on-screen.jpg`, Buffer.from(r.result.data, 'base64')); }
+await axis(3, 0); await btn(9, false); await btn(3, false); await axis(0, 0); await axis(9, 1.29); await axis(4, 0.5); await sleep(250); P = await pv();
+check('RT half, LT three quarters: the bars are part filled', Math.abs(P.rt - 7.5) < 0.2 && Math.abs(P.lt - 11.3) < 0.2 && !P.x && !P.left, P);
+await axis(3, -1); await axis(4, -1); await sleep(200);
 
 // ── a pad in the standard layout: as before ──
 await ev(`__std(); 1`); await sleep(300);

@@ -223,6 +223,7 @@
 
 <div id="hud" class="hidden">
   <div id="tags"></div>
+  <div id="prox"></div>
   <div id="tower" class="hidden"><header><b>Browser GP</b><i>Race</i></header><p id="towerLap"></p><ol id="towerRows"></ol><p id="towerNet" class="hidden"></p></div>
   <div id="lap"><div id="lapTop"><b class="racing" id="posT">–</b><b id="lapT">0:00.000</b></div><div class="row"><span>Best</span><b id="bestT">–</b></div><div class="row"><span>Previous</span><b id="lastT">–</b></div></div>
   <div id="flag" class="hidden">This lap will not count</div>
@@ -231,6 +232,17 @@
   <div id="coach" class="hidden"><i id="coachN"></i><b id="coachT"></b><p id="coachP"></p><div id="coachBar"><u></u></div><span id="coachSkip"></span></div>
   <div id="mini"><svg viewBox="0 0 200 160" aria-hidden="true"><g id="miniWorld"><path id="miniEdge"/><path id="miniPath"/><line id="miniStartA"/><line id="miniStartB"/><g id="miniRivals"></g><circle id="miniGhost" r="4"/><path id="miniCar" d="M0-7.500 5.200 6 0 3.200-5.200 6Z"/></g></svg></div>
   <div id="dial"><div id="revs"><i></i></div><div id="dialRow"><div id="rpm"><b id="rpmT">0</b><span>RPM</span></div><div id="gear">N</div><div id="speed"><b>0</b><span>KM/H</span></div></div></div>
+  <svg id="padView" class="hidden" viewBox="0 0 150 100" aria-hidden="true">
+    <rect class="t" x="16" y="3" width="26" height="15" rx="3"/><rect id="pvLT" x="16" y="18" width="26" height="0" rx="3"/>
+    <rect class="t" x="108" y="3" width="26" height="15" rx="3"/><rect id="pvRT" x="108" y="18" width="26" height="0" rx="3"/>
+    <rect id="pvLB" class="b" x="16" y="21" width="26" height="5" rx="2.5"/><rect id="pvRB" class="b" x="108" y="21" width="26" height="5" rx="2.5"/>
+    <path class="body" d="M34 29h82c14 0 21 9 24 24l5 27c2 12-10 18-18 9l-12-14H35L23 89c-8 9-20 3-18-9l5-27c3-15 10-24 24-24z"/>
+    <circle class="ring" cx="40" cy="47" r="11"/><circle id="pvLS" class="stick" cx="40" cy="47" r="5.5"/>
+    <circle class="ring" cx="93" cy="66" r="11"/><circle id="pvRS" class="stick" cx="93" cy="66" r="5.5"/>
+    <rect id="pvUp" class="b" x="54.500" y="55" width="7" height="8" rx="1.500"/><rect id="pvDown" class="b" x="54.500" y="69" width="7" height="8" rx="1.500"/><rect id="pvLeft" class="b" x="46.500" y="62.500" width="8" height="7" rx="1.500"/><rect id="pvRight" class="b" x="61.500" y="62.500" width="8" height="7" rx="1.500"/>
+    <rect id="pvBack" class="b" x="62" y="42" width="9" height="5" rx="2.500"/><rect id="pvStart" class="b" x="79" y="42" width="9" height="5" rx="2.500"/>
+    <circle id="pvY" class="b" cx="112" cy="37" r="5"/><circle id="pvA" class="b" cx="112" cy="57" r="5"/><circle id="pvX" class="b" cx="102" cy="47" r="5"/><circle id="pvB" class="b" cx="122" cy="47" r="5"/>
+  </svg>
   <div id="radio"></div>
   <div id="camName"></div>
   <div id="fps"></div>

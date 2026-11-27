@@ -257,8 +257,27 @@ tr.top td{color:var(--purple)}
 #lap .row span{color:var(--dim)}#lap .row b{font-weight:600}
 #flag{position:absolute;right:38px;top:118px;padding:6px 12px;background:var(--yellow);color:#111;font-size:14px;font-weight:800;text-shadow:none}
 #fps{position:absolute;right:38px;top:158px;font-size:14px;font-weight:700;text-align:right}
+#padView{position:absolute;right:calc(50% + 176px);bottom:22px;width:150px;height:100px;overflow:visible}
+#padView .body{fill:rgba(8,9,13,.72);stroke:rgba(255,255,255,.55);stroke-width:1.4}
+#padView .t{fill:rgba(8,9,13,.72);stroke:rgba(255,255,255,.55);stroke-width:1.2}
+#padView .ring{fill:rgba(255,255,255,.08);stroke:rgba(255,255,255,.4);stroke-width:1}
+#padView .stick{fill:var(--ink)}
+#padView .b{fill:rgba(255,255,255,.2)}
+#padView .b.on{fill:var(--ink)}
+#pvA.on{fill:#3fd16b}#pvB.on{fill:#ff4b55}#pvX.on{fill:#4d9bff}#pvY.on{fill:#ffcf3a}
+#pvRT{fill:#3fd16b}#pvLT{fill:#ff4b55}
+@media (max-width:1100px){#padView{display:none}}
 #tags{position:absolute;inset:0;overflow:hidden}
 #tags i{position:absolute;left:0;top:0;padding:2px 7px 2px 5px;border-left:3px solid;background:rgba(8,9,13,.8);color:var(--ink);font-style:normal;font-size:11px;font-weight:700;line-height:1.25;white-space:nowrap;text-shadow:none;will-change:transform}
+#tags b{font-weight:700}
+#tags em{font-style:normal;font-weight:500;color:var(--dim)}
+#tags em:not(:empty){margin-left:6px}
+#prox{position:absolute;inset:0;overflow:hidden}
+#prox i{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;padding:4px 9px 4px 7px;border-left:3px solid;background:rgba(8,9,13,.82);color:var(--ink);font-style:normal;font-size:12px;font-weight:700;line-height:1.25;white-space:nowrap;text-shadow:none;will-change:transform}
+#prox svg{width:11px;height:11px;fill:currentColor}
+#prox em{font-style:normal;font-weight:500;opacity:.75}
+#prox i.mid{color:#ffcf3a}
+#prox i.near{background:var(--red)}
 #tower{position:absolute;left:38px;top:30px;width:214px;text-shadow:none}
 #tower header{display:flex;align-items:baseline;gap:8px;padding:9px 12px 7px;background:rgba(8,9,13,.9)}
 #tower header b{white-space:nowrap;font-size:17px;font-weight:900;font-style:italic;font-stretch:122%;text-transform:uppercase;letter-spacing:-.02em}
