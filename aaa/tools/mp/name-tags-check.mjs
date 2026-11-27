@@ -68,9 +68,10 @@ check('each tag carries its team\'s colour', G.every(t => t.colour === rgb(t.tea
 const mine = await ev(`__apx.mp.players.find(p => p.id === __apx.mp.id).name`);
 check('the player\'s own car has no tag', !!mine && !G.some(t => t.name === mine), [mine, G.map(t => t.name)]);
 await shot('tags-grid');
+const drivers0 = await ev(`__apx.S.rivals.list.map(r => r.team.driver)`);
 await until(`__apx.state === 'drive'`, 30, 'the lights');
-// the game's car stands still on pole, so the three AI cars come past it from behind
-const drivers = await ev(`__apx.S.rivals.list.map(r => r.team.driver)`), seen = new Set(), wrong = [];
+// the game's car stands still, so the AI cars that started behind it come past
+const drivers = await ev(`__apx.S.rivals.list.map(r => r.team.driver)`), seen = new Set(G.filter(t => drivers0.includes(t.name) && over(t)).map(t => t.name)), wrong = []; // the grid is drawn: an AI car that started ahead was seen there, and may never come past
 for (let i = 0; i < 160 && seen.size < 3; i++) { await sleep(150); for (const t of await tags()) if (drivers.includes(t.name)) { if (over(t) && t.colour === rgb(t.team)) seen.add(t.name); else wrong.push(t); } if (seen.size === 2 && OUT && !fs.existsSync(`${OUT}/tags-ai-cars.jpg`)) await shot('tags-ai-cars'); }
 check('the three AI cars pass: each with its driver\'s name over it, in its team\'s colour', drivers.length === 3 && seen.size === 3 && wrong.length === 0, [drivers, [...seen], wrong.slice(0, 2)]);
 await until(`__apx.S.rivals.list.every(r => r.view.root.position.distanceTo(__apx.camera.position) > 150)`, 30, 'the AI cars to drive off'); // a nearer car\'s name would be shown in place of one behind it
