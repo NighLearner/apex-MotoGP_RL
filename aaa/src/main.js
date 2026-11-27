@@ -5,7 +5,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { HARBOR, buildTrack, fitRunoff, gridSlot, locate } from './track.js';
 import { CAR } from './car.js';
 import { buildWorld, WORLD_FILES } from './world.js';
-import { loadCar } from './carview.js';
+import { loadCar, carRenderer } from './carview.js';
 import { loadTorcs } from './torcsCar.js';
 import { makeCameras, driveCams, CAM_NAMES } from './cameras.js';
 import { FinishPass } from './finish.js';
@@ -28,7 +28,7 @@ const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => se
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.localClippingEnabled = true; // the team select screen draws a car in from tail to nose (studio.js)
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.78;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.78; carRenderer(renderer);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.15, 9000);
 // Picture sharpness steps: the game moves down a step by itself when the screen's refresh rate cannot be held.
 const LEVELS = Q.has('pr') ? [+Q.get('pr')] : [1.5, 1.3, 1.15, 1.0, 0.85].filter(p => p <= devicePixelRatio + 0.01);
@@ -1233,6 +1233,7 @@ function hud(now) {
   if (now - hudT < 80) return; hudT = now;
   if (race && now - towerT > 200) { towerT = now; drawTower(); if (mp && mp.racing) clockText(); }
   $('gear').textContent = car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear;
+  view.screen({ gear: $('gear').textContent, kmh: Math.round(sp * 3.6), lap: race ? Math.min(raceLaps(), Math.max(1, race.crossings)) + '/' + raceLaps() : '', revs: clamp((car.rpm - 4000) / 8500, 0, 1) });
   if (lapStart >= 0) $('lapT').textContent = fmtLap(raceT - lapStart);
   if (toastT && now > toastT) { $('lapToast').className = ''; toastT = 0; }
   if (backT && raceT > backT) { $('backTag').classList.add('hidden'); backT = 0; }

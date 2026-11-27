@@ -4,6 +4,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { makeDriver } from './driver.js';
+import { spinBlur, wheelScreen, roundDriver, rearLight } from './carlook.js';
+
+// The game's renderer, handed over once (main.js): a car's wheels are drawn with it once, when the car is loaded, to work
+// out how they look spinning. ?plaincar leaves all of carlook.js out (to time the game with and without it).
+let RENDERER = null; export const carRenderer = r => { RENDERER = r; };
+const PLAIN = new URLSearchParams(location.search).has('plaincar');
 
 function splitSides(geo) { // +x is the car's left
   const g = geo.index ? geo.toNonIndexed() : geo, out = { L: {}, R: {} }, names = Object.keys(g.attributes);
@@ -109,6 +115,8 @@ export async function loadCar(id, data) {
   if (game) finish(src);
   const wheels = game ? gameCar(src, rig, body) : placeholder(src, rig, body), info = measure(body, wheels);
   const driver = game ? makeDriver(body, body.userData.steeringWheel?.node) : null; // null for a car with no rigged driver
+  const look = game && !PLAIN; if (look) roundDriver(body);
+  const blur = look && RENDERER ? spinBlur(wheels, RENDERER) : null, light = look ? rearLight(body) : null; let screen = null;
   if (driver?.eye) { body.updateWorldMatrix(true, true); info.eye = driver.eye.getWorldPosition(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().copy(body.matrixWorld).invert()).toArray(); }
   // soft dark patch under the car so it sits on the road even where the sun shadow is thin
   // (the shape of the car seen from above, dark under the floor and soft at its edge)
@@ -135,6 +143,9 @@ export async function loadCar(id, data) {
     }
     if (sw) sw.node.quaternion.copy(sw.rest).multiply(turn.setFromAxisAngle(Y, c.delta * 7)); // about 150 degrees of wheel at full lock
     if (driver) driver.update(c, c.delta * 7, dt);
+    if (blur) blur(c.vx); if (light) light(c, dt);
   }
-  return { root, rig, body, wheels, info, driver, update };
+  // the steering wheel's screen, for the player's own car: made the first time it is given something to show
+  const show = g => { if (!look) return; if (!screen) screen = wheelScreen(body.userData.steeringWheel?.node, body) || (() => {}); screen(g); };
+  return { root, rig, body, wheels, info, driver, update, screen: show };
 }
