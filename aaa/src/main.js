@@ -20,6 +20,7 @@ import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
 import { record } from './record.js';
 import { makeTow } from './tow.js';
+import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
 import { stat, presence, device } from './stats.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -136,7 +137,6 @@ const loader = (() => {
 })();
 
 // ── circuits ──
-const FEATURED = ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos'];
 const RUNOFF = { monaco: 1.8 }; // metres between the road and the barrier where it is not the usual 11: Monaco's walls are at the kerb
 const circuits = [{ id: 'harbor', name: 'Harbor Ring', fullName: 'Harbor Ring test circuit', country: 'Browser GP test circuit', def: HARBOR }];
 async function loadCircuitList() {
@@ -200,14 +200,6 @@ function mapPath(T, w, h, pad) {
   let d = ''; for (let i = 0; i < T.N; i += 2) d += (i ? 'L' : 'M') + (T.x[i] * k + ox).toFixed(2) + ' ' + (T.z[i] * k + oz).toFixed(2);
   return { d: d + 'Z', k, at: (x, z) => [x * k + ox, z * k + oz] };
 }
-// the same outline from a circuit's own points alone (no track built): a closed smooth line, for the small circuit cards
-function outline(pts, w, h, pad) {
-  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
-  const k = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (z1 - z0)), ox = (w - (x1 - x0) * k) / 2 - x0 * k, oz = (h - (z1 - z0) * k) / 2 - z0 * k;
-  const q = pts.map(p => [p[0] * k + ox, p[1] * k + oz]), n = q.length, f = v => v.toFixed(1); let d = 'M' + f(q[0][0]) + ' ' + f(q[0][1]);
-  for (let i = 0; i < n; i++) { const a = q[(i + n - 1) % n], b = q[i], c = q[(i + 1) % n], e = q[(i + 2) % n]; d += 'C' + f(b[0] + (c[0] - a[0]) / 6) + ' ' + f(b[1] + (c[1] - a[1]) / 6) + ' ' + f(c[0] - (e[0] - b[0]) / 6) + ' ' + f(c[1] - (e[1] - b[1]) / 6) + ' ' + f(c[0]) + ' ' + f(c[1]); }
-  return d + 'Z';
-}
 
 // ── screens ──
 const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'lineup'];
@@ -229,7 +221,7 @@ function show(name) {
   if (name !== 'drive' && name !== 'grid') { $('padView').classList.add('hidden'); towNow = 0; tow.update(0, 0, 0); $('towTag').classList.remove('on'); }
   $('lights').classList.toggle('hidden', name !== 'grid');
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
-  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : 'side';
+  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') { menuRoom(); menuPlayer(); }
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
@@ -567,7 +559,6 @@ function standings() {
   const rank = e => e.finish ? 0 : e.out ? 2 : 1;
   return all.sort((a, b) => rank(a) - rank(b) || (a.finish && b.finish ? a.finish - b.finish : b.dist - a.dist));
 }
-const placeName = n => ['1st', '2nd', '3rd'][n] || (n + 1) + 'th';
 const raceLaps = () => mp && mp.racing ? mp.laps : opts.laps;
 const who = e => (e.me ? (mp && mp.racing ? myRoomName() : account.me ? account.me.handle : e.team.driver || e.team.name) : e.name || e.team.driver || e.team.name); // the player's own row carries the handle; another player's, their name
 // The tower top left, as in the official game: the two cars ahead, the player, the two behind, with each one's gap to the player.
@@ -1089,29 +1080,43 @@ function mpTouch(dt) {
   if (mpCars.length > 1) collideCars(mpCars);
 }
 
-// leaderboards (this browser's laps for now)
-function openBoard(c, back) { pick = c || S.c; $('s-board').dataset.back = back || 'menu'; circuitButtons($('boardCircuits'), (c, b) => { pick = c; for (const q of b.parentElement.children) q.classList.toggle('sel', q === b); drawBoard(c); }); drawBoard(pick); show('board'); }
-// A circuit's board: the shared one if it can be reached, else the laps set in this browser.
-let boardFor = null;
+// Leaderboards. Down the left the circuits (outline, name, how many drivers are on each board); beside them the chosen
+// circuit's board (boardview.js): the shared one if it can be reached, else the laps set in this browser.
+// Enter on a circuit goes to Race here; Race here opens the circuit screen with that circuit chosen.
+let boardFor = null, boardSeq = 0;
+function openBoard(c, back) {
+  pick = c || S.c; $('s-board').dataset.back = back || 'menu'; const nav = $('boardCircuits'), seq = ++boardSeq; nav.innerHTML = '';
+  for (const c of circuits) {
+    const b = document.createElement('button'); b.dataset.c = c.id; b.innerHTML = `<svg viewBox="0 0 46 30" aria-hidden="true"><path/></svg><div><b>${c.name || c.id}</b><span>${c.countryCode ? c.country : 'Test circuit'}</span></div><em></em>`;
+    const look = () => { if (pick === c && boardFor === c) return; pick = c; for (const q of nav.children) q.classList.toggle('sel', q === b); drawBoard(c); };
+    b.onfocus = b.onmouseenter = look; b.onclick = () => { look(); $('boardRace').focus(); };
+    c === pick && b.classList.add('sel'); nav.append(b);
+    circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3))).catch(() => { /* the row keeps its name without an outline */ });
+  }
+  account.boards().then(r => { if (seq === boardSeq) for (const b of nav.children) { const n = (r.boards[b.dataset.c] || {}).of || 0; b.querySelector('em').textContent = n ? n + (n === 1 ? ' driver' : ' drivers') : ''; } }).catch(() => { /* no counts without the shared leaderboard */ });
+  boardFor = null; drawBoard(pick); show('board');
+}
 async function drawBoard(c) {
-  boardFor = c; const title = `<h3>${c.fullName || c.name || c.id}</h3>`, me = account.me;
-  const local = () => { const laps = topLaps(c.id); return title + (laps.length
-    ? '<table><tr><th>Place</th><th>Lap time</th><th>Gap</th><th>Set on</th></tr>' + laps.map((l, i) => `<tr${i ? '' : ' class="top"'}><td>${i + 1}</td><td>${fmtLap(l.t)}</td><td>${i ? '+' + (l.t - laps[0].t).toFixed(3) : ''}</td><td>${l.at}</td></tr>`).join('') + '</table><p class="note">Your own laps in this browser. The shared leaderboard cannot be reached right now.</p>'
-    : '<p class="note">No lap set here yet. Drive a clean lap in single player and it will show up.</p>'); };
-  $('boardTable').innerHTML = title + '<p class="note">Loading the leaderboard</p>';
+  boardFor = c; const me = account.me, box = $('boardTable'), own = bestLap(c.id);
+  $('boardTitle').textContent = c.fullName || c.name || c.id; $('boardSub').textContent = 'Loading the leaderboard'; $('boardFoot').innerHTML = ''; $('boardLink').classList.toggle('hidden', !c.countryCode); $('boardLink').textContent = 'Copy link';
   let data = null; try { data = await account.board(c.id); } catch { data = null; }
   if (boardFor !== c) return; // the player has moved to another circuit meanwhile
-  if (!data) { $('boardTable').innerHTML = local(); return; }
-  const own = bestLap(c.id), ask = !me && own > 20; let L = data.laps; const mine = me && L.findIndex(l => l.handle === me.handle);
+  if (!data) { // the shared leaderboard cannot be reached: this browser's own laps, in the same form
+    const laps = topLaps(c.id); $('boardSub').textContent = 'Your own laps in this browser. The shared leaderboard cannot be reached right now.';
+    box.innerHTML = laps.length ? boardHtml({ rows: laps.map(l => ({ handle: 'You', team: carId, time: l.t, at: l.at })), teams }) : '<p class="none">No lap set here yet. Drive a clean lap and it will show up.</p>'; return;
+  }
+  const ask = !me && own > MIN_LAP, rows = data.laps.map(l => ({ ...l, mark: !!me && l.handle === me.handle, you: !!me && l.handle === me.handle }));
   // a player with a lap here and no handle sees that lap where it would stand, marked as not saved, and a field to save it
-  if (ask) { const k = L.filter(l => l.time < own).length; if (k < L.length || data.of <= L.length) L = [...L.slice(0, k), { handle: 'You (not saved)', team: carId, time: own, unsaved: true }, ...L.slice(k)]; }
+  let shown = false; if (ask) { const k = rows.filter(l => l.time < own).length; if (k < rows.length || data.of <= rows.length) { rows.splice(k, 0, { handle: 'You (not saved)', team: carId, time: own, unsaved: true, mark: true }); shown = true; } }
+  const at = rows.findIndex(l => l.mark), extra = at < 0 && data.me ? { ...data.me, you: true } : null;
   const room = cleanName(settings.get('name', '')).replace(/ /g, '_');
-  // the field goes above the table: on a small screen the table runs off the bottom
-  const save = ask ? `<p class="note">Your best lap here, ${fmtLap(own)}, is not saved. Put a name on it and it goes on this board.</p><div class="field"><input id="boardName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your name, 3 to 16 letters, digits or _" aria-label="Your name on the leaderboard" value="${room.length >= 3 ? room : ''}"><button id="boardGo" class="primary">Save lap</button></div><p id="boardMsg" class="note" role="status"></p>` : '';
-  $('boardTable').innerHTML = title + save + (L.length
-    ? '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Lap time</th><th>Gap</th></tr>' + L.map((l, i) => `<tr class="${i ? '' : 'top'}${i === mine ? ' me' : ''}${l.unsaved ? ' unsaved' : ''}"><td>${i + 1}</td><td>${l.handle}</td><td>${l.team ? teamName(l.team) : ''}</td><td>${fmtLap(l.time)}</td><td>${i ? '+' + (l.time - L[0].time).toFixed(3) : ''}</td></tr>`).join('') + '</table>'
-    : '<p class="note">Nobody has set a lap here yet.</p>')
-    + (ask ? '' : `<p class="note">${me ? (mine >= 0 ? `You are ${mine + 1} of ${data.of}.` : own ? 'Your best lap here is ' + fmtLap(own) + '.' : 'Set a clean lap here to get on the board.') : 'Set a clean lap here, then put a name on it to get on this board.'}</p>`);
+  const save = ask ? `<div class="save"><p class="note">Your best lap here, ${fmtLap(own)}, is not saved. Put a name on it and it goes on this board.</p><div class="field"><input id="boardName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your name, 3 to 16 letters, digits or _" aria-label="Your name on the leaderboard" value="${room.length >= 3 ? room : ''}"><button id="boardGo" class="primary">Save lap</button></div><p id="boardMsg" class="note" role="status"></p></div>` : '';
+  $('boardSub').textContent = boardSub(data.of); box.innerHTML = save + boardHtml({ rows, extra, teams });
+  // under the board: what the player needs for the next place, or how to get on it
+  $('boardFoot').innerHTML = at >= 0 ? (shown ? 'Not saved yet. ' : `You are ${placeName(at)} of ${data.of}. `) + nextLine(at + 1, rows[at].time, rows[at - 1])
+    : extra ? `You are ${placeName(extra.place - 1)} of ${data.of}. ` + nextLine(extra.place, extra.time, data.ahead)
+    : me ? (own ? 'Your best lap here is ' + fmtLap(own) + '.' : 'Set a clean lap here to get on the board.')
+    : ask ? '' : 'Set a clean lap here, then put a name on it to get on this board.';
 }
 // Save lap on the board: the name is claimed, the lap sent, and the Player screen shows the name's code (it is shown once)
 $('boardTable').onclick = async e => {
@@ -1119,6 +1124,12 @@ $('boardTable').onclick = async e => {
   const c = boardFor, t = bestLap(c.id); $('boardMsg').textContent = '';
   try { const r = await account.claim($('boardName').value.trim()); stat('handle', { why: 'board' }); await account.lap(c.id, carId, t); sendOldLaps(); prefsSync(); menuPlayer(); openAccount(r.code); }
   catch (err) { $('boardMsg').textContent = err.message; }
+};
+$('boardRace').onclick = () => openSingle(pick);
+// Copy link: the address of this circuit's board on the page anyone can open (with the player's own row marked, if they have a name)
+$('boardLink').onclick = async () => {
+  const b = $('boardLink'), url = location.origin + '/leaderboard?c=' + boardFor.id + (account.me ? '&d=' + encodeURIComponent(account.me.handle) : '');
+  try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; } catch { b.textContent = 'Could not copy'; }
 };
 
 // settings

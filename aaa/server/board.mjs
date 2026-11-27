@@ -8,7 +8,10 @@
 //                                                          add = what to add to it ({ races, wins, podiums, rooms, laps, clean, m, s });
 //                                                          record = the totals, since = when the handle was claimed,
 //                                                          laps = [{ circuit, time, place, of }], the handle's leaderboard laps
-//   GET  /api/board?circuit=monza                       -> { laps: [{ handle, team, time, at }], of }
+//   GET  /api/board?circuit=monza[&handle=name]         -> { laps: [{ handle, team, time, at }], of } the fastest 50; with a handle
+//                                                          also me: { place, handle, team, time, at } (that handle's lap, wherever it
+//                                                          stands) and ahead: { handle, time } (the lap one place better), when there are such
+//   GET  /api/boards                                    -> { boards: { monza: { of, best }, ... } } how many laps each board holds, and its fastest
 //   GET  /api/config                                    -> { google }              the Google client ID, '' when not set up
 //   POST /api/google { credential }                     -> { handle, key } for a Google account that has a handle,
 //                                                          else { needHandle: true }
@@ -51,7 +54,13 @@ export function makeBoard(file, google) {
     try {
       if (req.method === 'GET' && url.pathname === '/board') {
         const c = url.searchParams.get('circuit') || ''; if (!SLUG.test(c)) return send(res, 400, { error: 'Unknown circuit' });
-        const all = board(c); return send(res, 200, { laps: all.slice(0, TOP), of: all.length });
+        const all = board(c), out = { laps: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase();
+        const k = h ? all.findIndex(l => l.handle.toLowerCase() === h) : -1; if (k >= 0) { out.me = { place: k + 1, ...all[k] }; if (k > 0) out.ahead = { handle: all[k - 1].handle, time: all[k - 1].time }; }
+        return send(res, 200, out);
+      }
+      if (req.method === 'GET' && url.pathname === '/boards') {
+        const boards = {}; for (const c in db.laps) { const all = board(c); if (all.length) boards[c] = { of: all.length, best: all[0].time }; }
+        return send(res, 200, { boards });
       }
       if (req.method === 'GET' && url.pathname === '/config') return send(res, 200, { google: google ? google.clientId : '' });
       if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });

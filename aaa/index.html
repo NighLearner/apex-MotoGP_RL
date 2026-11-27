@@ -24,6 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&display=swap">
 <link rel="stylesheet" href="/src/style.css">
+<link rel="stylesheet" href="/src/board.css">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -115,8 +116,12 @@
 <section id="s-board" class="screen panel wide" data-back="menu">
   <h2>Leaderboards</h2>
   <div class="cols">
-    <nav class="list tight" id="boardCircuits"></nav>
-    <div id="boardTable"></div>
+    <nav class="list tight" id="boardCircuits" data-enter="boardRace"></nav>
+    <div id="boardMain">
+      <header><div><h3 id="boardTitle"></h3><p id="boardSub"></p></div><div id="boardActs"><button id="boardLink">Copy link</button><button id="boardRace" class="primary">Race here</button></div></header>
+      <div id="boardTable" class="lb"></div>
+      <p id="boardFoot" role="status"></p>
+    </div>
   </div>
 </section>
 

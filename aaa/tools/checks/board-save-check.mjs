@@ -19,7 +19,7 @@ const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.
 const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { errs.push(r.result.exceptionDetails.exception?.description || 'error in ' + expr.slice(0, 60)); return undefined; } return r.result?.result?.value; };
 const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error('timed out waiting for ' + what); };
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
-const board = async () => { await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`); await until(`__apx.state === 'board' && !/Loading/.test(document.getElementById('boardTable').textContent)`, 15, 'the leaderboard'); return ev(`document.getElementById('boardTable').innerText.replace(/\\s+/g, ' ')`); };
+const board = async () => { await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`); await until(`__apx.state === 'board' && !/Loading/.test(document.getElementById('boardSub').textContent)`, 15, 'the leaderboard'); return ev(`document.getElementById('boardMain').innerText.replace(/\\s+/g, ' ')`); };
 const menu = () => ev(`__apx.press('Escape'); 1`);
 await cmd('Runtime.enable'); await cmd('Page.enable');
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
@@ -28,13 +28,13 @@ await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to 
 await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleGo').click(); 1`); await sleep(300);
 
 let text = await board();
-check('no lap and no handle: a note, no field, no unsaved row', /Set a clean lap here, then put a name on it/.test(text || '') && await ev(`!document.getElementById('boardGo') && !document.querySelector('#boardTable tr.unsaved')`), text);
+check('no lap and no handle: a note, no field, no unsaved row', /Set a clean lap here, then put a name on it/.test(text || '') && await ev(`!document.getElementById('boardGo') && !document.querySelector('#boardTable .unsaved')`), text);
 await menu(); await ev(`localStorage.setItem('apex.laps.monza', JSON.stringify([{ t: 99.123, at: '2026-11-25' }])); 1`);
 text = await board();
-const row = await ev(`(() => { const r = document.querySelector('#boardTable tr.unsaved'); return r && r.innerText.replace(/\\s+/g, ' '); })()`);
-check('with a lap: it stands in the table, marked as not saved', /You \(not saved\)/.test(row || '') && /1:39\.123/.test(row || ''), row);
-const rows = await ev(`[...document.querySelectorAll('#boardTable tr')].slice(1).map(r => r.children[3].textContent)`), secs = (rows || []).map(v => { const [m, s] = v.split(':'); return +m * 60 + +s; });
-check('the table is still in order, quickest first', secs.length > 0 && secs.every((v, i) => !i || v >= secs[i - 1]), rows);
+const row = await ev(`(() => { const r = document.querySelector('#boardTable .unsaved'); return r && r.innerText.replace(/\\s+/g, ' '); })()`);
+check('with a lap: it stands on the board, marked as not saved', /You \(not saved\)/.test(row || '') && /1:39\.123/.test(row || ''), row);
+const rows = await ev(`[...document.querySelectorAll('#boardTable .card:not(.open) .t, #boardTable tr:not(.gapline) td.t')].map(r => r.textContent)`), secs = (rows || []).map(v => { const [m, s] = v.split(':'); return +m * 60 + +s; });
+check('the board is still in order, quickest first', secs.length > 0 && secs.every((v, i) => !i || v >= secs[i - 1]), rows);
 check('the note and the field are shown', /is not saved\. Put a name on it/.test(text || '') && await ev(`!!document.getElementById('boardName') && !!document.getElementById('boardGo')`), text);
 if (OUT) { const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 85 }); writeFileSync(`${OUT}/board-unsaved.jpg`, Buffer.from(r.result.data, 'base64')); }
 const type = v => ev(`(() => { const i = document.getElementById('boardName'); i.focus(); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true })); })()`);
@@ -48,6 +48,6 @@ check('a good name is claimed and the Player screen shows the name and its code'
 const live = await ev(`fetch('/api/board?circuit=monza').then(r => r.json())`), mine = live && live.laps.find(l => l.handle === name);
 check('the lap is on the Monza leaderboard under the name', !!mine && mine.time === 99.123, mine);
 await ev(`document.getElementById('accDone').click(); 1`); text = await board();
-check('back on the board: the row is marked as the player, nothing is unsaved, no field', await ev(`!document.querySelector('#boardTable tr.unsaved') && !document.getElementById('boardGo') && [...document.querySelectorAll('#boardTable tr.me')].some(r => r.textContent.includes(${JSON.stringify(name)}))`), text);
+check('back on the board: the row is marked as the player, nothing is unsaved, no field', await ev(`!document.querySelector('#boardTable .unsaved') && !document.getElementById('boardGo') && [...document.querySelectorAll('#boardTable .me')].some(r => r.textContent.includes(${JSON.stringify(name)}))`), text);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

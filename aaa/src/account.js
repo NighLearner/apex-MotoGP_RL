@@ -32,6 +32,9 @@ export const account = {
   // the player's record, kept with the handle (server/record.mjs): add = what this browser has counted since it last
   // reported, or nothing just to read; { record, since, laps }, or null when not signed in or the server cannot be reached
   async record(add) { const a = this.me; if (!a) return null; try { return await call('record', { handle: a.handle, key: a.key, add }); } catch { return null; } },
-  // the fastest laps on a circuit: { laps: [{ handle, team, time, at }], of }
-  board: circuit => call('board?circuit=' + encodeURIComponent(circuit))
+  // the fastest laps on a circuit: { laps: [{ handle, team, time, at }], of }, and for a player with a handle
+  // me: { place, ...lap } and ahead: { handle, time } (the lap one place better)
+  board(circuit) { const a = this.me; return call('board?circuit=' + encodeURIComponent(circuit) + (a ? '&handle=' + encodeURIComponent(a.handle) : '')); },
+  // how many laps each circuit's board holds and its fastest: { boards: { monza: { of, best } } }
+  boards: () => call('boards')
 };

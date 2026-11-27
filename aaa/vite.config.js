@@ -45,4 +45,4 @@ const board = () => { const id = googleId(), api = makeBoard('tools/server-data/
 // Multiplayer rooms (server/rooms.mjs), on the same server at /mp.
 const rooms = () => { const attach = makeRooms(); return { name: 'apex-rooms', configureServer(s) { attach(s.httpServer); }, configurePreviewServer(s) { attach(s.httpServer); } }; };
 
-export default defineConfig({ server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022' }, plugins: [perfLog(), sizes(), board(), rooms()] });
+export default defineConfig({ server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [perfLog(), sizes(), board(), rooms()] });

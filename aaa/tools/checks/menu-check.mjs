@@ -65,7 +65,7 @@ check('Player from the menu: the room stays behind it', await inRoom() && await 
 await shot('player-room');
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`); await until(`__apx.state === 'board'`, 5, 'Leaderboards');
-check('Leaderboards: the track behind it, with the car standing where it was', !(await inRoom()) && await ev(`__apx.view.root.parent === __apx.S.world.scene`) && await carOff() < 0.5 && await shade() === 'side', [await carOff(), await shade()]);
+check('Leaderboards: the track behind it (under the darker leaderboard shade), with the car standing where it was', !(await inRoom()) && await ev(`__apx.view.root.parent === __apx.S.world.scene`) && await carOff() < 0.5 && await shade() === 'board', [await carOff(), await shade()]);
 await shot('board-track');
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 check('and the room again on the menu', await inRoom(), 0);

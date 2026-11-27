@@ -51,7 +51,17 @@ export class Board extends DurableObject {
     try {
       if (req.method === 'GET' && path === '/board') {
         const c = url.searchParams.get('circuit') || ''; if (!SLUG.test(c)) return json(400, { error: 'Unknown circuit' });
-        return json(200, { laps: this.sql.exec('SELECT handle, team, time, at FROM laps WHERE circuit = ? ORDER BY time LIMIT ?', c, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n });
+        const out = { laps: this.sql.exec('SELECT handle, team, time, at FROM laps WHERE circuit = ? ORDER BY time LIMIT ?', c, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n };
+        const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at FROM laps WHERE circuit = ? AND id = ?', c, h).toArray()[0] : null;
+        if (mine) { // that handle's own lap, wherever it stands, and the lap one place better (the same answer as server/board.mjs)
+          out.me = { place: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ? AND time < ?', c, mine.time).one().n + 1, ...mine };
+          const ahead = this.sql.exec('SELECT handle, time FROM laps WHERE circuit = ? AND time < ? ORDER BY time DESC LIMIT 1', c, mine.time).toArray()[0]; if (ahead) out.ahead = ahead;
+        }
+        return json(200, out);
+      }
+      if (req.method === 'GET' && path === '/boards') {
+        const boards = {}; for (const r of this.sql.exec('SELECT circuit, COUNT(*) AS n, MIN(time) AS best FROM laps GROUP BY circuit').toArray()) boards[r.circuit] = { of: r.n, best: r.best };
+        return json(200, { boards });
       }
       if (req.method === 'GET' && path === '/config') return json(200, { google: this.google ? this.google.clientId : '' });
       if (req.method !== 'POST') return json(404, { error: 'Not found' });
