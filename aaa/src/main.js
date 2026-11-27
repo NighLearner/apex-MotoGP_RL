@@ -1108,9 +1108,9 @@ function input() {
   tin.wheel = tin.steer = tin.accelAxis = tin.brakeAxis = undefined;
   tin.left = !!(keys.ArrowLeft || keys.KeyA); tin.right = !!(keys.ArrowRight || keys.KeyD);
   tin.accel = !!(keys.ArrowUp || keys.KeyW); tin.brake = !!(keys.ArrowDown || keys.KeyS || keys.Space);
-  const pad = navigator.getGamepads ? [...navigator.getGamepads()].find(p => p) : null;
-  if (pad) {
-    const b = pad.buttons, ax = pad.axes[0] || 0;
+  const gp = padNow();
+  if (gp) {
+    const b = gp.buttons, ax = gp.axes[0] || 0;
     if (Math.abs(ax) > 0.06) tin.steer = ax;
     if (b[7] && b[7].value > 0.03) tin.accelAxis = b[7].value;
     if (b[6] && b[6].value > 0.03) tin.brakeAxis = b[6].value;
@@ -1279,14 +1279,29 @@ addEventListener('keydown', e => {
 // Menus: d-pad or left stick moves, A selects, B goes back, Start pauses and resumes.
 // Driving: left stick steers, the triggers are throttle and brake (read in input()), Y camera, X driving line, Back puts the
 // car on the track, Start pauses. Button numbers are the browser's standard layout, the same on Xbox and PlayStation pads.
-const pad = { was: [], dir: '', dirT: 0, used: false };
+const pad = { was: [], dir: '', dirT: 0, used: false, rest: [false, false] };
+// The connected controller, in the browser's standard numbering (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back,
+// 9 Start, 12-15 the d-pad; axes 0 and 1 the left stick). Windows hands a browser nearly every pad that way. A Mac
+// passes many USB pads through in their own order (gamepad.mapping is then empty), and the commonest such order is the
+// plain USB gamepad's: 15 buttons and 10 axes, with the d-pad as one eight-way axis (9) and the triggers as axes 3 (RT)
+// and 4 (LT) that rest at -1 (and as buttons 9 and 8: so RT used to arrive as Start). That order is turned round here;
+// any other pad is taken as it comes.
+const padBtn = (pressed, value = pressed ? 1 : 0) => ({ pressed, value });
+function padNow() {
+  const p = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected !== false) : null;
+  if (!p || p.mapping === 'standard' || p.buttons.length !== 15 || p.axes.length !== 10) return p;
+  const b = i => p.buttons[i].pressed, hat = Math.round((p.axes[9] + 1) * 3.5), at = (...n) => padBtn(n.includes(hat)); // hat: 0 up, then clockwise in eighths; 8 = let go
+  // a trigger's axis reads 0 until the pad first reports it, which would be half throttle: its button is used until the axis has been seen at rest
+  const trig = (k, axis, btn) => { const v = p.axes[axis]; if (v < -0.8) pad.rest[k] = true; return pad.rest[k] ? padBtn(v > 0, (v + 1) / 2) : padBtn(b(btn)); };
+  return { buttons: [padBtn(b(0)), padBtn(b(1)), padBtn(b(3)), padBtn(b(4)), padBtn(b(6)), padBtn(b(7)), trig(0, 4, 8), trig(1, 3, 9), padBtn(b(10)), padBtn(b(11)), padBtn(b(13)), padBtn(b(14)), at(7, 0, 1), at(3, 4, 5), at(5, 6, 7), at(1, 2, 3)], axes: [p.axes[0], p.axes[1], p.axes[2], p.axes[5]] };
+}
 const PAD_HINTS = { ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
   $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = on ? 'Press Ⓐ to start' : 'Press Enter to start';
 }
 function pollPad(now) {
-  const p = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected !== false) : null; if (!p) return;
+  const p = padNow(); if (!p) return;
   const down = i => !!(p.buttons[i] && p.buttons[i].pressed), hit = i => down(i) && !pad.was[i], ax = p.axes[0] || 0, ay = p.axes[1] || 0;
   if (state === 'drive' || state === 'grid') {
     if (hit(9)) key('Escape'); if (hit(3)) key('KeyC'); if (hit(2)) key('KeyL'); if (hit(8)) key('KeyR');

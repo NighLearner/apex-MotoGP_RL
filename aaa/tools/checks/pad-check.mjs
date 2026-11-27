@@ -1,0 +1,72 @@
+// A controller in a hidden copy of the game, with made-up pads in place of a real one: first a plain USB gamepad as a
+// Mac browser reports it (no standard layout: 15 buttons, 10 axes, the d-pad as one axis, the triggers as axes 3 and 4
+// and as buttons 9 and 8), then a pad in the standard layout. RT must drive and never pause; Start must pause.
+//   node tools/checks/pad-check.mjs        needs the dev server on port 5391 (or BASE=...); about a minute
+import { spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
+const PORT = 9681, PROF = '/tmp/browser-gp-pad-chrome', BASE = process.env.BASE || 'http://localhost:5391/';
+rmSync(PROF, { recursive: true, force: true });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROF}`, '--use-angle=metal', '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
+process.on('exit', () => chrome.kill());
+await sleep(2500);
+let t; for (let i = 0; i < 60 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json(); } catch { await sleep(500); } }
+const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
+let id = 0; const waiting = new Map(), errs = [];
+ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
+const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { errs.push(r.result.exceptionDetails.exception?.description || 'error in ' + expr.slice(0, 60)); return undefined; } return r.result?.result?.value; };
+const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error('timed out waiting for ' + what); };
+let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
+await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
+await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+// the made-up pad: __usb() makes it the plain USB gamepad (its trigger axes read 0 until first touched), __std() the standard one
+await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{
+  const mk = (id, mapping, nb, axes) => ({ id, mapping, connected: true, index: 0, timestamp: 0, buttons: Array.from({ length: nb }, () => ({ pressed: false, touched: false, value: 0 })), axes });
+  window.__usb = () => { window.__pad = mk('Ares (Vendor: 2563 Product: 0526)', '', 15, [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.29]); };
+  window.__std = () => { window.__pad = mk('Standard pad', 'standard', 17, [0, 0, 0, 0]); };
+  window.__usb(); navigator.getGamepads = () => [window.__pad];
+  try { localStorage.setItem('apex.set.rivals', '0'); } catch {}
+}` });
+const btn = (i, on) => ev(`__pad.buttons[${i}].pressed = ${on}; __pad.buttons[${i}].value = ${on ? 1 : 0}; 1`);
+const tap = async i => { await btn(i, true); await sleep(160); await btn(i, false); await sleep(160); };
+const axis = (i, v) => ev(`__pad.axes[${i}] = ${v}; 1`);
+const hat = async v => { await axis(9, v); await sleep(160); await axis(9, 1.29); await sleep(160); };
+const state = () => ev(`__apx.state`), kmh = () => ev(`Math.round(__apx.car.vx * 3.6)`), focus = () => ev(`(document.activeElement.dataset.go || document.activeElement.id || '')`);
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nolineup&nopodium&circuit=monza' });
+await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
+
+// ── the plain USB gamepad, as a Mac browser reports it ──
+await tap(0);
+check('title: A (its button 0) goes in', await state() === 'menu', await state());
+check('the menu starts on Single player', await focus() === 'single', await focus());
+await hat(0.14); check('d-pad down (its one d-pad axis): Multiplayer', await focus() === 'multi', await focus());
+await hat(-1); check('d-pad up: Single player again', await focus() === 'single', await focus());
+await tap(9); check('RT as a button (its button 9) does nothing in the menu', await state() === 'menu' && await focus() === 'single', [await state(), await focus()]);
+await tap(11); check('Start (its button 11) chooses, like A', await state() === 'single', await state());
+await tap(1); check('B (its button 1) goes back', await state() === 'menu', await state());
+await ev(`__apx.startGrid(); 1`); await until(`__apx.state === 'drive'`, 30, 'the lights'); await sleep(1500);
+check('on the grid with the triggers never touched (their axes read 0): the car stands still', Math.abs(await kmh()) < 3, await kmh());
+await btn(9, true); await sleep(2500);
+check('RT pressed, before its axis has been seen at rest: its button drives, and nothing pauses', await state() === 'drive' && await kmh() > 25, [await state(), await kmh()]);
+await btn(9, false); await axis(3, -1); await axis(4, -1); await sleep(300);
+const v0 = await kmh(); await axis(3, 1); await btn(9, true); await sleep(1200); const v1 = await kmh(); // not for longer: nobody is steering, and near the road's edge the driving level's help slows the car
+check('RT fully pressed (axis 3 and button 9 together): faster, still driving', await state() === 'drive' && v1 > v0 + 20, [await state(), v0, v1]);
+await axis(3, -1); await btn(9, false); await axis(4, 1); await btn(8, true); await sleep(1200); const v2 = await kmh();
+check('LT fully pressed (axis 4 and button 8): the car brakes', v2 < v1 * 0.6, [v1, v2]);
+await axis(4, -1); await btn(8, false); await sleep(200);
+const v3 = await kmh(); await axis(3, -0.2); await sleep(1200); const v4 = await kmh(); // 40% of the trigger's travel, below where its button clicks
+check('RT part pressed (axis only): the car pulls away gently, still driving', await state() === 'drive' && v4 > v3 + 5, [await state(), v3, v4]);
+await axis(3, -1);
+await tap(11); check('Start: paused', await state() === 'pause', await state());
+await tap(11); check('Start again: back in the race', await state() === 'drive', await state());
+await tap(10); check('Back (its button 10) is taken as Back, not as a stick click: still driving', await state() === 'drive', await state());
+
+// ── a pad in the standard layout: as before ──
+await ev(`__std(); 1`); await sleep(300);
+await tap(9); check('standard pad: Start (button 9) pauses', await state() === 'pause', await state());
+await tap(9); check('and resumes', await state() === 'drive', await state());
+const s0 = await kmh(); await ev(`__pad.buttons[7].value = 1; __pad.buttons[7].pressed = true; 1`); await sleep(2500); const s1 = await kmh();
+check('standard pad: RT (button 7) drives', await state() === 'drive' && s1 > s0 + 20, [s0, s1]);
+check('no page errors', errs.length === 0, errs.slice(0, 3));
+console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);
