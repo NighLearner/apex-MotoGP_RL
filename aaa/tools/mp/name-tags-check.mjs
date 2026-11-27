@@ -70,7 +70,8 @@ await until(`__apx.state === 'drive'`, 30, 'the lights');
 const drivers = await ev(`__apx.S.rivals.list.map(r => r.team.driver)`), seen = new Set(), wrong = [];
 for (let i = 0; i < 160 && seen.size < 3; i++) { await sleep(150); for (const t of await tags()) if (drivers.includes(t.name)) { if (over(t) && t.colour === rgb(t.team)) seen.add(t.name); else wrong.push(t); } if (seen.size === 2 && OUT && !fs.existsSync(`${OUT}/tags-ai-cars.jpg`)) await shot('tags-ai-cars'); }
 check('the three AI cars pass: each with its driver\'s name over it, in its team\'s colour', drivers.length === 3 && seen.size === 3 && wrong.length === 0, [drivers, [...seen], wrong.slice(0, 2)]);
-const s0 = await ev(`__apx.car.idx * __apx.S.T.ds`);
+await until(`__apx.S.rivals.list.every(r => r.view.root.position.distanceTo(__apx.camera.position) > 150)`, 30, 'the AI cars to drive off'); // a nearer car\'s name would be shown in place of one behind it
+const s0 = await ev(`__apx.car.idx * __apx.S.T.ds`); // read now: the standing car has been nudged along by the cars that passed
 bob.go(s0 + 22); cy.go(s0 + 45); await sleep(1300);
 G = await tags(); const B = G.find(t => t.name === 'Bob');
 check('Bob, 22 m ahead: his name over his car, fully shown, in McLaren\'s colour', !!B && over(B) && B.opacity === 1 && B.colour === rgb(B.team), [B, await far('Bob')]);
@@ -88,5 +89,12 @@ await ev(`__apx.press('Escape'); 1`); await sleep(500);
 check('paused: no tags over the pause menu', await ev(`__apx.state`) === 'pause' && await ev(`getComputedStyle(document.getElementById('tags')).display`) === 'none', [await ev('__apx.state')]);
 await shot('tags-paused'); await ev(`__apx.press('Escape'); 1`); await sleep(500);
 check('back in the race: the tags are back', await ev(`__apx.state`) === 'drive' && await ev(`getComputedStyle(document.getElementById('tags')).display`) !== 'none', [await ev('__apx.state')]);
+await ev(`__apx.press('Escape'); 1`); await sleep(400); await ev(`document.querySelector('[data-pause=settings]').click(); 1`); await sleep(300);
+await ev(`document.querySelector('#settingsTiles [data-tile=more]').click(); 1`); await sleep(300);
+check('More settings has Names over cars, switched on', /On/.test(await ev(`document.querySelector('#moreTiles [data-tile=tags]').innerText`) || ''), await ev(`document.querySelector('#moreTiles').innerText`));
+await ev(`document.querySelector('#moreTiles [data-tile=tags]').click(); 1`); await sleep(200);
+await ev(`__apx.press('Escape'); __apx.press('Escape'); 1`); await sleep(300); await ev(`__apx.press('Escape'); 1`); await sleep(500);
+cy.go(s0 + 30); await sleep(1300);
+check('switched off: back in the race, a car 30 m ahead has no name', await ev(`__apx.state`) === 'drive' && (await tags()).length === 0 && await ev(`localStorage.getItem('apex.set.tags')`) === 'false', [await ev('__apx.state'), await tags()]);
 check('no page errors', errs.length === 0, errs.slice(0, 4));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); clearInterval(bob.timer); clearInterval(cy.timer); bob.ws.close(); cy.ws.close(); cdp.close(); chrome.kill(); process.exit(bad ? 1 : 0);

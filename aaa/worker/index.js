@@ -6,6 +6,7 @@
 // Stats = anonymous play counts and the private admin page (worker/stats.js).
 import { DurableObject } from 'cloudflare:workers';
 import { makeGoogleCheck } from '../server/google.mjs';
+import { addRecord } from '../server/record.mjs';
 import { Stats, intake, admin, statsOf } from './stats.js';
 export { Stats };
 
@@ -27,6 +28,7 @@ export class Board extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, handle TEXT NOT NULL, keys TEXT NOT NULL, code TEXT, google TEXT, at TEXT NOT NULL)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS users_google ON users (google)');
     try { this.sql.exec('ALTER TABLE users ADD COLUMN prefs TEXT'); } catch { /* the column is there already */ }
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN record TEXT'); } catch { /* the column is there already */ }
     this.sql.exec('CREATE TABLE IF NOT EXISTS laps (circuit TEXT NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (circuit, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS laps_time ON laps (circuit, time)');
     const id = env.GOOGLE_CLIENT_ID || '', keysUrl = env.GOOGLE_KEYS_URL; // GOOGLE_KEYS_URL: tests only, a stand-in for Google's keys
@@ -90,6 +92,12 @@ export class Board extends DurableObject {
         if (b.prefs === undefined || b.prefs === null) return json(200, { prefs: u.prefs ? JSON.parse(u.prefs) : null });
         const p = cleanPrefs(b.prefs); if (!p) return json(400, { error: 'Those settings could not be read.' });
         this.sql.exec('UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify(p), id); return json(200, { prefs: p });
+      }
+      if (path === '/record') { // the player's record, kept with the handle; `add` = what this browser has counted since it last reported
+        if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
+        const record = addRecord(u.record ? JSON.parse(u.record) : null, b.add); if (b.add) this.sql.exec('UPDATE users SET record = ? WHERE id = ?', JSON.stringify(record), id);
+        const laps = this.sql.exec('SELECT l.circuit, l.time, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit AND x.time < l.time) + 1 AS place, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit) AS "of" FROM laps l WHERE l.id = ?', id).toArray();
+        return json(200, { record, since: u.at, laps });
       }
       if (path === '/lap') {
         if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });

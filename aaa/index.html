@@ -163,13 +163,19 @@
     <p id="handleMsg" class="note" role="status"></p>
   </div>
   <div id="accIn" class="hidden">
-    <p class="lead">Signed in as <b id="accName"></b></p>
+    <div id="recHead"><img id="recLogo" alt=""><div><b id="accName"></b><p id="recTeam"></p></div></div>
     <div id="codeBox" class="hidden"><p>This is your code. Write it down: it is the only way to use this handle on another device, and it is shown once.</p><b id="accCode"></b></div>
     <div id="gLink" class="hidden"><p class="note">Add Google to this handle to use it on another device without the code.</p><div id="gBtn2"></div></div>
     <p id="gLinked" class="note hidden">Google sign-in is on for this handle.</p>
     <p id="linkMsg" class="note" role="status"></p>
-    <nav class="list tight"><button id="accDone"><b>Done</b></button><button id="accLeave"><b>Sign out on this device</b></button></nav>
   </div>
+  <div id="rec">
+    <dl id="recBig"></dl>
+    <dl id="recSmall"></dl>
+    <p id="recNote" class="note"></p>
+    <div id="recLaps"><h3 class="sub">Best laps</h3><table><tbody id="recLapRows"></tbody></table></div>
+  </div>
+  <nav class="list tight" id="accNav"><button id="accDone"><b>Done</b></button><button id="accLeave"><b>Sign out on this device</b></button></nav>
 </section>
 
 <section id="s-settings" class="screen panel" data-back="menu">

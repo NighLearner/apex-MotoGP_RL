@@ -4,6 +4,10 @@
 //   POST /api/claim  { handle }                         -> { handle, key, code }   409 if the handle is taken
 //   POST /api/login  { handle, code }                   -> { handle, key }         use a handle on another device
 //   POST /api/lap    { handle, key, circuit, team, time } -> { place, of, best }   keeps a player's best lap per circuit
+//   POST /api/record { handle, key, add? }               -> { record, since, laps }  the player's record, kept with the handle:
+//                                                          add = what to add to it ({ races, wins, podiums, rooms, laps, clean, m, s });
+//                                                          record = the totals, since = when the handle was claimed,
+//                                                          laps = [{ circuit, time, place, of }], the handle's leaderboard laps
 //   GET  /api/board?circuit=monza                       -> { laps: [{ handle, team, time, at }], of }
 //   GET  /api/config                                    -> { google }              the Google client ID, '' when not set up
 //   POST /api/google { credential }                     -> { handle, key } for a Google account that has a handle,
@@ -19,6 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { addRecord } from './record.mjs';
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -87,6 +92,12 @@ export function makeBoard(file, google) {
         if (b.prefs === undefined || b.prefs === null) return send(res, 200, { prefs: u.prefs || null });
         const p = cleanPrefs(b.prefs); if (!p) return send(res, 400, { error: 'Those settings could not be read.' });
         u.prefs = p; save(); return send(res, 200, { prefs: p });
+      }
+      if (url.pathname === '/record') { // the player's record, kept with the handle; `add` = what this browser has counted since it last reported
+        if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });
+        if (b.add) { u.record = addRecord(u.record, b.add); save(); }
+        const laps = []; for (const c in db.laps) { const mine = db.laps[c][id]; if (mine) { const all = Object.values(db.laps[c]); laps.push({ circuit: c, time: mine.time, place: all.filter(l => l.time < mine.time).length + 1, of: all.length }); } }
+        return send(res, 200, { record: addRecord(u.record), since: u.at, laps });
       }
       if (url.pathname === '/lap') {
         if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });

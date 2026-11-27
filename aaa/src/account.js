@@ -1,5 +1,5 @@
 // The player's handle and the shared leaderboard (server/board.mjs). The browser keeps the handle and the key that
-// proves it is this player's; nothing else about the player is stored anywhere.
+// proves it is this player's; with the handle the server keeps the player's best laps, control settings and record.
 const SLOT = 'apex.account';
 const call = async (path, data) => {
   let r; try { r = await fetch('/api/' + path, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : undefined); } catch { throw new Error('The leaderboard cannot be reached right now.'); }
@@ -29,6 +29,9 @@ export const account = {
   // the player's control settings, kept with the handle: prefs(p) saves them, prefs() fetches them; { prefs } (null when
   // none are saved yet), or null when not signed in or the server cannot be reached
   async prefs(p) { const a = this.me; if (!a) return null; try { return await call('prefs', { handle: a.handle, key: a.key, prefs: p }); } catch { return null; } },
+  // the player's record, kept with the handle (server/record.mjs): add = what this browser has counted since it last
+  // reported, or nothing just to read; { record, since, laps }, or null when not signed in or the server cannot be reached
+  async record(add) { const a = this.me; if (!a) return null; try { return await call('record', { handle: a.handle, key: a.key, add }); } catch { return null; } },
   // the fastest laps on a circuit: { laps: [{ handle, team, time, at }], of }
   board: circuit => call('board?circuit=' + encodeURIComponent(circuit))
 };

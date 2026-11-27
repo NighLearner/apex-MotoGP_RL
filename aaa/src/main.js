@@ -18,6 +18,7 @@ import { makeLineup, preloadLineup } from './lineup.js';
 import { makeRivals, raceDistance } from './rivals.js';
 import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
+import { record } from './record.js';
 import { stat, presence, device } from './stats.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -221,6 +222,7 @@ function show(name) {
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
   state = name;
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
+  if (state === 'drive' && name !== 'drive') bankDrive();
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names over the cars are not kept up behind the pause menu
   $('lights').classList.toggle('hidden', name !== 'grid');
@@ -270,10 +272,24 @@ function menuPlayer() {
   circuitDef(c).then(() => again.querySelector('path').setAttribute('d', outline(c.def.pts, 96, 64, 4))).catch(() => { /* the card keeps its name without an outline */ });
 }
 function openAccount(code) {
-  const me = account.me; $('accOut').classList.toggle('hidden', !!me); $('accIn').classList.toggle('hidden', !me); $('handleMsg').textContent = $('linkMsg').textContent = '';
+  const me = account.me; $('accOut').classList.toggle('hidden', !!me); $('accIn').classList.toggle('hidden', !me); $('accNav').classList.toggle('hidden', !me); $('handleMsg').textContent = $('linkMsg').textContent = '';
   if (me) { gCred = null; $('accName').textContent = me.handle; $('codeBox').classList.toggle('hidden', !code); $('accCode').textContent = code || ''; }
   $('codeRow').classList.toggle('hidden', !!gCred); googleButtons();
+  drawRecord(); Promise.resolve(lapsSent).then(() => record.sync()).then(r => { if (r && state === 'account') drawRecord(); }); // with a handle: what other devices added, and the leaderboard places
   show('account'); (me ? $('accDone') : $('handleIn')).focus();
+}
+// The player's record on the Player screen (record.js): four large numbers, four small ones and, with a handle, the
+// best lap on each circuit with its place on that leaderboard.
+function drawRecord() {
+  const r = record.all, me = account.me, x = record.server, t = teamOf(carId), km = r.m / 1000, h = Math.floor(r.s / 3600), min = Math.floor(r.s % 3600 / 60);
+  const cell = (v, label) => `<div><dt>${label}</dt><dd>${v}</dd></div>`, plural = (n, one, many) => n === 1 ? one : many;
+  $('recBig').innerHTML = cell(r.races, plural(r.races, 'Race finished', 'Races finished')) + cell(r.wins, plural(r.wins, 'Win', 'Wins')) + cell(r.podiums, plural(r.podiums, 'Podium', 'Podiums')) + cell(r.laps, plural(r.laps, 'Lap', 'Laps'));
+  $('recSmall').innerHTML = cell(r.laps ? Math.round(100 * r.clean / r.laps) + '%' : '–', 'Clean laps') + cell(km < 10 ? km.toFixed(1) + ' km' : Math.round(km).toLocaleString('en') + ' km', 'Driven') + cell(h ? `${h} h ${min} min` : `${min} min`, 'On track') + cell(r.rooms, plural(r.rooms, 'Race with friends', 'Races with friends'));
+  $('recLogo').src = '/teams/' + carId + '.png'; $('recTeam').textContent = t.name + (me && x && x.since ? ', racing since ' + new Date(x.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  $('recNote').textContent = me ? '' : 'Counted in this browser. Choose a handle and your record follows you to any device.';
+  const laps = me && x ? x.laps.map(l => ({ ...l, c: circuits.find(c => c.id === l.circuit) })).filter(l => l.c).sort((a, b) => circuits.indexOf(a.c) - circuits.indexOf(b.c)) : [];
+  $('recLaps').classList.toggle('hidden', !me);
+  $('recLapRows').innerHTML = laps.length ? laps.map(l => `<tr><td>${l.c.name || l.c.id}</td><td>${fmtLap(l.time)}</td><td>${placeName(l.place - 1)} of ${l.of}</td></tr>`).join('') : `<tr><td colspan="3">${x ? 'No lap on a leaderboard yet. A clean lap of any circuit goes on its board.' : 'Fetching your laps'}</td></tr>`;
 }
 // Sign in with Google (server/google.mjs), offered only when the server has a Google client ID.
 // gCred = Google has confirmed the player, who has no handle yet and is now choosing one.
@@ -299,7 +315,8 @@ async function onGoogle(credential) {
   } catch (e) { $(signedIn ? 'linkMsg' : 'handleMsg').textContent = e.message; }
 }
 // laps set before the handle was claimed go on the board too
-const sendOldLaps = () => { for (const c of circuits) { const t = bestLap(c.id); if (t) account.lap(c.id, carId, t); } };
+let lapsSent = null; // the laps this browser held before it had a handle, on their way to the leaderboards
+const sendOldLaps = () => (lapsSent = Promise.all(circuits.map(c => { const t = bestLap(c.id); return t ? account.lap(c.id, carId, t) : null; })));
 $('handleGo').onclick = async () => {
   const name = $('handleIn').value.trim();
   try { const r = gCred ? await account.google(gCred, name) : await account.claim(name); stat('handle', { why: gCred ? 'google' : 'code' }); sendOldLaps(); prefsSync(); openAccount(r.code); }
@@ -307,7 +324,7 @@ $('handleGo').onclick = async () => {
 };
 $('codeGo').onclick = async () => { try { await account.signIn($('handleIn').value.trim(), $('codeIn').value.trim()); sendOldLaps(); prefsSync(); openAccount(); } catch (e) { $('handleMsg').textContent = e.message; } };
 $('accDone').onclick = () => show('menu');
-$('accLeave').onclick = () => { account.signOut(); openAccount(); };
+$('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccount(); };
 
 // single player: circuit and options
 // One choice sets all the driving help, as the official game's Driving Proficiency does. brake: the car brakes for corners
@@ -316,7 +333,7 @@ $('accLeave').onclick = () => { account.signOut(); openAccount(); };
 const DRIVE = { beginner: ['Beginner', { brake: true, pace: 0.82, steer: 1, grass: true, reset: true }], standard: ['Standard', { brake: true, pace: 0.9, steer: 1, grass: false, reset: false }], pro: ['Pro', { brake: false, pace: 0.9, steer: 0, grass: false, reset: false }] };
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1] }; // an AI level's name, and its share of the rivals' full pace
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
-const opts = { ghost: settings.get('ghost', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
+const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   drive: DRIVE[settings.get('drive', '')] ? settings.get('drive', '') : settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? 'pro' : 'beginner',
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
@@ -424,6 +441,7 @@ const ICON = { // drawn on a 24 x 24 grid
   map: '<path d="M6 20c-3-4 1-8 5-8s6-2 5-5-5-3-7-1"/><circle cx="6" cy="20" r="1.500"/><circle cx="9" cy="6" r="1.500"/>',
   sound: '<path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M18.800 6.500a7.500 7.500 0 0 1 0 11"/>',
   contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>',
+  tags: '<path d="M4 5h16v9H13l-1 3-1-3H4z"/><path d="M8 9.500h8"/>',
   keySens: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/>',
   stickSens: '<circle cx="12" cy="6" r="3"/><path d="M12 9v7M5 20a7 4 0 0 1 14 0z"/>'
 };
@@ -433,8 +451,9 @@ const TILES = {
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); if (S.rivals) S.rivals.level = AI_LEVELS[opts.level][1]; } }, // takes effect at once, also in the middle of a race
   laps: { name: 'Race length', value: () => lapsText(opts.laps), help: 'How long a race against opponents lasts. Enter: 3, 5 or 10 laps. Minus and plus: any number, one lap at a time.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); }, step: d => { opts.laps = clamp(opts.laps + d, 1, LAP_MAX); settings.set('laps', opts.laps); } },
   drive: { name: 'Driving level', value: () => DRIVE[opts.drive][0], help: 'Beginner: the car brakes for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: braking and steering help, real grass. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
-  more: { name: 'More settings', value: () => 'Steering feel, contact, ghost', help: 'Keyboard and stick sensitivity, contact between cars, ghost car.', go: () => show('more') },
+  more: { name: 'More settings', value: () => 'Steering feel, contact, ghost, names', help: 'Keyboard and stick sensitivity, contact between cars, ghost car, names over cars.', go: () => show('more') },
   line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
+  tags: { name: 'Names over cars', value: () => opts.tags ? 'On' : 'Off', help: 'A small tag with the driver\'s name over each other car in a race.', go: () => flip('tags') },
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
   camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
   map: { name: 'Track map', value: () => MAPS[mapKind], help: 'The mini-map shows the road close round your car; the full map shows the whole lap. N changes it while driving.', go: () => nextMap() },
@@ -455,7 +474,7 @@ const optText = () => {
 };
 drawTiles($('setupTiles'), ['drive', 'team', 'rivals', 'level', 'laps']);
 drawTiles($('settingsTiles'), ['drive', 'camera', 'line', 'map', 'sound', 'more']);
-drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost']);
+drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost', 'tags']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -566,6 +585,7 @@ function finishRace() {
   race.finish = raceT; if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'finish', time: +raceT.toFixed(3) }));
   const st = standings(), me = st.findIndex(e => e.me);
   stat('finish', { mode: playMode(), circuit: S.c.id, team: carId, time: +raceT.toFixed(3), n: me + 1 });
+  bankDrive(); if (st.length > 1) record.add({ races: 1, wins: me === 0 ? 1 : 0, podiums: me < 3 ? 1 : 0, rooms: mp && mp.racing && mp.players.length > 1 ? 1 : 0 }); record.sync(); // a race needs someone to race: a run alone counts its laps and distance only
   for (const k in keys) keys[k] = false;
   after = { why: 'finish', t: 0, spot: finishSpot(), rest: S.everyone && S.rivals ? S.everyone.slice(1) : [], watch: null, snap: true };
   $('finishPlace').textContent = placeName(me) + ' of ' + st.length; $('finishTime').textContent = fmtLap(raceT);
@@ -964,24 +984,28 @@ function mpFrame(now, dt) {
     r.view.update(q, S.T, dt); const d = S.map.at(q.x, q.z); r.dot.setAttribute('cx', d[0]); r.dot.setAttribute('cy', d[1]);
   }
 }
-// Names over the other cars in a room's race, as the official game shows them: a small tag above each car with the
-// player's name (an AI car: its driver's), fading out between 90 and 140 m. Drawn by the page over the picture, so it is
+// Names over the other cars in a race, as the official game shows them: a small tag above each car with its driver's
+// name (in a room, another player's car: the name they chose), fading out between 90 and 140 m. Drawn by the page over the picture, so it is
 // placed after the camera has moved for this frame. Tags are made as they are needed and kept for the next frame.
-const tagAt = new THREE.Vector3(), TAG_UP = 1.35, TAG_NEAR = 90, TAG_FAR = 140;
+const tagAt = new THREE.Vector3(), TAG_UP = 1.35, TAG_NEAR = 90, TAG_FAR = 140, tagList = [];
 function nameTags() {
-  const box = $('tags'); let n = 0;
-  const put = (root, name, colour) => {
+  const box = $('tags'); let n = 0; tagList.length = 0;
+  const want = (root, name, colour) => {
     tagAt.copy(root.position); tagAt.y += TAG_UP; const far = tagAt.distanceTo(camera.position); if (far > TAG_FAR) return;
     tagAt.applyMatrix4(camera.matrixWorldInverse); if (tagAt.z > -1) return; // behind the camera
     tagAt.applyMatrix4(camera.projectionMatrix); if (Math.abs(tagAt.x) > 1.1 || Math.abs(tagAt.y) > 1.1) return;
-    const el = box.children[n++] || box.appendChild(document.createElement('i'));
-    if (el.textContent !== name) el.textContent = name;
-    el.style.cssText = `border-color:${colour};opacity:${Math.min(1, (TAG_FAR - far) / (TAG_FAR - TAG_NEAR)).toFixed(2)};transform:translate(${((tagAt.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - tagAt.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+    tagList.push({ name, colour, far, x: (tagAt.x + 1) / 2 * innerWidth, y: (1 - tagAt.y) / 2 * innerHeight, w: name.length * 7 + 20 });
   };
-  if (mp && mp.racing) {
-    camera.updateMatrixWorld();
-    for (const r of mp.remotes.values()) if (!r.out && r.view.root.visible) put(r.view.root, r.name || r.team.driver || r.team.name, r.team.colour);
-    if (S.rivals) for (const r of S.rivals.list) put(r.view.root, r.team.driver || r.team.name, r.team.colour);
+  camera.updateMatrixWorld();
+  if (opts.tags && mp && mp.racing) for (const r of mp.remotes.values()) if (!r.out && r.view.root.visible) want(r.view.root, r.name || r.team.driver || r.team.name, r.team.colour);
+  if (opts.tags && S.rivals) for (const r of S.rivals.list) want(r.view.root, r.team.driver || r.team.name, r.team.colour);
+  tagList.sort((a, b) => a.far - b.far); // nearest first: a tag that would lie over a nearer car's tag is left out, so a pack far ahead is not a pile of names
+  for (let i = 0; i < tagList.length; i++) {
+    const t = tagList[i]; let clear = true; for (let k = 0; k < i && clear; k++) { const o = tagList[k]; if (o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 26) clear = false; }
+    if (!(t.shown = clear)) continue;
+    const el = box.children[n++] || box.appendChild(document.createElement('i'));
+    if (el.textContent !== t.name) el.textContent = t.name;
+    el.style.cssText = `border-color:${t.colour};opacity:${Math.min(1, (TAG_FAR - t.far) / (TAG_FAR - TAG_NEAR)).toFixed(2)};transform:translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;
   }
   for (let i = n; i < box.children.length; i++) box.children[i].style.display = 'none';
 }
@@ -1097,6 +1121,11 @@ const keys = {}, tin = {}, help = {};
 let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let after = null; // set once the player is out of the race (finishRace)
 let stuckT = 0, lostT = 0, backT = 0; // Beginner level: how long the car has been stuck, or off the road; the race time at which the "put back" note goes
+// The player's own driving, for the record (record.js): counted each frame, banked at each lap, at the finish and when
+// the driving stops. Auto drive and the slow-down lap after the flag are not the player's driving.
+const drove = { m: 0, s: 0 };
+function bankDrive() { if (drove.s >= 1) { record.add(drove); drove.m = drove.s = 0; } }
+addEventListener('pagehide', bankDrive);
 let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, lapQ = 0, best = 0, lastLap = 0, camSnap = true, toastT = 0;
 function input() {
   if (after) { if (S.rivals) S.rivals.guest = null; tin.help = null; return S.tc.autoInput(S.line.v, tin, after.t < 2 ? 0.8 : 0.55, S.line, null); } // the slow-down lap drives itself
@@ -1120,6 +1149,7 @@ function input() {
 }
 function lapDone(time) {
   stat('lap', { mode: playMode(), circuit: S.c.id, team: carId, time: +time.toFixed(3), n: lapValid ? 1 : 0 });
+  bankDrive(); record.add({ laps: 1, clean: lapValid ? 1 : 0 });
   lastLap = time; const pb = lapValid && time > MIN_LAP && (!best || time < best); // a time of 20 s or less is no lap of any circuit: shown, never kept as a best
   if (lapValid) { addLap(S.c.id, time); if (pb) { best = time; const c = S.c; account.lap(c.id, carId, time).then(r => { if (r && S.c === c && toastT) $('lapToast').lastElementChild.textContent = `New best lap · ${r.place} of ${r.of} on the leaderboard`; }); } }
   S.ghost.finish(time, lapValid);
@@ -1416,6 +1446,7 @@ function frame(now) {
     else if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     if (!after || (after.why === 'finish' && after.t < MOMENT)) audio.update(S.car, dt);
     if (state === 'drive' || state === 'grid') { hud(now); nameTags(); if (!after) radioWatch(now); }
+    if (state === 'drive' && !after && !auto) { drove.m += Math.abs(S.car.vx) * dt; drove.s += dt; }
   } else if (podium) { podium.set.rest(camera, dt); lens.uniforms.amt.value = 0; car = podium.set.mid; } // behind the result: the podium
   else if (state === 'single') cams.side(car, dt);
   else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);
