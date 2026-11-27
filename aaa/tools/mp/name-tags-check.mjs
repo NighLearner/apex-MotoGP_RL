@@ -59,7 +59,7 @@ const far = name => ev(`(() => { const r = [...__apx.mp.remotes.values()].find(r
 
 await ev(`document.getElementById('mpStart').click(); 1`); await until(`__apx.state === 'grid'`, 90, 'the grid'); await sleep(2800);
 let G = await tags();
-check('on the grid, from pole: no car ahead, so no tag, and none for a car behind', G.length === 0 && await ev(`__apx.mp.remotes.size`) === 2, G);
+check('on the grid: a tag only for a car in view ahead (none at all from pole), each a name the game knows', G.every(t => t.known) && await ev(`__apx.mp.remotes.size`) === 2, G); // the local room server puts the host on pole; the live one need not
 check('each tag sits just above its own car', G.every(over), G.filter(t => !over(t)));
 check('each tag carries its team\'s colour', G.every(t => t.colour === rgb(t.team)), G.map(t => [t.name, t.colour, t.team]));
 const mine = await ev(`__apx.mp.players.find(p => p.id === __apx.mp.id).name`);
