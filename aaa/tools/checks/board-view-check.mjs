@@ -2,7 +2,7 @@
 // at /leaderboard on a computer and a phone. Nothing is written to the leaderboard: the player's name is put in this
 // hidden browser only (with a key that proves nothing), so it is safe against the live site too.
 //   node tools/checks/board-view-check.mjs [folder for pictures]      needs the dev server on port 5391 (or BASE=...); about a minute
-// It needs a circuit with at least 5 laps on its board (CIRCUIT=monza by default).
+// It needs a circuit with at least 4 laps on its board (CIRCUIT=monza by default).
 import { spawn } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 const PORT = 9702, PROF = '/tmp/browser-gp-board-view-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/', C = process.env.CIRCUIT || 'monza';
@@ -13,7 +13,7 @@ const api = async p => (await fetch(BASE + 'api/' + p)).json();
 
 // ── the server ──
 const all = await api('board?circuit=' + C), boards = (await api('boards')).boards;
-if (!all.laps || all.laps.length < 5) { console.log(`the ${C} board has ${all.laps ? all.laps.length : 0} laps: this check needs 5 or more (set CIRCUIT=...)`); process.exit(1); }
+if (!all.laps || all.laps.length < 4) { console.log(`the ${C} board has ${all.laps ? all.laps.length : 0} laps: this check needs 4 or more (set CIRCUIT=...)`); process.exit(1); }
 const L = all.laps, last = L[L.length - 1], k = L.length - 1;
 check(`counts: ${C} holds ${all.of} laps, fastest ${L[0].time}`, boards[C] && boards[C].of === all.of && boards[C].best === L[0].time, boards[C]);
 check('counts: no circuit is listed with nothing on its board', Object.values(boards).every(b => b.of > 0 && b.best > 20), boards);
@@ -75,7 +75,7 @@ check(`game: Race here opens the circuit screen with that circuit (${second}) ch
 await size(1280, 800); await cmd('Page.navigate', { url: BASE + `leaderboard?c=${C}&d=${L[3].handle}` }); await until(`document.querySelector('#board .pod') && !/Loading/.test(document.getElementById('sub').textContent)`, 30, 'the page');
 const p = await ev(`(() => { const q = s => [...document.querySelectorAll(s)], me = document.querySelector('#board tr.me'); return { cards: q('#board .card:not(.open)').length, rows: q('#board tr:not(.gapline)').length, me: me && me.innerText.replace(/\\s+/g, ' '), foot: document.getElementById('foot').innerText, play: document.getElementById('play').getAttribute('href'), title: document.title, game: !!window.__apx, canvas: !!document.querySelector('canvas'), count: (document.querySelector('#circuits a[aria-current] em') || {}).textContent }; })()`);
 check('page: the same board without the game (no canvas, nothing of the game loaded)', p.cards === 3 && p.rows === L.length - 3 && !p.game && !p.canvas && p.count === all.of + ' drivers', p);
-check(`page: the driver the link names is marked, here the browser's own name too: "${p.foot}"`, !!p.me && p.me.startsWith('4 ') && p.me.includes(L[3].handle) && p.foot.startsWith(L[3].handle + ' is 4th of ' + all.of), [p.me, p.foot]);
+check(`page: the driver the link names is marked, here the browser's own name too: "${p.foot}"`, !!p.me && p.me.startsWith('4 ') && p.me.includes(L[3].handle) && p.foot.startsWith((L[3].handle === last.handle ? 'You are' : L[3].handle + ' is') + ' 4th of ' + all.of), [p.me, p.foot]);
 check('page: Play goes to the game on this circuit', p.play === '/?circuit=' + C && p.title.includes('leaderboard'), [p.play, p.title]);
 await shot('board-page');
 await ev(`document.querySelectorAll('#circuits a')[1].click(); 1`); await until(`!/Loading/.test(document.getElementById('sub').textContent) && !location.search.includes('c=${C}')`, 10, 'the second circuit on the page');
