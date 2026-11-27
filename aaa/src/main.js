@@ -481,11 +481,18 @@ function circuitButtons(holder, onPick) {
     c.id === (pick || S.c).id && b.classList.add('sel'); holder.append(b);
   }
 }
+// A strip with more cards than the window is wide scrolls sideways: the mouse wheel moves it, and the side that has
+// more cards fades out (--fl and --fr in style.css) so it is plain there are more.
+function stripEdges(h) {
+  const edges = () => { h.style.setProperty('--fl', h.scrollLeft > 4 ? '56px' : '0px'); h.style.setProperty('--fr', h.scrollLeft < h.scrollWidth - h.clientWidth - 4 ? '56px' : '0px'); };
+  if (!h.dataset.strip) { h.dataset.strip = 1; h.addEventListener('scroll', edges, { passive: true }); addEventListener('resize', edges); h.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && h.scrollWidth > h.clientWidth) { h.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); }
+  requestAnimationFrame(edges); setTimeout(edges, 300);
+}
 // The single-player circuit screen: a strip of circuit cards along the bottom (country, name, outline), the chosen
 // circuit's facts top left, its country in huge outlined letters, and the car side-on (cams.side).
 // onLook(c, b): the card has the keyboard or the pointer; onPress(c, b): it was pressed. The room's strip only has onPress.
 function circuitCards(holder, chosen, onLook, onPress) {
-  holder.innerHTML = '';
+  holder.innerHTML = ''; stripEdges(holder);
   for (const c of circuits) {
     const b = document.createElement('button'); b.innerHTML = `<b>${c.countryCode ? c.country : 'Test'}</b><span>${c.name || c.id}</span><svg viewBox="0 0 120 50" aria-hidden="true"><path/></svg>`;
     b.onfocus = () => { if (onLook) onLook(c, b); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }; if (onLook) b.onmouseenter = () => onLook(c, b); b.onclick = () => onPress(c, b);
@@ -883,7 +890,7 @@ function openMulti() { drawLobby(); show('multi'); mpFocus(); }
 function mpStrip(host) {
   const h = $('mpCircuits');
   if (h.children.length !== circuits.length) circuitCards(h, mp.circuit, null, c => { if (mp && mp.lobby) mpSet({ circuit: c.id }); });
-  [...h.children].forEach((b, i) => { b.classList.toggle('sel', circuits[i].id === mp.circuit); b.disabled = !host || !mp.lobby; });
+  [...h.children].forEach((b, i) => { const on = circuits[i].id === mp.circuit; if (on && !b.classList.contains('sel')) requestAnimationFrame(() => b.scrollIntoView({ block: 'nearest', inline: 'nearest' })); b.classList.toggle('sel', on); b.disabled = !host || !mp.lobby; }); // a newly chosen circuit is brought into view for everyone in the room
 }
 function drawLobby() {
   const nm = $('mpName'); if (document.activeElement !== nm) nm.value = cleanName(settings.get('name', '')); nm.placeholder = account.me ? account.me.handle : 'Player'; // not while it is being typed in

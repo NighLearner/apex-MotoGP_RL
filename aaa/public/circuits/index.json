@@ -360,6 +360,54 @@
    "heights": "flat",
    "made": true,
    "file": "oval.json"
+  },
+  {
+   "id": "trioval",
+   "name": "Tri-Oval",
+   "fullName": "Browser GP Tri-Oval",
+   "country": "Speedway",
+   "countryCode": "ZZ",
+   "city": "",
+   "lengthKm": 2.767,
+   "turns": 3,
+   "direction": "anticlockwise",
+   "firstGrandPrix": null,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "made": true,
+   "file": "trioval.json"
+  },
+  {
+   "id": "paperclip",
+   "name": "Paperclip",
+   "fullName": "Browser GP Paperclip",
+   "country": "Sprint",
+   "countryCode": "ZZ",
+   "city": "",
+   "lengthKm": 3.177,
+   "turns": 2,
+   "direction": "anticlockwise",
+   "firstGrandPrix": null,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "made": true,
+   "file": "paperclip.json"
+  },
+  {
+   "id": "eight",
+   "name": "Figure Eight",
+   "fullName": "Browser GP Figure Eight",
+   "country": "Crossover",
+   "countryCode": "ZZ",
+   "city": "",
+   "lengthKm": 2.494,
+   "turns": 2,
+   "direction": "both ways",
+   "firstGrandPrix": null,
+   "elevationChangeM": 6,
+   "heights": "flat but for the bridge the game builds where the lap crosses itself",
+   "made": true,
+   "file": "eight.json"
   }
  ]
 }
