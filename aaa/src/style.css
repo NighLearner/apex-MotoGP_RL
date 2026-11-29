@@ -519,7 +519,12 @@ button[disabled] .step{display:none}
 .way .pair button{padding:10px 8px;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.35);border-radius:9px;font-size:15px;font-weight:800;font-stretch:108%;text-transform:uppercase}
 .way .pair button:focus,.way .pair button:hover{border-color:var(--ink);background:rgba(255,255,255,.18)}
 #mpList{padding:16px 20px 8px}#mpList>h4{font-size:clamp(19px,1.7vw,24px);margin-bottom:8px}#mpList>h4 em{font-size:14px;font-weight:600}#mpList>h4 em b{color:var(--green)}
-#mpRooms{max-height:min(62vh,430px);overflow-y:auto;scrollbar-width:none}#mpRooms::-webkit-scrollbar{display:none}
+/* the way to the game's Discord server: on the main menu and under the list of open rooms */
+.dc{width:1.15em;height:1.15em;margin-right:.45em;vertical-align:-.2em;fill:currentColor}
+#mpDiscordRow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0 10px;border-top:1px solid rgba(255,255,255,.09);font-size:13.5px;line-height:1.35;color:var(--dim)}
+#mpDiscord{flex:0 0 auto;padding:7px 13px;border:1.5px solid rgba(255,255,255,.4);border-radius:8px;background:rgba(88,101,242,.24);font-size:14px;font-weight:800;color:var(--ink);white-space:nowrap}
+#mpDiscord:focus,#mpDiscord:hover{border-color:var(--ink);background:rgba(88,101,242,.55)}
+#mpRooms{max-height:min(54vh,380px);overflow-y:auto;scrollbar-width:none}#mpRooms::-webkit-scrollbar{display:none}
 #mpRooms>p{margin:0;padding:16px 0 18px;border-top:1px solid rgba(255,255,255,.09);font-size:15px;line-height:1.5;color:var(--dim)}
 .mpR{display:grid;grid-template-columns:64px minmax(0,1fr) 138px 96px;align-items:center;gap:14px;width:100%;padding:9px 6px 9px 4px;background:none;border:2px solid transparent;border-top:1px solid rgba(255,255,255,.09);border-radius:0;text-align:left}
 .mpR:focus,.mpR:hover:not([disabled]){border:2px solid var(--ink);border-radius:8px;background:rgba(255,255,255,.08)}

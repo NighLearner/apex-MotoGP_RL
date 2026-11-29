@@ -242,8 +242,12 @@ function moveFocus(dx, dy) {
   if (best) { best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 }
 
+// The game's Discord server, opened in a new tab (the game stays where it is). If the browser will not open a tab, the
+// address is shown instead (say = where).
+const DISCORD = 'https://discord.gg/GGP3eyQqHW';
+function openDiscord(say) { let w = null; try { w = window.open(DISCORD, '_blank', 'noopener'); } catch { /* blocked */ } if (!w && say) say.textContent = 'Open ' + DISCORD.replace('https://', '') + ' in a new tab.'; }
 // main menu
-$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); };
+$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'discord') openDiscord($('menuHelp')); };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
 for (const b of document.querySelectorAll('#menuList button, #menuAgain, #menuDaily')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your clean laps go on the leaderboards under this name.` : 'Choose a handle and your clean laps go on the leaderboards.') : b.dataset.help || ''; };
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
@@ -1027,6 +1031,7 @@ $('mpName').onblur = e => { e.target.value = cleanName(settings.get('name', ''))
 $('mpCreate').onclick = () => mpConnect('');
 $('mpPublic').onclick = () => mpConnect('', 'code', { open: true });
 $('mpQuickGo').onclick = () => mpQuickRace();
+$('mpDiscord').onclick = () => openDiscord($('mpMsg'));
 $('mpJoin').onclick = () => { const code = $('mpCode').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('mpMsg').textContent = 'A room code is four letters.'; return; } mpConnect(code); };
 // Race length: a press steps through the usual lengths, minus and plus set any number of laps from 1 to LAP_MAX
 // The host changes the room: shown at once, then sent. Each press builds on the last press, not on the server's last answer.
