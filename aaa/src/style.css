@@ -96,6 +96,31 @@ h3{margin:0;font-size:22px;font-weight:800;font-stretch:112%}
 #menuWho span{display:flex;flex-direction:column;gap:1px}
 #menuWho b{font-size:16px;font-weight:800}
 #menuWho em{font-style:normal;font-size:13px;color:var(--dim)}
+/* today's track (daily.js): a card top right of the menu, under the player's bar, that is one button; the same card,
+   as a link to the day's board, on the screen a phone gets */
+.daily{display:flex;flex-direction:column;align-items:stretch;padding:16px 18px;box-sizing:border-box;text-align:left;text-decoration:none;color:var(--ink);background:rgba(8,8,12,.86);border:2px solid transparent;border-left:4px solid var(--red);border-radius:10px;transition:background .1s,border-color .1s}
+.daily.hidden{display:none}
+.daily .dTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;color:var(--dim)}
+.daily .dTop i{font-style:normal;font-weight:700}
+.daily .dTop em{font-style:normal;white-space:nowrap}
+.daily .dTop b{color:var(--ink);font-variant-numeric:tabular-nums}
+.daily .dName{display:grid;grid-template-columns:minmax(0,1fr) 150px;align-items:center;gap:10px;margin-top:4px}
+.daily .dName b{display:block;font-size:clamp(24px,2.4vw,36px);font-weight:900;font-stretch:112%;line-height:1.05;text-wrap:balance}
+.daily .dName em{display:block;margin-top:5px;font-style:normal;font-size:14px;color:var(--dim)}
+.daily svg{width:150px;height:96px}
+.daily path{fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round}
+.daily .dRows{display:grid;gap:2px;margin-top:10px;font-size:15px}
+.daily .dRows>span{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:baseline;gap:6px;padding:4px 8px}
+.daily .dRows>span.me{background:rgba(255,255,255,.1);border-radius:5px}
+.daily .dRows i{font-style:normal;font-weight:700;color:var(--dim)}
+.daily .dRows u{text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.daily .dRows b{font-variant-numeric:tabular-nums}
+.daily .dGo{margin-top:12px;padding:12px;background:var(--red);border-radius:4px;font-size:17px;font-weight:800;font-stretch:112%;text-align:center}
+.daily .dNote{margin-top:9px;font-size:13px;line-height:1.4;color:var(--dim)}
+#menuDaily{position:absolute;right:4vw;top:15vh;width:min(440px,36vw)}
+#menuDaily:focus,#menuDaily:hover{border-color:var(--ink);background:rgba(8,8,12,.96)}
+@media (max-width:860px){#menuDaily{display:none}}
+#bootDaily{margin-top:24px;width:min(440px,90vw)}
 .list{display:flex;flex-direction:column;gap:2px;width:min(460px,40vw);align-items:flex-start}
 .list button{display:flex;flex-direction:column;gap:1px;padding:7px 12px 8px;border:2px solid transparent;border-radius:11px;transition:background .1s,border-color .1s}
 .list button b{font-size:clamp(22px,2.15vw,31px);font-weight:800;font-stretch:108%;text-transform:uppercase;letter-spacing:.005em;line-height:1.05}

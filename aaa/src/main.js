@@ -21,6 +21,7 @@ import { account } from './account.js';
 import { record } from './record.js';
 import { makeTow } from './tow.js';
 import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
+import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -145,7 +146,7 @@ async function loadCircuitList() {
     const all = (list.circuits || list).map(c => typeof c === 'string' ? { id: c } : c);
     // the six most famous first; ?all in the address shows every circuit that has been built
     const pickOf = Q.has('all') ? all : FEATURED.map(id => all.find(c => c.id === id)).filter(Boolean);
-    circuits.unshift(...pickOf); for (const c of circuits) if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id];
+    everyCircuit = all; circuits.unshift(...pickOf); for (const c of circuits) if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id];
   } catch { /* no real circuits installed yet: the test circuit is still there */ }
 }
 async function circuitDef(c) {
@@ -204,7 +205,7 @@ function mapPath(T, w, h, pad) {
 // ── screens ──
 const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'lineup'];
 let state = 'boot';
-const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
+const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
 const ROOM = ['menu', 'settings', 'more', 'account'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
@@ -222,7 +223,7 @@ function show(name) {
   $('lights').classList.toggle('hidden', name !== 'grid');
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
-  $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') { menuRoom(); menuPlayer(); }
+  $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); }
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
 const focusables = () => [...document.querySelectorAll('.screen.on button:not([disabled]), .screen.on input')].filter(b => b.offsetParent);
@@ -243,10 +244,53 @@ function moveFocus(dx, dy) {
 // main menu
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
-for (const b of document.querySelectorAll('#menuList button, #menuAgain')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your clean laps go on the leaderboards under this name.` : 'Choose a handle and your clean laps go on the leaderboards.') : b.dataset.help || ''; };
+for (const b of document.querySelectorAll('#menuList button, #menuAgain, #menuDaily')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your clean laps go on the leaderboards under this name.` : 'Choose a handle and your clean laps go on the leaderboards.') : b.dataset.help || ''; };
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
 // and race settings as they stand. Shown once the player has started a race or set a lap.
 $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
+
+// ── today's track (daily.js, server/daily.mjs): one circuit for everyone, a new one every day ──
+// The card top right of the menu shows it with the day's three fastest and the player's own lap. Pressing it loads the
+// circuit and starts a run alone against the clock; any clean lap set on that circuit that day, in any kind of race,
+// counts for the day's board. ?nodaily in the address leaves all of it out (for the tools that count the menus' parts).
+const DAILY = !Q.has('nodaily');
+let everyCircuit = [], dailyFor = '', dailyDrawn = ''; // every circuit that has been built; the circuit the card shows; the card as last drawn
+// today's circuit as one of `circuits`: added to them for the day when the menus do not list it already, so its cards, leaderboard and rooms work like any other's
+function dailyCircuit() {
+  if (!DAILY) return null; const id = daily.circuit; let c = circuits.find(x => x.id === id);
+  if (!c) { c = everyCircuit.find(x => x.id === id); if (c) { if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id]; circuits.push(c); } }
+  return c || null;
+}
+function menuDaily() {
+  const el = $('menuDaily'), c = mp ? null : dailyCircuit(); el.classList.toggle('hidden', !c); dailyFor = c ? c.id : ''; if (!c) return;
+  const draw = () => {
+    if (dailyFor !== c.id) return;
+    const html = dailyCard(c, c.def ? outline(c.def.pts, 150, 96, 5) : '', daily.board, { go: 'Race today\'s track', note: 'The ten fastest score points for the week.' + (!account.me && daily.best ? ' Choose a name under Player to put your lap on the board.' : '') });
+    if (html.replace(/dClock">[^<]*/, '') !== dailyDrawn) { dailyDrawn = html.replace(/dClock">[^<]*/, ''); el.innerHTML = html; }
+  };
+  draw(); circuitDef(c).then(draw).catch(() => { /* the card keeps its name without an outline */ }); daily.load().then(draw);
+}
+// the card's clock, and a new card when the day turns while the menu is up
+setInterval(() => { const el = $('menuDaily'); if (state !== 'menu' || el.classList.contains('hidden')) return; if (daily.circuit !== dailyFor) return menuDaily(); const k = el.querySelector('.dClock'); if (k) k.textContent = daily.clock(); }, 1000);
+$('menuDaily').onclick = async () => {
+  const c = mp ? null : dailyCircuit(); if (!c || busy) return;
+  if (c !== S.c) await swapCircuit(c);
+  if (S.c !== c) return;
+  dropRivals(); startIntro(); // alone against the clock, whatever Opponents is set to; Race again and Single player bring the opponents back
+};
+// what a phone gets of today's track: the same card, as a link to the day's whole board (nothing of the game is loaded)
+async function phoneDaily() {
+  try {
+    const list = await (await fetch('/circuits/index.json')).json(), el = $('bootDaily');
+    const draw = async () => {
+      const c = (list.circuits || list).find(x => x.id === daily.circuit); if (!c) return;
+      const def = await (await fetch('/circuits/' + (c.file || c.id + '.json'))).json(), b = await daily.load(true);
+      el.innerHTML = dailyCard(c, outline(def.pts, 150, 96, 5), b, { note: 'Open the game on a computer to race it. Tap for the whole board.' }); el.dataset.c = c.id; el.classList.remove('hidden');
+    };
+    await draw();
+    setInterval(() => { const k = el.querySelector('.dClock'); if (k) k.textContent = daily.clock(); if (el.dataset.c !== daily.circuit) draw().catch(() => { /* the old card stays */ }); }, 1000);
+  } catch { /* no card: the screen says what it always said */ }
+}
 // Behind the menu: the player's own car and the team's driver in the team's room (studio.js), as on Team Select.
 function menuRoom() {
   if (!S || !view) return;
@@ -310,7 +354,7 @@ async function onGoogle(credential) {
 }
 // laps set before the handle was claimed go on the board too
 let lapsSent = null; // the laps this browser held before it had a handle, on their way to the leaderboards
-const sendOldLaps = () => (lapsSent = Promise.all(circuits.map(c => { const t = bestLap(c.id); return t ? account.lap(c.id, carId, t) : null; })));
+const sendOldLaps = () => { if (DAILY) daily.send(); return (lapsSent = Promise.all(circuits.map(c => { const t = bestLap(c.id); return t ? account.lap(c.id, carId, t) : null; }))); }; // with today's lap on today's track, if this browser has set one
 $('handleGo').onclick = async () => {
   const name = $('handleIn').value.trim();
   try { const r = gCred ? await account.google(gCred, name) : await account.claim(name); stat('handle', { why: gCred ? 'google' : 'code' }); sendOldLaps(); prefsSync(); openAccount(r.code); }
@@ -1207,7 +1251,7 @@ let stuckT = 0, lostT = 0, backT = 0; // Beginner level: how long the car has be
 const drove = { m: 0, s: 0 };
 function bankDrive() { if (drove.s >= 1) { record.add(drove); drove.m = drove.s = 0; } }
 addEventListener('pagehide', bankDrive);
-let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, lapQ = 0, best = 0, lastLap = 0, camSnap = true, toastT = 0;
+let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, lapQ = 0, best = 0, lastLap = 0, camSnap = true, toastT = 0, toastNo = 0;
 function input() {
   if (after) { if (S.rivals) S.rivals.guest = null; tin.help = null; return S.tc.autoInput(S.line.v, tin, after.t < 2 ? 0.8 : 0.55, S.line, null); } // the slow-down lap drives itself
   if (auto) { // in a race the driver that takes over has the rivals' manners: it goes round cars or follows them, it does not ram them
@@ -1232,7 +1276,13 @@ function lapDone(time) {
   stat('lap', { mode: playMode(), circuit: S.c.id, team: carId, time: +time.toFixed(3), n: lapValid ? 1 : 0 });
   bankDrive(); record.add({ laps: 1, clean: lapValid ? 1 : 0 });
   lastLap = time; const pb = lapValid && time > MIN_LAP && (!best || time < best); // a time of 20 s or less is no lap of any circuit: shown, never kept as a best
-  if (lapValid) { addLap(S.c.id, time); if (pb) { best = time; const c = S.c; account.lap(c.id, carId, time).then(r => { if (r && S.c === c && toastT) $('lapToast').lastElementChild.textContent = `New best lap · ${r.place} of ${r.of} on the leaderboard`; }); } }
+  // what the servers answer is added to the note under the lap time, while that lap's note is still up
+  const lapNo = ++toastNo, bits = { board: '', today: '' }, c = S.c, tell = () => { if (lapNo === toastNo && toastT && S.c === c) $('lapToast').lastElementChild.textContent = (pb ? 'New best lap' : '+' + (time - best).toFixed(3) + ' to your best') + bits.board + bits.today; };
+  if (lapValid) {
+    addLap(c.id, time);
+    if (pb) { best = time; account.lap(c.id, carId, time).then(r => { if (r) { bits.board = ` · ${r.place} of ${r.of} on the leaderboard`; tell(); } }); }
+    if (DAILY && time > MIN_LAP) daily.lap(c.id, carId, time).then(r => { if (r) { bits.today = ` · today's track: ${placeName(r.place - 1)} of ${r.of}`; tell(); } }); // today's track: the best clean lap of the day
+  }
   S.ghost.finish(time, lapValid);
   $('lastT').textContent = fmtLap(time); $('bestT').textContent = best ? fmtLap(best) : '–';
   const el = $('lapToast'); el.firstElementChild.textContent = fmtLap(time);
@@ -1588,13 +1638,15 @@ if (device === 'phone') {
   document.querySelector('#s-boot .tag').classList.add('hidden'); $('bootFoot').classList.add('hidden');
   const send = $('bootSend'); send.classList.remove('hidden');
   send.onclick = async () => { const url = location.href; if (navigator.share) { try { await navigator.share({ title: 'Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } } try { await navigator.clipboard.writeText(url); send.textContent = 'Link copied'; } catch { send.textContent = url; } };
+  if (DAILY) phoneDaily();
   await new Promise(() => {});
 }
 loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
 await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES]);
 await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);
-await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits[0]);
+dailyCircuit(); // today's track joins the circuits when it is not one of them already
+await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
 show('title'); loader.hold(); prefsSync();
@@ -1608,6 +1660,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 window.__apx = { get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
+  get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
   // at up to five places across the road:
   //   ground  - the open ground is at or above the road surface;

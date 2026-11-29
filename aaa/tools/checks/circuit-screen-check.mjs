@@ -22,7 +22,7 @@ const text = id => ev(`document.getElementById('${id}').textContent`), press = c
 const on = () => ev(`(() => { const b = document.activeElement; return b ? (b.id || b.textContent.replace(/\\s+/g, ' ').slice(0, 40)) : ''; })()`);
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&pr=0.5&circuit=monza' });
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nodaily&pr=0.5&circuit=monza' });
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleGo').click(); 1`); await sleep(300);
 await ev(`document.querySelector('#menuList [data-go=single]').click(); 1`); await until(`__apx.state === 'single'`, 10, 'the circuit screen');

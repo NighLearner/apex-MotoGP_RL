@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const WALL_W = 44, WALL_H = 14, WALL_Z = -6.5;
-const MENU = [9, 1.5, 8, -2.4, 0.95, -0.6], MENU_WORD = 0.4; // the main menu's camera: where it stands (x, y, z) and the point it looks at; and where along the wall the team's name then goes
+const MENU = [9, 1.5, 8, -2.4, 0.95, -0.6], MENU_WORD = -1; // the main menu's camera: where it stands (x, y, z) and the point it looks at; and where along the wall the team's name then goes (off the wall: today's track card stands where the name would be)
 
 export function makeStudio() {
   const scene = new THREE.Scene(), t = { time: 0 };

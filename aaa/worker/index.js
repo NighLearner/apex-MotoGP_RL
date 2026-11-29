@@ -7,6 +7,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
+import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
 import { Stats, intake, admin, statsOf } from './stats.js';
 export { Stats };
 
@@ -31,6 +32,9 @@ export class Board extends DurableObject {
     try { this.sql.exec('ALTER TABLE users ADD COLUMN record TEXT'); } catch { /* the column is there already */ }
     this.sql.exec('CREATE TABLE IF NOT EXISTS laps (circuit TEXT NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (circuit, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS laps_time ON laps (circuit, time)');
+    // today's track (server/daily.mjs): a driver's best lap of each day
+    this.sql.exec('CREATE TABLE IF NOT EXISTS daily (day INTEGER NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (day, id))');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS daily_time ON daily (day, time)');
     const id = env.GOOGLE_CLIENT_ID || '', keysUrl = env.GOOGLE_KEYS_URL; // GOOGLE_KEYS_URL: tests only, a stand-in for Google's keys
     this.google = id ? { clientId: id, check: makeGoogleCheck(id, keysUrl ? async () => (await (await fetch(keysUrl)).json()).keys : undefined) } : null;
   }
@@ -62,6 +66,21 @@ export class Board extends DurableObject {
       if (req.method === 'GET' && path === '/boards') {
         const boards = {}; for (const r of this.sql.exec('SELECT circuit, COUNT(*) AS n, MIN(time) AS best FROM laps GROUP BY circuit').toArray()) boards[r.circuit] = { of: r.n, best: r.best };
         return json(200, { boards });
+      }
+      if (req.method === 'GET' && path === '/daily') { // today's track and its board (the same answer as server/board.mjs)
+        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? ORDER BY time LIMIT ?', day, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ?', day).one().n };
+        const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? AND id = ?', day, h).toArray()[0] : null;
+        if (mine) {
+          out.me = { place: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ? AND time < ?', day, mine.time).one().n + 1, ...mine };
+          const ahead = this.sql.exec('SELECT handle, time FROM daily WHERE day = ? AND time < ? ORDER BY time DESC LIMIT 1', day, mine.time).toArray()[0]; if (ahead) out.ahead = ahead;
+        }
+        return json(200, out);
+      }
+      if (req.method === 'GET' && path === '/standings') { // this week's points, Monday to today
+        const day = dayNow(), from = weekFrom(day), all = standings(this.sql.exec('SELECT day, id, handle, time FROM daily WHERE day >= ? AND day <= ?', from, day).toArray());
+        const out = { from, day, rows: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase(), k = h ? all.findIndex(r => r.handle.toLowerCase() === h) : -1;
+        if (k >= 0) out.me = { place: k + 1, ...all[k] };
+        return json(200, out);
       }
       if (req.method === 'GET' && path === '/config') return json(200, { google: this.google ? this.google.clientId : '' });
       if (req.method !== 'POST') return json(404, { error: 'Not found' });
@@ -108,6 +127,16 @@ export class Board extends DurableObject {
         const record = addRecord(u.record ? JSON.parse(u.record) : null, b.add); if (b.add) this.sql.exec('UPDATE users SET record = ? WHERE id = ?', JSON.stringify(record), id);
         const laps = this.sql.exec('SELECT l.circuit, l.time, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit AND x.time < l.time) + 1 AS place, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit) AS "of" FROM laps l WHERE l.id = ?', id).toArray();
         return json(200, { record, since: u.at, laps });
+      }
+      if (path === '/daily/lap') { // a lap on today's track: the player's best of the day
+        if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
+        const day = dayNow(), c = trackOf(day), team = String(b.team || ''), time = Math.round(+b.time * 1000) / 1000;
+        if (String(b.circuit || '') !== c) return json(409, { error: 'Today\'s track has changed.', day, circuit: c });
+        if ((team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return json(400, { error: 'That lap could not be read.' });
+        const had = this.sql.exec('SELECT time FROM daily WHERE day = ? AND id = ?', day, id).toArray()[0];
+        if (!had || time < had.time) this.sql.exec('INSERT OR REPLACE INTO daily (day, id, handle, team, time, at) VALUES (?, ?, ?, ?, ?, ?)', day, id, u.handle, team, time, now);
+        const best = had && had.time <= time ? had.time : time;
+        return json(200, { place: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ? AND time < ?', day, best).one().n + 1, of: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ?', day).one().n, best, day, circuit: c });
       }
       if (path === '/lap') {
         if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });

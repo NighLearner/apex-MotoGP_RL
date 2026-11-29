@@ -23,7 +23,7 @@ const text = id => ev(`document.getElementById('${id}').textContent`), click = s
 const seen = id => ev(`(() => { const e = document.getElementById('${id}'); return !!e && e.offsetParent !== null; })()`);
 // a scripted player: joins a room (or makes one, with no code) and keeps the last room message it was sent
 const player = async (code, name, team) => { const f = new WebSocket(`${WS}mp?${code ? 'room=' + code + '&' : ''}name=${name}&team=${team}`), p = { ws: f, room: null }; f.onmessage = e => { const m = JSON.parse(e.data); if (m.room) p.room = m; }; await new Promise(r => f.onopen = r); return p; };
-const load = async () => { await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&pr=0.5&circuit=monza' }); await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load'); await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleGo').click(); 1`); await sleep(300); await click('#menuList [data-go=multi]'); await until(`__apx.state === 'multi'`, 10, 'the Multiplayer screen'); };
+const load = async () => { await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nodaily&pr=0.5&circuit=monza' }); await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load'); await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleGo').click(); 1`); await sleep(300); await click('#menuList [data-go=multi]'); await until(`__apx.state === 'multi'`, 10, 'the Multiplayer screen'); };
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
 

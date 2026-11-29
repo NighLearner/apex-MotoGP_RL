@@ -12,6 +12,15 @@
 //                                                          also me: { place, handle, team, time, at } (that handle's lap, wherever it
 //                                                          stands) and ahead: { handle, time } (the lap one place better), when there are such
 //   GET  /api/boards                                    -> { boards: { monza: { of, best }, ... } } how many laps each board holds, and its fastest
+//   GET  /api/daily[?handle=name]                       -> { day, circuit, ends, now, laps, of } today's track (server/daily.mjs):
+//                                                          its circuit, when it gives way to the next (ends, ms) and the
+//                                                          server's clock (now, ms), today's fastest 50 and how many drivers;
+//                                                          with a handle also me and ahead, as on /api/board
+//   POST /api/daily/lap { handle, key, circuit, team, time } -> { place, of, best, day, circuit } a lap on today's track: keeps the
+//                                                          player's best of the day; 409 (with today's circuit) when the
+//                                                          circuit is not today's, which is how a browser learns the day has turned
+//   GET  /api/standings[?handle=name]                   -> { from, day, rows: [{ handle, points, wins, days }], of } this week's
+//                                                          points (Monday to today, today as it stands); with a handle also me: { place, ... }
 //   GET  /api/config                                    -> { google }              the Google client ID, '' when not set up
 //   POST /api/google { credential }                     -> { handle, key } for a Google account that has a handle,
 //                                                          else { needHandle: true }
@@ -27,6 +36,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { addRecord } from './record.mjs';
+import { dayNow, trackOf, endsAt, weekFrom, standings } from './daily.mjs';
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -47,6 +57,7 @@ export function makeBoard(file, google) {
   const send = (res, status, data) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify(data)); };
   const owns = (u, key) => !!u && typeof key === 'string' && u.keys.includes(hash(key));
   const board = circuit => Object.values(db.laps[circuit] || {}).sort((a, b) => a.time - b.time);
+  const dayLaps = day => Object.values((db.daily || {})[day] || {}).sort((a, b) => a.time - b.time); // db.daily = { day: { id: { handle, team, time, at } } }
 
   // mounted at /api: req.url is what follows it
   return async function api(req, res) {
@@ -61,6 +72,17 @@ export function makeBoard(file, google) {
       if (req.method === 'GET' && url.pathname === '/boards') {
         const boards = {}; for (const c in db.laps) { const all = board(c); if (all.length) boards[c] = { of: all.length, best: all[0].time }; }
         return send(res, 200, { boards });
+      }
+      if (req.method === 'GET' && url.pathname === '/daily') {
+        const day = dayNow(), all = dayLaps(day), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase();
+        const k = h ? all.findIndex(l => l.handle.toLowerCase() === h) : -1; if (k >= 0) { out.me = { place: k + 1, ...all[k] }; if (k > 0) out.ahead = { handle: all[k - 1].handle, time: all[k - 1].time }; }
+        return send(res, 200, out);
+      }
+      if (req.method === 'GET' && url.pathname === '/standings') {
+        const day = dayNow(), from = weekFrom(day), rows = []; for (let d = from; d <= day; d++) for (const [id, l] of Object.entries((db.daily || {})[d] || {})) rows.push({ day: d, id, handle: l.handle, time: l.time });
+        const all = standings(rows), out = { from, day, rows: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase(), k = h ? all.findIndex(r => r.handle.toLowerCase() === h) : -1;
+        if (k >= 0) out.me = { place: k + 1, ...all[k] };
+        return send(res, 200, out);
       }
       if (req.method === 'GET' && url.pathname === '/config') return send(res, 200, { google: google ? google.clientId : '' });
       if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
@@ -107,6 +129,16 @@ export function makeBoard(file, google) {
         if (b.add) { u.record = addRecord(u.record, b.add); save(); }
         const laps = []; for (const c in db.laps) { const mine = db.laps[c][id]; if (mine) { const all = Object.values(db.laps[c]); laps.push({ circuit: c, time: mine.time, place: all.filter(l => l.time < mine.time).length + 1, of: all.length }); } }
         return send(res, 200, { record: addRecord(u.record), since: u.at, laps });
+      }
+      if (url.pathname === '/daily/lap') { // a lap on today's track: the player's best of the day
+        if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });
+        const day = dayNow(), c = trackOf(day), team = String(b.team || ''), time = +b.time;
+        if (String(b.circuit || '') !== c) return send(res, 409, { error: 'Today\'s track has changed.', day, circuit: c });
+        if ((team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return send(res, 400, { error: 'That lap could not be read.' });
+        const days = db.daily || (db.daily = {}), laps = days[day] || (days[day] = {}), had = laps[id];
+        for (const d in days) if (+d < day - 60) delete days[d]; // two months of days are kept
+        if (!had || time < had.time) { laps[id] = { handle: u.handle, team, time: Math.round(time * 1000) / 1000, at: new Date().toISOString() }; save(); }
+        const all = dayLaps(day); return send(res, 200, { place: all.findIndex(l => l.handle === u.handle) + 1, of: all.length, best: laps[id].time, day, circuit: c });
       }
       if (url.pathname === '/lap') {
         if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });
