@@ -111,23 +111,24 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     if (Math.abs(slide) > 0.05) { ctrl.steer = clamp(ctrl.steer + slide * 1.1 / steerLock(), -1, 1); ctrl.accelCmd = Math.min(ctrl.accelCmd, Math.max(0.15, 1 - Math.abs(slide) * 5)); }
   }
 
-  // Steering on keys (help.keys; a trial, not yet offered on any screen). TORCS's own keyboard steering winds the wheel on
+  // Steering and braking on keys, at the driving levels that steady the steering (help.keys). TORCS's own keyboard steering winds the wheel on
   // for as long as a key is down and snaps it straight when the key comes up, so a corner is driven in taps. Here a key
   // held down asks for the lock that follows the road ahead (or, on a straight or against the bend, a gentle lock for
   // moving across the road); held on for longer it winds on slowly towards the most the tyres can use, and when the key
   // comes up the wheel eases straight. The player still chooses when and which way: with no key down nothing steers.
+  // The Keyboard steering setting (sens.keys, 1 = Normal) makes the gentle lock bigger and the winding on sooner and quicker.
   // A slide is caught as in steady().
   let ks = 0, kHeld = 0, kDir = 0; // the wheel as the keys have it (-1..1, + = left); how long the present key has been down; which way it was
   function keySteer(ctrl, input) {
-    const dt = 2 * DT, v = Math.max(car.vx, 0), dir = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const dt = 2 * DT, v = Math.max(car.vx, 0), dir = (input.left ? 1 : 0) - (input.right ? 1 : 0), f = sens ? sens.keys : 1;
     const grip = 1.5 * (9.81 + 0.0035 * v * v), most = v < 6 ? 1 : Math.min(1, 1.5 * wheelbase() * grip / (v * v) / steerLock());
     if (!dir) { kHeld = 0; kDir = 0; ks *= Math.exp(-dt / 0.05); if (Math.abs(ks) < 0.002) ks = 0; }
     else {
       kHeld = dir === kDir ? kHeld + dt : 0; kDir = dir;
       const j = (car.idx + Math.round((4 + v * 0.25) / T.ds)) % T.N, need = Math.atan(wheelbase() * T.k[j]) / steerLock(); // the lock that follows the road a quarter of a second ahead
-      let target = Math.max(need * dir > 0 ? Math.min(most, Math.abs(need) * KEY_ROAD) : 0, KEY_GENTLE * most);
-      if (kHeld > KEY_WAIT) target += (most - target) * Math.min(1, (kHeld - KEY_WAIT) / KEY_WIND);
-      ks += clamp(dir * target - ks, -most * dt / 0.09, most * dt / 0.09);
+      let target = Math.max(need * dir > 0 ? Math.min(most, Math.abs(need) * KEY_ROAD) : 0, Math.min(0.7, KEY_GENTLE * f) * most);
+      if (kHeld > KEY_WAIT / f) target += (most - target) * Math.min(1, (kHeld - KEY_WAIT / f) * f / KEY_WIND);
+      ks += clamp(dir * target - ks, -most * dt * f / 0.09, most * dt * f / 0.09);
     }
     ctrl.steer = ks;
     // The brake key is all or nothing, and full braking with the wheel turned spins the car: while the car is cornering the

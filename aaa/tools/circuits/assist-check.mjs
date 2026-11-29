@@ -23,7 +23,7 @@ for (const id of ids) {
       const tap = Math.min(1, Math.abs(aim) / 0.22) > (n % 60) / 60; // a tap's length out of every 0.12 s
       still = Math.hypot(car.vx, car.vy) < 1 && back <= 0 ? still + tc.H : 0; if (still > 2) { back = 2; still = 0; } back -= tc.H;
       inp.wheel = inp.steer = inp.accelAxis = inp.brakeAxis = undefined; inp.accel = back <= 0; inp.brake = back > 0; inp.left = hands && back <= 0 && aim > 0.015 && tap; inp.right = hands && back <= 0 && aim < -0.015 && tap;
-      inp.help = brake || steer ? { line, brake, steer, pace } : null;
+      inp.help = brake || steer ? { line, brake, steer, pace, keys: steer === 1 && process.env.OLDKEYS !== '1' } : null;
       tc.step(inp); t += tc.H;
       if (car.grassWheels === 4) off += tc.H; if (car.hit > 0.3) hits++; if (Math.hypot(car.vx, car.vy) < 1) stuck += tc.H;
       if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) { if (lapStart >= 0) laps.push(t - lapStart); lapStart = t; }

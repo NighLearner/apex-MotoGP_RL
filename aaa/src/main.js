@@ -259,7 +259,7 @@ $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
 // circuit and starts a run alone against the clock; any clean lap set on that circuit that day, in any kind of race,
 // counts for the day's board. ?nodaily in the address leaves all of it out (for the tools that count the menus' parts).
 const DAILY = !Q.has('nodaily');
-const KEYS2 = Q.has('keys2'); // a trial of new steering and braking on keys (torcsCar.js keySteer): only with ?keys2 in the address, at the Beginner and Standard levels
+const OLDKEYS = Q.has('oldkeys'); // ?oldkeys: the keys as TORCS has them (the wheel winds on while a key is down, snaps straight when it comes up), for comparing with the game's own (torcsCar.js keySteer)
 let everyCircuit = [], dailyFor = '', dailyDrawn = ''; // every circuit that has been built; the circuit the card shows; the card as last drawn
 // today's circuit as one of `circuits`: added to them for the day when the menus do not list it already, so its cards, leaderboard and rooms work like any other's
 function dailyCircuit() {
@@ -506,7 +506,7 @@ const TILES = {
   camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
   map: { name: 'Track map', value: () => MAPS[mapKind], help: 'The mini-map shows the road close round your car; the full map shows the whole lap. N changes it while driving.', go: () => nextMap() },
   sound: { name: 'Sound', value: () => soundOn ? 'On' : 'Off', help: 'Engine sound and the start beeps.', go: () => toggleSound() },
-  keySens: { name: 'Keyboard steering', value: () => KEY_SENS[opts.keySens][0], help: 'How fast the wheel turns while you hold a steering key. Slower is calmer; faster reacts sooner.', go: () => setSens('keySens') },
+  keySens: { name: 'Keyboard steering', value: () => KEY_SENS[opts.keySens][0], help: 'How quickly the car turns harder while you hold a steering key. Slower is calmer; faster reacts sooner.', go: () => setSens('keySens') },
   stickSens: { name: 'Stick steering', value: () => STICK_SENS[opts.stickSens][0], help: 'How much the car turns for a small push of the stick. Gentle is steadier on the straights; sharp turns in sooner.', go: () => setSens('stickSens') },
   contact: { name: 'Contact between cars', value: () => opts.contact ? 'On' : 'Off', help: 'On: cars bump and push each other. Off: they pass through each other. There is no damage either way.', go: () => flip('contact') }
 };
@@ -1351,7 +1351,7 @@ function input() {
     if (b[7] && b[7].value > 0.03) tin.accelAxis = b[7].value;
     if (b[6] && b[6].value > 0.03) tin.brakeAxis = b[6].value;
   }
-  const D = DRIVE[opts.drive][1]; help.line = S.line; help.brake = D.brake; help.steer = D.steer; help.pace = D.pace; help.keys = KEYS2 && D.steer === 1; tin.help = D.brake || D.steer ? help : null; // the driving level's help (torcsCar.js)
+  const D = DRIVE[opts.drive][1]; help.line = S.line; help.brake = D.brake; help.steer = D.steer; help.pace = D.pace; help.keys = D.steer === 1 && !OLDKEYS; tin.help = D.brake || D.steer ? help : null; // the driving level's help (torcsCar.js)
   return tin;
 }
 function lapDone(time) {

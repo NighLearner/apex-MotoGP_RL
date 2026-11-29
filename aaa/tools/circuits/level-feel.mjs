@@ -26,7 +26,7 @@ for (const id of ids) {
     for (const who of (process.env.WHO || 'good,careless,keys').split(',')) {
       const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}, own = {}; tc.easyGrass(grass); tc.place(T.len - 26, 0);
       let t = 0, laps = [], lapStart = -1, off = 0, still = 0, back = 0, cut = 0, spins = 0, spun = false; // cut = seconds the help had the brake on while the driver wanted throttle
-      let press = 0; const KEYS2 = process.env.KEYS2 === '1'; // press = the steering key a hold-the-key driver has down
+      let press = 0; const KEYS2 = process.env.OLDKEYS !== '1'; // the game's own steering and braking on keys (torcsCar.js keySteer); OLDKEYS=1: TORCS's // press = the steering key a hold-the-key driver has down
       for (let n = 0; n < 300 / tc.H; n++) {
         inp.wheel = inp.steer = inp.accelAxis = inp.brakeAxis = undefined; inp.accel = inp.brake = inp.left = inp.right = false;
         if (who === 'good') { tc.autoInput(line.v, own, 0.97, line); inp.accelAxis = own.accelAxis; inp.brakeAxis = own.brakeAxis; inp.wheel = own.wheel; }
