@@ -259,6 +259,7 @@ $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
 // circuit and starts a run alone against the clock; any clean lap set on that circuit that day, in any kind of race,
 // counts for the day's board. ?nodaily in the address leaves all of it out (for the tools that count the menus' parts).
 const DAILY = !Q.has('nodaily');
+const KEYS2 = Q.has('keys2'); // a trial of new steering and braking on keys (torcsCar.js keySteer): only with ?keys2 in the address, at the Beginner and Standard levels
 let everyCircuit = [], dailyFor = '', dailyDrawn = ''; // every circuit that has been built; the circuit the card shows; the card as last drawn
 // today's circuit as one of `circuits`: added to them for the day when the menus do not list it already, so its cards, leaderboard and rooms work like any other's
 function dailyCircuit() {
@@ -1350,7 +1351,7 @@ function input() {
     if (b[7] && b[7].value > 0.03) tin.accelAxis = b[7].value;
     if (b[6] && b[6].value > 0.03) tin.brakeAxis = b[6].value;
   }
-  const D = DRIVE[opts.drive][1]; help.line = S.line; help.brake = D.brake; help.steer = D.steer; help.pace = D.pace; tin.help = D.brake || D.steer ? help : null; // the driving level's help (torcsCar.js)
+  const D = DRIVE[opts.drive][1]; help.line = S.line; help.brake = D.brake; help.steer = D.steer; help.pace = D.pace; help.keys = KEYS2 && D.steer === 1; tin.help = D.brake || D.steer ? help : null; // the driving level's help (torcsCar.js)
   return tin;
 }
 function lapDone(time) {

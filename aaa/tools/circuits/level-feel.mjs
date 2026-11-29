@@ -26,9 +26,18 @@ for (const id of ids) {
     for (const who of (process.env.WHO || 'good,careless,keys').split(',')) {
       const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}, own = {}; tc.easyGrass(grass); tc.place(T.len - 26, 0);
       let t = 0, laps = [], lapStart = -1, off = 0, still = 0, back = 0, cut = 0, spins = 0, spun = false; // cut = seconds the help had the brake on while the driver wanted throttle
+      let press = 0; const KEYS2 = process.env.KEYS2 === '1'; // press = the steering key a hold-the-key driver has down
       for (let n = 0; n < 300 / tc.H; n++) {
         inp.wheel = inp.steer = inp.accelAxis = inp.brakeAxis = undefined; inp.accel = inp.brake = inp.left = inp.right = false;
         if (who === 'good') { tc.autoInput(line.v, own, 0.97, line); inp.accelAxis = own.accelAxis; inp.brakeAxis = own.brakeAxis; inp.wheel = own.wheel; }
+        else if (who === 'hold' || who === 'holdcareless') { // steers by holding a key down, as people do: looks every tenth of a second, and keeps the key down until the car points where it should
+          tc.autoInput(line.v, own, 0.9, line);
+          const j = (car.idx + Math.round((10 + Math.max(0, car.vx) * 0.35) / T.ds)) % T.N, aim = wrap(Math.atan2(T.x[j] - car.x, T.z[j] - car.z) - car.h);
+          if (n % 50 === 0) press = aim > 0.03 ? 1 : aim < -0.03 ? -1 : 0;
+          still = Math.hypot(car.vx, car.vy) < 1 && back <= 0 ? still + tc.H : 0; if (still > 2) { back = 2; still = 0; } back -= tc.H;
+          const careless = who === 'holdcareless';
+          inp.accel = back <= 0 && (careless || (own.accelAxis || 0) > 0.25); inp.brake = back > 0 || (!careless && (own.brakeAxis || 0) > 0.15); inp.left = back <= 0 && press > 0; inp.right = back <= 0 && press < 0;
+        }
         else if (who === 'keys') { // the good driver's choices, pressed on keys
           tc.autoInput(line.v, own, 0.9, line); // when to brake and when to be on the throttle: the good driver's, a little cautious; the steering is the careless driver's taps towards the road ahead
           const j = (car.idx + Math.round((10 + Math.max(0, car.vx) * 0.35) / T.ds)) % T.N, aim = wrap(Math.atan2(T.x[j] - car.x, T.z[j] - car.z) - car.h), tap = Math.min(1, Math.abs(aim) / 0.22) > (n % 60) / 60;
@@ -41,7 +50,7 @@ for (const id of ids) {
           inp.accel = back <= 0; inp.brake = back > 0; inp.left = back <= 0 && aim > 0.015 && tap; inp.right = back <= 0 && aim < -0.015 && tap;
         }
         const wanted = who === 'good' ? (inp.accelAxis || 0) > 0.3 : inp.accel;
-        inp.help = brake || steer ? { line, brake, steer, pace } : null;
+        inp.help = brake || steer ? { line, brake, steer, pace, keys: KEYS2 && steer === 1 } : null;
         tc.step(inp); t += tc.H;
         if (wanted && brake && (inp.brakeAxis || 0) > 0 && !(inp.accelAxis > 0)) cut += tc.H;
         if (car.grassWheels === 4) off += tc.H;

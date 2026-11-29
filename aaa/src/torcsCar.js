@@ -76,7 +76,8 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
       human.drive(sim.car, input, 2 * DT, time);
       if (input.wheel !== undefined) sim.car.ctrl.steer = input.wheel;
       else if (pull !== null) sim.car.ctrl.steer += (pull - sim.car.ctrl.steer) * 0.6;
-      else if (input.help && input.help.steer === 1 && !hold) steady(sim.car.ctrl);
+      else if (input.help && input.help.keys && !hold && input.steer === undefined) keySteer(sim.car.ctrl, input);
+      else if (input.help && input.help.steer === 1 && !hold) { ks = 0; steady(sim.car.ctrl); }
       if (hold) { const c = sim.car.ctrl; c.gear = 0; c.brakeCmd = 1; c.steer = 0; } // waiting for the start lights: out of gear, brakes on, the engine can still be revved
     }
     tick++; time += DT;
@@ -109,6 +110,33 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     const slide = Math.atan2(car.vy, v);
     if (Math.abs(slide) > 0.05) { ctrl.steer = clamp(ctrl.steer + slide * 1.1 / steerLock(), -1, 1); ctrl.accelCmd = Math.min(ctrl.accelCmd, Math.max(0.15, 1 - Math.abs(slide) * 5)); }
   }
+
+  // Steering on keys (help.keys; a trial, not yet offered on any screen). TORCS's own keyboard steering winds the wheel on
+  // for as long as a key is down and snaps it straight when the key comes up, so a corner is driven in taps. Here a key
+  // held down asks for the lock that follows the road ahead (or, on a straight or against the bend, a gentle lock for
+  // moving across the road); held on for longer it winds on slowly towards the most the tyres can use, and when the key
+  // comes up the wheel eases straight. The player still chooses when and which way: with no key down nothing steers.
+  // A slide is caught as in steady().
+  let ks = 0, kHeld = 0, kDir = 0; // the wheel as the keys have it (-1..1, + = left); how long the present key has been down; which way it was
+  function keySteer(ctrl, input) {
+    const dt = 2 * DT, v = Math.max(car.vx, 0), dir = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const grip = 1.5 * (9.81 + 0.0035 * v * v), most = v < 6 ? 1 : Math.min(1, 1.5 * wheelbase() * grip / (v * v) / steerLock());
+    if (!dir) { kHeld = 0; kDir = 0; ks *= Math.exp(-dt / 0.05); if (Math.abs(ks) < 0.002) ks = 0; }
+    else {
+      kHeld = dir === kDir ? kHeld + dt : 0; kDir = dir;
+      const j = (car.idx + Math.round((4 + v * 0.25) / T.ds)) % T.N, need = Math.atan(wheelbase() * T.k[j]) / steerLock(); // the lock that follows the road a quarter of a second ahead
+      let target = Math.max(need * dir > 0 ? Math.min(most, Math.abs(need) * KEY_ROAD) : 0, KEY_GENTLE * most);
+      if (kHeld > KEY_WAIT) target += (most - target) * Math.min(1, (kHeld - KEY_WAIT) / KEY_WIND);
+      ks += clamp(dir * target - ks, -most * dt / 0.09, most * dt / 0.09);
+    }
+    ctrl.steer = ks;
+    // The brake key is all or nothing, and full braking with the wheel turned spins the car: while the car is cornering the
+    // key gives only the braking the tyres have left over (never less than a third). A brake the driving level's help asks for stands.
+    if (input.brake && v >= 6) { const use = Math.min(1, v * v * Math.abs(Math.tan(ks * steerLock())) / wheelbase() / (grip / 1.5)); ctrl.brakeCmd = Math.min(ctrl.brakeCmd, Math.max(KEY_BRAKE, Math.sqrt(1 - use * use), input.brakeAxis || 0)); }
+    const slide = Math.atan2(car.vy, v);
+    if (v >= 6 && Math.abs(slide) > 0.05) { ctrl.steer = clamp(ctrl.steer + slide * 1.1 / steerLock(), -1, 1); ctrl.accelCmd = Math.min(ctrl.accelCmd, Math.max(0.15, 1 - Math.abs(slide) * 5)); }
+  }
+  const KEY_ROAD = 1.15, KEY_GENTLE = 0.3, KEY_WAIT = 0.45, KEY_WIND = 0.9, KEY_BRAKE = 0.33; // share of the road's own lock; the gentle lock as a share of the most usable; seconds held before winding on, and seconds it takes
 
   // Test driver: aims at a point ahead on the middle of the road and holds a safe speed.
   const steerLock = () => sim.simu.steer.steerLock, wheelbase = () => sim.simu.wheel[0].staticPos.x - sim.simu.wheel[2].staticPos.x;
