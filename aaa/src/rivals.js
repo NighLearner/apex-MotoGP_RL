@@ -2,6 +2,11 @@
 // that Auto drive uses (torcsCar.js), with two things added here: a pace of its own, and manners in traffic. A car
 // that catches another moves to one side to go past if the road has room, and follows it if not; a car with another
 // alongside holds its side. Cars do not touch: for now they pass through each other and through the player.
+//
+// With api.human on (an open multiplayer room, where the AI cars are shown as players) they also drive like people:
+// each has its own level, drawn at random rather than by grid place; a reaction time at the lights; a pace that drifts
+// a little from one stretch to the next; a line that wanders off the ideal one; and now and then a mistake: braking too
+// late for a corner, lifting off for a moment, or running wide. The better the driver, the fewer and smaller.
 import { loadTorcs } from './torcsCar.js';
 import { gridSlot } from './track.js';
 export { gridSlot };
@@ -27,8 +32,29 @@ export async function makeRivals(T, runoff, line, ids, xml) {
 
   // put every rival on its grid slot. slots = the slot number of each rival, in the order of ids
   function grid(slots) {
-    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - line.d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; });
+    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - line.d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; r.h = api.human ? person() : null; if (r.h) r.pace = r.h.pace; });
     tick = 0;
+  }
+  // One driver's habits. sk = how good, 0..1. slip = how untidy (0.6 the tidiest, 1.6 the least).
+  function person() {
+    const sk = Math.random(), slip = 1.6 - sk;
+    return { pace: 0.9 + 0.085 * sk, slip, react: 0.17 + 0.3 * Math.random() + (Math.random() < 0.12 ? 0.45 : 0), form: 0, formTo: 0, formT: 0, wander: 0, wanderTo: 0, wanderT: 0, next: (25 + 50 * Math.random()) / slip, kind: '', left: 0 };
+  }
+  // called for each such driver every 0.05 s of the race
+  function live(r, raceT) {
+    const h = r.h, dt = THINK * 0.002, me = r.car, v = Math.max(me.vx, 0);
+    if ((h.formT -= dt) <= 0) { h.formT = 6 + 10 * Math.random(); h.formTo = 0.008 * Math.random() - 0.028 * h.slip * Math.random(); } // a stretch driven a touch better or worse than the last
+    h.form += clamp(h.formTo - h.form, -0.004, 0.004);
+    if (h.left > 0) { if ((h.left -= dt) <= 0) { h.kind = ''; h.wanderT = 0; } }
+    else if ((h.wanderT -= dt) <= 0) { h.wanderT = 2.5 + 4 * Math.random(); h.wanderTo = (Math.random() * 2 - 1) * 0.55 * h.slip; } // never quite on the ideal line
+    h.wander += clamp(h.wanderTo - h.wander, -0.07, 0.07);
+    if (h.left > 0 || raceT < 8 || (h.next -= dt) > 0) return;
+    // a mistake is due. Braking too late only means something where the road ahead asks for braking: it waits for that.
+    const braking = line.v[(me.idx + Math.round((15 + v * 1.1) / T.ds)) % N] < v * 0.82, k = Math.random();
+    if (k < 0.45) { if (!braking) return; h.kind = 'late'; h.left = 0.8 + 0.5 * Math.random(); }
+    else if (k < 0.72) { h.kind = 'lift'; h.left = 0.6 + 0.8 * Math.random(); }
+    else { h.kind = 'wide'; h.left = 1.4 + Math.random(); h.wanderTo = (Math.random() < 0.5 ? -1 : 1) * (1.4 + Math.random()); }
+    h.next = (32 + 55 * Math.random()) / h.slip;
   }
 
   // other = every car on the track that is not this rival: { s, d, vx }
@@ -60,7 +86,10 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   function step(player, hold, raceT) {
     const g = api.guest;
     if (tick++ % THINK === 0 && !hold) {
-      for (const r of list) { const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); for (const x of api.extra) others.push(x); think(r, others); }
+      for (const r of list) {
+        const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); for (const x of api.extra) others.push(x); think(r, others);
+        if (r.h) { live(r, raceT); if (Math.abs(r.want) < 0.01) r.want = r.h.wander; if (r.h.kind === 'lift') r.cap = Math.min(r.cap, Math.max(8, r.car.vx * 0.9)); } // off the ideal line only when not going round another car
+      }
       if (g) think(g, [...list.map(o => o.car), ...api.extra]);
     }
     if (g) { g.off += clamp(g.want - g.off, -0.005, 0.005); const home = line.d[g.car.idx], edge = room[g.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); g.off = clamp(g.off, -edge - home, edge - home); }
@@ -68,7 +97,8 @@ export async function makeRivals(T, runoff, line, ids, xml) {
       r.off += clamp(r.want - r.off, -0.005, 0.005); // 2.5 m/s sideways at most
       // never aimed off the road; in a corner no further out than the racing line itself goes, which already uses the road it can
       const home = line.d[r.car.idx], edge = room[r.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home);
-      r.tc.step(r.tc.autoInput(line.v, r.inp, r.pace * api.level, line, r), hold);
+      const h = r.h; // a person: slow to react at the lights, a pace that drifts, and a corner arrived at too fast now and then
+      r.tc.step(r.tc.autoInput(line.v, r.inp, r.pace * api.level * (h ? 1 + h.form + (h.kind === 'late' ? 0.11 : 0) : 1), line, r), hold || (!!h && raceT < h.react));
       const c = r.car; if (c.prevS > L * 0.75 && c.s < L * 0.25 && c.vx > 0) { r.crossings++; r.lastCross = raceT; if (r.crossings === api.laps + 1 && !r.finish) r.finish = raceT; }
     }
   }
@@ -77,7 +107,8 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   // car while Auto drive is on): pass it to that car's autoInput as its lane.
   // extra = more cars on the track for the rivals to mind, each { s, d, vx } (the other players' cars in a multiplayer room)
   // level = how hard the rivals drive: 1 is their full pace, less is slower everywhere
-  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [] };
+  // human = drive like people (see the top of this file); set before grid()
+  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [], human: false };
   return api;
 }
 

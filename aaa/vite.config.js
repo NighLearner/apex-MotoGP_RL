@@ -43,6 +43,7 @@ const googleId = () => { if (process.env.GOOGLE_CLIENT_ID) return process.env.GO
 const board = () => { const id = googleId(), api = makeBoard('tools/server-data/board.json', id ? { clientId: id, check: makeGoogleCheck(id) } : null); return { name: 'apex-board', configureServer(s) { s.middlewares.use('/api', api); }, configurePreviewServer(s) { s.middlewares.use('/api', api); } }; };
 
 // Multiplayer rooms (server/rooms.mjs), on the same server at /mp.
-const rooms = () => { const attach = makeRooms(); return { name: 'apex-rooms', configureServer(s) { attach(s.httpServer); }, configurePreviewServer(s) { attach(s.httpServer); } }; };
+const rooms = () => { const attach = makeRooms(), list = (req, res) => { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify({ rooms: attach.list() })); };
+  return { name: 'apex-rooms', configureServer(s) { attach(s.httpServer); s.middlewares.use('/api/rooms', list); }, configurePreviewServer(s) { attach(s.httpServer); s.middlewares.use('/api/rooms', list); } }; };
 
-export default defineConfig({ server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [perfLog(), sizes(), board(), rooms()] });
+export default defineConfig({ server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [perfLog(), sizes(), rooms(), board()] });

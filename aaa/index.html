@@ -129,28 +129,44 @@
 
 <section id="s-multi" class="screen panel" data-back="menu">
   <h2>Multiplayer</h2>
-  <div id="mpHead">
-    <div id="mpWho"><label for="mpName">Your name in the race</label><div class="field" id="mpNameRow"><input id="mpName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Player"></div></div>
-    <div id="mpTop" class="hidden"><span>Room</span><b id="mpRoom"></b><button id="mpInvite" class="ghost">Copy invite link</button><span id="mpInviteMsg" role="status"></span></div>
-  </div>
+  <div id="mpWho"><label for="mpName">Racing as</label><div class="field" id="mpNameRow"><input id="mpName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Player"></div></div>
   <div id="mpOut">
-    <div id="mpWays">
-      <div class="way"><b>Make a room</b><p>You are the host: you choose the circuit and start the race. Up to seven friends join with your four-letter code.</p><button id="mpCreate" class="primary">Make a room</button></div>
-      <div class="way"><b>Join a room</b><p>Type the four-letter code your friend sent you.</p><div class="field"><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="Room code"><button id="mpJoin" class="primary">Join room</button></div></div>
+    <div id="mpFind">
+      <div id="mpLeft">
+        <div id="mpQuick" class="mpP">
+          <svg id="mpQuickMap" viewBox="0 0 150 110" aria-hidden="true"><path/></svg>
+          <small>Quick race</small><h3 id="mpQuickName"></h3><p id="mpQuickSub"></p><div id="mpQuickDots" class="dots"></div>
+          <button id="mpQuickGo" class="primary">Race now</button>
+          <p class="dim">Puts you in the fullest room that is waiting. If none is, you get your own and others can drop in.</p>
+        </div>
+        <div id="mpWays">
+          <div class="way"><b>Make a room</b><p>You are the host. A public room is on the list for anyone. A private room is for people with your code.</p><div class="pair"><button id="mpPublic">Public</button><button id="mpCreate">Private</button></div></div>
+          <div class="way"><b>Have a code?</b><p>Type the four letters your friend sent you.</p><div class="field"><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="Room code"><button id="mpJoin" class="primary">Join</button></div></div>
+        </div>
+        <p id="mpMsg" class="note" role="status"></p>
+      </div>
+      <div id="mpList" class="mpP"><h4>Open rooms <em id="mpListN"></em></h4><div id="mpRooms"></div></div>
     </div>
-    <p id="mpMsg" class="note" role="status"></p>
   </div>
   <div id="mpIn" class="hidden">
+    <div id="mpTop" class="hidden"><h3 id="mpTitle"></h3><div class="meta"><b id="mpMeta"></b><span><i>Room</i><b id="mpRoom"></b><button id="mpInvite" class="ghost">Copy invite link</button><button id="mpLeave" class="ghost">Leave room</button><span id="mpInviteMsg" role="status"></span></span></div></div>
     <div id="mpCols">
-      <div id="mpPlayers"></div>
-      <div id="mpSide">
+      <div class="mpP" id="mpDrivers"><h4>Drivers <em id="mpCount"></em></h4><div id="mpPlayers"></div></div>
+      <div class="mpP" id="mpSide"><h4>Race</h4>
         <div id="mpTiles">
           <button id="mpLaps"><b>Race length</b><em id="mpLapsV"></em><span class="step"><i data-step="-1" aria-label="One less">−</i><i data-step="1" aria-label="One more">+</i></span></button>
+          <button id="mpOpen"><b>Room</b><em id="mpOpenV"></em></button>
           <button id="mpBots"><b>AI cars</b><em id="mpBotsV"></em></button>
           <button id="mpTeam"><b>Your team</b><em id="mpTeamV"></em></button>
         </div>
-        <div id="mpGo"><button id="mpStart" class="primary">Start race</button><button id="mpLeave">Leave room</button></div>
+        <div id="mpGo"><button id="mpStart" class="primary">Start race</button></div>
         <p id="mpNote" class="note"></p>
+      </div>
+      <div class="mpP" id="mpChat"><h4>Room chat</h4>
+        <div id="mpLog" aria-live="polite"></div>
+        <div id="mpTaps"></div>
+        <form id="mpSay" class="field"><input id="mpText" maxlength="120" autocomplete="off" placeholder="Type a message" aria-label="Message"><button class="primary">Send</button></form>
+        <p id="mpChatNote" class="note"></p>
       </div>
     </div>
     <p id="mpCircuitV"></p>

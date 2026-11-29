@@ -492,34 +492,80 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 .tile .step{position:absolute;right:12px;top:12px}
 button[disabled] .step{display:none}
 
-/* multiplayer: before a room, two ways in; in a room, the seats, the race settings and the circuit strip */
-#mpHead{display:flex;align-items:flex-end;gap:3.4vw;margin:-1.2vh 0 2.2vh;min-height:62px}
-#mpWho label{margin:0 0 6px}#mpNameRow{width:min(260px,60vw)}#mpNameRow input{padding:8px 12px;font-size:16px}
-#mpTop{display:flex;align-items:center;gap:14px;padding-bottom:2px}
-#mpTop>span:first-child{font-size:15px;color:var(--dim)}
-#mpRoom{font-size:38px;font-weight:900;font-stretch:118%;letter-spacing:.12em;line-height:1;user-select:all}
-#mpInvite{padding:9px 16px;border:2px solid rgba(255,255,255,.35);border-radius:9px;background:rgba(14,14,20,.82);color:var(--ink);font:inherit;font-size:14px;font-weight:800;cursor:pointer}
-#mpInvite:hover,#mpInvite:focus-visible{border-color:var(--ink);outline:none}#mpInviteMsg{font-size:14px;color:var(--dim)}
-#mpWays{display:flex;gap:16px;flex-wrap:wrap}
-.way{display:flex;flex-direction:column;gap:10px;width:min(340px,40vw);padding:18px 20px 20px;box-sizing:border-box;background:rgba(14,14,20,.8);border-radius:10px}
-.way>b{font-size:clamp(20px,1.9vw,27px);font-weight:800;font-stretch:110%;text-transform:uppercase;line-height:1.05}
-.way p{margin:0;flex:1;font-size:15px;line-height:1.45;color:var(--dim)}.way .field{width:auto}.way .field input{text-transform:uppercase;letter-spacing:.18em;min-width:0}
-#mpCols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;width:min(840px,66vw);align-items:start}
-#mpPlayers{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#mpPlayers div{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px;min-height:50px;padding:6px 10px 6px 16px;box-sizing:border-box;background:rgba(14,14,20,.82);border-radius:6px;font-size:15px;font-weight:700;overflow:hidden}
+/* multiplayer. Before a room: Quick race, the ways to a room of your own, and the list of open rooms. In a room: the
+   circuit as the heading, the drivers, the race settings, the chat, and the circuit strip along the bottom. */
+#mpWho{position:absolute;right:5vw;top:5.4vh;display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;background:rgba(8,8,12,.6);border-radius:9px}
+#s-multi #mpWho label{margin:0;font-size:13px}
+#mpNameRow{width:min(180px,40vw)}#mpNameRow input{padding:7px 10px;font-size:15px}
+.mpP{background:rgba(12,12,18,.86);border-radius:10px;box-sizing:border-box}
+.mpP>h4{margin:0 0 9px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase}
+.mpP>h4 em{font-style:normal;font-weight:700;font-stretch:100%;text-transform:none;color:var(--dim)}
+.dots{display:flex;gap:4px;min-height:12px}.dots i{width:12px;height:12px;border-radius:50%;box-sizing:border-box;border:1.5px solid rgba(255,255,255,.3)}
+#mpFind{display:grid;grid-template-columns:minmax(0,452px) minmax(0,620px);gap:22px;align-items:start;margin-top:-1vh}
+#mpQuick{position:relative;display:flex;flex-direction:column;padding:16px 22px 18px;border-left:6px solid var(--red);overflow:hidden}
+#mpQuick small{font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase;color:var(--dim)}
+#mpQuick h3{margin:5px 150px 0 0;min-height:1.9em;display:flex;align-items:center;font-size:clamp(34px,3.9vw,56px);line-height:.95;font-weight:800;font-stretch:118%;text-transform:uppercase}
+#mpQuick h3.long{font-size:clamp(22px,2.3vw,32px)}
+#mpQuick p{margin:6px 0 9px;font-size:16px;line-height:1.4}#mpQuick p.dim{margin:10px 0 0;color:var(--dim);font-size:14px}
+#mpQuickMap{position:absolute;right:12px;top:12px;width:150px;height:110px}
+#mpQuickMap path,.mpR svg path{fill:none;stroke:var(--ink);stroke-linejoin:round}#mpQuickMap path{stroke-width:4}.mpR svg path{stroke-width:2.6}
+#mpQuickGo{margin-top:14px;padding:14px 20px;font-size:22px;font-stretch:115%}
+#mpWays{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.way{display:flex;flex-direction:column;gap:8px;min-width:0;padding:15px 18px 17px;box-sizing:border-box;background:rgba(12,12,18,.86);border-radius:10px}
+.way>b{font-size:clamp(17px,1.5vw,21px);font-weight:800;font-stretch:110%;text-transform:uppercase;line-height:1.05}
+.way p{margin:0;flex:1;font-size:14px;line-height:1.4;color:var(--dim)}.way .field{width:auto;gap:8px}.way .field input{padding:9px 10px;font-size:16px;text-transform:uppercase;letter-spacing:.18em;min-width:0;width:0}
+.way .field .primary{padding:9px 14px;font-size:15px}
+.way .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.way .pair button{padding:10px 8px;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.35);border-radius:9px;font-size:15px;font-weight:800;font-stretch:108%;text-transform:uppercase}
+.way .pair button:focus,.way .pair button:hover{border-color:var(--ink);background:rgba(255,255,255,.18)}
+#mpList{padding:16px 20px 8px}#mpList>h4{font-size:clamp(19px,1.7vw,24px);margin-bottom:8px}#mpList>h4 em{font-size:14px;font-weight:600}#mpList>h4 em b{color:var(--green)}
+#mpRooms{max-height:min(62vh,430px);overflow-y:auto;scrollbar-width:none}#mpRooms::-webkit-scrollbar{display:none}
+#mpRooms>p{margin:0;padding:16px 0 18px;border-top:1px solid rgba(255,255,255,.09);font-size:15px;line-height:1.5;color:var(--dim)}
+.mpR{display:grid;grid-template-columns:64px minmax(0,1fr) 138px 96px;align-items:center;gap:14px;width:100%;padding:9px 6px 9px 4px;background:none;border:2px solid transparent;border-top:1px solid rgba(255,255,255,.09);border-radius:0;text-align:left}
+.mpR:focus,.mpR:hover:not([disabled]){border:2px solid var(--ink);border-radius:8px;background:rgba(255,255,255,.08)}
+.mpR svg{width:64px;height:44px}
+.mpR .what b{display:block;font-size:clamp(15px,1.3vw,18px);font-weight:800;font-stretch:108%;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mpR .what span{display:block;margin-top:2px;font-size:13.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mpR .seats{display:flex;flex-direction:column;gap:6px}.mpR .seats em{font-style:normal;font-size:13px;font-weight:700;color:var(--green)}
+.mpR .j{display:flex;align-items:center;justify-content:center;height:38px;border-radius:7px;background:var(--red);font-size:15px;font-weight:800;text-transform:uppercase}
+.mpR[disabled]{cursor:default;opacity:.6}.mpR[disabled] .seats em{color:var(--yellow)}.mpR[disabled] .j{background:none;border:1.5px solid rgba(255,255,255,.25);font-size:12px;font-weight:700;text-transform:none;color:var(--dim)}
+#mpTop{display:flex;align-items:flex-end;gap:24px;margin:-1.6vh 0 1.8vh}
+#mpTitle{margin:0;font-size:clamp(34px,4.4vw,64px);line-height:.9;font-weight:800;font-stretch:118%;text-transform:uppercase;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpTop .meta{display:flex;flex-direction:column;gap:5px;padding-bottom:2px}
+#mpMeta{font-size:16px;font-weight:700}#mpMeta i{font-style:normal;color:var(--green)}
+#mpTop .meta>span{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim)}#mpTop .meta>span>i{font-style:normal}
+#mpRoom{font-size:21px;font-weight:900;font-stretch:118%;letter-spacing:.2em;line-height:1;color:var(--ink);user-select:all}
+#mpInvite,#mpLeave{padding:5px 11px;border:1.5px solid rgba(255,255,255,.4);border-radius:7px;background:rgba(14,14,20,.6);color:var(--ink);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+#mpLeave{color:var(--dim);border-color:rgba(255,255,255,.22)}
+#mpInvite:hover,#mpInvite:focus,#mpLeave:hover,#mpLeave:focus{border-color:var(--ink);color:var(--ink);outline:none}#mpInviteMsg{font-size:13px;color:var(--dim)}
+#mpCols{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr) minmax(0,.95fr);gap:14px;width:min(1130px,100%);align-items:stretch}
+#mpCols>.mpP{padding:13px 15px 14px;min-width:0}
+#mpPlayers{display:flex;flex-direction:column;gap:3px}
+#mpPlayers>div{position:relative;display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:10px;height:clamp(30px,4.3vh,43px);padding:0 10px 0 15px;box-sizing:border-box;background:rgba(255,255,255,.06);border-radius:6px;overflow:hidden}
 #mpPlayers u{position:absolute;left:0;top:0;bottom:0;width:5px;text-decoration:none}
-#mpPlayers em{font-style:normal;font-size:11px;font-weight:800;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.16)}
-#mpPlayers span{flex:1 0 100%;font-size:12px;font-weight:500;color:var(--dim)}
-#mpPlayers .ping{position:absolute;right:10px;bottom:6px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
-#mpPlayers .open{background:none;border:1.5px dashed rgba(255,255,255,.18);color:rgba(244,243,239,.4);font-weight:500;font-size:13px}
-#mpTiles{display:flex;flex-direction:column;gap:6px}
-#mpTiles button{display:flex;align-items:center;gap:12px;min-height:50px;padding:8px 12px 8px 14px;background:rgba(17,16,24,.84);border:2px solid transparent;border-radius:6px;text-align:left;transition:background .1s,border-color .1s}
+#mpPlayers img{width:30px;height:20px;object-fit:contain}
+#mpPlayers p{margin:0;display:flex;align-items:baseline;gap:8px;min-width:0}
+#mpPlayers p>b{font-size:15px;font-weight:700;white-space:nowrap}
+#mpPlayers em{font-style:normal;font-size:11px;font-weight:800;padding:1px 6px;margin-left:5px;border-radius:4px;background:rgba(255,255,255,.16)}
+#mpPlayers p>span{margin-left:auto;font-size:12.5px;font-weight:500;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpPlayers .ping{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
+#mpPlayers>.open{grid-template-columns:1fr;background:none;border:1.5px dashed rgba(255,255,255,.16);color:rgba(244,243,239,.4);font-weight:500;font-size:13px}
+#mpSide{display:flex;flex-direction:column}
+#mpTiles{display:flex;flex-direction:column;gap:5px}
+#mpTiles button{display:flex;align-items:center;gap:12px;min-height:clamp(38px,5.4vh,48px);padding:6px 12px 6px 14px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:6px;text-align:left;transition:background .1s,border-color .1s}
 #mpTiles button b{font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase}#mpTiles button em{font-style:normal;font-size:15px;font-weight:700;color:var(--dim)}
 #mpTiles button:not(:has(.step)) em,#mpTiles button[disabled] em{margin-left:auto}
 #mpTiles button:focus,#mpTiles button:hover:not([disabled]){border-color:var(--ink);background:rgba(66,68,78,.86)}#mpTiles button:focus em,#mpTiles button:hover:not([disabled]) em{color:var(--ink)}
 #mpTiles button[disabled]{cursor:default;opacity:.7}
-#mpGo{display:flex;gap:8px;margin-top:8px}#mpGo .primary{flex:1;align-self:auto;padding:11px 14px;font-size:17px}
-#mpLeave{flex:1;padding:11px 14px;background:rgba(14,14,20,.78);border:2px solid rgba(255,255,255,.28);border-radius:11px;font-size:15px;font-weight:800;font-stretch:108%;text-transform:uppercase}
-#mpLeave:focus,#mpLeave:hover{border-color:var(--ink);background:rgba(255,255,255,.16)}
-#mpNote{margin:8px 0 0}
+#mpGo{display:flex;flex-direction:column;margin-top:auto;padding-top:10px}#mpGo .primary{align-self:auto;padding:13px 14px;font-size:20px;font-stretch:115%}
+#mpNote{margin:6px 0 0;font-size:13px;text-align:center}
+#mpChat{display:flex;flex-direction:column}
+#mpLog{flex:1 1 0;min-height:60px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;overflow:hidden;font-size:14.5px;line-height:1.3}
+#mpLog p{margin:0;overflow-wrap:anywhere}#mpLog p b{font-weight:800;margin-right:7px;cursor:pointer}#mpLog p.sys{color:var(--dim);font-size:12.5px}
+#mpTaps{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+#mpTaps button{padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.13);border:2px solid transparent;font-size:13px;font-weight:700}
+#mpTaps button:focus,#mpTaps button:hover{border-color:var(--ink);background:rgba(255,255,255,.22)}
+#mpSay{width:auto;gap:6px;margin-top:8px}#mpSay input{padding:8px 10px;font-size:14.5px;font-weight:500}#mpSay .primary{padding:8px 13px;font-size:14px}
+#mpChatNote{margin:8px 0 0;font-size:12px}#mpChatNote:empty{display:none}
+@media (max-width:1180px){#mpFind{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}#mpQuick h3{margin-right:0}#mpQuickMap{opacity:.25}.mpR{grid-template-columns:52px minmax(0,1fr) 118px 78px;gap:10px}}
 #mpCircuitV{position:absolute;left:5vw;bottom:calc(10.5vh + 116px);margin:0;font-size:14px;font-weight:700}

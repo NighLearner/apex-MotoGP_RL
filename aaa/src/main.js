@@ -23,6 +23,7 @@ import { makeTow } from './tow.js';
 import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
+import { QUICK } from '../server/open.mjs';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -602,7 +603,7 @@ function dropRivals() { if (!S || !S.rivals) return; for (const r of S.rivals.li
 // Everyone in the race, leader first. dist = metres raced; finish = the time a car completed the race, 0 if it has not.
 function standings() {
   const all = [], T = S.T;
-  if (S.rivals) for (const r of S.rivals.list) all.push({ team: r.team, dist: raceDistance(T, r.crossings, r.car.s), finish: r.finish, v: r.car.vx, bot: true, view: r.view });
+  if (S.rivals) for (const r of S.rivals.list) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.car.s), finish: r.finish, v: r.car.vx, bot: true, view: r.view });
   if (mp && mp.racing) for (const r of mp.remotes.values()) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.s), finish: mp.finish.get(r.id) || 0, v: r.car.vx, bot: r.bot, view: r.view, out: r.out || (mp.dnf && mp.dnf.has(r.id) ? 'dnf' : ''), lost: !r.out && !!r.last && clock() + mp.offset - r.last[13] > 1500 });
   const back = race.crossings > 0 && lapQ === 0 && S.car.s > T.len * 0.75 ? T.len : 0; // the player has backed over the line: behind it, not a lap ahead
   all.push({ me: true, team: teamOf(carId), dist: raceDistance(T, race.crossings, S.car.s) - back, finish: race.finish, v: S.car.vx, view, out: after && after.why !== 'finish' ? after.why : '' });
@@ -675,7 +676,7 @@ $('saveGo').onclick = async () => {
 // The cars a spectator can follow, in race order, those still racing first.
 function watchList() {
   const L = [], T = S.T;
-  if (S.rivals) for (const r of S.rivals.list) L.push({ key: r.bot, car: r.R, view: r.view, name: r.team.driver || r.team.name, done: !!r.finish, dist: raceDistance(T, r.crossings, r.car.s) });
+  if (S.rivals) for (const r of S.rivals.list) L.push({ key: r.bot, car: r.R, view: r.view, name: r.name || r.team.driver || r.team.name, done: !!r.finish, dist: raceDistance(T, r.crossings, r.car.s) });
   for (const r of mp.remotes.values()) if (!r.out && r.last) L.push({ key: r.id, car: r.car, view: r.view, name: r.name || r.team.driver || r.team.name, done: mp.finish.has(r.id), dist: raceDistance(T, r.crossings, r.s), far: true });
   return L.sort((x, y) => x.done - y.done || y.dist - x.dist);
 }
@@ -776,6 +777,7 @@ function mpNet() {
     // rated good or poor. The other rows: the delay to that player, which is what racing them feels like.
     el.textContent = !(ms >= 0) ? '' : id === m.id ? ms + ' ms to the lobby server' : ms + ' ms ' + (direct ? 'direct' : 'through the room'); el.className = 'ping ' + (id === m.id ? '' : pingClass(ms));
   }
+  for (const el of document.querySelectorAll('#mpPlayers [data-air]')) { const ms = +el.dataset.air + Math.round(3 * Math.sin(performance.now() / 2600 + +el.dataset.air)); el.textContent = ms + ' ms direct'; el.className = 'ping ' + pingClass(ms); }
   const quiet = performance.now() - m.pongAt > 6000, others = m.players.filter(p => p.id !== m.id).map(p => linkMs(m, p.id));
   const ms = others.length ? Math.max(...others.map(o => o[0])) : Math.round(m.ping), how = !others.length ? '' : others.every(o => o[1]) ? ' direct' : ' through the room';
   $('towerNet').innerHTML = quiet ? '<b class="poor">No answer from the room</b>' : (others.length ? `<b class="${pingClass(ms)}">Ping ${ms >= 0 ? ms : '–'} ms${how}</b>` : '') + `<span>Room ${m.room || ''}</span>`; // alone in the room there is nobody to have a ping to
@@ -841,10 +843,10 @@ function mpLinks(m) {
   for (const id of [...m.links.keys()]) if (!m.players.some(p => p.id === id)) mpDrop(m, id);
   for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
-function mpConnect(code, how = 'code') {
+function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return; $('mpMsg').textContent = 'Connecting';
-  const q = new URLSearchParams({ name: myName(), team: carId }); if (code) q.set('room', code);
-  const m = { ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
+  const q = new URLSearchParams({ name: myName(), team: carId }); if (code) q.set('room', code); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
+  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, ai: [], ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
   m.ws = mpSocket(m, q);
 }
 // A connection to the room. The first one makes or joins it. If it drops (a moment without internet is enough), the
@@ -856,7 +858,7 @@ function mpSocket(m, q) {
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t === 'hello') m.ws = ws; if (ws === m.ws || d.t === 'bye') mpGot(m, d); };
   ws.onclose = () => {
     if (m.left) return;
-    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; return; } // never got in
+    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (m.fail) m.fail(); return; } // never got in
     if (ws === m.ws) { if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
     else if (m.back) { if (m.why) mpEnd(m, m.why); else setTimeout(() => mpRetry(m), 1000); } // a try that failed: the room said no for good, or try again
   };
@@ -880,7 +882,11 @@ function mpGot(m, d) {
   }
   if (d.t === 'hello' || d.t === 'room') {
     const own = d.host === m.id && performance.now() - (m.setAt || 0) < 1500; // the host's own presses stand until the server has caught up: on a slow line its answers trail the keys
-    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, lobby: d.state === 'lobby' });
+    if (d.t === 'room' && m.room && !!d.open === m.open && !own) { // who came and who went, for the chat
+      const was = new Map([...m.players, ...m.ai].map(p => [p.id, p.name])), now = new Map([...d.players, ...(d.ai || [])].map(p => [p.id, p.name]));
+      for (const [id, n] of was) if (!now.has(id)) mpLine(m, { sys: n + ' left' }); for (const [id, n] of now) if (!was.has(id)) mpLine(m, { sys: n + ' joined' });
+    }
+    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, open: own ? m.open : !!d.open, ai: Array.isArray(d.ai) ? d.ai : [], lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
     mpLinks(m); drawLobby(); if (d.t === 'hello' && !d.back) { show('multi'); mpFocus(); }
     if (d.t === 'hello' && d.back) { // back after a dropped connection: catch up with what the room did meanwhile, and say again what it may have missed
@@ -892,6 +898,7 @@ function mpGot(m, d) {
     }
   } else if (d.t === 'start') mpStart(d);
   else if (d.t === 'sig') mpSignal(m, d.from, d.d);
+  else if (d.t === 'chat') mpSaid(m, d);
   else if (d.t === 'bots') { if (d.id === m.driver) mpBots(m, d.l); }
   else if (d.t === 'pose') { const r = m.remotes.get(d.id); if (r) mpHeard(m, r, d.p); }
   else if (d.t === 'finish') { m.finish.set(d.id, d.time); if (state === 'results') drawResults(); }
@@ -916,7 +923,7 @@ function mpRetire() {
   show('drive'); last = performance.now();
 }
 function mpClear() { if (!mp) return; for (const r of mp.remotes.values()) { r.view.root.visible = true; r.view.root.removeFromParent(); r.dot.remove(); } mp.remotes.clear(); }
-function mpGone(msg) { mpAway(false); mpClear(); dropRivals(); mp = null; race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); }
+function mpGone(msg) { mpAway(false); mpClear(); dropRivals(); mp = null; race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); mpPoll(); }
 function mpLeave() { const m = mp; if (!m) return; m.left = true; if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'leave' })); m.ws.close(); mpEnd(m, ''); } // 'leave': the room frees the seat at once
 addEventListener('pagehide', () => { if (mp && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'leave' })); });
 function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; mpClear(); dropRivals(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
@@ -927,8 +934,8 @@ $('mpInvite').onclick = async () => {
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Browser GP', text: 'Race me in Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
   try { await navigator.clipboard.writeText(url); say('Link copied. Send it to your friends.'); } catch { say(url); }
 };
-const mpFocus = () => (!mp ? $('mpCreate') : mp.host === mp.id ? $('mpStart') : $('mpTeam')).focus(); // where the keyboard starts: Make a room, or in a room Start race (the host) or Your team (a guest)
-function openMulti() { drawLobby(); show('multi'); mpFocus(); }
+const mpFocus = () => (!mp ? $('mpQuickGo') : mp.host === mp.id ? $('mpStart') : $('mpTeam')).focus(); // where the keyboard starts: Make a room, or in a room Start race (the host) or Your team (a guest)
+function openMulti() { drawLobby(); show('multi'); mpFocus(); mpPoll(); }
 // the room's circuit strip: the host presses a card to choose; everyone sees the chosen one marked. Built once, so a
 // room message does not take the keyboard off the card it is on.
 function mpStrip(host) {
@@ -936,16 +943,77 @@ function mpStrip(host) {
   if (h.children.length !== circuits.length) circuitCards(h, mp.circuit, null, c => { if (mp && mp.lobby) mpSet({ circuit: c.id }); });
   [...h.children].forEach((b, i) => { const on = circuits[i].id === mp.circuit; if (on && !b.classList.contains('sel')) requestAnimationFrame(() => b.scrollIntoView({ block: 'nearest', inline: 'nearest' })); b.classList.toggle('sel', on); b.disabled = !host || !mp.lobby; }); // a newly chosen circuit is brought into view for everyone in the room
 }
+// Before a room: Quick race and the list of open rooms. The list is asked for every few seconds while this screen is up.
+let mpRows = [], mpRowsDrawn = '';
+const circuitOf = id => circuits.find(x => x.id === id) || everyCircuit.find(x => x.id === id) || null;
+const quickCircuit = () => { const c = dailyCircuit(); return c ? c.id : 'monza'; }; // a room that Quick race opens runs today's track
+const seatDots = (seats, n = MP_SEATS) => Array.from({ length: n }, (_, i) => { const t = seats[i] && teamOf(seats[i]); return t ? `<i style="background:${t.colour};border-color:${t.colour}"></i>` : '<i></i>'; }).join('');
+const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
+const waiting = () => mpRows.filter(r => r.state === 'lobby' && r.players < MP_SEATS);
+async function mpPoll() { if (state !== 'multi' || mp) return; try { const r = await account.rooms(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } if (state === 'multi' && !mp) drawFind(); }
+setInterval(mpPoll, 4000);
+function drawFind() {
+  const best = waiting()[0], id = best ? best.circuit : quickCircuit(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id]);
+  if (key === mpRowsDrawn) return; mpRowsDrawn = key;
+  $('mpQuickName').textContent = name; $('mpQuickName').classList.toggle('long', name.length > 9);
+  $('mpQuickSub').textContent = best ? `${lapsText(best.laps)} · ${best.seats.length} drivers on the grid` : `${lapsText(3)} · ${DAILY && daily.circuit === id ? "today's track" : 'a new room'}`;
+  $('mpQuickDots').innerHTML = best ? seatDots(best.seats) : '';
+  const qp = $('mpQuickMap').firstElementChild; if (qp.dataset.c !== id) { qp.dataset.c = id; mapInto(qp, id, 150, 110, 8); }
+  const at = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.mpR') : null, atCode = at ? at.dataset.code : '', wait = mpRows.filter(r => r.state === 'lobby').length, race = mpRows.length - wait;
+  $('mpListN').innerHTML = mpRows.length ? `<b>${wait} waiting</b>${race ? ' · ' + race + ' racing' : ''}` : '';
+  const h = $('mpRooms'); h.innerHTML = '';
+  if (!mpRows.length) { h.innerHTML = '<p>No room is waiting right now. Press Race now and yours opens here for others to join.</p>'; return; }
+  for (const r of mpRows) {
+    const rc = circuitOf(r.circuit), busy = r.state !== 'lobby', full = r.players >= MP_SEATS, b = document.createElement('button'); b.className = 'mpR'; b.dataset.code = r.code; b.disabled = busy || full;
+    b.innerHTML = `<svg viewBox="0 0 64 44" aria-hidden="true"><path data-c="${r.circuit}"/></svg><span class="what"><b></b><span></span></span><span class="seats"><span class="dots">${seatDots(r.seats)}</span><em>${busy ? 'Racing now' : full ? 'Full' : r.seats.length + ' of ' + MP_SEATS + ' · waiting'}</em></span><span class="j">${busy ? 'After this race' : full ? 'Full' : 'Join'}</span>`;
+    b.querySelector('.what b').textContent = rc ? rc.name || rc.id : r.circuit; b.querySelector('.what span').textContent = `${lapsText(r.laps)} · host ${r.host}`;
+    mapInto(b.querySelector('path'), r.circuit, 64, 44, 4); b.onclick = () => mpConnect(r.code, 'list'); h.append(b);
+  }
+  if (atCode) { const b = h.querySelector(`.mpR[data-code="${atCode}"]:not([disabled])`); (b || $('mpQuickGo')).focus(); }
+}
+// Quick race: the fullest open room that is waiting; if it has just filled or started, the next one; with none, a new open room
+async function mpQuickRace() {
+  if (mp) return; $('mpMsg').textContent = 'Finding a race';
+  try { const r = await account.rooms(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ }
+  const codes = waiting().map(r => r.code), go = () => { if (mp) return; const code = codes.shift(); if (code) mpConnect(code, 'quick', { fail: go }); else mpConnect('', 'quick', { open: true, circuit: quickCircuit() }); };
+  go();
+}
+// The chat. A line is a player's ready-made message (its number), a typed message (private rooms only), or a note of
+// who came and went. Everything is put on the page as text, never as markup.
+function mpLine(m, line) { m.chat.push(line); if (m.chat.length > 40) m.chat.shift(); if (mp === m) drawChat(); }
+function mpSaid(m, d) {
+  const p = m.players.find(q => q.id === d.id); if (!p || m.muted.has(d.id)) return;
+  const text = Number.isInteger(d.q) ? QUICK[d.q] : typeof d.text === 'string' ? d.text.slice(0, 120) : ''; if (text) mpLine(m, { id: p.id, name: p.name, colour: teamOf(p.team).colour, text });
+}
+function drawChat() {
+  const m = mp, h = $('mpLog'); if (!m) return; h.innerHTML = '';
+  for (const l of m.chat.slice(-9)) {
+    const el = document.createElement('p');
+    if (l.sys) { el.className = 'sys'; el.textContent = l.sys; if (l.undo) { const u = document.createElement('u'); u.textContent = ' Undo'; u.style.cursor = 'pointer'; u.onclick = () => { m.muted.delete(l.undo); l.sys = l.sys.replace(/ is muted.*/, ' is back'); l.undo = 0; drawChat(); }; el.append(u); } }
+    else { const b = document.createElement('b'); b.textContent = l.name; b.style.color = l.colour; if (l.id !== m.id) { b.title = 'Mute ' + l.name; b.onclick = () => { m.muted.add(l.id); mpLine(m, { sys: l.name + ' is muted.', undo: l.id }); }; } else b.style.cursor = 'default'; el.append(b, document.createTextNode(l.text)); }
+    h.append(el);
+  }
+}
+QUICK.forEach((text, q) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => { if (mp && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'chat', q })); }; $('mpTaps').append(b); });
+$('mpSay').onsubmit = e => { e.preventDefault(); const i = $('mpText'), text = i.value.trim(); if (!text || !mp || mp.open || mp.ws.readyState !== 1) return; mp.ws.send(JSON.stringify({ t: 'chat', text })); i.value = ''; };
 function drawLobby() {
   const nm = $('mpName'); if (document.activeElement !== nm) nm.value = cleanName(settings.get('name', '')); nm.placeholder = account.me ? account.me.handle : 'Player'; // not while it is being typed in
-  $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); $('mpTop').classList.toggle('hidden', !mp); if (!mp) return;
-  const host = mp.host === mp.id, c = circuits.find(x => x.id === mp.circuit);
-  $('mpRoom').textContent = mp.room;
-  $('mpPlayers').innerHTML = mp.players.map(p => { const t = teamOf(p.team); return `<div><u style="background:${t.colour}"></u>${p.name}${p.id === mp.id ? ' <em>You</em>' : ''}${p.id === mp.host ? ' <em>Host</em>' : ''}<span>${t.name}</span><b class="ping" data-ping="${p.id}"></b></div>`; }).join('') + '<div class="open"><u></u>Open seat</div>'.repeat(Math.max(0, MP_SEATS - mp.players.length)); mpNet();
+  $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); $('mpTop').classList.toggle('hidden', !mp); if (!mp) { mpRowsDrawn = ''; return void drawFind(); }
+  const host = mp.host === mp.id, c = circuitOf(mp.circuit), hostName = (mp.players.find(p => p.id === mp.host) || {}).name || 'the host';
+  $('mpRoom').textContent = mp.room; $('mpTitle').textContent = c ? c.name || c.id : mp.circuit;
+  $('mpMeta').innerHTML = lapsText(mp.laps) + ' · ' + (mp.open ? '<i>Open to everyone</i>' : 'Invite only');
+  // the drivers: the players, then an open room's AI cars, shown the same way
+  const seat = (p, tags, ping) => { const t = teamOf(p.team); return `<div><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${p.name}${tags}</b><span>${ping}</span></p></div>`; };
+  const ai = mp.open ? mp.ai : [], taken = mp.players.length + ai.length;
+  $('mpPlayers').innerHTML = mp.players.map(p => seat(p, (p.id === mp.id ? '<em>You</em>' : '') + (p.id === mp.host ? '<em>Host</em>' : ''), `<i class="ping" data-ping="${p.id}"></i>`)).join('')
+    + ai.map(a => seat(a, '', `<i class="ping" data-air="${a.ping}"></i>`)).join('') + '<div class="open">Open seat</div>'.repeat(Math.max(0, MP_SEATS - taken)); mpNet();
+  $('mpCount').textContent = taken + ' of ' + MP_SEATS;
   $('mpCircuitV').textContent = 'Circuit · ' + (c ? c.fullName || c.name : mp.circuit) + (host ? '' : ' · the host chooses');
-  $('mpLapsV').textContent = lapsText(mp.laps); $('mpTeamV').textContent = teamName(carId); $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None';
-  $('mpLaps').disabled = $('mpBots').disabled = $('mpStart').disabled = !host || !mp.lobby; $('mpStart').classList.toggle('hidden', !host); mpStrip(host);
-  $('mpNote').textContent = !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : host ? (mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.') : 'Waiting for the host to start the race.';
+  $('mpLapsV').textContent = lapsText(mp.laps); $('mpTeamV').textContent = teamName(carId); $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None'; $('mpOpenV').textContent = mp.open ? 'Open to everyone' : 'Invite only';
+  $('mpBots').classList.toggle('hidden', mp.open); // an open room fills its own grid
+  $('mpLaps').disabled = $('mpBots').disabled = $('mpOpen').disabled = $('mpStart').disabled = !host || !mp.lobby; $('mpStart').classList.toggle('hidden', !host); mpStrip(host);
+  $('mpNote').textContent = !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.';
+  $('mpSay').classList.toggle('hidden', mp.open); $('mpChatNote').textContent = mp.open ? 'Typing is on in private rooms.' : ''; drawChat();
 }
 // The name the others see in a room: what the player typed on the Multiplayer screen, else the handle, else "Player".
 // Letters, digits, spaces and underscores, 16 at most (the room server holds every name to the same rule). It is kept in
@@ -957,12 +1025,15 @@ let nameT = 0;
 $('mpName').oninput = e => { settings.set('name', cleanName(e.target.value)); clearTimeout(nameT); nameT = setTimeout(() => { if (mp && mp.lobby && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'name', name: myName() })); }, 300); };
 $('mpName').onblur = e => { e.target.value = cleanName(settings.get('name', '')); };
 $('mpCreate').onclick = () => mpConnect('');
+$('mpPublic').onclick = () => mpConnect('', 'code', { open: true });
+$('mpQuickGo').onclick = () => mpQuickRace();
 $('mpJoin').onclick = () => { const code = $('mpCode').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('mpMsg').textContent = 'A room code is four letters.'; return; } mpConnect(code); };
 // Race length: a press steps through the usual lengths, minus and plus set any number of laps from 1 to LAP_MAX
 // The host changes the room: shown at once, then sent. Each press builds on the last press, not on the server's last answer.
-function mpSet(o) { if (mp.host !== mp.id) return; Object.assign(mp, o); mp.setAt = performance.now(); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: mp.bots })); drawLobby(); }
+function mpSet(o) { if (mp.host !== mp.id) return; Object.assign(mp, o); mp.setAt = performance.now(); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: mp.bots, open: mp.open })); drawLobby(); }
 $('mpLaps').onclick = e => { const st = e.target.closest('[data-step]'); mpSet({ laps: st ? clamp(mp.laps + +st.dataset.step, 1, LAP_MAX) : next(MP_LAPS, mp.laps) }); };
 $('mpBots').onclick = () => mpSet({ bots: next(MP_BOTS, mp.bots) });
+$('mpOpen').onclick = () => mpSet({ open: !mp.open, bots: 0 });
 $('mpTeam').onclick = () => openTeam('multi');
 $('mpStart').onclick = () => mp.ws.send(JSON.stringify({ t: 'start' }));
 $('mpLeave').onclick = () => mpLeave();
@@ -972,12 +1043,13 @@ async function mpStart(d) {
   if (busy) { if (clock() + m.offset < d.at + 20000) setTimeout(() => { if (mp === m) mpStart(d); }, 100); return; } // a car still loading in Team Select: start as soon as it is in
   if (state === 'team') show('multi');
   Object.assign(m, { racing: true, lobby: false, startAt: d.at, laps: d.laps, circuit: d.circuit, driver: d.driver || 0, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)), over: false, endAt: 0, dnf: null }); m.finish.clear(); auto = false;
-  const c = circuits.find(x => x.id === d.circuit) || S.c;
+  const c = circuitOf(d.circuit) || S.c;
   // AI cars: numbers above 100 on the grid. The browser of the player named as "driver" (the host) runs them, on the full
   // physics, and tells the others where they are, as it does for its own car. Their teams are worked out the same way in
-  // every browser: the teams in order, leaving out the driver's own.
+  // every browser: the teams in order, leaving out the driver's own. An open room names its AI cars and gives them teams (d.ai).
   const botIds = d.grid.filter(id => id > 100).sort((a, b) => a - b), mine = m.driver === m.id && botIds.length > 0;
-  const driverTeam = (m.players.find(p => p.id === m.driver) || {}).team, botTeams = TEAMS.filter(t => t !== driverTeam).slice(0, botIds.length);
+  const driverTeam = (m.players.find(p => p.id === m.driver) || {}).team, spare = TEAMS.filter(t => t !== driverTeam), cast = new Map((Array.isArray(d.ai) ? d.ai : []).map(a => [a.id, a]));
+  const botTeams = botIds.map((id, k) => { const a = cast.get(id); return a && TEAMS.includes(a.team) && a.team !== driverTeam ? a.team : spare[k % spare.length]; }), botName = id => (cast.get(id) || {}).name || '';
   busy = true; loader.open(c.name || c.id, `Multiplayer race · ${d.laps} ${d.laps === 1 ? 'lap' : 'laps'}`);
   try {
     await wait(60); dropRivals(); mpClear(); if (c !== S.c) await openSession(c);
@@ -985,18 +1057,19 @@ async function mpStart(d) {
     $('miniRivals').innerHTML = '';
     if (mine) {
       const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, botTeams), Promise.all(botTeams.map(getCar))]);
-      dressRivals(rv, views); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
+      dressRivals(rv, views); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.name = botName(r.bot); r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
+      rv.human = cast.size > 0; // named like players: they drive like players too (rivals.js)
       rv.key = 'room'; rv.laps = d.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)];
     }
     const others = m.players.filter(p => p.id !== m.id).map(p => ({ id: p.id, name: p.name, team: p.team }));
-    if (!mine) botIds.forEach((id, k) => others.push({ id, team: botTeams[k], bot: true }));
+    if (!mine) botIds.forEach((id, k) => others.push({ id, name: botName(id), team: botTeams[k], bot: true }));
     for (const p of others) {
       // an AI car's model is the one kept for that team, unless this player is driving that team's car, which is then loaded again
       const view = p.bot && p.team !== carId ? await getCar(p.team) : await loadCar(p.team), g = gridSlot(S.T, Math.max(0, d.grid.indexOf(p.id))), i = Math.round(g.s / S.T.ds) % S.T.N, car = Object.create(S.car);
       Object.assign(car, { x: S.T.x[i] + S.T.nx[i] * g.d, z: S.T.z[i] + S.T.nz[i] * g.d, y: S.T.y[i] + (S.car.y - S.T.y[S.car.idx] || 0), h: S.T.th[i], roll: 0, pitch: 0, vx: 0, delta: 0, ay: 0, ax: 0, idx: -1, s: g.s, d: g.d, wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0] });
       const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'), team = teamOf(p.team); dot.setAttribute('r', 3.6); dot.setAttribute('fill', team.colour); $('miniRivals').append(dot);
       S.world.scene.add(view.root); view.update(car, S.T, 0);
-      m.remotes.set(p.id, { id: p.id, name: p.bot ? '' : p.name, team, view, car, dot, bot: !!p.bot, via: p.bot ? m.driver : p.id, last: null, af: 0, vy: 0, ex: 0, ey: 0, ez: 0, eh: 0, solid: null, s: g.s, crossings: 0 });
+      m.remotes.set(p.id, { id: p.id, name: p.name || '', team, view, car, dot, bot: !!p.bot, via: p.bot ? m.driver : p.id, last: null, af: 0, vy: 0, ex: 0, ey: 0, ez: 0, eh: 0, solid: null, s: g.s, crossings: 0 });
     }
     toGrid(); await loader.settle();
   } finally { busy = false; loader.close(); }
@@ -1092,7 +1165,7 @@ function nameTags() {
   };
   camera.updateMatrixWorld();
   if (opts.tags && mp && mp.racing) for (const r of mp.remotes.values()) if (!r.out && r.view.root.visible) want(r.view.root, r.name || r.team.driver || r.team.name, r.team.colour);
-  if (opts.tags && S.rivals) for (const r of S.rivals.list) want(r.view.root, r.team.driver || r.team.name, r.team.colour);
+  if (opts.tags && S.rivals) for (const r of S.rivals.list) want(r.view.root, r.name || r.team.driver || r.team.name, r.team.colour);
   tagList.sort((a, b) => a.far - b.far); // nearest first: a tag that would lie over a nearer car's tag is left out, so a pack far ahead is not a pile of names
   for (let i = 0; i < tagList.length; i++) {
     const t = tagList[i]; let clear = true; for (let k = 0; k < i && clear; k++) { const o = tagList[k]; if (o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 22) clear = false; }

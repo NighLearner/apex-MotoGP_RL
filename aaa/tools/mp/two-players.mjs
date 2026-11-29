@@ -28,14 +28,15 @@ async function open(port, tag, extra = '') { // extra: more of the address, e.g.
 }
 // A makes a room; B arrives by A's invite link, as a friend would
 const A = await open(9631, 'a');
-await A.ev(`document.getElementById('mpCreate').click(); 1`); await A.until(`__apx.mp && __apx.mp.room`, 20, 'a room');
+await A.ev(`document.getElementById('${process.env.OPEN === '1' ? 'mpPublic' : 'mpCreate'}').click(); 1`); await A.until(`__apx.mp && __apx.mp.room`, 20, 'a room');
 const code = await A.ev(`__apx.mp.room`);
 await A.ev(`document.getElementById('mpInvite').click(); 1`); await sleep(400);
 const invite = await A.ev(`(async () => { try { return await navigator.clipboard.readText(); } catch { return document.getElementById('mpInviteMsg').textContent; } })()`);
 const B = await open(9632, 'b', '&room=' + code);
 await A.until(`__apx.mp.players.length === 2`, 20, 'the second player'); await sleep(2500); // the clock messages
 // BOTS=3, 5 or 10: the host adds AI cars (its browser drives them; the other browser is told where they are)
-const BOTS = +(process.env.BOTS || 0); for (let k = 0; k < [0, 3, 5, 10].indexOf(BOTS); k++) { await A.ev(`document.getElementById('mpBots').click(); 1`); await sleep(500); }
+// OPEN=1: a public room instead: it fills its own grid, here with four AI cars shown as players (server/open.mjs)
+const BOTS = process.env.OPEN === '1' ? 4 : +(process.env.BOTS || 0); if (process.env.OPEN !== '1') for (let k = 0; k < [0, 3, 5, 10].indexOf(BOTS); k++) { await A.ev(`document.getElementById('mpBots').click(); 1`); await sleep(500); }
 await A.ev(`document.getElementById('mpStart').click(); 1`);
 await Promise.all([A.until(`__apx.state === 'drive'`, 60, 'the lights'), B.until(`__apx.state === 'drive'`, 60, 'the lights')]);
 // every drawn frame: this Mac's clock, own car (x, z, heading, forward speed, bumps so far, distance round the lap, across the road), the other car as drawn
@@ -58,7 +59,7 @@ if (BOTS) {
   const [a, b] = await both(P => P.ev(`(() => { const l = window.__bl; window.__bl = null; return l; })()`)), err = []; let top = 0;
   for (const r of b) { if (r[0] < a[0][0] || r[0] > a[a.length - 1][0]) continue; const o = at(a, r[0]); for (let k = 0; k < BOTS; k++) { err.push(Math.hypot(r[1 + 3 * k] - o[1 + 3 * k], r[2 + 3 * k] - o[2 + 3 * k])); top = Math.max(top, o[3 + 3 * k]); } }
   err.sort((x, y) => x - y); const q = p => +err[Math.min(err.length - 1, Math.floor(err.length * p))].toFixed(2);
-  res.aiCars = { asked: BOTS, onHost: await A.ev(`__apx.S.rivals ? __apx.S.rivals.list.length : 0`), onOther: await B.ev(`[...__apx.mp.remotes.values()].filter(r => r.bot).length`), towerOther: await B.ev(`document.getElementById('posT').textContent`), topSpeed: +top.toFixed(0), drawnErrorMetres: { middle: q(0.5), p95: q(0.95), worst: q(0.999) }, aiBumpsOnHost: await A.ev(`__apx.S.rivals.list.reduce((n, r) => n + (r.car.bumped || 0), 0)`) };
+  res.aiCars = { namesOnHost: await A.ev(`__apx.S.rivals ? __apx.S.rivals.list.map(r => r.name) : []`), namesOnOther: await B.ev(`[...__apx.mp.remotes.values()].filter(r => r.bot).sort((a, b) => a.id - b.id).map(r => r.name)`), tagsOnOther: await B.ev(`document.getElementById('tags').textContent`), asked: BOTS, onHost: await A.ev(`__apx.S.rivals ? __apx.S.rivals.list.length : 0`), onOther: await B.ev(`[...__apx.mp.remotes.values()].filter(r => r.bot).length`), towerOther: await B.ev(`document.getElementById('posT').textContent`), topSpeed: +top.toFixed(0), drawnErrorMetres: { middle: q(0.5), p95: q(0.95), worst: q(0.999) }, aiBumpsOnHost: await A.ev(`__apx.S.rivals.list.reduce((n, r) => n + (r.car.bumped || 0), 0)`) };
 }
 // 1. A is parked on the straight, B drives into its back
 await A.ev(`__apx.S.tc.place(420, 0, 0, 0); 1`); await B.ev(`__apx.S.tc.place(330, 0, 0, 0); 1`); await sleep(1200); await both(take);

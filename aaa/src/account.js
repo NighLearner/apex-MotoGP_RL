@@ -37,6 +37,8 @@ export const account = {
   board(circuit) { const a = this.me; return call('board?circuit=' + encodeURIComponent(circuit) + (a ? '&handle=' + encodeURIComponent(a.handle) : '')); },
   // how many laps each circuit's board holds and its fastest: { boards: { monza: { of, best } } }
   boards: () => call('boards'),
+  // the open multiplayer rooms (server/open.mjs): { rooms: [{ code, circuit, laps, state, host, players, seats: [team], of }] }
+  rooms: () => call('rooms'),
   // today's track (server/daily.mjs): { day, circuit, ends, now, laps, of }, and me and ahead for a player with a handle
   daily() { const a = this.me; return call('daily' + (a ? '?handle=' + encodeURIComponent(a.handle) : '')); },
   // a clean lap on today's track; { place, of, best }, or null with no handle, when the day has turned, or when the server cannot be reached

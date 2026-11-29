@@ -1,5 +1,6 @@
 // Runs a race of test drivers on the real physics and reports how the traffic behaves.
 //   node race-check.mjs [circuit] [rivals] [laps]        (default: monza 10 3)
+//   HUMAN=1: the rivals drive like people (an open multiplayer room's AI cars: rivals.js); LEVEL=0.9: their level
 // One more car, the "player", starts last and is driven by the same driver at a middling pace.
 import fs from 'node:fs';
 import { buildTrack, fitRunoff } from '../../src/track.js';
@@ -14,7 +15,7 @@ const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.j
 const run = id === 'monaco' ? 1.8 : 11, T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), run), line = raceLine(T);
 const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
 const rivals = await makeRivals(T, 11, line, Array.from({ length: n }, (_, k) => 'car' + (k + 1)), xml);
-const me = await loadTorcs(T, 11, xml), g = gridSlot(T, n); me.place(g.s, g.d); rivals.grid(rivals.list.map((_, k) => k));
+const me = await loadTorcs(T, 11, xml), g = gridSlot(T, n); me.place(g.s, g.d); rivals.human = process.env.HUMAN === '1'; if (process.env.LEVEL) rivals.level = +process.env.LEVEL; rivals.grid(rivals.list.map((_, k) => k));
 const everyone = [...rivals.list.map(r => r.tc), me]; let touches = 0;
 let at10 = null; const meInp = {}; const spun = new Set(); let meCross = 0, t = 0, late = 0, own = 0, overlap = 0, worstPair = 0, off = 0, hits = 0, nan = false;
 const cars = () => [...rivals.list.map(r => r.car), me.car], laps = rivals.list.map(() => []), lastX = rivals.list.map(() => 0);

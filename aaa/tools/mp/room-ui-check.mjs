@@ -29,14 +29,14 @@ await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, devi
 
 await load();
 check('before a room: the name field, Make a room and Join with a code, and nothing of the room', await seen('mpName') && await seen('mpCreate') && await seen('mpCode') && await seen('mpJoin') && !(await seen('mpTop')) && !(await seen('mpPlayers')), 0);
-check('the keyboard starts on Make a room', await ev(`document.activeElement.id`) === 'mpCreate', await ev(`document.activeElement.id`));
+check('the keyboard starts on Race now', await ev(`document.activeElement.id`) === 'mpQuickGo', await ev(`document.activeElement.id`));
 await click('#mpJoin'); check('Join with no code says what a code is', /four letters/.test(await text('mpMsg') || ''), await text('mpMsg'));
 await click('#mpCreate'); await until(`document.getElementById('mpRoom').textContent.length === 4 && document.getElementById('mpPlayers').children.length === 8`, 15, 'the room');
 const code = await text('mpRoom');
 check('as host: eight seats, one taken and seven open', await ev(`document.querySelectorAll('#mpPlayers > div:not(.open)').length === 1 && document.querySelectorAll('#mpPlayers > .open').length === 7`), 0);
 check('the keyboard starts on Start race', await ev(`document.activeElement.id`) === 'mpStart', await ev(`document.activeElement.id`));
 const friend = await player(code, 'Friend', 'mclaren'); await until(`document.querySelectorAll('#mpPlayers > div:not(.open)').length === 2`, 8, 'the second player');
-check('a friend who joins takes a seat, with name and team', /Friend/.test(await text('mpPlayers') || '') && /McLaren/.test(await text('mpPlayers') || ''), await text('mpPlayers'));
+check('a friend who joins takes a seat, with name and team', /Friend/.test(await text('mpPlayers') || '') && await ev(`!!document.querySelector('#mpPlayers img[alt=McLaren]')`), await text('mpPlayers'));
 check('race length starts at 3 laps', await text('mpLapsV') === '3 laps', await text('mpLapsV'));
 await click('#mpLaps [data-step="1"]'); await until(`document.getElementById('mpLapsV').textContent === '4 laps'`, 5, '4 laps'); for (let i = 0; i < 25 && !(friend.room && friend.room.laps === 4); i++) await sleep(200); // the host sees its own press at once; the friend hears from the server
 check('plus makes it 4 laps, a length the presets do not have, and the friend is told', friend.room && friend.room.laps === 4, friend.room && friend.room.laps);
@@ -62,7 +62,7 @@ check('Leave room goes back to the two ways in', await seen('mpCreate') && !(awa
 // as a guest of a scripted host
 const host = await player('', 'Kenji', 'mclaren'); for (let k = 0; k < 40 && !host.room; k++) await sleep(100);
 await ev(`document.getElementById('mpCode').value = '${host.room.room}'; 1`); await click('#mpJoin'); await until(`document.getElementById('mpIn').offsetParent !== null && document.getElementById('mpPlayers').children.length === 8`, 15, 'the room as a guest');
-check('as a guest: Start race is not offered and the note says to wait for the host', !(await seen('mpStart')) && /Waiting for the host/.test(await text('mpNote') || ''), await text('mpNote'));
+check('as a guest: Start race is not offered and the note says to wait for the host', !(await seen('mpStart')) && /Waiting for \w+ to start the race/.test(await text('mpNote') || ''), await text('mpNote'));
 check('race length, AI cars and the circuit cards are locked; Your team and Leave room are not', await ev(`document.getElementById('mpLaps').disabled && document.getElementById('mpBots').disabled && [...document.querySelectorAll('#mpCircuits button')].every(b => b.disabled) && !document.getElementById('mpTeam').disabled && !document.getElementById('mpLeave').disabled`), 0);
 check('the keyboard starts on Your team', await ev(`document.activeElement.id`) === 'mpTeam', await ev(`document.activeElement.id`));
 host.ws.send(JSON.stringify({ t: 'setup', circuit: 'spa', laps: 27 })); await until(`document.getElementById('mpLapsV').textContent === '27 laps'`, 5, '27 laps');
