@@ -78,6 +78,12 @@ export async function admin(req, env, url) {
     const q = url.searchParams, time = +q.get('time'); if (!(time > 20 && time < 1200)) return json({ error: 'Bad time' }, 400);
     return json(await env.BOARD.get(env.BOARD.idFromName('board')).setLap(q.get('circuit') || '', (q.get('handle') || '').toLowerCase(), time));
   }
+  if (api === 'seed' && req.method === 'POST') { // made-up drivers' laps for the boards (tools/board/seed.mjs): { rows: [{ circuit, handle, team, time, at }] }, up to 1000 a call
+    let b; try { b = await req.json(); } catch { return json({ error: 'That request could not be read' }, 400); }
+    if (!b || !Array.isArray(b.rows) || b.rows.length > 1000) return json({ error: 'Up to 1000 rows a call' }, 400);
+    return json(await env.BOARD.get(env.BOARD.idFromName('board')).seedLaps(b.rows));
+  }
+  if (api === 'unseed' && req.method === 'POST') return json(await env.BOARD.get(env.BOARD.idFromName('board')).unseed()); // take every made-up lap out again
   if (api === 'summary') {
     // since=all is everything; otherwise at most 8 days back. tz = the viewer's minutes ahead of UTC, for the hour and day columns.
     const p = url.searchParams.get('since');

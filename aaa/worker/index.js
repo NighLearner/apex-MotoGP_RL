@@ -32,6 +32,7 @@ export class Board extends DurableObject {
     try { this.sql.exec('ALTER TABLE users ADD COLUMN record TEXT'); } catch { /* the column is there already */ }
     this.sql.exec('CREATE TABLE IF NOT EXISTS laps (circuit TEXT NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (circuit, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS laps_time ON laps (circuit, time)');
+    try { this.sql.exec('ALTER TABLE laps ADD COLUMN seed INTEGER'); } catch { /* the column is there already */ } // 1 = a made-up driver's lap (seedLaps)
     // today's track (server/daily.mjs): a driver's best lap of each day
     this.sql.exec('CREATE TABLE IF NOT EXISTS daily (day INTEGER NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (day, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS daily_time ON daily (day, time)');
@@ -43,11 +44,26 @@ export class Board extends DurableObject {
   async key(u) { const key = newKey(), keys = [...u.keys, await hash(key)].slice(-MAX_KEYS); this.sql.exec('UPDATE users SET keys = ? WHERE id = ?', JSON.stringify(keys), u.id); return key; }
   // for the admin page: how many handles and leaderboard laps there are
   counts() {
-    return { ...this.sql.exec('SELECT COUNT(*) handles, COUNT(google) google FROM users').one(), laps: this.sql.exec('SELECT COUNT(*) n FROM laps').one().n,
-      circuits: this.sql.exec('SELECT circuit k, COUNT(*) n, MIN(time) best FROM laps GROUP BY circuit ORDER BY n DESC').toArray() };
+    // real players' laps only; made_up = the laps of made-up drivers (seedLaps), counted apart so the admin page never takes them for players
+    return { ...this.sql.exec('SELECT COUNT(*) handles, COUNT(google) google FROM users').one(), laps: this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed IS NULL').one().n, made_up: this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed = 1').one().n,
+      circuits: this.sql.exec('SELECT circuit k, COUNT(*) n, MIN(time) best FROM laps WHERE seed IS NULL GROUP BY circuit ORDER BY n DESC').toArray() };
   }
   // the owner's correction of one lap by hand (only the admin page's key reaches this: worker/stats.js)
   setLap(circuit, id, time) { this.sql.exec('UPDATE laps SET time = ? WHERE circuit = ? AND id = ?', time, circuit, id); return { laps: this.sql.exec('SELECT circuit, handle, time FROM laps WHERE circuit = ? AND id = ?', circuit, id).toArray() }; }
+  // Made-up drivers that fill out the boards (tools/board/seed.mjs; only the admin page's key reaches these: worker/stats.js).
+  // rows = [{ circuit, handle, team, time, at }]. A made-up lap never replaces a lap that is there and never takes a real
+  // player's handle, and every one is marked (seed = 1), so unseed() takes them all out again. Today's track is not touched.
+  seedLaps(rows) {
+    const n = () => this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed = 1').one().n, before = n();
+    for (const r of rows) {
+      const handle = String(r.handle || ''), id = handle.toLowerCase(), c = String(r.circuit || ''), team = String(r.team || ''), time = Math.round(+r.time * 1000) / 1000;
+      if (!HANDLE.test(handle) || !SLUG.test(c) || (team && !SLUG.test(team)) || !(time > 20 && time < 3600) || isNaN(Date.parse(r.at)) || this.user(id)) continue;
+      this.sql.exec('INSERT OR IGNORE INTO laps (circuit, id, handle, team, time, at, seed) VALUES (?, ?, ?, ?, ?, ?, 1)', c, id, handle, team, time, new Date(r.at).toISOString());
+    }
+    return { added: n() - before, made_up: n() };
+  }
+  unseed() { const n = this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed = 1').one().n; this.sql.exec('DELETE FROM laps WHERE seed = 1'); return { removed: n }; }
+  madeUp(id) { return this.sql.exec('SELECT 1 FROM laps WHERE id = ? AND seed = 1 LIMIT 1', id).toArray().length > 0; } // is that handle a made-up driver's?
   tooMany(ip) { const now = Date.now(), list = (this.recent.get(ip) || []).filter(t => now - t < 60000); list.push(now); this.recent.set(ip, list); if (this.recent.size > 5000) this.recent.clear(); return list.length > WRITES_A_MINUTE; }
 
   async fetch(req) {
@@ -100,7 +116,7 @@ export class Board extends DurableObject {
         if (mine) return json(200, { handle: mine.handle, key: await this.key(mine), linked: true });
         if (!want) return json(200, { needHandle: true });
         if (!HANDLE.test(want)) return json(400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
-        if (had) return json(409, { error: 'That handle is taken.' });
+        if (had || this.madeUp(want.toLowerCase())) return json(409, { error: 'That handle is taken.' });
         const key = newKey(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, NULL, ?, ?)', want.toLowerCase(), want, JSON.stringify([await hash(key)]), gid, now);
         return json(200, { handle: want, key, linked: true });
       }
@@ -108,7 +124,7 @@ export class Board extends DurableObject {
       if (!HANDLE.test(name)) return json(400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
       const u = this.user(id);
       if (path === '/claim') {
-        if (u) return json(409, { error: 'That handle is taken.' });
+        if (u || this.madeUp(id)) return json(409, { error: 'That handle is taken.' });
         const key = newKey(), c = newCode(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, ?, NULL, ?)', id, name, JSON.stringify([await hash(key)]), await hash(c), now);
         return json(200, { handle: name, key, code: c });
       }
