@@ -205,7 +205,20 @@
 
 <section id="s-settings" class="screen panel" data-back="menu">
   <h2>Settings</h2>
-  <nav id="settingsTiles" class="tiles two"></nav>
+  <div id="setRow">
+    <nav id="settingsTiles" class="tiles two"></nav>
+    <aside id="levelInfo" aria-label="What each driving level does">
+      <h4>What each level does</h4>
+      <table>
+        <tr><th></th><th data-l="beginner">Beginner</th><th data-l="standard">Standard</th><th data-l="pro">Pro</th></tr>
+        <tr><td>Brakes for you</td><td data-l="beginner">Early</td><td data-l="standard">Late</td><td data-l="pro" class="n">–</td></tr>
+        <tr><td>Steadier steering</td><td data-l="beginner" class="y">✓</td><td data-l="standard" class="y">✓</td><td data-l="pro" class="n">–</td></tr>
+        <tr><td>Forgiving grass</td><td data-l="beginner" class="y">✓</td><td data-l="standard" class="n">–</td><td data-l="pro" class="n">–</td></tr>
+        <tr><td>Back on the road</td><td data-l="beginner" class="y">✓</td><td data-l="standard" class="n">–</td><td data-l="pro" class="n">–</td></tr>
+      </table>
+      <p>Beginner keeps you on the road. Standard brakes for you only at the last moment. Pro is all yours.</p>
+    </aside>
+  </div>
   <h3 class="sub">Keyboard</h3>
   <dl class="keys">
     <dt>W or ↑</dt><dd>Throttle</dd><dt>S or ↓</dt><dd>Brake, and reverse when stopped</dd><dt>A D or ← →</dt><dd>Steer</dd>

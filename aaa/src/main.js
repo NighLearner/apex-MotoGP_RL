@@ -373,7 +373,9 @@ $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccou
 // One choice sets all the driving help, as the official game's Driving Proficiency does. brake: the car brakes for corners
 // (pace: how early, lower = earlier); steer: the steering is steadied; grass: grass is easy to drive over; reset: a car
 // that is stuck or lost off the road is put back by itself.
-const DRIVE = { beginner: ['Beginner', { brake: true, pace: 0.82, steer: 1, grass: true, reset: true }], standard: ['Standard', { brake: true, pace: 0.9, steer: 1, grass: false, reset: false }], pro: ['Pro', { brake: false, pace: 0.9, steer: 0, grass: false, reset: false }] };
+// pace: how early the braking help brakes. 0.82 slows the car well before every corner; 1 brakes only where a clean lap
+// itself brakes, so it costs a driver who brakes properly nothing (measured: tools/circuits/level-feel.mjs).
+const DRIVE = { beginner: ['Beginner', { brake: true, pace: 0.82, steer: 1, grass: true, reset: true }], standard: ['Standard', { brake: true, pace: 1, steer: 1, grass: false, reset: false }], pro: ['Pro', { brake: false, pace: 0.9, steer: 0, grass: false, reset: false }] };
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1] }; // an AI level's name, and its share of the rivals' full pace
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
@@ -494,7 +496,7 @@ const TILES = {
   rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); if (S.rivals) S.rivals.level = AI_LEVELS[opts.level][1]; } }, // takes effect at once, also in the middle of a race
   laps: { name: 'Race length', value: () => lapsText(opts.laps), help: 'How long a race against opponents lasts. Enter: 3, 5 or 10 laps. Minus and plus: any number, one lap at a time.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); }, step: d => { opts.laps = clamp(opts.laps + d, 1, LAP_MAX); settings.set('laps', opts.laps); } },
-  drive: { name: 'Driving level', value: () => DRIVE[opts.drive][0], help: 'Beginner: the car brakes for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: braking and steering help, real grass. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
+  drive: { name: 'Driving level', value: () => DRIVE[opts.drive][0], help: 'Beginner: the car brakes early for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: steadied steering, and the car brakes for you only at the last moment. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
   more: { name: 'More settings', value: () => 'Steering feel, contact, ghost, names', help: 'Keyboard and stick sensitivity, contact between cars, ghost car, names over cars.', go: () => show('more') },
   line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
   tags: { name: 'Names over cars', value: () => opts.tags ? 'On' : 'Off', help: 'Each other car\'s driver and distance on a small tag over it, and an arrow for a car close behind or beside you.', go: () => flip('tags') },
@@ -515,6 +517,7 @@ function drawTiles(holder, ids) {
 // write every tile's current value (and the Start tile's line) again
 const optText = () => {
   for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
+  $('levelInfo').dataset.level = opts.drive; // Settings: the level in use is the marked column
   $('startSub').textContent = opts.rivals ? `Race · ${lapsText(opts.laps)} · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['drive', 'team', 'rivals', 'level', 'laps']);

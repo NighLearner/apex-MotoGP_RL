@@ -32,7 +32,7 @@ check('the keyboard list is six lines', await ev(`document.querySelectorAll('#s-
 await shot('settings-new');
 await ev(`document.querySelector('#settingsTiles [data-tile=more]').click(); 1`); await sleep(300);
 const M = await tiles('moreTiles');
-check('More settings holds the four lesser ones', await ev(`__apx.state === 'more'`) && (M || []).length === 4 && /Keyboard steering/.test(M[0]) && /Stick steering/.test(M[1]) && /Contact/.test(M[2]) && /Ghost/.test(M[3]), M);
+check('More settings holds the six lesser ones', await ev(`__apx.state === 'more'`) && (M || []).length === 6 && /Keyboard steering/.test(M[0]) && /Stick steering/.test(M[1]) && /Contact/.test(M[2]) && /Ghost/.test(M[3]) && /Names over cars/.test(M[4]) && /Controller on screen/.test(M[5]), M);
 await shot('more-settings');
 await ev(`__apx.press('Escape'); 1`); await sleep(200);
 check('Esc goes back from More settings to Settings', await ev(`__apx.state === 'settings'`), await ev('__apx.state'));
@@ -59,8 +59,11 @@ check('the note goes away after two seconds', await ev(`getComputedStyle(documen
 await ev(`__apx.press('Escape'); 1`); await sleep(200); await ev(`document.querySelector('[data-pause=settings]').click(); 1`); await sleep(200);
 await ev(`document.querySelector('#settingsTiles [data-tile=drive]').click(); 1`);
 check('one press moves the level to Standard', (await tiles('settingsTiles'))[0] === 'Driving level: Standard', await tiles('settingsTiles'));
+const panel = await ev(`(() => { const p = document.getElementById('levelInfo'), r = p.getBoundingClientRect(), t = document.getElementById('settingsTiles').getBoundingClientRect(), on = [...p.querySelectorAll('th')].filter(h => getComputedStyle(h).backgroundColor !== 'rgba(0, 0, 0, 0)').map(h => h.textContent); return { seen: p.offsetParent !== null, right: r.right, left: r.left, tilesRight: t.right, w: innerWidth, on, level: p.dataset.level, rows: p.querySelectorAll('tr').length }; })()`);
+check('beside the tiles a panel says what each level does, inside the window, with Standard marked', panel && panel.seen && panel.left >= panel.tilesRight && panel.right <= panel.w && panel.rows === 5 && panel.level === 'standard' && JSON.stringify(panel.on) === '["Standard"]', panel); await shot('settings-levels');
 await ev(`document.querySelector('#settingsTiles [data-tile=drive]').click(); 1`);
 check('another to Pro', (await tiles('settingsTiles'))[0] === 'Driving level: Pro', await tiles('settingsTiles'));
+check('the panel marks Pro', await ev(`document.getElementById('levelInfo').dataset.level`) === 'pro', 0);
 await ev(`__apx.press('Escape'); 1`); await sleep(200); await ev(`document.querySelector('[data-pause=resume]').click(); 1`); await sleep(200);
 const o2 = await off(); await ev('__apx.frames(480); 1');
 check('at Pro a car left on the grass for 8 s is not moved', await ev(`__apx.car.grassWheels === 4`) && o2.wheels === 4, await ev(`({ d: __apx.car.d, wheels: __apx.car.grassWheels })`));

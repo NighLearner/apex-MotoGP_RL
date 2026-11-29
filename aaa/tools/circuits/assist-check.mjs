@@ -15,7 +15,7 @@ for (const id of ids) {
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
   const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
   // the three driving levels of the game (DRIVE in main.js): braking help, how early it brakes, steadied steering, easy grass
-  for (const [name, brake, steer, pace, grass, hands] of [['Pro (no help)', false, 0, 0.9, false, true], ['Standard', true, 1, 0.9, false, true], ['Beginner', true, 1, 0.82, true, true]]) {
+  for (const [name, brake, steer, pace, grass, hands] of [['Pro (no help)', false, 0, 0.9, false, true], ['Standard', true, 1, 1, false, true], ['Beginner', true, 1, 0.82, true, true]]) {
     const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}; tc.easyGrass(grass); tc.place(T.len - 26, 0);
     let t = 0, laps = [], lapStart = -1, off = 0, hits = 0, stuck = 0, still = 0, back = 0;
     for (let n = 0; n < 300 / tc.H; n++) {
