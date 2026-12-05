@@ -37,6 +37,73 @@ const crowd = canvasTex => canvasTex(1024, 256, (x, w, h) => {
     x.fillStyle = skin[Math.floor(rnd(n + 0.9) * skin.length)]; x.beginPath(); x.arc(px, py - rh * 0.3, cw * 0.22, 0, 7); x.fill();
   }
 });
+// The newer look's crowd: two rows of people seen from the front, each a pair of shoulders, a head and hair or a cap,
+// on a clear background, to stand upright on each step of a grandstand. 46 seats across (23 m), 1.35 m high.
+const PEOPLE_W = 23, PEOPLE_H = 1.35;
+const people = canvasTex => canvasTex(2048, 256, (x, w, h) => {
+  x.clearRect(0, 0, w, h);
+  const shirts = ['#eeeeea', '#eeeeea', '#eeeeea', '#d9dbde', '#c9ccd1', '#1d2a4a', '#1d2a4a', '#17181c', '#17181c', '#c8202b', '#c8202b', '#c8202b', '#2a52b0', '#e8731c', '#e9bd27', '#2f7d4a', '#58a9d6', '#6e1d22', '#8a8f96'];
+  const skins = ['#e2bd9b', '#d4a37c', '#b98157', '#8a5a3c', '#efd2b8', '#c99673'], hairs = ['#1c1714', '#2b2019', '#4a3524', '#8b6b43', '#c9c4bc', '#15161a'], caps = ['#c8202b', '#f1f1ee', '#17181c', '#1d2a4a', '#e8731c'];
+  const cols = 46, cw = w / cols, RH = h / 2, sy = RH / PEOPLE_H, sx = cw / 0.5, pick = (a, r) => a[Math.floor(r * a.length)]; let n = 0;
+  for (let row = 0; row < 2; row++) {
+    const base = (row + 1) * RH;
+    x.fillStyle = '#16181c'; x.fillRect(0, base - 0.3 * sy, w, 0.3 * sy);                       // legs and the shadow between rows
+    for (let c = 0; c < cols; c++) {
+      const r = k => rnd(++n * 1.37 + k), cx = (c + 0.5) * cw + (r(1) - 0.5) * 3, tall = r(2) < 0.05 ? 0.4 : 0, sh = base - (0.56 + tall + (r(3) - 0.5) * 0.06) * sy, hw = (0.2 + r(4) * 0.03) * sx;
+      if (r(5) < 0.09) { x.fillStyle = '#27375a'; x.fillRect(cx - 0.2 * sx, base - 0.46 * sy, 0.4 * sx, 0.46 * sy); continue; } // an empty seat
+      x.fillStyle = pick(shirts, r(6));
+      x.beginPath(); x.moveTo(cx - hw, base); x.lineTo(cx - hw, sh + 7); x.quadraticCurveTo(cx - hw, sh, cx - hw * 0.55, sh); x.lineTo(cx + hw * 0.55, sh); x.quadraticCurveTo(cx + hw, sh, cx + hw, sh + 7); x.lineTo(cx + hw, base); x.closePath(); x.fill();
+      const hy = sh - 0.13 * sy, rx = 0.1 * sx, ry = 0.115 * sy;
+      x.fillStyle = pick(skins, r(7)); x.fillRect(cx - rx * 0.4, hy, rx * 0.8, 0.14 * sy); x.beginPath(); x.ellipse(cx, hy, rx, ry, 0, 0, 7); x.fill();
+      x.fillStyle = r(8) < 0.38 ? pick(caps, r(9)) : pick(hairs, r(9)); x.beginPath(); x.ellipse(cx, hy - ry * 0.12, rx * 1.04, ry * 0.95, 0, Math.PI, 2 * Math.PI); x.fill();
+    }
+    // darker towards the seats, where the row in front shades them (only where something is drawn)
+    x.globalCompositeOperation = 'source-atop'; const g = x.createLinearGradient(0, base - 0.75 * sy, 0, base); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.45)'); x.fillStyle = g; x.fillRect(0, base - RH, w, RH); x.globalCompositeOperation = 'source-over';
+  }
+});
+// Four-cornered pieces gathered into one shape; each is given its corners in order round it and the way it faces
+function quads() {
+  const pos = [], nor = [], uv = [], col = [];
+  return {
+    add(c, n, uvs, color) {
+      const [a, b, d] = c, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+      const facing = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] > 0; // corners must run anticlockwise as seen from the side it faces
+      for (const k of facing ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { pos.push(...c[k]); nor.push(...n); if (uvs) uv.push(...uvs[k]); if (color) col.push(...color); }
+    },
+    geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); if (uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g; }
+  };
+}
+// A grandstand of the newer look, in its own frame (x along the road, z away from it, the front edge at z = 0): real
+// steps, a row of people standing up from each step with stairways between the blocks of seats, a banner along the
+// front, and a roof on columns and beams.
+function newStand(L, D, H, M, seed, out) {
+  const ROWS = 16, tw = D / ROWS, rh = H / ROWS, y0 = 1.3, x0 = -L / 2 + 0.3, x1 = L / 2 - 0.3, steps = quads(), ppl = quads(), ban = quads();
+  const nSec = Math.max(2, Math.round(L / 11.5)), AISLE = 1.3, LEAN = 0.5, ws = (x1 - x0 - (nSec - 1) * AISLE) / nSec;
+  for (let r = 0; r < ROWS; r++) {
+    const y = y0 + (r + 1) * rh, za = r * tw, zb = (r + 1) * tw;
+    steps.add([[x0, y - rh, za], [x1, y - rh, za], [x1, y, za], [x0, y, za]], [0, 0, -1], null, [0.33, 0.34, 0.36]);   // riser
+    steps.add([[x0, y, za], [x1, y, za], [x1, y, zb], [x0, y, zb]], [0, 1, 0], null, [0.15, 0.17, 0.22]);            // tread: the seats, dark between the people
+    for (let q = 0; q < nSec; q++) {
+      const a = x0 + q * (ws + AISLE), b = a + ws, u = rnd(seed + r * 7.3 + q * 3.1), v = rnd(seed + r * 2.9 + q) < 0.5 ? 0 : 0.5, zc = za + tw * 0.55;
+      // each row leans back a little, so the crowd still shows as people when seen from above
+      ppl.add([[a, y, zc - 0.12], [b, y, zc - 0.12], [b, y + PEOPLE_H * 0.9, zc + LEAN], [a, y + PEOPLE_H * 0.9, zc + LEAN]], [0, 0.6, -0.8], [[u, v], [u + ws / PEOPLE_W, v], [u + ws / PEOPLE_W, v + 0.5], [u, v + 0.5]]);
+      if (q) steps.add([[a - AISLE, y + 0.012, za], [a, y + 0.012, za], [a, y + 0.012, zb], [a - AISLE, y + 0.012, zb]], [0, 1, 0], null, [0.6, 0.6, 0.58]); // the stairway between two blocks of seats
+    }
+  }
+  ban.add([[x0, 0.22, -0.04], [x1, 0.22, -0.04], [x1, 1.2, -0.04], [x0, 1.2, -0.04]], [0, 0, -1], [[0, 0], [(x1 - x0) / 14, 0], [(x1 - x0) / 14, 1], [0, 1]]);
+  out.steps.push(steps.geo().applyMatrix4(M)); out.people.push(ppl.geo().applyMatrix4(M)); out.banners.push(ban.geo().applyMatrix4(M));
+  // the roof: a slab that slopes down a little towards the track, a deep beam along its front edge, columns at the back and a beam from each out under the slab
+  const tilt = -0.09, ry = H + 5.4, rz = D * 0.56, rd = D * 1.0;
+  out.roofs.push(new THREE.BoxGeometry(L + 2, 0.3, rd).rotateX(tilt).translate(0, ry, rz).applyMatrix4(M));
+  out.dark.push(new THREE.BoxGeometry(L + 2.1, 0.75, 0.3).translate(0, ry - 0.2 + Math.sin(tilt) * rd / 2, rz - Math.cos(tilt) * rd / 2).applyMatrix4(M));
+  const nCol = Math.max(3, Math.round(L / 9) + 1);
+  for (let k = 0; k < nCol; k++) {
+    const px = -L / 2 + 0.6 + k * (L - 1.2) / (nCol - 1);
+    out.dark.push(new THREE.BoxGeometry(0.45, ry + 0.4 - y0, 0.45).translate(px, (ry + 0.4 + y0) / 2, D + 0.3).applyMatrix4(M)); // from the ground behind the seats up to the roof
+    out.dark.push(new THREE.BoxGeometry(0.28, 0.55, rd * 0.94).rotateX(tilt).translate(px, ry - 0.42, rz).applyMatrix4(M));
+  }
+  out.dark.push(new THREE.BoxGeometry(L, 1.1, 0.12).translate(0, y0 + H + 1.1 + 0.55, D + 0.5).applyMatrix4(M)); // a low wall behind the top row
+}
 // Trees are photographs of real scanned trees (tools/trees), two views of each a quarter turn apart, stood up as two
 // crossed cards. One sheet holds them all, so every tree in the world shares one material.
 const SHEET = 4; // pictures across and down the sheet
@@ -102,7 +169,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
   }
 
   // grandstands: along the start straight on both sides, and here and there round the lap where there is room
-  const stands = [], body = [], seats = [], roofs = [];
+  const stands = [], body = [], seats = [], roofs = [], LOOK = !!T.side, fresh = { steps: [], people: [], banners: [], roofs, dark: [] }; // T.side: the newer look is asked for (track.js planSides)
   {
     const E = new THREE.Euler(), M = new THREE.Matrix4(), startN = Math.round(260 / T.ds), gapN = Math.round(52 / T.ds);
     for (let j = 0; j < N; j += gapN) for (const s of [1, -1]) {
@@ -116,6 +183,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
       const side = new THREE.Shape(); side.moveTo(0, -8); side.lineTo(0, 1.3); side.lineTo(D, H + 1.3); side.lineTo(D + 0.6, H + 1.3); side.lineTo(D + 0.6, -8); side.closePath();
       // the shape is drawn in (z, y) and pushed out along x; turned so its length runs along the road
       body.push(new THREE.ExtrudeGeometry(side, { depth: L, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(L / 2, 0, 0).applyMatrix4(M));
+      if (LOOK) { newStand(L, D, H, M, j * 0.37 + s, fresh); stands.push({ x: x + T.nx[j] * s * D / 2, z: z + T.nz[j] * s * D / 2, r: L / 2 + 5, j, s, L }); continue; }
       const rake = Math.atan2(H, D), len = Math.hypot(H, D), face = new THREE.PlaneGeometry(L - 0.6, len - 0.5, 1, 1), uv = face.attributes.uv;
       for (let v = 0; v < uv.count; v++) uv.setX(v, uv.getX(v) * L / 46); // the same size of person on every stand
       seats.push(face.rotateX(-(Math.PI / 2 - rake)).rotateY(Math.PI).translate(0, 1.3 + H / 2 + 0.05, D / 2).applyMatrix4(M));
@@ -124,7 +192,13 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
       stands.push({ x: x + T.nx[j] * s * D / 2, z: z + T.nz[j] * s * D / 2, r: L / 2 + 5, j, s, L });
     }
     const add = (list, mat, cast) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g)), mat); m.castShadow = cast; m.receiveShadow = true; m.name = 'stand'; scene.add(m); };
-    add(body, new THREE.MeshStandardMaterial({ color: 0x6f747a, roughness: 0.9 }), true);
+    add(body, new THREE.MeshStandardMaterial({ color: LOOK ? 0x565b62 : 0x6f747a, roughness: 0.9 }), true);
+    if (LOOK) {
+      add(fresh.steps, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), true);
+      add(fresh.people, new THREE.MeshStandardMaterial({ map: people(canvasTex), alphaTest: 0.4, roughness: 1, side: THREE.DoubleSide }), false);
+      add(fresh.dark, new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.7, metalness: 0.3 }), true);
+      add(fresh.banners, new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide, map: canvasTex(1024, 72, (x, w, h) => { x.fillStyle = '#141a2e'; x.fillRect(0, 0, w, h); x.fillStyle = '#c8202b'; x.fillRect(0, h - 9, w, 9); x.fillStyle = '#f4f3ef'; x.font = 'italic 800 44px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BROWSER GP', w / 4, h / 2 - 3); x.fillText((T.name || 'GRAND PRIX').toUpperCase(), 3 * w / 4, h / 2 - 3, w / 2 - 40); }) }), false);
+    }
     add(seats, new THREE.MeshStandardMaterial({ map: crowd(canvasTex), roughness: 0.95 }), false);
     add(roofs, new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.7 }), true);
   }
