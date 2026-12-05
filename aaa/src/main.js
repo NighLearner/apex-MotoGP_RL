@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { HARBOR, buildTrack, fitRunoff, gridSlot, locate } from './track.js';
+import { HARBOR, buildTrack, fitRunoff, gridSlot, locate, planSides } from './track.js';
 import { CAR } from './car.js';
 import { buildWorld, WORLD_FILES } from './world.js';
 import { loadCar, carRenderer } from './carview.js';
@@ -26,7 +26,7 @@ import { stat, presence, device } from './stats.js';
 import { QUICK } from '../server/open.mjs';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms));
+const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
 
 // ── renderer and picture finishing ──
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' });
@@ -159,7 +159,8 @@ async function circuitDef(c) {
 let S = null, view = null, ghostView = null, busy = false;
 async function openSession(c) {
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
-  const line = raceLine(T), [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
+  const line = raceLine(T); if (LOOK2) planSides(T, line, !Q.has('oldgrip')); // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
+  const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
@@ -1755,7 +1756,7 @@ window.__apx = { get S() { return S; }, get view() { return view; }, get camera(
     let big = null, bigN = 0;
     S.world.scene.traverse(m => {
       if (!m.isMesh || /^(body|wheel_|steering_wheel|driver|helmet|ground-shade)/.test(m.name) || m === S.lineView?.mesh) return;
-      if (['wall', 'barrier', 'grass', 'kerb', 'road', 'bridge deck'].includes(m.name)) strips.push(m);
+      if (['wall', 'barrier', 'grass', 'runoff', 'gravel', 'kerb', 'road', 'bridge deck'].includes(m.name)) strips.push(m);
       all.push(m); const n = m.geometry.attributes.position.count; if (!m.name && n > bigN) { bigN = n; big = m; }
     });
     const solid = strips.filter(m => m.name === 'wall' || m.name === 'barrier' || m.name === 'bridge deck'); // the strips that stand up

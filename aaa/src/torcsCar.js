@@ -33,13 +33,13 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     car.rpm = 4000 + clamp((en.rads - en.tickover) / (en.revsLimiter - en.tickover), 0, 1) * 8500; // the rev bar and engine sound expect 4000 to 12500
     const sk = e.priv.skid;
     car.slipF = 0.8 + 2 * Math.max(sk[0], sk[1]); car.slipR = 0.8 + 2 * Math.max(sk[2], sk[3]);
-    let grass = 0, kerb = 0;
+    let grass = 0, kerb = 0, dirt = 0;
     for (let i = 0; i < 4; i++) {
       const w = g.wheel[i], name = w.trkPos.seg ? w.trkPos.seg.name : 'road';
-      if (name === 'grass') grass++; else if (name === 'kerb') kerb++;
+      if (name === 'grass' || name === 'gravel') { grass++; dirt++; } else if (name === 'runoff') grass++; else if (name === 'kerb') kerb++; // a paved run-off is off the road too, but it is not dirt
       car.wrot[i] += w.spinVel * DT; car.wsteer[i] = w.steer; car.wz[i] = w.relPos.z - z0[i];
     }
-    car.grassWheels = grass; car.off = grass >= 3; car.kerb = kerb > 0 && Math.abs(car.vx) > 5 ? 1 : 0;
+    car.grassWheels = grass; car.off = dirt >= 3; car.kerb = kerb > 0 && Math.abs(car.vx) > 5 ? 1 : 0;
     car.wheelRot = car.wrot[2];
     car.hit = Math.max(0, car.hit - DT * 3);
     // a barrier takes away half of the speed into it each step it is touched (rebound 0.5), so twice the change is the speed of the hit

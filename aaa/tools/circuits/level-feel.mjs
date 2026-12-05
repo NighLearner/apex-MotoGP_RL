@@ -10,7 +10,7 @@
 // 0.9 the Standard level's, 1.0 would brake only where the ideal lap itself brakes); and steadied steering alone.
 //   node tools/circuits/level-feel.mjs [id ...]        (default: monza suzuka)
 import fs from 'node:fs';
-import { buildTrack, fitRunoff } from '../../src/track.js';
+import { buildTrack, fitRunoff, planSides } from '../../src/track.js';
 import { loadTorcs } from '../../src/torcsCar.js';
 import { raceLine } from '../../src/raceline.js';
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
@@ -19,7 +19,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = t => Math.floor(t 
 const HELPS = [['no help (Pro)', false, 0, 0.9, false], ['Beginner now: brakes at 0.82', true, 1, 0.82, true], ['Standard now: brakes at 0.90', true, 1, 0.9, false], ['brakes at 0.86, easy grass', true, 1, 0.86, true], ['brakes at 1.00, steadied', true, 1, 1.0, false], ['steadied steering only', false, 1, 0.9, false]];
 for (const id of ids) {
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
+  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), id === 'monaco' ? 1.8 : 11), line = raceLine(T); if (process.env.LOOK2) planSides(T, line); // LOOK2=1: with the newer look's paved run-off and gravel beside the road
   console.log(id);
   for (const [name, brake, steer, pace, grass] of HELPS) {
     const out = [];

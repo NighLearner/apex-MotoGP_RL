@@ -6,6 +6,10 @@ import { TR_STR, TR_LFT, TR_RGT, TR_LPOS_MAIN, TR_LPOS_TRACK, TR_SIDE_LFT, TR_SI
 // Surface values of TORCS's e-track-3, as its track module loads them (tools/torcs-ref/js/surfaces-dump.mjs prints them).
 const surf = (kFriction, kRollRes, kRoughness, kRoughWaveLen) => ({ kFriction, kRollRes, kRoughness, kRoughWaveLen, kDammage: 10, kRebound: 0.5 });
 const ROAD = surf(1.1, 0.02, 0.00025, Math.PI), KERB = surf(1.0, 0.02, 0.01, 2 * Math.PI), GRASS = surf(0.4, 0.04, 0.005, 4 * Math.PI), GRASS_EASY = surf(0.9, 0.07, 0.002, 4 * Math.PI), BARRIER = surf(0.0, 0.001, 0.015, Math.PI / 2);
+// For the newer look's run-off (track.js planSides). A paved run-off grips as the road does. Gravel is TORCS's own 'gravel'
+// (data/tracks/surfaces.xml: friction 0.6, rolling resistance 0.15, roughness 0.03 at a 0.1 m wavelength), loaded the way
+// its track module loads a surface: half the roughness, and 2 pi over the wavelength.
+const PAVED = surf(1.1, 0.02, 0.00025, Math.PI), GRAVEL = surf(0.6, 0.15, 0.015, 2 * Math.PI / 0.1), GRAVEL_EASY = surf(0.9, 0.15, 0.004, 2 * Math.PI / 0.1);
 export const KERB_W = 1.3, KERB_H = 0.05; // e-track-3's kerbs are 5 cm high; 1.3 m is the width of the kerbs drawn in world.js
 const FAR = 1e4;
 
@@ -21,11 +25,15 @@ export function makeGround(T, runoff) {
   const band = (name, surface) => ({ name, type: TR_STR, surface, width: 0, side: [null, null] });
   const road = band('road', ROAD), segKerbL = band('kerb', KERB), segKerbR = band('kerb', KERB), grassL = band('grass', GRASS), grassR = band('grass', GRASS);
   road.width = 2 * W; segKerbL.width = segKerbR.width = KERB_W; grassL.width = grassR.width = FAR;
+  // beyond the grass strip on each side, where the plan of the newer look puts a paved run-off or gravel (and its grip is asked for)
+  const SD = T.side && T.side.grip ? T.side : null, outL = [null, band('runoff', PAVED), band('gravel', GRAVEL)], outR = [null, band('runoff', PAVED), band('gravel', GRAVEL)];
+  for (const b of [outL[1], outL[2], outR[1], outR[2]]) b.width = FAR;
+  const outer = (side, kind) => side[kind];
   const barL = { normal: { x: 0, y: 0 }, surface: BARRIER }, barR = { normal: { x: 0, y: 0 }, surface: BARRIER };
   const main = { name: 'main', type: TR_STR, surface: ROAD, width: 2 * W, radius: 0, angle: [0, 0, 0, 0, 0, 0, 0], side: [null, null], barrier: [null, null] };
   main.barrier[TR_SIDE_LFT] = barL; main.barrier[TR_SIDE_RGT] = barR;
 
-  const L = {}; let hint = -1, lastKL = 0, lastKR = 0;
+  const L = {}; let hint = -1, lastKL = 0, lastKR = 0, lastI = 0;
   function find(X, Y) {
     locate(T, Y, X, hint, L); hint = L.idx;
     let along = L.s - L.idx * T.ds; if (along > T.len / 2) along -= T.len; else if (along < -T.len / 2) along += T.len;
@@ -34,6 +42,13 @@ export function makeGround(T, runoff) {
   // which strip a sideways position is on, and that strip's right and left edges
   function strip(d, i, out) {
     const kl = kerbL(i) ? KERB_W : 0, kr = kerbR(i) ? KERB_W : 0;
+    if (SD) {
+      const eL = SD.kindL[i] ? W + Math.max(kl, SD.gL[i]) : FAR, eR = SD.kindR[i] ? W + Math.max(kr, SD.gR[i]) : FAR; // where each side's run-off begins
+      if (d > eL) { out.seg = outer(outL, SD.kindL[i]); out.lo = eL; out.hi = FAR; return out; }
+      if (d < -eR) { out.seg = outer(outR, SD.kindR[i]); out.lo = -FAR; out.hi = -eR; return out; }
+      if (d > W + kl) { out.seg = grassL; out.lo = W + kl; out.hi = eL; return out; }
+      if (d < -W - kr) { out.seg = grassR; out.lo = -eR; out.hi = -W - kr; return out; }
+    }
     if (d > W + kl) { out.seg = grassL; out.lo = W + kl; out.hi = FAR; }
     else if (d > W) { out.seg = segKerbL; out.lo = W; out.hi = W + kl; }
     else if (d >= -W) { out.seg = road; out.lo = -W; out.hi = W; }
@@ -55,7 +70,7 @@ export function makeGround(T, runoff) {
       barR.normal.x = T.nz[i]; barR.normal.y = T.nx[i]; barL.normal.x = -T.nz[i]; barL.normal.y = -T.nx[i]; // each points back towards the track
       p.seg = main; p.toStart = l.along; p.toRight = d + wallR(i); p.toLeft = wallL(i) - d;
     } else {
-      strip(d, i, B); lastKL = kerbL(i); lastKR = kerbR(i);
+      strip(d, i, B); lastKL = kerbL(i); lastKR = kerbR(i); lastI = i;
       p.seg = B.seg; p.toStart = l.s; p.toRight = d - B.lo; p.toLeft = B.hi - d;
     }
   }
@@ -70,7 +85,7 @@ export function makeGround(T, runoff) {
     // The official game's "Surface Type: Simplified": grass that is easy to drive over. It grips nearly as the road does
     // and drags more, so a car that runs wide is slowed and can be steered back, where real grass (a third of the road's
     // grip) sends it on. For this car only; the road itself is never changed.
-    easyGrass(on) { grassL.surface = grassR.surface = on ? GRASS_EASY : GRASS; },
+    easyGrass(on) { grassL.surface = grassR.surface = on ? GRASS_EASY : GRASS; outL[2].surface = outR[2].surface = on ? GRAVEL_EASY : GRAVEL; },
     wallL, wallR,
     RtTrackGlobal2Local: global2Local,
     RtTrackGlobal2LocalD: global2Local,
@@ -80,6 +95,13 @@ export function makeGround(T, runoff) {
     RtTrackSideTgAngleL: p => T.th[p._i],
     RtTrackGetSideNeighbourSeg(mainSeg, cur, side) {
       const left = side === TR_SIDE_LFT;
+      if (SD && (SD.kindL[lastI] || SD.kindR[lastI])) { // the strips in order from the right-hand barrier to the left-hand one, as they lie at the last place asked about
+        const i = lastI, kl = lastKL ? KERB_W : 0, kr = lastKR ? KERB_W : 0, row = [];
+        if (SD.kindR[i]) row.push(outer(outR, SD.kindR[i])); if (!SD.kindR[i] || SD.gR[i] > kr + 1e-3) row.push(grassR); if (kr) row.push(segKerbR);
+        row.push(road);
+        if (kl) row.push(segKerbL); if (!SD.kindL[i] || SD.gL[i] > kl + 1e-3) row.push(grassL); if (SD.kindL[i]) row.push(outer(outL, SD.kindL[i]));
+        const at = row.indexOf(cur); return at < 0 ? null : row[at + (left ? 1 : -1)] || null;
+      }
       if (cur === road) return left ? (lastKL ? segKerbL : grassL) : (lastKR ? segKerbR : grassR);
       if (cur === segKerbL) return left ? grassL : road;
       if (cur === segKerbR) return left ? road : grassR;

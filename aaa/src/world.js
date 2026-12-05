@@ -33,6 +33,10 @@ export function noise(x, y) {
 const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1, y * 2.1) * 0.3 + noise(x * 4.3, y * 4.3) * 0.15;
 const GR = [0.5, 1.02, 0.34]; // pushes the dry grass scan towards green
 const grassTint = (x, z) => 0.72 + 0.5 * fbm(x * 0.012, z * 0.012);
+// The newer look (only where the track carries a plan of its sides, track.js planSides): grass that is dry and pale, as
+// beside a real circuit in summer, in patches of straw and of green.
+const GR2 = [1.15, 2.15, 4.6], STRAW = [1.75, 2.3, 6.2];
+const grass2 = (x, z) => { const k = 0.8 + 0.4 * fbm(x * 0.012, z * 0.012), t = THREE.MathUtils.smoothstep(fbm(x * 0.045 + 9, z * 0.045), 0.38, 0.62); return [k * (GR2[0] + (STRAW[0] - GR2[0]) * t), k * (GR2[1] + (STRAW[1] - GR2[1]) * t), k * (GR2[2] + (STRAW[2] - GR2[2]) * t)]; };
 
 // A strip that follows the track. profile = [{ d: metres to the left of the centre line, h: height above the road }, ...] from left to right.
 function ribbon(T, profile, { on = () => true, uTile = 1, vTile = 1, color, worldUV = 0 } = {}) {
@@ -82,6 +86,18 @@ function canvasTex(w, h, draw, srgb = true) {
   return t;
 }
 
+// Gravel for a run-off trap: small pale stones, drawn here (no file to download). The bumps are the grass scan's.
+function gravelMaterial(aniso) {
+  const map = canvasTex(256, 256, (x, w, h) => {
+    const im = x.createImageData(w, h), d = im.data; let s = 7;
+    const r = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    for (let i = 0; i < w * h; i++) { const v = 0.72 + 0.5 * r(), warm = 0.94 + 0.12 * r(), dark = r() < 0.06 ? 0.55 : 1; d[i * 4] = 196 * v * dark; d[i * 4 + 1] = 180 * v * dark * warm; d[i * 4 + 2] = 138 * v * dark * warm * warm; d[i * 4 + 3] = 255; }
+    x.putImageData(im, 0, 0);
+  });
+  map.anisotropy = Math.min(8, aniso);
+  return new THREE.MeshStandardMaterial({ map, normalMap: tex('sparse_grass_nor.webp', 1, 1, false, Math.min(8, aniso)), roughness: 1, metalness: 0, vertexColors: true });
+}
+
 // Find the sun in the sky picture so the light and shadows come from where the sky says.
 function findSun(hdr) {
   const { data, width: w, height: h } = hdr.image, half = data instanceof Uint16Array, f = v => half ? THREE.DataUtils.fromHalfFloat(v) : v;
@@ -118,7 +134,8 @@ export async function buildWorld(renderer, T, line) {
   const corner = i => Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % T.N]) > 0.0035 || Math.abs(T.k[(i + T.N - 12) % T.N]) > 0.0035;
 
   // the road's surface: asphalt, rubber, tyre marks and seams (road.js)
-  paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm });
+  const LOOK = T.side || null; // the plan of the road's sides, where the newer look is asked for
+  paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm, look: !!LOOK });
 
   // painted edge lines
   const paint = new THREE.MeshStandardMaterial({ color: 0xe9e9e4, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -136,7 +153,7 @@ export async function buildWorld(renderer, T, line) {
   let groundAt = () => -1e9;
   // grass beside the track, then open ground with gentle hills
   const grassMat = pbr('sparse_grass', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }); // the road keeps the sharpest filtering; grass does not need it
-  const gcol = (j, c, x, z) => { const k = grassTint(x, z); return [k * GR[0], k * GR[1], k * GR[2]]; };
+  const gcol = LOOK ? (j, c, x, z) => grass2(x, z) : (j, c, x, z) => { const k = grassTint(x, z); return [k * GR[0], k * GR[1], k * GR[2]]; };
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.93, metalness: 0 });
   for (const s of [1, -1]) {
     // grass out to the barrier and a step beyond it; narrower where the barrier is close
@@ -147,6 +164,24 @@ export async function buildWorld(renderer, T, line) {
     const top = j => W + run(s, j) + Math.min(0.5, 0.2 + run(s, j) * 0.1), wall = [{ d: j => s * top(j), h: -0.03 }, { d: j => s * (top(j) + 0.25), h: 0, hOf: j => run(s, j) < 0.3 ? -0.3 : T.bridge[j] ? -1.0 : -45 }]; // on a bridge the wall is only the deck's edge
     if (s > 0) wall.reverse();
     strip(scene, T, wall, { uTile: 6, vTile: 6 }, wallMat, { receiveShadow: true, castShadow: true, name: 'wall' });
+    if (LOOK) {
+      // The grass is a strip along the road's edge, and beyond it lies what the plan says: more grass, a paved run-off or gravel.
+      const g = s > 0 ? LOOK.gL : LOOK.gR, kind = s > 0 ? LOOK.kindL : LOOK.kindR, paint = s > 0 ? LOOK.paintL : LOOK.paintR;
+      const end = j => Math.min(top(j), W + g[j]), F = [0, 0.35, 0.7, 1];
+      prof = F.map(f => ({ d: j => s * (W - 0.3 + (end(j) - (W - 0.3)) * f), h: -0.03 })); if (s > 0) prof.reverse();
+      const PAINT = 2.2, cut = [j => end(j), j => end(j) + 0.02, j => Math.min(top(j), end(j) + PAINT), j => Math.min(top(j), end(j) + PAINT + 0.03), j => (end(j) + PAINT + top(j)) / 2 > top(j) ? top(j) : (end(j) + PAINT + top(j)) / 2, j => top(j)];
+      let out = cut.map(f => ({ d: j => s * f(j), h: -0.022 })); if (s > 0) out.reverse();
+      const col = c => s > 0 ? cut.length - 1 - c : c; // the column counted from the road outwards
+      for (const K of [1, 2]) {
+        if (!kind.some(v => v === K)) continue;
+        const on = j => kind[j] === K && top(j) - end(j) > 0.05;
+        if (K === 1) strip(scene, T, out, { on, worldUV: 6.5, color: (j, c, x, z) => {
+          const k = 1.25 * (0.86 + 0.28 * fbm(x * 0.05, z * 0.05)), q = col(c), p = q === 1 || q === 2 ? paint[j] : 0; // fresh, dark tarmac; the band next to the kerb is painted
+          return [k * (1 - p) + 1.9 * p, k * 0.99 * (1 - p) + 8.6 * p, k * 0.96 * (1 - p) + 3.4 * p];
+        } }, LOOK.pavedMat || (LOOK.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 })), { receiveShadow: true, name: 'runoff' });
+        else strip(scene, T, out, { on, worldUV: 1.7, color: (j, c, x, z) => { const k = 0.82 + 0.3 * fbm(x * 0.08, z * 0.08); return [k, k, k]; } }, LOOK.gravelMat || (LOOK.gravelMat = gravelMaterial(aniso)), { receiveShadow: true, name: 'gravel' });
+      }
+    }
     strip(scene, T, prof, { worldUV: 5, color: gcol }, grassMat, { receiveShadow: true, name: 'grass' });
   }
   {
@@ -167,7 +202,9 @@ export async function buildWorld(renderer, T, line) {
       const hills = (fbm(x * 0.0022 + 5, z * 0.0022) - 0.38) * 150 * far * far + (noise(x * 0.01, z * 0.01) - 0.5) * 5 * THREE.MathUtils.smoothstep(dist, edge + 8, 90) * (1 - level);
       p.setY(v, Math.min(T.y[bi] * (1 - far) + 4 * far - 0.9 + Math.max(hills, -3), cap - 0.9));
       uv.setXY(v, x / 5, z / 5);
-      const k = grassTint(x, z) * (1 - 0.12 * far); col[v * 3] = k * GR[0]; col[v * 3 + 1] = k * GR[1]; col[v * 3 + 2] = k * GR[2];
+      if (LOOK) { const k = grass2(x, z), g = grassTint(x, z) * (1 - 0.12 * far) * 1.25, a = THREE.MathUtils.smoothstep(dist, edge + 30, 260); // away from the circuit the land is greener
+        col[v * 3] = k[0] + (g * GR[0] - k[0]) * a; col[v * 3 + 1] = k[1] + (g * GR[1] - k[1]) * a; col[v * 3 + 2] = k[2] + (g * GR[2] - k[2]) * a; }
+      else { const k = grassTint(x, z) * (1 - 0.12 * far); col[v * 3] = k * GR[0]; col[v * 3 + 1] = k * GR[1]; col[v * 3 + 2] = k * GR[2]; }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, grassMat); m.receiveShadow = true; scene.add(m);

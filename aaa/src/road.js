@@ -10,14 +10,15 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 // opts: W = half the road's width; line = the racing line (raceline.js: d = metres left of the middle, v = speed, kap =
 // how sharply it turns); strip, pbr, noise and fbm from world.js
-export function paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm }) {
+export function paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm, look }) {
   const N = T.N, at = n => Math.round(n / T.ds);
   // how hard the cars are braking and turning at each sample, 0..1: that is where rubber goes down
   const brake = new Float32Array(N), turn = new Float32Array(N), ld = line ? line.d : new Float32Array(N);
   if (line) for (let j = 0; j < N; j++) { brake[j] = clamp((line.v[j] - line.v[(j + at(30)) % N]) / 10, 0, 1); turn[j] = clamp(line.kap[j] * 55, 0, 1); }
 
   const cols = 25, d = c => W - (2 * W) * c / (cols - 1);
-  strip(scene, T, Array.from({ length: cols }, (_, c) => ({ d: d(c), h: 0 })), { uTile: 6.5, vTile: 6.5, color: (j, c, x, z) => {
+  if (look) newRoad(scene, T, { W, cols, d, ld, brake, turn, strip, pbr, aniso, fbm });
+  else strip(scene, T, Array.from({ length: cols }, (_, c) => ({ d: d(c), h: 0 })), { uTile: 6.5, vTile: 6.5, color: (j, c, x, z) => {
     const dd = d(c); let k = 2.9 * (0.84 + 0.24 * fbm(x * 0.04, z * 0.04));               // bleached by the sun, and never even
     // stretches that were relaid: a whole width or one half of it, a shade lighter or darker than what is around it
     const b = Math.floor(j * T.ds / 46), half = rnd(b * 2.11);
@@ -64,4 +65,39 @@ export function paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm }) 
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
   const marks = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.75, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   marks.receiveShadow = true; marks.name = 'tyre-marks'; marks.renderOrder = 1; scene.add(marks);
+}
+
+// The newer look's road. The same strip of asphalt, but: smoother (the scan's grit is turned down), a little warmer, with a
+// slight sheen, and the rubber is worked out for every pixel instead of every half metre: a broad dark band along the
+// racing line with the two tyre tracks in it, streaky along the road, heavier where cars brake and turn, and shinier
+// than the bare asphalt beside it.
+const TEX_MEAN = 'vec3(0.0161, 0.0129, 0.0119)'; // the asphalt scan's average colour
+function newRoad(scene, T, { W, cols, d, ld, brake, turn, strip, pbr, aniso, fbm }) {
+  const N = T.N, mat = pbr('asphalt_track', 1, 1, aniso, { vertexColors: true, roughness: 0.82 });
+  mat.normalScale.set(0.5, 0.5);
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aLine;\nvarying vec3 vLine;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLine = vec3(aLine, uv.y * 6.5);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vLine; float gRub;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.rgb = mix(${TEX_MEAN}, diffuseColor.rgb, 0.45);
+{ float o = vLine.x, n1 = vn(vec2(o * 1.5, vLine.z * 0.011)), n2 = vn(vec2(o * 5.5 + 7.0, vLine.z * 0.027));
+  float band = exp(-o * o / 3.6), tracks = exp(-pow(abs(o) - 0.82, 2.0) / 0.16);
+  gRub = clamp(vLine.y * (0.25 * band * (0.5 + 1.0 * n1) + 0.3 * tracks * (0.35 + 1.2 * n2)), 0.0, 0.7); }`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - gRub;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - 0.35 * gRub;');
+  };
+  const pieces = strip(scene, T, Array.from({ length: cols }, (_, c) => ({ d: d(c), h: 0 })), { uTile: 6.5, vTile: 6.5, color: (j, c, x, z) => {
+    const dd = d(c); let k = 3.1 * (0.86 + 0.2 * fbm(x * 0.04, z * 0.04));
+    const b = Math.floor(j * T.ds / 46), half = rnd(b * 2.11);
+    if (rnd(b * 1.37) > 0.5 && (half < 0.4 || (half < 0.7 ? dd > 0 : dd < 0))) k *= 1 + (rnd(b * 3.3) - 0.5) * 0.2; // relaid stretches
+    k *= 1 + 0.1 * Math.pow(Math.abs(dd) / W, 4);                                                                    // dust towards the edges
+    return [k, k * 0.97, k * 0.85];
+  } }, mat, { receiveShadow: true, name: 'road' });
+  // for every point of the strip: how far it is from the racing line (metres to its left), and how heavily the line is used there
+  const a = new Float32Array((N + 1) * cols * 2);
+  for (let i = 0; i <= N; i++) { const j = i % N, use = 0.5 + 0.38 * Math.max(brake[j], turn[j]); for (let c = 0; c < cols; c++) { a[(i * cols + c) * 2] = d(c) - ld[j]; a[(i * cols + c) * 2 + 1] = use; } }
+  const attr = new THREE.BufferAttribute(a, 2); for (const p of pieces) p.geometry.setAttribute('aLine', attr);
 }

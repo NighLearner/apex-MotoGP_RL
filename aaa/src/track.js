@@ -206,3 +206,53 @@ export function pitSpot(T, x, z, o = {}) {
   const len = P.count * T.ds, ou = Math.max(0, -o.u, o.u - len), oe = Math.max(0, -o.e, o.e - P.depth - 4);
   o.out = Math.hypot(ou, oe); return o;
 }
+
+// What lies beside the road, for the newer look (the game runs without this plan unless it is asked for): on each side a
+// strip of grass along the road's edge, and beyond it grass, a paved run-off or a gravel trap out to the barrier. Paved
+// and gravel go on the outside of corners, from before the corner to after it, where there is room; their ends taper.
+// The picture (world.js) and the grip (torcsGround.js) both read this, so what is seen is what is driven on.
+//   T.side.gL / gR  = metres from the road's edge to where the grass strip ends (at least the run-off's width = grass all the way)
+//   T.side.kindL / kindR = what is beyond the strip: 0 grass, 1 paved, 2 gravel
+//   T.side.paintL / paintR = 0..1, how much of a painted band lies along the inner edge of a paved run-off (behind a kerb)
+export const SIDE_GRASS = 0, SIDE_PAVED = 1, SIDE_GRAVEL = 2, SIDE_STRIP = 1.8, SIDE_MIN_ROOM = 6;
+export function planSides(T, line, grip = true) {
+  const N = T.N, at = m => Math.round(m / T.ds), wrap = i => ((i % N) + N) % N;
+  const S = { grip, gL: new Float32Array(N), gR: new Float32Array(N), kindL: new Uint8Array(N), kindR: new Uint8Array(N), paintL: new Float32Array(N), paintR: new Float32Array(N) };
+  const corner = i => Math.abs(T.k[i]) > 0.0035;
+  // runs of corner, joined where less than 30 m of straight lies between two that turn the same way
+  const runs = []; let i0 = 0; while (i0 < N && corner(i0)) i0++; // start the scan on a straight
+  for (let q = 0; q < N; q++) {
+    const i = wrap(i0 + q); if (!corner(i)) continue;
+    let n = 1; while (n < N && corner(wrap(i + n))) n++;
+    const sign = Math.sign(T.k[wrap(i + (n >> 1))]), last = runs[runs.length - 1];
+    if (last && last.sign === sign && q - (last.q + last.n) < at(30)) last.n = q + n - last.q; else runs.push({ q, n, sign });
+    q += n;
+  }
+  const wL = new Float32Array(N), wR = new Float32Array(N);
+  for (const r of runs) {
+    if (r.n < at(14)) continue; // a kink, not a corner
+    let vmin = 1e9; for (let q = 0; q < r.n; q++) vmin = Math.min(vmin, line ? line.v[wrap(i0 + r.q + q)] : 40);
+    const out = r.sign > 0 ? -1 : 1, kind = vmin < 46 ? SIDE_PAVED : SIDE_GRAVEL; // k > 0 turns left, so the outside is the right; slow corners are paved, quick ones have gravel
+    const w = out > 0 ? wL : wR, k = out > 0 ? S.kindL : S.kindR, run = out > 0 ? T.runL : T.runR, lead = at(clamp01((vmin - 20) / 40) * 50 + 45), tail = at(40);
+    for (let q = -lead; q < r.n + tail; q++) { const j = wrap(i0 + r.q + q); if (run[j] < SIDE_MIN_ROOM || (T.bridge && T.bridge[j]) || (T.under && T.under[j])) continue; w[j] = 1; k[j] = kind; }
+  }
+  // ends that taper over about 24 m, and no zone shorter than that
+  const ease = (w, kind, run) => {
+    const R = at(12), o = new Float32Array(N);
+    for (let i = 0; i < N; i++) { let lo = 1; for (let q = -R; q <= R; q++) lo = Math.min(lo, w[wrap(i + q)]); o[i] = lo; }          // pull each end in by 12 m
+    const s = new Float32Array(N); for (let i = 0; i < N; i++) { let a = 0; for (let q = -R; q <= R; q++) a += o[wrap(i + q)]; s[i] = a / (2 * R + 1); } // then soften it
+    for (let i = 0; i < N; i++) { if (s[i] > 0 && !kind[i]) { for (let q = 1; q <= 2 * R; q++) { const a = kind[wrap(i - q)] || kind[wrap(i + q)]; if (a) { kind[i] = a; break; } } } if (s[i] <= 0.001) { s[i] = 0; kind[i] = SIDE_GRASS; } }
+    return s;
+  };
+  const eL = ease(wL, S.kindL, T.runL), eR = ease(wR, S.kindR, T.runR);
+  const kerb = (i, run) => (corner(i) || corner(wrap(i + 12)) || corner(wrap(i - 12))) && run[i] > 1.6; // the kerb rule of world.js and torcsGround.js
+  for (let i = 0; i < N; i++) for (const [e, g, run, paint, kind] of [[eL, S.gL, T.runL, S.paintL, S.kindL], [eR, S.gR, T.runR, S.paintR, S.kindR]]) {
+    const all = run[i] + 1, u = e[i] * e[i] * (3 - 2 * e[i]);
+    // behind a kerb the run-off starts at the kerb's outer edge; elsewhere a strip of grass comes first
+    let kb = 0; for (let q = -6; q <= 6; q++) kb += kerb(wrap(i + q), run) ? 1 : 0; kb /= 13;
+    const strip = SIDE_STRIP + (1.3 - SIDE_STRIP) * kb;
+    g[i] = all + (strip - all) * u; paint[i] = kind[i] === SIDE_PAVED ? kb * u : 0;
+  }
+  T.side = S; return T;
+}
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
