@@ -36,7 +36,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   let tick = 0;
   // The speed that keeps a sensible space behind a car: its own speed, a little more while the space is bigger than wanted
   // (so a whole grid pulls away together at the start) and less once it is smaller. Space wanted: 7.5 m plus 0.26 s of travel.
-  const follow = (theirV, gap, v) => Math.max(3, theirV + (gap - (7.5 + 0.26 * v)) * 1.1);
+  const follow = (theirV, gap, v, close) => Math.max(3, theirV + (gap - (close ? 6 + 0.16 * v : 7.5 + 0.26 * v)) * 1.1); // close (the top level, on a straight with 200 m of it left): it sits nearer, in the tow, ready to pass
 
   // put every rival on its grid slot. slots = the slot number of each rival, in the order of ids
   function grid(slots) {
@@ -81,12 +81,12 @@ export async function makeRivals(T, runoff, line, ids, xml) {
       const closing = Math.max(1.5, v - ahead.vx), need = (gap + 12) / closing * v, straight = room[me.idx] > Math.min(need, 400) + 30;
       const left = ahead.d + WIDE, right = ahead.d - WIDE, canL = straight && left <= lim, canR = straight && right >= -lim;
       if (canL || canR) want = canL && canR ? (Math.abs(left - me.d) <= Math.abs(right - me.d) ? left : right) : canL ? left : right;
-      else r.cap = Math.min(r.cap, follow(ahead.vx, gap, v));
+      else r.cap = Math.min(r.cap, follow(ahead.vx, gap, v, r.pro && room[me.idx] > 200));
     }
     // Whatever the plan, never run into the back of a car that is in front of where this one is right now.
     let block = null, bg = 1e9;
     for (const o of others) { let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L; if (g > 4.5 && g < bg && Math.abs(o.d - me.d) < 2.15) { bg = g; block = o; } }
-    if (block) r.cap = Math.min(r.cap, follow(block.vx, bg, v));
+    if (block) r.cap = Math.min(r.cap, follow(block.vx, bg, v, r.pro && room[me.idx] > 200));
     r.want = want - home;
   }
 

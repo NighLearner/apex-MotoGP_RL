@@ -199,11 +199,16 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   // the car is from its line, and the throttle is shared with cornering by the car's real grip.
   function proHands(prof, out, pace, path, lane, sp) {
     const N = T.N, off = lane.off || 0, j = (car.idx + Math.round((7 + sp * 0.25) / T.ds)) % N;
-    const px = path.x[j] + T.nx[j] * off - car.x, pz = path.z[j] + T.nz[j] * off - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
+    // Off its line to go round a car, the point it aims at is held on the road: the line may cross from one edge to the other
+    // faster than the car's place beside it is looked at again, and at speed an aim past the edge is a car on the grass.
+    const dj = off ? clamp(path.d[j] + off, 1.15 - T.halfW, T.halfW - 1.15) : 0, ax = off ? T.x[j] + T.nx[j] * dj : path.x[j], az = off ? T.z[j] + T.nz[j] * dj : path.z[j];
+    const px = ax - car.x, pz = az - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
     const err = path.d[car.idx] + off - car.d; // above zero: the line is to the left of the car
     out.wheel = clamp((Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) + Math.atan(0.9 * err / (sp + 8)) * 0.6) / steerLock(), -1, 1);
     const bend = path.kap[car.idx], ahead = Math.max(bend, path.kap[(car.idx + Math.round(sp * 0.9 / T.ds)) % N]);
-    const k = pace * (1 - Math.min(2.5, Math.abs(off)) * (0.02 + Math.min(0.07, ahead * 9))); // off its line to go round a car: slower, as the usual driver
+    // Off its line to go round a car, a bend is tighter than the plan was made for: slower, by more the further off and the
+    // sharper the bend. On a straight nothing is taken off (the usual driver gives up 5% there, and so cannot pass at top speed).
+    const k = pace * (1 - Math.min(2.5, Math.abs(off)) * Math.min(0.09, ahead * 12));
     const i = (car.idx + 2 + Math.round(sp * 0.06 / T.ds)) % N, vn = prof[(i + 1) % N] * k, grip = PRO_GRIP.mu * (9.81 + PRO_GRIP.kDown * sp * sp);
     let vt = prof[i] * k, slowing = (vt * vt - vn * vn) / (2 * T.ds); // how hard the plan slows here, m/s2
     if (lane.cap < vt) { vt = lane.cap; slowing = 0; } // following a car: its speed, not the plan's
