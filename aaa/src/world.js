@@ -7,12 +7,13 @@ import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
 import { fitRunoff, gridSlot, pitSpot } from './track.js';
 import { buildPit } from './pit.js';
+import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
 
 const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
 // a file missing from this list still loads, only without being counted.
 export const WORLD_FILES = ['/assets/sky/sky_2k.hdr', '/assets/trees.webp', '/assets/tex/metal_plate_rough.webp', ...['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `/assets/tex/${n}_${k}.webp`))];
-let skyCache = null;
+const skyCache = {};
 function tex(file, rx, ry, srgb, aniso) {
   const key = file + '|' + rx + '|' + ry + '|' + srgb; if (texCache.has(key)) return texCache.get(key);
   const t = TL.load('/assets/tex/' + file); texCache.set(key, t); t.userData.shared = true;
@@ -153,9 +154,10 @@ function findSun(hdr) {
 
 // line = the racing line (raceline.js), for where the rubber lies on the road
 export async function buildWorld(renderer, T, line) {
+  await loadSponsorArt(); // the sponsors' logos, before any board is drawn
   const scene = new THREE.Scene(), aniso = renderer.capabilities.getMaxAnisotropy();
   const LIGHT = T.side && T.side.light; // a trial of other light for the newer look: another sky, more haze, a warmer sun
-  const hdr = LIGHT && LIGHT.skyFile ? await new HDRLoader().loadAsync('/assets/sky/' + LIGHT.skyFile) : await (skyCache || (skyCache = new HDRLoader().loadAsync('/assets/sky/sky_2k.hdr')));
+  const skyFile = LIGHT && LIGHT.skyFile || 'sky_2k.hdr', hdr = await (skyCache[skyFile] || (skyCache[skyFile] = new HDRLoader().loadAsync('/assets/sky/' + skyFile)));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   // The sky picture's own sun is in its light too, and that part is never shadowed. So the sky is turned down and the
   // sun lamp up until a shadow on the road is a little under half as bright as the road in the sun (it was 72%).
@@ -329,15 +331,15 @@ export async function buildWorld(renderer, T, line) {
 
   // sponsor boards on the outside of corners and braking distance boards before them
   {
-    const names = [['VORTEX OIL', '#0b3d91', '#ffd21a'], ['BROWSER GP', '#c1121f', '#ffffff'], ['NOVA TYRES', '#111316', '#f4f1ec'], ['SOLAR ENERGY', '#ff8a1e', '#111316'], ['POLAR AIR', '#e9eef2', '#0d2a66']];
-    const mats = names.map(([txt, bg, fg]) => new THREE.MeshStandardMaterial({ roughness: 0.55, map: canvasTex(512, 96, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.font = 'italic 800 58px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, w / 2, h / 2 + 3, w - 28); }) }));
+    const order = boardOrder(), names = [...new Set(order)]; // one material per sponsor; the boards go round in the order of their shares (sponsors.js)
+    const mats = names.map(s => new THREE.MeshStandardMaterial({ roughness: 0.55, map: canvasTex(512, 96, (x, w, h) => { x.fillStyle = s.bg; x.fillRect(0, 0, w, h); boardWords(x, s, w / 2, h / 2, 58, w - 28); }) }));
     const back = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.8 }), fronts = mats.map(() => []), backs = [], M = new THREE.Matrix4(), E = new THREE.Euler();
     let q = 0;
     for (let i = 0; i < T.N; i += 3) {
       if (Math.abs(T.k[i]) < 0.004) continue;
       const s = T.k[i] > 0 ? -1 : 1; if (run(s, i) < 4) continue; const e = W + run(s, i) + 0.9; // boards stand behind the barrier, and only where there is room
       M.makeRotationFromEuler(E.set(0, T.th[i] + (s > 0 ? -Math.PI / 2 : Math.PI / 2), 0)).setPosition(T.x[i] + T.nx[i] * s * e, T.y[i] + 1.75, T.z[i] + T.nz[i] * s * e);
-      fronts[Math.floor(q++ / 4) % mats.length].push(new THREE.PlaneGeometry(6, 1.1).translate(0, 0, 0.041).applyMatrix4(M));
+      fronts[names.indexOf(order[Math.floor(q++ / 4) % order.length])].push(new THREE.PlaneGeometry(6, 1.1).translate(0, 0, 0.041).applyMatrix4(M));
       backs.push(new THREE.BoxGeometry(6, 1.1, 0.08).applyMatrix4(M));
     }
     // every board showing the same sponsor is one mesh, and all the board bodies are one more

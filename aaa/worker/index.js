@@ -9,7 +9,7 @@ import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
 import { Stats, intake, admin, statsOf } from './stats.js';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, LIST_FOR, makeCast, fillFor, aiSeats, cleanChat, listRow, listOrder } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, LIST_FOR, makeCast, fillFor, aiSeats, cleanChat, listRow, listOrder, cleanPaint, cleanPaints } from '../server/open.mjs';
 export { Stats };
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
@@ -21,7 +21,7 @@ const newCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto
 const roomCode = () => { const b = crypto.getRandomValues(new Uint8Array(4)); let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[b[i] % LETTERS.length]; return c; };
 // a player's saved settings: up to 16 short names, each a number, yes/no or a short word; anything else is refused
 const cleanPrefs = p => { if (!p || typeof p !== 'object' || Array.isArray(p)) return null; const k = Object.keys(p); if (k.length > 16) return null; const out = {};
-  for (const n of k) { const v = p[n]; if (!/^[A-Za-z]{1,16}$/.test(n) || !(typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 16))) return null; out[n] = v; } return out; };
+  for (const n of k) { const v = p[n]; if (n === 'paint') { if (cleanPaints(v) === null) return null; out[n] = v; continue; } if (!/^[A-Za-z]{1,16}$/.test(n) || !(typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 16))) return null; out[n] = v; } return out; };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 export class Board extends DurableObject {
@@ -202,7 +202,7 @@ export class Room extends DurableObject {
       this.ctx.waitUntil(board.openRoom(R.code, on ? listRow(R.code, R, [...R.players.values()], ai(), hostOf().name || 'Player') : null).catch(() => {}));
       if (on && !R.beat) R.beat = setInterval(pub, 25000); else if (!on && R.beat) { clearInterval(R.beat); R.beat = null; }
     };
-    const info = () => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, ai: ai(), players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
+    const info = () => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, ai: ai(), players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) });
     // the admin page's list of rooms (worker/stats.js): only counts, never names
     const note = kind => this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, players: R.players.size }).catch(() => {}));
     const all = (m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but) send(p.ws, s); };
@@ -212,7 +212,7 @@ export class Room extends DurableObject {
     if (back && !(old && old.key === q.get('key'))) return bye('Your seat in that room is gone.');
     if (!old && R.players.size >= MAX) return bye('That room is full.');
     if (!old && R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
-    const id = old ? old.id : R.next++, me = old || { id, ws, name: clean(q.get('name')), team, done: 0, out: false, ping: -1, key: newKey().slice(0, 24), away: null, left: false };
+    const id = old ? old.id : R.next++, me = old || { id, ws, name: clean(q.get('name')), team, paint: cleanPaint(q.get('paint')), done: 0, out: false, ping: -1, key: newKey().slice(0, 24), away: null, left: false };
     if (old) { clearTimeout(me.away); me.away = null; const was = me.ws; me.ws = ws; try { was.close(1000, 'replaced'); } catch { /* closed already */ } }
     // How a race ends (the same rules as server/rooms.mjs): once the first player has finished, the rest have CLOCK ms; a
     // player may retire; the race is over when nobody is still racing or the clock has run out, and 'over' names those who did not finish.
@@ -239,7 +239,7 @@ export class Room extends DurableObject {
         if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) me.ping = Math.max(-1, Math.min(9999, Math.round(m.ms)));
         send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });
       }
-      else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all({ t: 'room', ...info() }); pub(); }
+      else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; me.paint = cleanPaint(m.paint); all({ t: 'room', ...info() }); pub(); }
       else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = clean(m.name); all({ t: 'room', ...info() }); pub(); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (typeof m.open === 'boolean' && m.open !== R.open) { R.open = m.open; R.bots = 0; } if (!R.open && BOTS.includes(m.bots)) R.bots = m.bots; if (AI_LEVELS.includes(m.level)) R.level = m.level; fit(); all({ t: 'room', ...info() }); note('setup'); pub(); }
       else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone

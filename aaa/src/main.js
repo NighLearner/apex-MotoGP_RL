@@ -6,6 +6,7 @@ import { HARBOR, buildTrack, fitRunoff, gridSlot, locate, planSides } from './tr
 import { CAR } from './car.js';
 import { buildWorld, WORLD_FILES } from './world.js';
 import { loadCar, carRenderer } from './carview.js';
+import { paintCar, PAINT_ZONES } from './paint.js';
 import { loadTorcs } from './torcsCar.js';
 import { makeCameras, driveCams, CAM_NAMES } from './cameras.js';
 import { FinishPass } from './finish.js';
@@ -23,11 +24,19 @@ import { makeTow } from './tow.js';
 import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
-import { QUICK } from '../server/open.mjs';
+import { QUICK, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
+// The player's own paint for each car they have painted: one short string per team (server/open.mjs), kept in this
+// browser and with the handle. A car with no entry is never touched. wear() puts a car in the player's paint for it,
+// bare() puts it back in its own: the cars kept in carViews are also the AI drivers' cars, so only the player's own car
+// and the car on show in Team Select may wear paint.
+const paints = new Map((cleanPaints(settings.get('paint', '')) || '').split(';').filter(Boolean).map(p => p.split('=')));
+const paintOf = id => paints.get(id) || '', paintsText = () => [...paints].map(e => e.join('=')).join(';');
+const wear = (v, id) => { const p = readPaint(paintOf(id)); if (p || v.painted) paintCar(v.body, id, p); v.painted = p ? id : null; };
+const bare = v => { if (v && v.painted) { paintCar(v.body, v.painted, null); v.painted = null; } };
 
 // ── renderer and picture finishing ──
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' });
@@ -42,16 +51,13 @@ let level = 0, PR = LEVELS[level];
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 const scenePass = new RenderPass(new THREE.Scene(), camera); composer.addPass(scenePass);
 const lens = new FinishPass({ glow: 0.11, threshold: 1.25 }); // glow and speed blur
-// trials of other light for the newer look (?look2&light=soft or warm): more haze, a paler sky, less colour, a warmer sun
-const LIGHTS = { soft: { haze: 2.0, sky: 0.92, sat: 0.9, warm: 0.03, sun: 1 }, warm: { haze: 1.7, sky: 0.9, sat: 0.93, warm: 0.08, sun: 1.06, sunCol: 0xffe4bf, fog: 0xc9cdd0 },
-  // skies on trial: today's sky shown brighter, and three clear ones (Poly Haven, CC0, 1K files). sky = how bright the sky is shown,
-  // env = how much light it gives the ground (set so each lights the ground about as today's does)
-  bright: { haze: 1.3, sky: 1.6, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee },
-  pizzo: { haze: 1.3, sky: 4.5, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/pizzo_pernice.hdr' },
-  autumn: { haze: 1.3, sky: 2.8, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/autumn_field.hdr' },
-  noon: { haze: 1.3, sky: 6.0, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/qwantani_noon.hdr' } };
-if (LOOK2 && LIGHTS[Q.get('light')]) for (const k of ['haze', 'sky', 'env', 'sat', 'warm', 'sun', 'top', 'rich']) if (Q.has(k)) LIGHTS[Q.get('light')][k] = +Q.get(k); // each number can be tried from the address
-if (LOOK2 && LIGHTS[Q.get('light')]) { lens.uniforms.sat.value = LIGHTS[Q.get('light')].sat; lens.uniforms.warm.value = LIGHTS[Q.get('light')].warm; }
+// The newer look's light (?look2): a clear sky with a high sun (Poly Haven pizzo_pernice_puresky, CC0, the 1K file: a clear
+// sky has no detail to lose), drawn by the game itself so the side towards the sun stays blue (world.js). sky = how bright
+// it is shown, top = the ceiling its brightness is eased towards, rich = extra colour, env = how much it lights the ground,
+// haze = how much thicker the haze is than today's. &light=old keeps today's sky; each number can be tried from the address.
+const LIGHTS = { clear: { skyFile: 'sky_clear_1k.hdr', sky: 4.5, top: 1.0, rich: 1.3, env: 0.5, haze: 1.3, fog: 0xdfe6ee, sun: 1 } };
+const LIGHT = LOOK2 ? LIGHTS[Q.get('light') || 'clear'] || null : null;
+if (LIGHT) for (const k of ['haze', 'sky', 'env', 'sun', 'top', 'rich']) if (Q.has(k)) LIGHT[k] = +Q.get(k);
 composer.addPass(lens); composer.addPass(new OutputPass());
 function resize() {
   const w = innerWidth, h = innerHeight; PR = LEVELS[level];
@@ -170,7 +176,7 @@ async function circuitDef(c) {
 let S = null, view = null, ghostView = null, busy = false;
 async function openSession(c) {
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
-  const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHTS[Q.get('light')] || null; } // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
+  const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHT; } // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
   const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
@@ -218,7 +224,7 @@ function mapPath(T, w, h, pad) {
 // ── screens ──
 const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'lineup'];
 let state = 'boot';
-const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
+const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
 const ROOM = ['menu', 'settings', 'more', 'account'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
@@ -406,17 +412,23 @@ const applySens = () => { if (S && S.tc) S.tc.setSens(KEY_SENS[opts.keySens][1],
 // The two sensitivities follow the player's handle: saved with it when changed, and fetched by a browser that signs in.
 // Of this browser's and the handle's, the one changed last wins.
 let prefsT = 0;
-const prefsNow = () => ({ keySens: opts.keySens, stickSens: opts.stickSens, at: settings.get('prefsAt', 0) });
+const prefsNow = () => ({ keySens: opts.keySens, stickSens: opts.stickSens, paint: paintsText(), at: settings.get('prefsAt', 0) });
 function setSens(k) { opts[k] = (opts[k] + 1) % 5; settings.set(k, opts[k]); settings.set('prefsAt', Date.now()); applySens(); clearTimeout(prefsT); prefsT = setTimeout(() => account.prefs(prefsNow()), 1200); }
 async function prefsSync() {
   const r = await account.prefs(); if (!r) return;
   const p = r.prefs, mine = settings.get('prefsAt', 0), good = v => [0, 1, 2, 3, 4].includes(v);
-  if (p && p.at > mine && good(p.keySens) && good(p.stickSens)) { opts.keySens = p.keySens; opts.stickSens = p.stickSens; settings.set('keySens', p.keySens); settings.set('stickSens', p.stickSens); settings.set('prefsAt', p.at); applySens(); optText(); }
+  if (p && p.at > mine && good(p.keySens) && good(p.stickSens)) { opts.keySens = p.keySens; opts.stickSens = p.stickSens; settings.set('keySens', p.keySens); settings.set('stickSens', p.stickSens); settings.set('prefsAt', p.at); applySens(); optText();
+    if (cleanPaints(p.paint) !== null) { // the paints kept with the handle are newer: take them, and repaint the car if it is here already
+      paints.clear(); for (const e of p.paint.split(';').filter(Boolean)) paints.set(...e.split('=')); settings.set('paint', p.paint);
+      if (view) wear(view, carId); if (state === 'team') { if (teamView && teamView !== view) wear(teamView, teamPick); drawPaint(); }
+    }
+  }
   else if (mine > ((p && p.at) || 0)) account.prefs(prefsNow());
 }
 const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 const teamName = id => id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Mclaren', 'McLaren');
 let carId = TEAMS.includes(Q.get('car') || settings.get('car', 'ferrari')) ? (Q.get('car') || settings.get('car', 'ferrari')) : 'ferrari';
+if (cleanPaint(Q.get('paint'))) paints.set(carId, Q.get('paint')); // ?paint=00a19b.101010.ff2d8d.0: a paint for this visit only, for pictures and checks
 // Cars already loaded, kept so that looking through the teams twice does not load anything twice.
 const carViews = new Map(), carLoading = new Map(), carPct = new Map(); // carPct: how much of a car's file has arrived, 0..1, while it is on its way
 async function fetchCar(id) {
@@ -429,7 +441,7 @@ async function fetchCar(id) {
   } catch { return null; } // loadCar then fetches it itself
 }
 const getCar = async id => carViews.get(id) || (carLoading.has(id) ? carLoading.get(id) : carLoading.set(id, fetchCar(id).then(buf => loadCar(id, buf || undefined)).then(v => (carViews.set(id, v), carPct.delete(id), v))).get(id));
-let teams = [], studio = null, teamPick = null, teamView = null, teamTimer = 0, teamSeq = 0;
+let teams = [], studio = null, teamPick = null, teamView = null, teamTimer = 0, teamSeq = 0, teamHover = 0;
 async function loadTeams() {
   try { teams = await (await fetch('/teams.json')).json(); } catch { teams = []; }
   if (!teams.length) teams = TEAMS.map(id => ({ id, name: teamName(id), word: teamName(id), fullName: teamName(id), colour: '#e8112d' }));
@@ -445,14 +457,17 @@ function openTeam(from = 'setup') {
   const row = $('teamRow');
   if (!row.children.length) for (const t of teams) {
     const b = document.createElement('button'); b.dataset.team = t.id; b.style.setProperty('--c', t.colour); b.innerHTML = `<img src="/teams/${t.id}.png" alt=""><span>${t.name}</span>`;
-    b.onfocus = b.onmouseenter = () => previewTeam(t.id); b.onclick = () => confirmTeam(t.id); row.append(b);
+    // a pointer has to rest on a team for a moment: on its way to the paint panel it crosses other teams
+    b.onfocus = () => previewTeam(t.id); b.onmouseenter = () => { clearTimeout(teamHover); teamHover = setTimeout(() => previewTeam(t.id), 140); }; b.onmouseleave = () => clearTimeout(teamHover);
+    b.onclick = () => { clearTimeout(teamHover); confirmTeam(t.id); }; row.append(b);
   }
   for (const b of row.children) b.classList.toggle('sel', b.dataset.team === carId);
   teamPick = null; scenePass.scene = studio.scene; lens.uniforms.amt.value = 0; state = 'team'; previewTeam(carId); show('team');
 }
 function previewTeam(id) {
   if (state !== 'team' || id === teamPick) return;
-  teamPick = id; const t = teamOf(id), seq = ++teamSeq, put = v => { studio.show(v, t, S.world.scene.environment); teamView = v; };
+  teamPick = id; const t = teamOf(id), seq = ++teamSeq, put = v => { if (teamView !== v && teamView !== view) bare(teamView); wear(v, id); studio.show(v, t, S.world.scene.environment); teamView = v; };
+  drawPaint(true);
   $('teamLogo').src = '/teams/' + id + '.png'; $('teamName').textContent = t.name; $('teamFull').textContent = t.fullName === t.name ? '' : t.fullName;
   $('teamFacts').innerHTML = [['Car', t.car], ['Power unit', t.powerUnit], ['Base', t.base], ['First entry', t.firstEntry]].filter(f => f[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   clearTimeout(teamTimer);
@@ -475,13 +490,42 @@ async function confirmTeam(id) {
 function leaveTeam() {
   if (!studio || scenePass.scene !== studio.scene) return;
   clearTimeout(teamTimer); teamSeq++; studio.leave();
-  if (teamView && teamView !== view) teamView.root.removeFromParent(); teamView = null;
+  clearTimeout(teamHover); if (teamView && teamView !== view) { bare(teamView); teamView.root.removeFromParent(); } teamView = null;
   S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene;
   view.update(S.car, S.T, 0); // the room stood the car at its own middle: back to where it is on the track
 }
+// The paint panel on Team Select: for the team on show, a row of colours for each of that car's own colours (two or
+// three; the first chip in a row is the car's own), sponsor logos on or off, and back to the team's colours.
+const PAINT_CHIPS = ['e8112d', 'ff6400', 'ffd400', '3ccf4e', '00a19b', '1b4fd8', '7a1fd1', 'ff2d8d', 'f2f2f2', '8a8f98', '101010'], PAINT_ROWS = ['Main colour', 'Second colour', 'Third colour'];
+function drawPaint(build) {
+  const id = teamPick, zones = PAINT_ZONES[id] || [], p = (paintOf(id) || '...1').split('.');
+  if (build) $('paintRows').innerHTML = zones.map((own, k) => `<div><span>${PAINT_ROWS[k]}</span><p>` + ['', ...PAINT_CHIPS].map(c => `<button data-zone="${k}" data-c="${c}" style="--c:${c ? '#' + c : own}"${c ? '' : ' class="own" title="The team\'s own colour"'}></button>`).join('') + '</p></div>').join('');
+  for (const b of $('paintRows').querySelectorAll('button')) b.classList.toggle('sel', b.dataset.c === p[+b.dataset.zone]);
+  $('paintLogos').querySelector('b').textContent = p[3] === '1' ? 'On' : 'Off'; $('paintReset').disabled = !paintOf(id);
+}
+function setPaint(k, c) { // k = which of the car's colours (0, 1, 2), or 'logos', or 'reset'
+  const id = teamPick, p = (paintOf(id) || '...1').split('.'); if (!id) return;
+  if (k === 'reset') p.splice(0, 4, '', '', '', '1'); else if (k === 'logos') p[3] = p[3] === '1' ? '0' : '1'; else p[k] = c;
+  const s = cleanPaint(p.join('.')); if (s) paints.set(id, s); else paints.delete(id);
+  settings.set('paint', paintsText()); settings.set('prefsAt', Date.now()); clearTimeout(prefsT); prefsT = setTimeout(() => account.prefs(prefsNow()), 1200);
+  const v = carViews.get(id); if (v && (v === teamView || v === view)) wear(v, id);
+  if (k === 'reset' && document.activeElement === $('paintReset')) $('paintLogos').focus(); // the button is about to switch off
+  drawPaint();
+}
+$('paintRows').onclick = e => { const b = e.target.closest('button[data-zone]'); if (b) setPaint(+b.dataset.zone, b.dataset.c); };
+$('paintLogos').onclick = () => setPaint('logos'); $('paintReset').onclick = () => setPaint('reset');
+// Arrow keys inside the panel go chip to chip and row to row; down from its last row goes to the team on show (the
+// nearest team button below may be another team, which would change the car being painted).
+function paintKeys(code, at) {
+  const rows = [...$('paintRows').querySelectorAll('p')].map(p => [...p.children]); rows.push([$('paintLogos'), $('paintReset')].filter(b => !b.disabled));
+  let r = rows.findIndex(l => l.includes(at)), i = rows[r].indexOf(at);
+  if (code === 'ArrowLeft') i--; else if (code === 'ArrowRight') i++; else if (code === 'ArrowUp') r--; else r++;
+  if (r >= rows.length) { const b = document.querySelector(`#teamRow [data-team="${teamPick}"]`); if (b) b.focus(); return; }
+  if (r < 0) return; const l = rows[r]; l[Math.max(0, Math.min(l.length - 1, i))].focus();
+}
 function closeTeam() {
   leaveTeam(); toGrid(); optText();
-  if (teamFrom === 'multi') { if (mp) mp.ws.send(JSON.stringify({ t: 'team', team: carId })); drawLobby(); show('multi'); $('mpTeam').focus(); }
+  if (teamFrom === 'multi') { if (mp) mp.ws.send(JSON.stringify({ t: 'team', team: carId, paint: paintOf(carId) })); drawLobby(); show('multi'); $('mpTeam').focus(); }
   else { show('setup'); $('setupTiles').querySelector('[data-tile=team]').focus(); }
 }
 // The options, shown as tiles (race settings before a session, and Settings on the main menu). Enter on a tile changes it.
@@ -787,6 +831,15 @@ $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) 
 let mp = null;
 const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], MP_SEATS = 8, STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
+// For measuring only (?lag=150&jit=20&loss=5): every message from the room or from another player reaches the game late,
+// by lag ms plus up to jit ms (three times that for 3 messages in 100), and loss percent of the messages on the direct
+// links never arrive. Both players open the game with the same numbers, so there and back takes twice the lag.
+const NET = Q.has('lag') ? { lag: +Q.get('lag') || 0, jit: +Q.get('jit') || 0, loss: (+Q.get('loss') || 0) / 100, stall: +Q.get('stall') || 0 } : null; // &stall=600: every 6 s the connection stands still for 0.6 s, then everything held arrives at once
+const netLate = (got, e, link) => { // link.kept: the room's connection, which loses nothing and keeps its messages in order
+  if (!link.kept && Math.random() < NET.loss) return;
+  let at = performance.now() + NET.lag + NET.jit * Math.random() * (Math.random() < 0.03 ? 3 : 1); if (NET.stall) { const ph = at % 6000; if (ph < NET.stall) at += NET.stall - ph; } if (link.kept) at = link.at = Math.max(link.at || 0, at);
+  const data = e.data; setTimeout(() => got({ data }), at - performance.now());
+};
 // A there-and-back message to the room: a few quickly on joining (to set the clock), then one every 2 s for as long as
 // the connection lasts. Each carries this player's ping so far, and the answer brings everyone's.
 function mpPing(m, n, run) { // called with no `run`: a new round of pings begins and any older one stops (a connection that dropped and came back)
@@ -836,7 +889,8 @@ function mpWire(m, id, L, ch) {
   const hello = n => { if (!L.open) return; try { ch.send(JSON.stringify({ t: 'pp', c: clock() })); } catch { return; } if (n > 1) setTimeout(() => hello(n - 1), 150); };
   ch.onopen = () => { L.open = true; hello(6); mpNet(); }; // a few there-and-back messages at once, to set the two clocks against each other
   ch.onclose = () => { L.open = false; mpNet(); };
-  ch.onmessage = e => {
+  const late = {}; ch.onmessage = e => (NET ? netLate(got, e, late) : got(e));
+  const got = e => {
     let d; try { d = JSON.parse(e.data); } catch { return; }
     if (d.t === 'pose') { const r = m.remotes.get(id); if (r && Array.isArray(d.p) && d.p.length <= 16 && d.p.every(Number.isFinite)) mpHeard(m, r, d.p); }
     else if (d.t === 'bots') { if (id === m.driver) mpBots(m, d.l); }
@@ -876,7 +930,7 @@ function mpLinks(m) {
 }
 function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return; $('mpMsg').textContent = 'Connecting';
-  const q = new URLSearchParams({ name: myName(), team: carId }); if (code) q.set('room', code); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
+  const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
   const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', ai: [], ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
   m.ws = mpSocket(m, q);
 }
@@ -886,7 +940,8 @@ function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a n
 const MP_GRACE = 20000;
 function mpSocket(m, q) {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q);
-  ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t === 'hello') m.ws = ws; if (ws === m.ws || d.t === 'bye') mpGot(m, d); };
+  const got = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t === 'hello') m.ws = ws; if (ws === m.ws || d.t === 'bye') mpGot(m, d); }, late = { kept: true };
+  ws.onmessage = e => (NET ? netLate(got, e, late) : got(e));
   ws.onclose = () => {
     if (m.left) return;
     if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (m.fail) m.fail(); return; } // never got in
@@ -898,7 +953,7 @@ function mpSocket(m, q) {
 function mpRetry(m) {
   if (mp !== m || !m.back || m.left) return;
   if (performance.now() > m.back.until) return mpEnd(m, 'The connection to the room was lost.');
-  mpSocket(m, new URLSearchParams({ room: m.room, back: m.id, key: m.key, name: myName(), team: carId }));
+  mpSocket(m, new URLSearchParams({ room: m.room, back: m.id, key: m.key, name: myName(), team: carId, paint: paintOf(carId) }));
 }
 const mpEnd = (m, msg) => { for (const id of [...m.links.keys()]) mpDrop(m, id); if (mp === m) mpGone(msg); };
 const mpAway = on => { $('mpAway').classList.toggle('hidden', !on); };
@@ -1094,11 +1149,12 @@ async function mpStart(d) {
       rv.human = cast.size > 0; // named like players: they drive like players too (rivals.js)
       rv.key = 'room'; rv.laps = d.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; await applyLevel();
     }
-    const others = m.players.filter(p => p.id !== m.id).map(p => ({ id: p.id, name: p.name, team: p.team }));
+    const others = m.players.filter(p => p.id !== m.id).map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint }));
     if (!mine) botIds.forEach((id, k) => others.push({ id, name: botName(id), team: botTeams[k], bot: true }));
     for (const p of others) {
       // an AI car's model is the one kept for that team, unless this player is driving that team's car, which is then loaded again
-      const view = p.bot && p.team !== carId ? await getCar(p.team) : await loadCar(p.team), g = gridSlot(S.T, Math.max(0, d.grid.indexOf(p.id))), i = Math.round(g.s / S.T.ds) % S.T.N, car = Object.create(S.car);
+      const view = p.bot && p.team !== carId ? await getCar(p.team) : await loadCar(p.team), theirs = p.bot ? null : readPaint(p.paint); if (theirs) paintCar(view.body, p.team, theirs); // another player's car is its own copy, so it can wear their paint
+      const g = gridSlot(S.T, Math.max(0, d.grid.indexOf(p.id))), i = Math.round(g.s / S.T.ds) % S.T.N, car = Object.create(S.car);
       Object.assign(car, { x: S.T.x[i] + S.T.nx[i] * g.d, z: S.T.z[i] + S.T.nz[i] * g.d, y: S.T.y[i] + (S.car.y - S.T.y[S.car.idx] || 0), h: S.T.th[i], roll: 0, pitch: 0, vx: 0, delta: 0, ay: 0, ax: 0, idx: -1, s: g.s, d: g.d, wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0] });
       const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'), team = teamOf(p.team); dot.setAttribute('r', 3.6); dot.setAttribute('fill', team.colour); $('miniRivals').append(dot);
       S.world.scene.add(view.root); view.update(car, S.T, 0);
@@ -1545,6 +1601,8 @@ function key(code, e) {
   const at = document.activeElement;
   if (state === 'single' && code === 'ArrowUp' && at && at.closest('#circuitList')) $('toSetup').focus();
   else if (state === 'single' && code === 'ArrowDown' && at && at.closest('#pickGo')) { const b = document.querySelector('#circuitList button.sel'); if (b) b.focus(); }
+  else if (state === 'team' && /^Arrow/.test(code) && at && at.closest('#paintBox')) paintKeys(code, at);
+  else if (state === 'team' && code === 'ArrowUp' && at && at.closest('#teamRow')) $('paintLogos').focus();
   else if (code === 'ArrowDown') moveFocus(0, 1); else if (code === 'ArrowUp') moveFocus(0, -1); else if (code === 'ArrowRight') moveFocus(1, 0); else if (code === 'ArrowLeft') moveFocus(-1, 0);
   else if (code === 'Enter' && !e) { const b = document.activeElement; if (b && b.tagName === 'BUTTON' && b.closest('.screen.on')) b.click(); else moveFocus(0, 1); } // a keyboard's Enter presses the button by itself
   else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = state === 'settings' ? settingsBack : $('s-' + state).dataset.back; if (state === 'board' && back === 'single') openSingle(pick); else if (back) show(back); } }
@@ -1588,7 +1646,7 @@ function padNow() {
   const trig = (k, axis, btn) => { const v = p.axes[axis]; if (v < -0.8) pad.rest[k] = true; return pad.rest[k] ? padBtn(v > 0, (v + 1) / 2) : padBtn(b(btn)); };
   return { buttons: [padBtn(b(0)), padBtn(b(1)), padBtn(b(3)), padBtn(b(4)), padBtn(b(6)), padBtn(b(7)), trig(0, 4, 8), trig(1, 3, 9), padBtn(b(10)), padBtn(b(11)), padBtn(b(13)), padBtn(b(14)), at(7, 0, 1), at(3, 4, 5), at(5, 6, 7), at(1, 2, 3)], axes: [p.axes[0], p.axes[1], p.axes[2], p.axes[5]] };
 }
-const PAD_HINTS = { ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
+const PAD_HINTS = { ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
   $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = on ? 'Press Ⓐ to start' : 'Press Enter to start';
@@ -1733,9 +1791,10 @@ async function loadCars(id) {
   const [v, g] = await Promise.all([getCar(id), loadCar(id)]);
   const mat = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.22, depthWrite: false });
   g.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = false; if (o.name === 'ground-shade') o.visible = false; } });
+  if (view && view !== v) bare(view); // the car being left goes back to its own paint: an AI driver may take it
   if (view && view !== v) view.root.removeFromParent(); // kept in carViews for the team select screen
   if (ghostView) { ghostView.root.removeFromParent(); ghostView.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-  view = v; ghostView = g; CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
+  view = v; ghostView = g; wear(view, id); CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
 }
 // A phone cannot play: the game needs a keyboard or a controller, and a 31 MB download. It gets a screen that says so
 // and hands the link on (with the room code, if it came by an invite), and nothing more is loaded.
@@ -1749,7 +1808,7 @@ if (device === 'phone') {
 }
 loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
-await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES]);
+await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && f === '/assets/sky/sky_2k.hdr' ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
 await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
@@ -1824,6 +1883,10 @@ window.__apx = { get S() { return S; }, get view() { return view; }, get camera(
   lap(t) { lapValid = true; lapDone(t); },
   get mp() { return mp; }, // as if a clean lap of t seconds had just been finished
   get studio() { return studio; },
+  paint(s) { if (cleanPaint(s)) paints.set(carId, s); else paints.delete(carId); wear(view, carId); }, // for checks: the player's car in a paint ('00a19b...0'), or nothing for its own
+  get paints() { return paintsText(); }, get teamPick() { return teamPick; },
+  get painted() { return [...carViews].filter(e => e[1].painted).map(e => e[0]).join(); }, // which of the kept cars wear paint: only the player's own may, outside Team Select
+  get roomPainted() { return mp ? [...mp.remotes.values()].filter(r => r.view.body.userData.paint && r.view.body.userData.paint.worn).map(r => r.name + ':' + r.view.body.userData.paint.worn).join() : ''; },
   get teamReady() { return !teamPick || carViews.has(teamPick); }, // on the team screen: is the highlighted team's car here yet
   frames(n) { for (let i = 0; i < n; i++) frame(last + 16.7); }, // whole frames, for when the tab is hidden and the browser draws none
   advance(n) { for (let i = 0; i < n; i++) simStep(H); view.update(S.car, S.T, n * H); drawGhost(); cams.drive(CAMS[camIdx], S.car, S.T, view, n * H, true); S.world.follow(S.car.x, S.car.y, S.car.z); composer.render(0.016); } };

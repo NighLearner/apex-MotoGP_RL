@@ -15,4 +15,6 @@ for (const [id, res] of [['asphalt_track', '2k'], ['sparse_grass', '2k'], ['conc
 {
   const f = await files('kloofendal_48d_partly_cloudy_puresky');
   await save(f.hdri['2k'].hdr.url, 'sky/sky_2k.hdr');
+  const c = await files('pizzo_pernice_puresky'); // the newer look's clear sky (?look2)
+  await save(c.hdri['1k'].hdr.url, 'sky/sky_clear_1k.hdr');
 }

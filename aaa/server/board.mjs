@@ -36,6 +36,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { addRecord } from './record.mjs';
+import { cleanPaints } from './open.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from './daily.mjs';
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
@@ -44,7 +45,7 @@ const code = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.ra
 
 // a player's saved settings: up to 16 short names, each a number, yes/no or a short word; anything else is refused
 const cleanPrefs = p => { if (!p || typeof p !== 'object' || Array.isArray(p)) return null; const k = Object.keys(p); if (k.length > 16) return null; const out = {};
-  for (const n of k) { const v = p[n]; if (!/^[A-Za-z]{1,16}$/.test(n) || !(typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 16))) return null; out[n] = v; } return out; };
+  for (const n of k) { const v = p[n]; if (n === 'paint') { if (cleanPaints(v) === null) return null; out[n] = v; continue; } if (!/^[A-Za-z]{1,16}$/.test(n) || !(typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 16))) return null; out[n] = v; } return out; };
 // google = { clientId, check } or nothing: check(credential) resolves to the Google account number or throws
 export function makeBoard(file, google) {
   let db = { users: {}, laps: {} };

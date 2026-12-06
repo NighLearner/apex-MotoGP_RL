@@ -10,10 +10,13 @@
 //   RUN=1             four frames one after another at the end, as PNG, to look for surfaces that flicker
 //   COVER=1           the nothing-on-or-over-the-road test (the car itself shows up as one item where it stands)
 //   PROBE=1           set the car down 6 m beyond the left edge at 760 m and say what its wheels are on
+//   CAR=mclaren       the player's car (ferrari by default)
+//   BASE=https://f1.honkpop.com/   another copy of the game (the address always carries nostats; nothing is sent or saved)
+//   CARV='3.2,2.6,1.3;...'  pictures of the car standing on the grid: the camera that many metres ahead of it, to its left and up
 // Prints what one frame costs at the end: draw calls, triangles, milliseconds.
 import { spawn } from 'node:child_process'; import { rmSync, writeFileSync, mkdirSync } from 'node:fs';
 const OUT = process.argv[2], CIRCUIT = process.argv[3] || 'suzuka', TIMES = (process.argv[4] || '5,11,33,60').split(',').map(Number);
-const PORT = 9711, PROF = '/tmp/browser-gp-look-chrome', W = +(process.env.W || 1280), H = +(process.env.H || 720), DSF = +(process.env.DSF || 1.5), CAM = process.env.CAM || 'far-chase', Q = process.env.Q || '';
+const PORT = 9711, PROF = '/tmp/browser-gp-look-chrome', W = +(process.env.W || 1280), H = +(process.env.H || 720), DSF = +(process.env.DSF || 1.5), CAM = process.env.CAM || 'far-chase', Q = process.env.Q || '', CAR = process.env.CAR || 'ferrari';
 mkdirSync(OUT, { recursive: true }); rmSync(PROF, { recursive: true, force: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROF}`, '--use-angle=metal', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
@@ -34,11 +37,24 @@ const shot = async (name, format = 'jpeg') => { const r = await cmd('Page.captur
 await cmd('Runtime.enable'); await cmd('Log.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 await cmd('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF, mobile: false });
 await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{ let s = 7 * 2654435761 >>> 0; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; } try { localStorage.setItem('apex.set.rivals', '0'); localStorage.setItem('apex.set.camera', ${JSON.stringify(JSON.stringify(CAM))}); } catch {}` });
-await cmd('Page.navigate', { url: `http://localhost:5391/?mute&nostats&notutor&nolineup&nopodium&nodaily&circuit=${CIRCUIT}&car=ferrari&pr=${DSF}${Q}` });
+await cmd('Page.navigate', { url: `${process.env.BASE || 'http://localhost:5391/'}?mute&nostats&notutor&nolineup&nopodium&nodaily&circuit=${CIRCUIT}&car=${CAR}&pr=${DSF}${Q}` });
 for (let i = 0; i < 900 && !(await ev("!!(window.__apx && window.__apx.state === 'title')")); i++) await sleep(200);
 await ev("document.getElementById('titleGo').click(); 1"); await sleep(400);
 await ev("__apx.renderer.setAnimationLoop(null); const st = document.createElement('style'); st.textContent = '#autoTag,#hints,#camName,#flag{display:none!important}'; document.head.append(st); __apx.startGrid(); 1");
 if (process.env.GRID) { await ev('__apx.frames(40); 1'); await shot(`${CIRCUIT}-grid.jpg`); console.log('grid picture saved'); }
+if (process.env.CARV) { // the car at rest on the grid, seen from places given in its own frame
+  await ev('__apx.frames(40); 1');
+  if (process.env.PRE) await ev(process.env.PRE + '; 1'); // something to run in the page first, for example PRE='__apx.paint(null)'
+  for (const [n, v] of process.env.CARV.split(';').entries()) {
+    const [f, l, u] = v.split(',').map(Number);
+    await ev(`(() => { const c = __apx.car, cam = __apx.camera, sh = Math.sin(c.h), ch = Math.cos(c.h);
+      if (!document.getElementById('noHud')) { const st = document.createElement('style'); st.id = 'noHud'; st.textContent = '#hud,#lights{display:none!important}'; document.head.append(st); }
+      cam.position.set(c.x + sh * ${f} + ch * ${l}, c.y + ${u}, c.z + ch * ${f} - sh * ${l}); cam.lookAt(c.x + sh * 0.2, c.y + 0.25, c.z + ch * 0.2); cam.updateMatrixWorld();
+      __apx.S.world.follow(c.x, c.y, c.z); __apx.composer.render(0); __apx.composer.render(0); return 1; })()`);
+    await shot(`${CAR}-car${n}.jpg`); console.log('car view', n, v);
+  }
+  if (process.env.CARONLY) { console.log('errors', JSON.stringify(errs.slice(0, 3))); ws.close(); chrome.kill(); process.exit(0); }
+}
 for (let k = 0; k < 80 && await ev('__apx.state') !== 'drive'; k++) await ev('__apx.frames(30); 1');
 await ev('__apx.auto(true); 1');
 let now = 0;

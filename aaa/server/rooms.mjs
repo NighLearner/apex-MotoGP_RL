@@ -8,7 +8,7 @@
 // full grid with AI cars that are shown like players, and passes on only the ready-made chat messages.
 // A new room is open when it is made with ?open=1; the host may change it with 'setup'.
 //
-// To the server:  { t: 'team', team } · { t: 'name', name } (in the lobby: the name the others see) · host only: { t: 'setup', circuit, laps, bots, level, open } { t: 'start' } { t: 'restart' } (the race again, from the grid, for everyone) { t: 'lobby' }
+// To the server:  { t: 'team', team, paint } (paint = the player's own paint for that car, see open.mjs; also given when joining, as ?paint=) · { t: 'name', name } (in the lobby: the name the others see) · host only: { t: 'setup', circuit, laps, bots, level, open } { t: 'start' } { t: 'restart' } (the race again, from the grid, for everyone) { t: 'lobby' }
 //                 { t: 'leave' } (going for good: without it a closed connection keeps its seat for 20 s, and the player may come
 //                 back to it by connecting with ?room=CODE&back=<id>&key=<the key from hello>)
 //                 host only, for the AI cars its browser drives: { t: 'bots', l: [[number, report]], to? } { t: 'finish', b, time }
@@ -22,11 +22,11 @@
 // How a race ends. When the first player crosses the line, the rest have CLOCK ms to finish ('clock', at = the server's
 // time when it runs out). A player may retire. The race is over when no player is still racing, or when the clock runs
 // out: 'over' names the players who did not finish. Nobody has to wait for a slow or idle player.
-// room = { room, host, state: 'lobby' | 'race', circuit, laps, bots (how many AI cars), level (how hard they drive: open.mjs), open, ai: [{ id, name, team, ping }] (an open room's AI cars), players: [{ id, name, team }] }
+// room = { room, host, state: 'lobby' | 'race', circuit, laps, bots (how many AI cars), level (how hard they drive: open.mjs), open, ai: [{ id, name, team, ping }] (an open room's AI cars), players: [{ id, name, team, paint }] }
 // 'start' in an open room also carries that ai list, so that every browser gives the AI cars the same names and teams.
 import { WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, makeCast, fillFor, aiSeats, cleanChat, listRow, listOrder } from './open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, makeCast, fillFor, aiSeats, cleanChat, listRow, listOrder, cleanPaint } from './open.mjs';
 
 const MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAP_MAX = 60, BOTS = [0, 3, 5, 10], LEAD = 9000, CLOCK = 45000, GRACE = 20000; // LEAD = ms from "start" to the lights going out; CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
@@ -36,7 +36,7 @@ export function makeRooms() {
   const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const hostOf = R => R.players.get(R.host) || {}, ai = R => (R.open ? aiSeats(R.cast, R.bots, hostOf(R).team) : []);
   const fit = R => { if (R.open && R.state === 'lobby') R.bots = fillFor(R.players.size); }; // an open room's AI cars make up the grid the players leave
-  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, ai: ai(R), players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
+  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, ai: ai(R), players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) });
   const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but && p.ws.readyState === 1) p.ws.send(s); };
   const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[Math.floor(Math.random() * LETTERS.length)]; if (!rooms.has(c)) return c; } };
 
@@ -52,7 +52,7 @@ export function makeRooms() {
     if (back && !(old && old.key === q.get('key'))) return bye('Your seat in that room is gone.');
     if (!old && R.players.size >= MAX) return bye('That room is full.');
     if (!old && R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
-    const id = old ? old.id : R.next++, me = old || { id, ws, name: clean(q.get('name')), team, done: 0, out: false, ping: -1, key: crypto.randomBytes(12).toString('hex'), away: null, left: false };
+    const id = old ? old.id : R.next++, me = old || { id, ws, name: clean(q.get('name')), team, paint: cleanPaint(q.get('paint')), done: 0, out: false, ping: -1, key: crypto.randomBytes(12).toString('hex'), away: null, left: false };
     if (old) { clearTimeout(me.away); me.away = null; const was = me.ws; me.ws = ws; try { was.close(); } catch { /* closed already */ } }
     // is the race decided? Over when nobody is still racing, or when the clock has run out.
     const settle = () => {
@@ -77,7 +77,7 @@ export function makeRooms() {
         const s = JSON.stringify({ t: 'pose', id, p: m.p }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); }
       }
       else if (m.t === 'sig') { const p = R.players.get(m.to); if (p && p.id !== id && m.d && typeof m.d === 'object') send(p.ws, { t: 'sig', from: id, d: m.d }); } // two players setting up their direct link
-      else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all(R, { t: 'room', ...info(R) }); }
+      else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; me.paint = cleanPaint(m.paint); all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = clean(m.name); all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (typeof m.open === 'boolean' && m.open !== R.open) { R.open = m.open; R.bots = 0; } if (!R.open && BOTS.includes(m.bots)) R.bots = m.bots; if (AI_LEVELS.includes(m.level)) R.level = m.level; fit(R); all(R, { t: 'room', ...info(R) }); }
       else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone, at any moment of it
