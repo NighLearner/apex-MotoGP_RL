@@ -162,6 +162,17 @@ export async function buildWorld(renderer, T, line) {
   scene.background = hdr; scene.environment = hdr; scene.environmentIntensity = 0.45;
   scene.fog = new THREE.FogExp2(0xb9cbdc, 0.00042);
   if (LIGHT) { scene.fog.density *= LIGHT.haze; scene.fog.color.set(LIGHT.fog || 0xb9cbdc); scene.backgroundIntensity = LIGHT.sky; if (LIGHT.env) scene.environmentIntensity = LIGHT.env; }
+  if (LIGHT && LIGHT.top) {
+    // The sky drawn by the game itself, not as the plain backdrop: a clear sky's own picture is many times brighter towards
+    // the sun than away from it, and shown plainly that side burns out to white. Here its brightness is eased towards a
+    // ceiling (top) while its colour is kept, so the sky stays blue all the way round.
+    scene.background = null;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { map: { value: hdr }, k: { value: LIGHT.sky }, top: { value: LIGHT.top }, rich: { value: LIGHT.rich || 1 } },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D map; uniform float k, top, rich; varying vec3 vDir; void main() { vec3 d = normalize(vDir); vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); vec3 c = texture2D(map, uv).rgb * k; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, rich), 0.0) / (1.0 + l / top); gl_FragColor = vec4(c, 1.0); }' }));
+    dome.frustumCulled = false; dome.renderOrder = -10; dome.name = 'sky'; dome.onBeforeRender = (r, s, cam) => { dome.position.setFromMatrixPosition(cam.matrixWorld); dome.updateMatrixWorld(); };
+    scene.add(dome);
+  }
 
   const sunDir = findSun(hdr);
   const sun = new THREE.DirectionalLight(LIGHT && LIGHT.sunCol || 0xfff1dc, 5.0 * (LIGHT ? LIGHT.sun : 1));

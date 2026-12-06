@@ -42,8 +42,14 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, 
 const scenePass = new RenderPass(new THREE.Scene(), camera); composer.addPass(scenePass);
 const lens = new FinishPass({ glow: 0.11, threshold: 1.25 }); // glow and speed blur
 // trials of other light for the newer look (?look2&light=soft or warm): more haze, a paler sky, less colour, a warmer sun
-const LIGHTS = { soft: { haze: 2.0, sky: 0.92, sat: 0.9, warm: 0.03, sun: 1 }, warm: { haze: 1.7, sky: 0.9, sat: 0.93, warm: 0.08, sun: 1.06, sunCol: 0xffe4bf, fog: 0xc9cdd0 } };
-if (LOOK2 && LIGHTS[Q.get('light')]) for (const k of ['haze', 'sky', 'env', 'sat', 'warm', 'sun']) if (Q.has(k)) LIGHTS[Q.get('light')][k] = +Q.get(k); // each number can be tried from the address
+const LIGHTS = { soft: { haze: 2.0, sky: 0.92, sat: 0.9, warm: 0.03, sun: 1 }, warm: { haze: 1.7, sky: 0.9, sat: 0.93, warm: 0.08, sun: 1.06, sunCol: 0xffe4bf, fog: 0xc9cdd0 },
+  // skies on trial: today's sky shown brighter, and three clear ones (Poly Haven, CC0, 1K files). sky = how bright the sky is shown,
+  // env = how much light it gives the ground (set so each lights the ground about as today's does)
+  bright: { haze: 1.3, sky: 1.6, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee },
+  pizzo: { haze: 1.3, sky: 4.5, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/pizzo_pernice.hdr' },
+  autumn: { haze: 1.3, sky: 2.8, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/autumn_field.hdr' },
+  noon: { haze: 1.3, sky: 6.0, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/qwantani_noon.hdr' } };
+if (LOOK2 && LIGHTS[Q.get('light')]) for (const k of ['haze', 'sky', 'env', 'sat', 'warm', 'sun', 'top', 'rich']) if (Q.has(k)) LIGHTS[Q.get('light')][k] = +Q.get(k); // each number can be tried from the address
 if (LOOK2 && LIGHTS[Q.get('light')]) { lens.uniforms.sat.value = LIGHTS[Q.get('light')].sat; lens.uniforms.warm.value = LIGHTS[Q.get('light')].warm; }
 composer.addPass(lens); composer.addPass(new OutputPass());
 function resize() {
