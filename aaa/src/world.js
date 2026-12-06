@@ -12,7 +12,7 @@ const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
 // a file missing from this list still loads, only without being counted.
 export const WORLD_FILES = ['/assets/sky/sky_2k.hdr', '/assets/trees.webp', '/assets/tex/metal_plate_rough.webp', ...['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `/assets/tex/${n}_${k}.webp`))];
-let skyCache = null;
+const skyCache = {};
 function tex(file, rx, ry, srgb, aniso) {
   const key = file + '|' + rx + '|' + ry + '|' + srgb; if (texCache.has(key)) return texCache.get(key);
   const t = TL.load('/assets/tex/' + file); texCache.set(key, t); t.userData.shared = true;
@@ -155,7 +155,7 @@ function findSun(hdr) {
 export async function buildWorld(renderer, T, line) {
   const scene = new THREE.Scene(), aniso = renderer.capabilities.getMaxAnisotropy();
   const LIGHT = T.side && T.side.light; // a trial of other light for the newer look: another sky, more haze, a warmer sun
-  const hdr = LIGHT && LIGHT.skyFile ? await new HDRLoader().loadAsync('/assets/sky/' + LIGHT.skyFile) : await (skyCache || (skyCache = new HDRLoader().loadAsync('/assets/sky/sky_2k.hdr')));
+  const skyFile = LIGHT && LIGHT.skyFile || 'sky_2k.hdr', hdr = await (skyCache[skyFile] || (skyCache[skyFile] = new HDRLoader().loadAsync('/assets/sky/' + skyFile)));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   // The sky picture's own sun is in its light too, and that part is never shadowed. So the sky is turned down and the
   // sun lamp up until a shadow on the road is a little under half as bright as the road in the sun (it was 72%).

@@ -41,16 +41,13 @@ let level = 0, PR = LEVELS[level];
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 const scenePass = new RenderPass(new THREE.Scene(), camera); composer.addPass(scenePass);
 const lens = new FinishPass({ glow: 0.11, threshold: 1.25 }); // glow and speed blur
-// trials of other light for the newer look (?look2&light=soft or warm): more haze, a paler sky, less colour, a warmer sun
-const LIGHTS = { soft: { haze: 2.0, sky: 0.92, sat: 0.9, warm: 0.03, sun: 1 }, warm: { haze: 1.7, sky: 0.9, sat: 0.93, warm: 0.08, sun: 1.06, sunCol: 0xffe4bf, fog: 0xc9cdd0 },
-  // skies on trial: today's sky shown brighter, and three clear ones (Poly Haven, CC0, 1K files). sky = how bright the sky is shown,
-  // env = how much light it gives the ground (set so each lights the ground about as today's does)
-  bright: { haze: 1.3, sky: 1.6, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee },
-  pizzo: { haze: 1.3, sky: 4.5, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/pizzo_pernice.hdr' },
-  autumn: { haze: 1.3, sky: 2.8, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/autumn_field.hdr' },
-  noon: { haze: 1.3, sky: 6.0, top: 1.0, rich: 1.3, env: 0.5, sat: 1, warm: 0, sun: 1, fog: 0xdfe6ee, skyFile: 'try/qwantani_noon.hdr' } };
-if (LOOK2 && LIGHTS[Q.get('light')]) for (const k of ['haze', 'sky', 'env', 'sat', 'warm', 'sun', 'top', 'rich']) if (Q.has(k)) LIGHTS[Q.get('light')][k] = +Q.get(k); // each number can be tried from the address
-if (LOOK2 && LIGHTS[Q.get('light')]) { lens.uniforms.sat.value = LIGHTS[Q.get('light')].sat; lens.uniforms.warm.value = LIGHTS[Q.get('light')].warm; }
+// The newer look's light (?look2): a clear sky with a high sun (Poly Haven pizzo_pernice_puresky, CC0, the 1K file: a clear
+// sky has no detail to lose), drawn by the game itself so the side towards the sun stays blue (world.js). sky = how bright
+// it is shown, top = the ceiling its brightness is eased towards, rich = extra colour, env = how much it lights the ground,
+// haze = how much thicker the haze is than today's. &light=old keeps today's sky; each number can be tried from the address.
+const LIGHTS = { clear: { skyFile: 'sky_clear_1k.hdr', sky: 4.5, top: 1.0, rich: 1.3, env: 0.5, haze: 1.3, fog: 0xdfe6ee, sun: 1 } };
+const LIGHT = LOOK2 ? LIGHTS[Q.get('light') || 'clear'] || null : null;
+if (LIGHT) for (const k of ['haze', 'sky', 'env', 'sun', 'top', 'rich']) if (Q.has(k)) LIGHT[k] = +Q.get(k);
 composer.addPass(lens); composer.addPass(new OutputPass());
 function resize() {
   const w = innerWidth, h = innerHeight; PR = LEVELS[level];
@@ -169,7 +166,7 @@ async function circuitDef(c) {
 let S = null, view = null, ghostView = null, busy = false;
 async function openSession(c) {
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
-  const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHTS[Q.get('light')] || null; } // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
+  const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHT; } // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
   const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
@@ -1736,7 +1733,7 @@ if (device === 'phone') {
 }
 loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
-await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES]);
+await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && f === '/assets/sky/sky_2k.hdr' ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
 await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
