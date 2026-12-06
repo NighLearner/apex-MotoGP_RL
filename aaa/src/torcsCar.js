@@ -56,7 +56,10 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   function place(s, d = 0, turned = 0, speed = 0) { // turned = radians to the left of the track's direction; speed = m/s along the car, for tests
     const i = Math.round(s / T.ds) % T.N;
     ground.reset();
-    sim = createSim(xml, ground, { skillLevel: 0, ...simOptions, x: T.z[i] + T.nz[i] * d, y: T.x[i] + T.nx[i] * d, yaw: T.th[i] + turned, speed });
+    // fuelFactor 0 (TORCS's own race rule for fuel use): the tank never empties. Every car drives every lap at the weight of a
+    // full tank (100 l), so no car runs dry (a tank lasted 15 to 49 laps), and a lap late in a session is driven at the same
+    // weight as an early one (on 10 l the car was up to 2.7 s a lap quicker at Monza).
+    sim = createSim(xml, ground, { skillLevel: 0, fuelFactor: 0, ...simOptions, x: T.z[i] + T.nz[i] * d, y: T.x[i] + T.nx[i] * d, yaw: T.th[i] + turned, speed });
     human = createHuman(humanPrefs);
     if (sens) human.setSteerSens(sens.keys, sens.stick);
     human.newRace(sim.car, GfParmGetStr(sim.carHandle, 'Drivetrain', 'type', 'RWD'));

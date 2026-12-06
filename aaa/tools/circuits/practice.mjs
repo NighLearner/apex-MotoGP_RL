@@ -34,10 +34,10 @@ for (const id of ids) {
   const troubleAt = () => { const e = Math.abs(car.d - line.d[car.idx]), fast = car.vx > 20, sl = Math.abs(Math.atan2(car.vy, Math.max(car.vx, 3)));
     return car.hit > 0.2 ? 3 : car.grassWheels >= 1 ? 3 : fast && e > TOL ? 2 : fast && sl > SLIDE ? 2 : e < ROOM && sl < 0.035 ? 0 : 1; }; // 0 = room to spare, 1 = fine, 2 or 3 = trouble
   const lost = () => Math.abs(wrapPi(car.h - T.th[car.idx])) > 1.3 || car.vx < 3;
-  // The tank is filled again at the line on every lap: the car burns about 5 kg a lap and gets quicker as it gets lighter,
-  // and a plan learnt on a light car is too fast for the full one that starts a race.
-  const fill = () => { tc.sim.simu.fuel = process.env.FUEL ? +process.env.FUEL : tc.sim.simu.tank; }; // FUEL=50: practise at that many litres (a trial; the game starts every car on a full tank)
-  const crossed = () => { const yes = car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0; if (yes) fill(); return yes; };
+  // The game keeps every car's tank full (torcsCar.js, fuelFactor 0), so every lap here is driven at that weight too.
+  // FUEL=50 practises at that many litres instead: a trial of what weight is worth, not for the game's files.
+  const fill = () => { if (process.env.FUEL) tc.sim.simu.fuel = +process.env.FUEL; };
+  const crossed = () => car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0;
 
   // practice
   restart(); build(scale);

@@ -1,7 +1,6 @@
 // The top level of opponents ("Pro", src/pro.js) on every circuit, with no browser: is there a practised plan, does it
 // still fit the circuit as the game builds it, and does one Pro car on its own lap as the file says, without leaving
-// the road, touching a barrier or spinning? Beside it, the lap of the usual driver at full pace (Hard), on the same
-// full tank, for the difference.
+// the road, touching a barrier or spinning? Beside it, the lap of the usual driver at full pace (Hard), for the difference.
 //   node tools/circuits/pro-check.mjs [id ...]        (default: every circuit in public/circuits/index.json)
 // A circuit whose shape has changed fails here: run tools/circuits/practice.mjs <id> for it again.
 import fs from 'node:fs';
@@ -18,14 +17,14 @@ check('a plan made for another circuit is refused', (() => { const T = track('mo
 function check(name, ok) { if (ok) console.log('ok   ' + name); else fail(name); }
 function track(id) { const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8')); return fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), RUNOFF[id] || 11); }
 function file(id) { const f = new URL('../../public/circuits/pro/' + id + '.json', import.meta.url); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; }
-// two laps from before the line, the second timed, on a tank kept full
+// two laps from before the line, the second timed (the tank stays full, as in the game)
 async function lap(T, prof, path, lane) {
   const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}; tc.place(T.len - 500, path.d[Math.round((T.len - 500) / T.ds) % T.N]);
   let t = 0, start = -1, n = 0, off = 0, hits = 0, spun = false;
   for (let k = 0; k < 900 / tc.H; k++) {
     tc.step(tc.autoInput(prof, inp, 1, path, lane)); t += tc.H;
     if (start >= 0) { if (car.grassWheels === 4) off += tc.H; if (car.hit > 0.3) hits++; if (Math.abs(Math.atan2(Math.sin(car.h - T.th[car.idx]), Math.cos(car.h - T.th[car.idx]))) > 2) spun = true; }
-    if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) { tc.sim.simu.fuel = tc.sim.simu.tank; if (++n === 2) return { time: t - start, off, hits, spun }; start = t; }
+    if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) { if (++n === 2) return { time: t - start, off, hits, spun }; start = t; }
   }
   return { time: 0, off, hits, spun };
 }
