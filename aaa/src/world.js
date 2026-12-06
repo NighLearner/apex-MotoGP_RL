@@ -7,7 +7,7 @@ import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
 import { fitRunoff, gridSlot, pitSpot } from './track.js';
 import { buildPit } from './pit.js';
-import { boardOrder, boardWords } from './sponsors.js';
+import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
 
 const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
@@ -154,6 +154,7 @@ function findSun(hdr) {
 
 // line = the racing line (raceline.js), for where the rubber lies on the road
 export async function buildWorld(renderer, T, line) {
+  await loadSponsorArt(); // the sponsors' logos, before any board is drawn
   const scene = new THREE.Scene(), aniso = renderer.capabilities.getMaxAnisotropy();
   const LIGHT = T.side && T.side.light; // a trial of other light for the newer look: another sky, more haze, a warmer sun
   const skyFile = LIGHT && LIGHT.skyFile || 'sky_2k.hdr', hdr = await (skyCache[skyFile] || (skyCache[skyFile] = new HDRLoader().loadAsync('/assets/sky/' + skyFile)));
