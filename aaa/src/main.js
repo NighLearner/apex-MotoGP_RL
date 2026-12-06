@@ -829,7 +829,7 @@ $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) 
 // carries the room's clock time, its speed and how fast it is turning, and the car is moved on from there (mpWhere).
 // That is what lets cars touch: both players see the two cars in nearly the same places.
 let mp = null;
-const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], MP_SEATS = 8, STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
+const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], MP_SEATS = 8, STALE = 0.4, GONE = 1.5, COAST = 1; // a car whose newest report is older than 0.4 s cannot be touched; it is carried on along the road (mpLate) until 1.5 s, then rolls to a stop over one more second (a paused player, a dropped connection)
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
 // For measuring only (?lag=150&jit=20&loss=5): every message from the room or from another player reaches the game late,
 // by lag ms plus up to jit ms (three times that for 3 messages in 100), and loss percent of the messages on the direct
@@ -1179,8 +1179,32 @@ function mpWhere(r, ts, o) {
   const p = r.last, raw = (ts - p[13]) / 1000, t = clamp(raw, 0, STALE), a = r.af, dh = p[12] * t, c = Math.cos(dh / 2), s = Math.sin(dh / 2), far = 0.5 * a * t * t;
   o.live = raw < STALE; o.h = p[3] + dh; o.v = Math.max(0, p[6] + a * t); o.y = p[1] + r.vy * t;
   o.x = p[0] + (p[11] * s + p[10] * c) * t + Math.sin(p[3] + dh / 2) * far; o.z = p[2] + (p[11] * c - p[10] * s) * t + Math.cos(p[3] + dh / 2) * far;
-  if (o.live) { const c2 = Math.cos(dh), s2 = Math.sin(dh); o.vX = p[11] * s2 + p[10] * c2 + Math.sin(o.h) * a * t; o.vZ = p[11] * c2 - p[10] * s2 + Math.cos(o.h) * a * t; o.yaw = p[12]; } else o.vX = o.vZ = o.yaw = 0;
+  if (o.live) { const c2 = Math.cos(dh), s2 = Math.sin(dh); o.vX = p[11] * s2 + p[10] * c2 + Math.sin(o.h) * a * t; o.vZ = p[11] * c2 - p[10] * s2 + Math.cos(o.h) * a * t; o.yaw = p[12]; } else { o.vX = o.vZ = o.yaw = 0; if (!LATE_OLD) mpLate(r, raw, o); }
   return o;
+}
+// A car whose reports have stopped coming for a moment (a connection that stands still, a very slow one). Up to 0.4 s
+// the guess above holds; a curve and a braking carried on for longer than that would take the car off the road or
+// backwards. So from where that guess ends the car follows the road instead: along it at the speed it had, slowed to
+// what a car can carry at each place (the racing line's speeds), keeping its place across the road. After 1.5 s with
+// nothing heard it rolls to a stop over one more second. o comes in holding the guess at 0.4 s.
+// ?lateold = as it was before: the car stops dead at 0.4 s (kept for measuring one against the other).
+const LATE_OLD = Q.has('lateold'), LATE = {};
+function mpLate(r, raw, o) {
+  const T = S.T, v = S.line.v, N = T.N, p = r.last; let a = r.late;
+  if (!a || a.at !== p[13]) { // where the 0.4 s guess ends, as a place on the road (a sample and metres past it): worked out once per report
+    locate(T, o.x, o.z, ((Math.round(p[8] / T.ds) % N) + N) % N, LATE); if (Math.abs(LATE.d) > 40) locate(T, o.x, o.z, -1, LATE); // near where the report says it is round the lap; the whole lap if that is far off
+    let i = LATE.idx, off = LATE.s - i * T.ds; if (off > T.len / 2) off -= T.len; if (off < 0) { i = (i - 1 + N) % N; off += T.ds; }
+    const k = (i + 1) % N, road = T.th[i] + Math.atan2(Math.sin(T.th[k] - T.th[i]), Math.cos(T.th[k] - T.th[i])) * off / T.ds; // which way the road points there
+    a = r.late = { at: p[13], T, i, off, d: LATE.d, v: o.v, y: o.y - LATE.y, turned: Math.atan2(Math.sin(o.h - road), Math.cos(o.h - road)) };
+  }
+  const extra = raw - STALE, roll = clamp((raw - GONE) / COAST, 0, 1); let left = Math.min(extra, GONE - STALE) + COAST * (roll - roll * roll / 2), i = a.i, off = a.off, now = a.v;
+  for (let n = 0; n < 400 && left > 1e-4 && a.v > 0.5; n++) { // sample by sample along the road
+    now = Math.min(a.v, v[i]); const room = T.ds - off, step = Math.min(room, now * left); off += step; left -= step / now;
+    if (step >= room) { i = (i + 1) % N; off = 0; }
+  }
+  const j = (i + 1) % N, f = clamp(off / T.ds, 0, 1), mix = A => A[i] + (A[j] - A[i]) * f, th = T.th[i] + Math.atan2(Math.sin(T.th[j] - T.th[i]), Math.cos(T.th[j] - T.th[i])) * f;
+  o.x = mix(T.x) + mix(T.nx) * a.d; o.z = mix(T.z) + mix(T.nz) * a.d; o.y = mix(T.y) + a.y;
+  o.h = th + a.turned * Math.exp(-extra / 0.25); o.v = now * (1 - roll); // it straightens up along the road over a quarter of a second
 }
 // A report has come in. The car is not jumped to where the new report puts it: the difference from where it was being
 // shown (ex, ey, ez, eh) is kept and faded out over a few frames.

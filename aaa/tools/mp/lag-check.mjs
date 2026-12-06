@@ -4,6 +4,7 @@
 // The delay is made inside the game (?lag, ?jit, ?loss: see main.js): every message is late by LAG ms each way.
 //   LAG=150 JIT=20 LOSS=0 SECS=40 node tools/mp/lag-check.mjs        (LAG = one way, so the ping between the players is twice that)
 //   STALL=600  every 6 s the connection stands still for 0.6 s, as Wi-Fi does
+//   LATEOLD=1  a late car stops dead at 0.4 s, as it did before (to measure the two against each other)
 //   RELAY=1  the reports go through the room, not straight between the players      BASE=http://localhost:5391/
 // Prints one line of numbers. Local servers only: it makes a room.
 import { spawn } from 'node:child_process';
@@ -25,7 +26,7 @@ async function open(port, tag, extra = '') {
   const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(tag + ': ' + expr.slice(0, 90) + ' -> ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text)); return r.result?.result?.value; };
   const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error(tag + ': timed out waiting for ' + what + (errors.length ? '\n' + errors.join('\n') : '')); };
   await cmd('Runtime.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await cmd('Page.navigate', { url: BASE + `?mute&nostats&notutor&nodaily&circuit=monza&pr=0.5&lag=${LAG}&jit=${JIT}&loss=${LOSS}&stall=${process.env.STALL || 0}` + (process.env.RELAY ? '&relay' : '') + extra });
+  await cmd('Page.navigate', { url: BASE + `?mute&nostats&notutor&nodaily&circuit=monza&pr=0.5&lag=${LAG}&jit=${JIT}&loss=${LOSS}&stall=${process.env.STALL || 0}${process.env.LATEOLD ? '&lateold' : ''}` + (process.env.RELAY ? '&relay' : '') + extra });
   await until(`window.__apx && (window.__apx.state === 'title' || window.__apx.state === 'multi')`, 240, 'the game to load');
   return { ev, until, errors, tag };
 }
@@ -56,7 +57,7 @@ for (const [mine, theirs] of [[a, b], [b, a]]) {
 const q = (l, p) => { const s = [...l].sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(2); }, mean = l => +(l.reduce((x, y) => x + y, 0) / l.length).toFixed(2);
 const links = await both(P => P.ev(`[...__apx.mp.links.values()].map(L => ({ open: L.open, ping: Math.round(L.ping) }))[0] || null`));
 console.log(JSON.stringify({
-  oneWayMs: LAG, jitterMs: JIT, lossPercent: LOSS, stallMs: +(process.env.STALL || 0), through: process.env.RELAY ? 'room' : 'direct', pingMeasured: links.map(l => (l ? l.ping : null)), roomPing: await A.ev('Math.round(__apx.mp.ping)'),
+  oneWayMs: LAG, jitterMs: JIT, lossPercent: LOSS, stallMs: +(process.env.STALL || 0), lateCar: process.env.LATEOLD ? 'stops at 0.4 s' : 'carried on', through: process.env.RELAY ? 'room' : 'direct', pingMeasured: links.map(l => (l ? l.ping : null)), roomPing: await A.ev('Math.round(__apx.mp.ping)'),
   seconds: SECS, frames, fps: Math.round(a.length / SECS), topKmh: Math.round(Math.max(...a.map(r => r[4])) * 3.6),
   offMetres: { middle: q(err, 0.5), p95: q(err, 0.95), worst: q(err, 0.999) }, behindOrAheadMean: mean(along), sidewaysP95: q(across, 0.95),
   jumpPerFrame: { p95: q(jump, 0.95), worst: q(jump, 0.999) }, jumpsOver15cmPerMinute: Math.round(jump.filter(j => j > 0.15).length / (secs / 60)), jumpsOver50cmPerMinute: Math.round(jump.filter(j => j > 0.5).length / (secs / 60)),
