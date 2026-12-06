@@ -30,13 +30,14 @@ for (const id of ids) {
     for (let q = 2 * N; q >= 0; q--) { const i = q % N, j = (i + 1) % N, vn = into[j], tot = MU * sc[j] * sc[j] * (G + KD * vn * vn), lat = Math.min(tot, vn * vn * kap[j]); into[i] = Math.min(into[i], Math.sqrt(vn * vn + 2 * Math.sqrt(Math.max(0, tot * tot - lat * lat)) * T.ds)); }
     return into;
   };
-  const restart = () => tc.place(T.len - 500, line.d[Math.round((T.len - 500) / T.ds) % N]);
+  const restart = () => { tc.place(T.len - 500, line.d[Math.round((T.len - 500) / T.ds) % N]); fill(); };
   const troubleAt = () => { const e = Math.abs(car.d - line.d[car.idx]), fast = car.vx > 20, sl = Math.abs(Math.atan2(car.vy, Math.max(car.vx, 3)));
     return car.hit > 0.2 ? 3 : car.grassWheels >= 1 ? 3 : fast && e > TOL ? 2 : fast && sl > SLIDE ? 2 : e < ROOM && sl < 0.035 ? 0 : 1; }; // 0 = room to spare, 1 = fine, 2 or 3 = trouble
   const lost = () => Math.abs(wrapPi(car.h - T.th[car.idx])) > 1.3 || car.vx < 3;
   // The tank is filled again at the line on every lap: the car burns about 5 kg a lap and gets quicker as it gets lighter,
   // and a plan learnt on a light car is too fast for the full one that starts a race.
-  const crossed = () => { const yes = car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0; if (yes) tc.sim.simu.fuel = tc.sim.simu.tank; return yes; };
+  const fill = () => { tc.sim.simu.fuel = process.env.FUEL ? +process.env.FUEL : tc.sim.simu.tank; }; // FUEL=50: practise at that many litres (a trial; the game starts every car on a full tank)
+  const crossed = () => { const yes = car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0; if (yes) fill(); return yes; };
 
   // practice
   restart(); build(scale);
