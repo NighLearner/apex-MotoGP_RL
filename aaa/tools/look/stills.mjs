@@ -11,6 +11,7 @@
 //   COVER=1           the nothing-on-or-over-the-road test (the car itself shows up as one item where it stands)
 //   PROBE=1           set the car down 6 m beyond the left edge at 760 m and say what its wheels are on
 //   CAR=mclaren       the player's car (ferrari by default)
+//   BASE=https://f1.honkpop.com/   another copy of the game (the address always carries nostats; nothing is sent or saved)
 //   CARV='3.2,2.6,1.3;...'  pictures of the car standing on the grid: the camera that many metres ahead of it, to its left and up
 // Prints what one frame costs at the end: draw calls, triangles, milliseconds.
 import { spawn } from 'node:child_process'; import { rmSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -36,7 +37,7 @@ const shot = async (name, format = 'jpeg') => { const r = await cmd('Page.captur
 await cmd('Runtime.enable'); await cmd('Log.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 await cmd('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF, mobile: false });
 await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{ let s = 7 * 2654435761 >>> 0; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; } try { localStorage.setItem('apex.set.rivals', '0'); localStorage.setItem('apex.set.camera', ${JSON.stringify(JSON.stringify(CAM))}); } catch {}` });
-await cmd('Page.navigate', { url: `http://localhost:5391/?mute&nostats&notutor&nolineup&nopodium&nodaily&circuit=${CIRCUIT}&car=${CAR}&pr=${DSF}${Q}` });
+await cmd('Page.navigate', { url: `${process.env.BASE || 'http://localhost:5391/'}?mute&nostats&notutor&nolineup&nopodium&nodaily&circuit=${CIRCUIT}&car=${CAR}&pr=${DSF}${Q}` });
 for (let i = 0; i < 900 && !(await ev("!!(window.__apx && window.__apx.state === 'title')")); i++) await sleep(200);
 await ev("document.getElementById('titleGo').click(); 1"); await sleep(400);
 await ev("__apx.renderer.setAnimationLoop(null); const st = document.createElement('style'); st.textContent = '#autoTag,#hints,#camName,#flag{display:none!important}'; document.head.append(st); __apx.startGrid(); 1");
