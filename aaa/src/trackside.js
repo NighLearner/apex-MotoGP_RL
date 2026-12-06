@@ -7,19 +7,20 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pitAlong, pitSpot } from './track.js';
 import { addBuildings } from './buildings.js';
 import { TREE_KINDS } from './treeKinds.js';
+import { boardOrder, boardWords } from './sponsors.js';
 
 const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
-const BRANDS = [['VORTEX OIL', '#0b3d91', '#ffd21a'], ['BROWSER GP', '#c1121f', '#ffffff'], ['NOVA TYRES', '#15171a', '#f4f1ec'], ['SOLAR', '#ff8a1e', '#15171a'], ['POLAR AIR', '#e9eef2', '#0d2a66'], ['HONKPOP', '#0f8a4b', '#ffffff'], ['KESTREL', '#5b2a86', '#ffffff'], ['BROWSER GP', '#f4f1ec', '#c1121f']];
+const BRANDS = boardOrder(); // the sponsors' boards in the order they stand along a wall (sponsors.js)
 const PANEL = 12; // metres of wall for one advert
 
 // one long picture of adverts, drawn sideways: across the picture is up the wall, down the picture is along the road
 function adverts(canvasTex, flip) {
-  return canvasTex(128, 4096, (x, w, h) => {
+  return canvasTex(128, 512 * BRANDS.length, (x, w, h) => {
     const ph = h / BRANDS.length;
-    BRANDS.forEach(([txt, bg, fg], k) => {
-      x.fillStyle = bg; x.fillRect(0, k * ph, w, ph);
-      x.save(); x.translate(w / 2, (k + 0.5) * ph); x.scale(-1, 1); x.rotate(flip ? Math.PI / 2 : -Math.PI / 2); x.fillStyle = fg; x.font = 'italic 800 74px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(txt, 0, 4, ph * 0.9); x.restore();
+    BRANDS.forEach((s, k) => {
+      x.fillStyle = s.bg; x.fillRect(0, k * ph, w, ph);
+      x.save(); x.translate(w / 2, (k + 0.5) * ph); x.scale(-1, 1); x.rotate(flip ? Math.PI / 2 : -Math.PI / 2);
+      boardWords(x, s, 0, 0, 74, ph * 0.9); x.restore();
       x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(0, k * ph, w, 3); // the join between two boards
     });
   });

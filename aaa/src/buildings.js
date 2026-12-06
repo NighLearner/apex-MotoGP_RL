@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pitAlong } from './track.js';
+import { SPONSORS, boardWords } from './sponsors.js';
 
 const rnd = n => { const s = Math.sin(n * 53.117 + 2.9) * 43758.5453; return s - Math.floor(s); };
 const TOWN = new Set(['monaco', 'baku', 'madrid', 'jeddah', 'miami', 'yasmarina']); // the lap runs between buildings
@@ -32,7 +33,7 @@ function facade(canvasTex, f) {
   const map = canvasTex(128, 128, draw(false)), rm = canvasTex(128, 128, draw(true), false);
   return new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1, vertexColors: true });
 }
-const banner = (canvasTex, txt, bg, fg) => canvasTex(1024, 128, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.font = 'italic 800 92px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (const px of [w * 0.25, w * 0.75]) x.fillText(txt, px, h / 2 + 6, w * 0.44); });
+const banner = (canvasTex, s) => canvasTex(1024, 128, (x, w, h) => { x.fillStyle = s.bg; x.fillRect(0, 0, w, h); for (const px of [w * 0.25, w * 0.75]) boardWords(x, s, px, h / 2, 92, w * 0.44); });
 // what a big screen shows: the race's own timing page
 const screenTex = canvasTex => canvasTex(512, 288, (x, w, h) => {
   const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0b1020'); g.addColorStop(1, '#1b2740'); x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -59,7 +60,7 @@ export function addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, f
 
   // ── advert bridges over the straights: a tower behind each barrier and a boxed beam between them, 7 m clear of the road ──
   {
-    const names = [['NOVA TYRES', '#15171a', '#f4f1ec'], ['VORTEX OIL', '#0b3d91', '#ffd21a'], ['KESTREL', '#5b2a86', '#ffffff']], faces = names.map(a => banner(canvasTex, ...a));
+    const faces = [0, 1, 2].map(k => banner(canvasTex, SPONSORS[k % SPONSORS.length])); // the first three sponsors in the list get a bridge each (sponsors.js)
     let last = -1e9, made = 0;
     for (let j = n(320); j < N - n(320) && made < 3; j += n(40)) {
       if ((j - last) * T.ds < 900 || !straight(j, 60) || !wallOn(1, j) || !wallOn(-1, j) || T.bridge[j] || T.under[j] || beside(1, j) || beside(-1, j)) continue;
