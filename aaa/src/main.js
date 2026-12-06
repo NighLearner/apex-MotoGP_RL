@@ -819,6 +819,15 @@ $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) 
 let mp = null;
 const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], MP_SEATS = 8, STALE = 0.4; // a car that has not reported for 0.4 s (a paused player, a dropped connection) stops where it is and cannot be touched
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
+// For measuring only (?lag=150&jit=20&loss=5): every message from the room or from another player reaches the game late,
+// by lag ms plus up to jit ms (three times that for 3 messages in 100), and loss percent of the messages on the direct
+// links never arrive. Both players open the game with the same numbers, so there and back takes twice the lag.
+const NET = Q.has('lag') ? { lag: +Q.get('lag') || 0, jit: +Q.get('jit') || 0, loss: (+Q.get('loss') || 0) / 100, stall: +Q.get('stall') || 0 } : null; // &stall=600: every 6 s the connection stands still for 0.6 s, then everything held arrives at once
+const netLate = (got, e, link) => { // link.kept: the room's connection, which loses nothing and keeps its messages in order
+  if (!link.kept && Math.random() < NET.loss) return;
+  let at = performance.now() + NET.lag + NET.jit * Math.random() * (Math.random() < 0.03 ? 3 : 1); if (NET.stall) { const ph = at % 6000; if (ph < NET.stall) at += NET.stall - ph; } if (link.kept) at = link.at = Math.max(link.at || 0, at);
+  const data = e.data; setTimeout(() => got({ data }), at - performance.now());
+};
 // A there-and-back message to the room: a few quickly on joining (to set the clock), then one every 2 s for as long as
 // the connection lasts. Each carries this player's ping so far, and the answer brings everyone's.
 function mpPing(m, n, run) { // called with no `run`: a new round of pings begins and any older one stops (a connection that dropped and came back)
@@ -868,7 +877,8 @@ function mpWire(m, id, L, ch) {
   const hello = n => { if (!L.open) return; try { ch.send(JSON.stringify({ t: 'pp', c: clock() })); } catch { return; } if (n > 1) setTimeout(() => hello(n - 1), 150); };
   ch.onopen = () => { L.open = true; hello(6); mpNet(); }; // a few there-and-back messages at once, to set the two clocks against each other
   ch.onclose = () => { L.open = false; mpNet(); };
-  ch.onmessage = e => {
+  const late = {}; ch.onmessage = e => (NET ? netLate(got, e, late) : got(e));
+  const got = e => {
     let d; try { d = JSON.parse(e.data); } catch { return; }
     if (d.t === 'pose') { const r = m.remotes.get(id); if (r && Array.isArray(d.p) && d.p.length <= 16 && d.p.every(Number.isFinite)) mpHeard(m, r, d.p); }
     else if (d.t === 'bots') { if (id === m.driver) mpBots(m, d.l); }
@@ -918,7 +928,8 @@ function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a n
 const MP_GRACE = 20000;
 function mpSocket(m, q) {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q);
-  ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t === 'hello') m.ws = ws; if (ws === m.ws || d.t === 'bye') mpGot(m, d); };
+  const got = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t === 'hello') m.ws = ws; if (ws === m.ws || d.t === 'bye') mpGot(m, d); }, late = { kept: true };
+  ws.onmessage = e => (NET ? netLate(got, e, late) : got(e));
   ws.onclose = () => {
     if (m.left) return;
     if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (m.fail) m.fail(); return; } // never got in
