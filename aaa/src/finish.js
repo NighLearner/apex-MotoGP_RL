@@ -17,11 +17,12 @@ export class FinishPass extends Pass {
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(c * smoothstep(threshold, threshold + 0.6, l), 1.0); }`);
     this.blur = mat({ t: { value: null }, dir: { value: new THREE.Vector2() } }, `uniform sampler2D t; uniform vec2 dir; varying vec2 vUv;
       void main(){ vec3 c = texture2D(t, vUv).rgb * 0.227; c += (texture2D(t, vUv + dir * 1.385).rgb + texture2D(t, vUv - dir * 1.385).rgb) * 0.316; c += (texture2D(t, vUv + dir * 3.231).rgb + texture2D(t, vUv - dir * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`);
-    this.final = mat({ tDiffuse: { value: null }, g1: { value: null }, g2: { value: null }, amt: { value: 0 }, glow: { value: glow } }, `uniform sampler2D tDiffuse, g1, g2; uniform float amt, glow; varying vec2 vUv;
+    this.final = mat({ tDiffuse: { value: null }, g1: { value: null }, g2: { value: null }, amt: { value: 0 }, glow: { value: glow }, sat: { value: 1 }, warm: { value: 0 } }, `uniform sampler2D tDiffuse, g1, g2; uniform float amt, glow, sat, warm; varying vec2 vUv;
       void main(){ vec2 c = vUv - vec2(0.5, 0.56); float r2 = dot(c, c); vec3 col;
         if (amt > 0.01) { col = vec3(0.0); float w = amt * smoothstep(0.03, 0.4, r2) * 0.16; for (int i = 0; i < 6; i++) col += texture2D(tDiffuse, vUv - c * w * float(i) / 5.0).rgb; col *= 1.0 / 6.0; }
         else col = texture2D(tDiffuse, vUv).rgb;
         col += (texture2D(g1, vUv).rgb + texture2D(g2, vUv).rgb) * glow;
+        if (sat < 0.999 || warm > 0.001) { float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = mix(vec3(l), col, sat) * vec3(1.0 + warm, 1.0 + warm * 0.3, 1.0 - warm); } // a grade, only where one is asked for
         gl_FragColor = vec4(col * (1.0 - r2 * 0.6 * step(0.01, amt)), 1.0); }`);
     this.uniforms = this.final.uniforms; // .amt is set by the cameras
     this.quad = new FullScreenQuad();

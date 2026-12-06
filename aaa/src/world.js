@@ -43,6 +43,7 @@ function ribbon(T, profile, { on = () => true, uTile = 1, vTile = 1, color, worl
   const pos = [], uv = [], col = [], idx = [], C = profile.length;
   const d0 = profile.map(p => typeof p.d === 'function' ? p.d(0) : p.d);
   let across = [0]; for (let c = 1; c < C; c++) across[c] = across[c - 1] + Math.hypot(d0[c] - d0[c - 1], profile[c].h - profile[c - 1].h);
+  if (profile[0].u !== undefined) across = profile.map(p => p.u); // given outright, for a strip whose width changes along the lap
   const row = new Int32Array(T.N + 1).fill(-1); let n = 0;
   for (let i = 0; i <= T.N; i++) {
     const j = i % T.N; if (!on(j) && !on((j + T.N - 1) % T.N)) continue;
@@ -98,6 +99,45 @@ function gravelMaterial(aniso) {
   return new THREE.MeshStandardMaterial({ map, normalMap: tex('sparse_grass_nor.webp', 1, 1, false, Math.min(8, aniso)), roughness: 1, metalness: 0, vertexColors: true });
 }
 
+// The newer look's kerbs: the same shape and place as before (the grip code knows that shape), but with paint that is
+// worn and marked by tyres, a ribbed top, and ends that taper into the road's edge over six metres.
+function newKerbs(scene, T, { W, run, corner, strip, canvasTex, aniso }) {
+  const N = T.N, r = seeded(11);
+  const map = canvasTex(128, 512, (x, w, h) => {
+    x.fillStyle = '#d6d4cb'; x.fillRect(0, 0, w, h); x.fillStyle = '#b01f29'; x.fillRect(0, 0, w, h / 2);
+    for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${r() < 0.5 ? '70,70,68' : '150,148,140'},${0.25 + 0.5 * r()})`; x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 5); } // chips in the paint
+    for (let k = 0; k < 26; k++) { const cx = w * (0.45 + 0.55 * r()), g = x.createLinearGradient(cx - 9, 0, cx + 9, 0); g.addColorStop(0, 'rgba(20,20,22,0)'); g.addColorStop(0.5, `rgba(20,20,22,${0.1 + 0.25 * r()})`); g.addColorStop(1, 'rgba(20,20,22,0)'); x.fillStyle = g; const y0 = r() * h; x.fillRect(cx - 9, y0, 18, h * (0.3 + 0.7 * r())); x.fillRect(cx - 9, 0, 18, Math.max(0, y0 + h * 0.6 - h)); } // rubber, on the half towards the road
+    const d = x.createLinearGradient(0, 0, w, 0); d.addColorStop(0, 'rgba(60,52,40,0.3)'); d.addColorStop(0.35, 'rgba(60,52,40,0)'); x.fillStyle = d; x.fillRect(0, 0, w, h);                             // dirt along the outer edge
+    x.fillStyle = 'rgba(30,30,30,0.5)'; x.fillRect(0, 0, w, 2); x.fillRect(0, h / 2 - 1, w, 2);                                                                                                           // the joint between two blocks
+  });
+  const bump = canvasTex(4, 64, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h / 8); g.addColorStop(0, '#404040'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#404040'); for (let k = 0; k < 8; k++) { x.save(); x.translate(0, k * h / 8); x.fillStyle = g; x.fillRect(0, 0, w, h / 8); x.restore(); } }, false);
+  map.anisotropy = bump.anisotropy = aniso;
+  const mat = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 2.2, roughness: 0.62 });
+  for (const s of [1, -1]) {
+    const on = j => corner(j) && run(s, j) > 1.6, w = new Float32Array(N);
+    for (let j = 0; j < N; j++) { if (!on(j)) continue; let k = 4; for (let q = 1; q <= 3; q++) if (!on((j + q) % N) || !on((j - q + N) % N)) { k = q; break; } w[j] = Math.min(1, k / 3); }
+    // from the outer edge in to the road; u runs the same way on both sides, so the rubber is always on the road's half
+    const pts = [[1.3, 0.0, 0], [1.0, 0.06, 0.3], [0.15, 0.03, 1.15], [-0.02, 0.006, 1.3]].map(([o, h, u]) => ({ d: j => s * (W + (o > 0 ? o * w[j] : o)), h, hOf: j => h * (o > 0 ? w[j] : 1), u }));
+    if (s < 0) pts.reverse();
+    strip(scene, T, pts, { on, uTile: 1.3, vTile: 2.6 }, mat, { receiveShadow: true, name: 'kerb' });
+  }
+}
+const seeded = n => { let s = n; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+// A wall of painted concrete blocks, three to a run of 7.5 m, in the colours of the circuit's country where it has them.
+const WALL_COLOURS = { suzuka: ['#c4202a', '#ecebe6', '#c4202a'], monza: ['#1f8a4c', '#ecebe6', '#c4202a'], spa: ['#1b1b1d', '#e9c41d', '#c4202a'], silverstone: ['#1d3f8f', '#ecebe6', '#c4202a'], monaco: ['#c4202a', '#ecebe6', '#c4202a'], interlagos: ['#1f8a4c', '#e9c41d', '#1d3f8f'] };
+function blockWall(canvasTex, id) {
+  const cols = WALL_COLOURS[id] || ['#c4202a', '#ecebe6', '#c4202a'], r = seeded(5);
+  const map = canvasTex(64, 384, (x, w, h) => {
+    const face = Math.round(w * 1.15 / 1.5);
+    cols.forEach((c, k) => { x.fillStyle = c; x.fillRect(0, k * h / 3, face, h / 3); });
+    x.fillStyle = '#9a9c9d'; x.fillRect(face, 0, w - face, h);                                                              // the top of the wall is bare concrete
+    for (let k = 0; k < 140; k++) { x.fillStyle = `rgba(40,40,42,${0.05 + 0.1 * r()})`; x.fillRect(r() * face, r() * h, 2 + r() * 6, 1 + r() * 2); } // scuffs
+    const d = x.createLinearGradient(0, 0, face, 0); d.addColorStop(0, 'rgba(45,40,32,0.5)'); d.addColorStop(0.3, 'rgba(45,40,32,0)'); x.fillStyle = d; x.fillRect(0, 0, face, h); // dirt along the foot
+    x.fillStyle = 'rgba(25,25,27,0.6)'; for (let k = 0; k < 3; k++) x.fillRect(0, k * h / 3, w, 2);                      // the gaps between blocks
+  });
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.8, side: THREE.DoubleSide });
+}
+
 // Find the sun in the sky picture so the light and shadows come from where the sky says.
 function findSun(hdr) {
   const { data, width: w, height: h } = hdr.image, half = data instanceof Uint16Array, f = v => half ? THREE.DataUtils.fromHalfFloat(v) : v;
@@ -114,15 +154,17 @@ function findSun(hdr) {
 // line = the racing line (raceline.js), for where the rubber lies on the road
 export async function buildWorld(renderer, T, line) {
   const scene = new THREE.Scene(), aniso = renderer.capabilities.getMaxAnisotropy();
-  const hdr = await (skyCache || (skyCache = new HDRLoader().loadAsync('/assets/sky/sky_2k.hdr')));
+  const LIGHT = T.side && T.side.light; // a trial of other light for the newer look: another sky, more haze, a warmer sun
+  const hdr = LIGHT && LIGHT.skyFile ? await new HDRLoader().loadAsync('/assets/sky/' + LIGHT.skyFile) : await (skyCache || (skyCache = new HDRLoader().loadAsync('/assets/sky/sky_2k.hdr')));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   // The sky picture's own sun is in its light too, and that part is never shadowed. So the sky is turned down and the
   // sun lamp up until a shadow on the road is a little under half as bright as the road in the sun (it was 72%).
   scene.background = hdr; scene.environment = hdr; scene.environmentIntensity = 0.45;
   scene.fog = new THREE.FogExp2(0xb9cbdc, 0.00042);
+  if (LIGHT) { scene.fog.density *= LIGHT.haze; scene.fog.color.set(LIGHT.fog || 0xb9cbdc); scene.backgroundIntensity = LIGHT.sky; if (LIGHT.env) scene.environmentIntensity = LIGHT.env; }
 
   const sunDir = findSun(hdr);
-  const sun = new THREE.DirectionalLight(0xfff1dc, 5.0);
+  const sun = new THREE.DirectionalLight(LIGHT && LIGHT.sunCol || 0xfff1dc, 5.0 * (LIGHT ? LIGHT.sun : 1));
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.04;
   const sc = sun.shadow.camera; sc.left = -100; sc.right = 100; sc.top = 100; sc.bottom = -100; sc.near = 1; sc.far = 500; // shadows for 100 m round the car
   scene.add(sun, sun.target);
@@ -145,7 +187,8 @@ export async function buildWorld(renderer, T, line) {
   const kerbTex = canvasTex(64, 256, (x, w, h) => { x.fillStyle = '#d8d8d2'; x.fillRect(0, 0, w, h); x.fillStyle = '#c1121f'; x.fillRect(0, 0, w, h / 2); });
   kerbTex.anisotropy = aniso;
   const kerbMat = new THREE.MeshStandardMaterial({ map: kerbTex, roughness: 0.6 });
-  for (const s of [1, -1]) {
+  if (LOOK) newKerbs(scene, T, { W, run, corner, strip, canvasTex, aniso });
+  else for (const s of [1, -1]) {
     const prof = s > 0 ? [{ d: W + 1.3, h: 0.0 }, { d: W + 1.0, h: 0.06 }, { d: W + 0.15, h: 0.03 }, { d: W - 0.02, h: 0.006 }] : [{ d: -W + 0.02, h: 0.006 }, { d: -W - 0.15, h: 0.03 }, { d: -W - 1.0, h: 0.06 }, { d: -W - 1.3, h: 0.0 }];
     strip(scene, T, prof, { on: j => corner(j) && run(s, j) > 1.6, uTile: 1.3, vTile: 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
   }
@@ -216,14 +259,20 @@ export async function buildWorld(renderer, T, line) {
   const steel = new THREE.MeshStandardMaterial({ color: 0xb4b9bd, metalness: 1, roughness: 0.42, roughnessMap: tex('metal_plate_rough.webp', 1, 1, false, aniso), side: THREE.DoubleSide });
   const wave = s => [0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92].map((h, q) => ({ d: j => s * (W + run(s, j) - (q % 2 ? 0.07 : 0) - (q === 2 || q === 6 ? 0.03 : 0)), h }));
   const advertOn = advertStretches(T, { run, hasWall }); // along these stretches an advert wall stands in place of the steel (trackside.js)
-  for (const s of [1, -1]) strip(scene, T, wave(s), { on: j => hasWall(s, j) && !advertOn(s, j), uTile: 0.6, vTile: 3 }, steel, { castShadow: true, receiveShadow: true, name: 'barrier' });
+  // the newer look: along a paved run-off or a gravel trap the barrier is a wall of painted blocks, not steel
+  const paintedOn = LOOK ? (s, j) => (s > 0 ? LOOK.kindL : LOOK.kindR)[j] !== 0 && hasWall(s, j) && !advertOn(s, j) : () => false;
+  for (const s of [1, -1]) strip(scene, T, wave(s), { on: j => hasWall(s, j) && !advertOn(s, j) && !paintedOn(s, j), uTile: 0.6, vTile: 3 }, steel, { castShadow: true, receiveShadow: true, name: 'barrier' });
+  if (LOOK) for (const s of [1, -1]) {
+    const face = j => s * (W + run(s, j) - 0.07);
+    strip(scene, T, [{ d: face, h: 0, u: 0 }, { d: face, h: 1.15, u: 1.15 }, { d: j => face(j) + s * 0.34, h: 1.15, u: 1.5 }], { on: j => paintedOn(s, j), uTile: 1.5, vTile: 7.5 }, LOOK.blockMat || (LOOK.blockMat = blockWall(canvasTex, T.id)), { castShadow: true, receiveShadow: true, name: 'barrier' });
+  }
   // the underside of a bridge deck, so it is solid when seen from the road below
   if (T.bridge && T.bridge.some(v => v)) strip(scene, T, [{ d: j => W + T.runL[j] + 0.75, h: -1.0 }, { d: j => -(W + T.runR[j] + 0.75), h: -1.0 }], { on: j => T.bridge[j] === 1 }, new THREE.MeshStandardMaterial({ color: 0x77797c, roughness: 0.95, side: THREE.DoubleSide }), { castShadow: true, name: 'bridge deck' });
   {
     const step = 2, count = Math.floor(T.N / step) * 2, posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 1.0, 0.12), new THREE.MeshStandardMaterial({ color: 0x8d9296, metalness: 1, roughness: 0.55 }), count), M = new THREE.Matrix4();
     let q = 0;
     for (let i = 0; i < T.N - step + 1; i += step) for (const s of [1, -1]) {
-      if (!hasWall(s, i) || advertOn(s, i)) continue; const e = W + run(s, i) + 0.08;
+      if (!hasWall(s, i) || advertOn(s, i) || paintedOn(s, i)) continue; const e = W + run(s, i) + 0.08;
       M.makeRotationY(T.th[i]); M.setPosition(T.x[i] + T.nx[i] * s * e, T.y[i] + 0.45, T.z[i] + T.nz[i] * s * e);
       if (q < count) posts.setMatrixAt(q++, M);
     }

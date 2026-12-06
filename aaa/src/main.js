@@ -41,6 +41,10 @@ let level = 0, PR = LEVELS[level];
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 const scenePass = new RenderPass(new THREE.Scene(), camera); composer.addPass(scenePass);
 const lens = new FinishPass({ glow: 0.11, threshold: 1.25 }); // glow and speed blur
+// trials of other light for the newer look (?look2&light=soft or warm): more haze, a paler sky, less colour, a warmer sun
+const LIGHTS = { soft: { haze: 2.0, sky: 0.92, sat: 0.9, warm: 0.03, sun: 1 }, warm: { haze: 1.7, sky: 0.9, sat: 0.93, warm: 0.08, sun: 1.06, sunCol: 0xffe4bf, fog: 0xc9cdd0 } };
+if (LOOK2 && LIGHTS[Q.get('light')]) for (const k of ['haze', 'sky', 'env', 'sat', 'warm', 'sun']) if (Q.has(k)) LIGHTS[Q.get('light')][k] = +Q.get(k); // each number can be tried from the address
+if (LOOK2 && LIGHTS[Q.get('light')]) { lens.uniforms.sat.value = LIGHTS[Q.get('light')].sat; lens.uniforms.warm.value = LIGHTS[Q.get('light')].warm; }
 composer.addPass(lens); composer.addPass(new OutputPass());
 function resize() {
   const w = innerWidth, h = innerHeight; PR = LEVELS[level];
@@ -159,7 +163,7 @@ async function circuitDef(c) {
 let S = null, view = null, ghostView = null, busy = false;
 async function openSession(c) {
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
-  const line = raceLine(T); if (LOOK2) planSides(T, line, !Q.has('oldgrip')); // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
+  const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHTS[Q.get('light')] || null; } // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
   const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
