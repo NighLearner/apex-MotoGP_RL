@@ -10,7 +10,8 @@
 //
 // The top level ("Pro", api.setPro): the rivals drive a line and speeds they have practised on this circuit (pro.js), with
 // hands that follow such a plan closely (torcsCar.js), and the whole field is quick: the last car is 3% off the first,
-// where at the other levels it is a tenth off. Same car and physics as everyone. Not for drivers who drive like people.
+// where at the other levels it is a tenth off. Same physics as everyone; the car is the player's car, except where the
+// circuit's plan carries help for it (pro.js: lighter, more grip, less drag). Not for drivers who drive like people.
 import { loadTorcs } from './torcsCar.js';
 import { gridSlot } from './track.js';
 export { gridSlot };
@@ -31,7 +32,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   }));
   // each rival's pace and what it drives by, for the level in use: its place in the list sets its pace
   let pro = null;
-  const dress = () => list.forEach((r, k) => { const share = n > 1 ? k / (n - 1) : 0; r.pro = !!pro && !r.h; r.pace = r.h ? r.h.pace : r.pro ? 1 - 0.03 * share : 0.985 - 0.095 * share; });
+  const dress = () => list.forEach((r, k) => { const share = n > 1 ? k / (n - 1) : 0; r.pro = !!pro && !r.h; r.pace = r.h ? r.h.pace : r.pro ? 1 - 0.03 * share : 0.985 - 0.095 * share; r.tc.works(r.pro ? pro.help : null); }); // works: the help a circuit's Pro cars are given over the plain car (pro.js), and taken away again at any other level
   const pathOf = r => r.pro ? pro.line : line;
   let tick = 0;
   // The speed that keeps a sensible space behind a car: its own speed, a little more while the space is bigger than wanted

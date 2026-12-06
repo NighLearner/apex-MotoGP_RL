@@ -19,6 +19,16 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     prev: { x: 0, y: 0, z: 0, h: 0, roll: 0, pitch: 0 } }; // where the car was one step ago, so the picture can be drawn between steps // wheel order as TORCS: FR, FL, RR, RL
   let sim, human, tick = 0, time = 0, zRest = 0.293, z0 = [0, 0, 0, 0], pvx = 0, pvy = 0;
 
+  // Help for one car over the car everyone else has: { fuel: litres on board (less = lighter), grip: tyre grip x this,
+  // drag: air drag x this }. For the AI cars of the top level of opponents only (rivals.js, pro.js), where the best lap on
+  // a circuit's leaderboard is out of reach of the plain car; never the player's car. null = the plain car.
+  let works = null, plain = null;
+  function fit() {
+    if (!sim) return; const g = sim.simu, w = works || {};
+    g.fuel = w.fuel !== undefined ? w.fuel : plain.fuel; g.aero.SCx2 = plain.scx * (w.drag || 1); g.wheel.forEach((wh, k) => { wh.mu = plain.mu[k] * (w.grip || 1); });
+  }
+  function setWorks(w) { works = w || null; fit(); }
+
   function sync() {
     const g = sim.simu, e = sim.car, P = g.DynGCg.pos, pv = car.prev;
     pv.x = car.x; pv.y = car.y; pv.z = car.z; pv.h = car.h; pv.roll = car.roll; pv.pitch = car.pitch;
@@ -60,6 +70,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     // full tank (100 l), so no car runs dry (a tank lasted 15 to 49 laps), and a lap late in a session is driven at the same
     // weight as an early one (on 10 l the car was up to 2.7 s a lap quicker at Monza).
     sim = createSim(xml, ground, { skillLevel: 0, fuelFactor: 0, ...simOptions, x: T.z[i] + T.nz[i] * d, y: T.x[i] + T.nx[i] * d, yaw: T.th[i] + turned, speed });
+    plain = { fuel: sim.simu.fuel, scx: sim.simu.aero.SCx2, mu: sim.simu.wheel.map(w => w.mu) }; fit();
     human = createHuman(humanPrefs);
     if (sens) human.setSteerSens(sens.keys, sens.stick);
     human.newRace(sim.car, GfParmGetStr(sim.carHandle, 'Drivetrain', 'type', 'RWD'));
@@ -212,7 +223,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     // Off its line to go round a car, a bend is tighter than the plan was made for: slower, by more the further off and the
     // sharper the bend. On a straight nothing is taken off (the usual driver gives up 5% there, and so cannot pass at top speed).
     const k = pace * (1 - Math.min(2.5, Math.abs(off)) * Math.min(0.09, ahead * 12));
-    const i = (car.idx + 2 + Math.round(sp * 0.06 / T.ds)) % N, vn = prof[(i + 1) % N] * k, grip = PRO_GRIP.mu * (9.81 + PRO_GRIP.kDown * sp * sp);
+    const i = (car.idx + 2 + Math.round(sp * 0.06 / T.ds)) % N, vn = prof[(i + 1) % N] * k, grip = PRO_GRIP.mu * (works && works.grip || 1) * (9.81 + PRO_GRIP.kDown * sp * sp);
     let vt = prof[i] * k, slowing = (vt * vt - vn * vn) / (2 * T.ds); // how hard the plan slows here, m/s2
     if (lane.cap < vt) { vt = lane.cap; slowing = 0; } // following a car: its speed, not the plan's
     const cornering = Math.min(1, bend * sp * sp / grip); let top = Math.max(0.12, Math.sqrt(1 - cornering * cornering));
@@ -223,5 +234,5 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     return out;
   }
 
-  return { H: DT, car, place, step, autoInput, setSens, easyGrass: on => ground.easyGrass(on), get sim() { return sim; }, get human() { return human; } };
+  return { H: DT, car, place, step, autoInput, setSens, works: setWorks, easyGrass: on => ground.easyGrass(on), get sim() { return sim; }, get human() { return human; } };
 }
