@@ -9,7 +9,7 @@ import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
 import { Stats, intake, admin, statsOf } from './stats.js';
-import { QUICK, CHAT_GAP, LIST_FOR, makeCast, fillFor, aiSeats, cleanChat, listRow, listOrder } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, LIST_FOR, makeCast, fillFor, aiSeats, cleanChat, listRow, listOrder } from '../server/open.mjs';
 export { Stats };
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
@@ -192,7 +192,7 @@ export class Room extends DurableObject {
   }
   join(ws, q, fresh, country) {
     const bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
-    if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, open: q.get('open') === '1', cast: makeCast(), beat: null, botDone: new Set(), endAt: 0, over: false, timer: null };
+    if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', cast: makeCast(), beat: null, botDone: new Set(), endAt: 0, over: false, timer: null };
     const R = this.R; if (!R) return bye('There is no room with that code.');
     const hostOf = () => R.players.get(R.host) || {}, ai = () => (R.open ? aiSeats(R.cast, R.bots, hostOf().team) : []);
     const fit = () => { if (R.open && R.state === 'lobby') R.bots = fillFor(R.players.size); }; // an open room's AI cars make up the grid the players leave
@@ -202,7 +202,7 @@ export class Room extends DurableObject {
       this.ctx.waitUntil(board.openRoom(R.code, on ? listRow(R.code, R, [...R.players.values()], ai(), hostOf().name || 'Player') : null).catch(() => {}));
       if (on && !R.beat) R.beat = setInterval(pub, 25000); else if (!on && R.beat) { clearInterval(R.beat); R.beat = null; }
     };
-    const info = () => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, open: R.open, ai: ai(), players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
+    const info = () => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, ai: ai(), players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })) });
     // the admin page's list of rooms (worker/stats.js): only counts, never names
     const note = kind => this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, players: R.players.size }).catch(() => {}));
     const all = (m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but) send(p.ws, s); };
@@ -241,11 +241,11 @@ export class Room extends DurableObject {
       }
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; all({ t: 'room', ...info() }); pub(); }
       else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = clean(m.name); all({ t: 'room', ...info() }); pub(); }
-      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (typeof m.open === 'boolean' && m.open !== R.open) { R.open = m.open; R.bots = 0; } if (!R.open && BOTS.includes(m.bots)) R.bots = m.bots; fit(); all({ t: 'room', ...info() }); note('setup'); pub(); }
+      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (typeof m.open === 'boolean' && m.open !== R.open) { R.open = m.open; R.bots = 0; } if (!R.open && BOTS.includes(m.bots)) R.bots = m.bots; if (AI_LEVELS.includes(m.level)) R.level = m.level; fit(); all({ t: 'room', ...info() }); note('setup'); pub(); }
       else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone
         R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer);
         const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
-        R.last = { t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, driver: R.host, ai: R.open ? ai() : undefined }; all(R.last); note('start'); pub();
+        R.last = { t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, ai: R.open ? ai() : undefined }; all(R.last); note('start'); pub();
       }
       else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all({ t: 'finish', id: m.b, time: +m.time }, id); } }
       else if (m.t === 'bots') {

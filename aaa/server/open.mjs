@@ -11,6 +11,9 @@
 export const FILL = 6, CHAT_GAP = 1200, CHAT_MAX = 120, LIST_FOR = 70000; // LIST_FOR = ms an open room stays on the list after it last reported
 export const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 export const QUICK = ['Ready', 'Good luck', 'Starting soon', 'Wait for me', 'Good race', 'One more?'];
+// How hard a private room's AI cars drive: the host chooses (the levels of the game's "Opponents' level"). An open room has
+// no such choice: its AI cars drive like people.
+export const AI_LEVELS = ['easy', 'normal', 'hard', 'pro'], AI_LEVEL = 'normal';
 
 const FIRST = 'liam noah mateo lucas leo arjun rohan kabir ishaan dev yuto haruto ren kaito harry thiago santi tomas rafael pedro joao pablo hugo dani emre kerem louis jules theo nathan ethan mason owen luca marco felix jonas lars erik tariq omar amir kenji min wei ivan dima sam ben tom josh ryan kyle jake eli finn ravi sid yash neil karan sahil enzo bruno caio diego milan filip jan kuba andre marc iker gio teo sara mia zoe ana lena nora maya kira priya ines'.split(' ');
 const WORD = 'apex turbo drift brake late kerb slip pole grid lap sector purple chicane tyre boxbox undercut stint flatout redline slick pitlane racer pilot speed quick night storm ghost shadow wolf fox tiger falcon cobra viper rocket comet nova pixel glitch sim wheel pedal throttle gear rev vroom zoom dash blitz flash bolt ace'.split(' ');

@@ -1,6 +1,8 @@
 // Runs a race of test drivers on the real physics and reports how the traffic behaves.
 //   node race-check.mjs [circuit] [rivals] [laps]        (default: monza 10 3)
 //   HUMAN=1: the rivals drive like people (an open multiplayer room's AI cars: rivals.js); LEVEL=0.9: their level
+//   PRO=1: the rivals drive as the top level (the plan practised for this circuit: tools/circuits/practice.mjs)
+//   ME=0.93: the stand-in player's pace
 // One more car, the "player", starts last and is driven by the same driver at a middling pace.
 import fs from 'node:fs';
 import { buildTrack, fitRunoff } from '../../src/track.js';
@@ -8,6 +10,7 @@ import { loadTorcs } from '../../src/torcsCar.js';
 import { raceLine } from '../../src/raceline.js';
 import { makeRivals, gridSlot, raceDistance } from '../../src/rivals.js';
 import { collideCars } from '../../src/contact.js';
+import { proFrom } from '../../src/pro.js';
 const CONTACT = process.env.CONTACT !== '0'; // CONTACT=0: cars pass through each other
 const [id = 'monza', nArg = '10', lapsArg = '3'] = process.argv.slice(2), n = +nArg, LAPS = +lapsArg;
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
@@ -15,14 +18,16 @@ const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.j
 const run = id === 'monaco' ? 1.8 : 11, T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), run), line = raceLine(T);
 const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
 const rivals = await makeRivals(T, 11, line, Array.from({ length: n }, (_, k) => 'car' + (k + 1)), xml);
-const me = await loadTorcs(T, 11, xml), g = gridSlot(T, n); me.place(g.s, g.d); rivals.human = process.env.HUMAN === '1'; if (process.env.LEVEL) rivals.level = +process.env.LEVEL; rivals.grid(rivals.list.map((_, k) => k));
+const me = await loadTorcs(T, 11, xml), g = gridSlot(T, n); me.place(g.s, g.d); rivals.human = process.env.HUMAN === '1'; if (process.env.LEVEL) rivals.level = +process.env.LEVEL;
+if (process.env.PRO) { const f = new URL('../../public/circuits/pro/' + id + '.json', import.meta.url), plan = fs.existsSync(f) ? proFrom(T, JSON.parse(fs.readFileSync(f, 'utf8'))) : null; if (!plan) { console.log(id + ': no practised plan that fits this circuit'); process.exit(1); } rivals.setPro(plan); }
+rivals.grid(rivals.list.map((_, k) => k));
 const everyone = [...rivals.list.map(r => r.tc), me]; let touches = 0;
 let at10 = null; const meInp = {}; const spun = new Set(); let meCross = 0, t = 0, late = 0, own = 0, overlap = 0, worstPair = 0, off = 0, hits = 0, nan = false;
 const cars = () => [...rivals.list.map(r => r.car), me.car], laps = rivals.list.map(() => []), lastX = rivals.list.map(() => 0);
 const w0 = performance.now();
 for (let k = 0; k < 500; k++) { rivals.step(me.car, true, 0); me.step({}, true); } // a second on the grid
 while (t < 900 && (meCross < LAPS + 1 || rivals.list.some(r => r.crossings < LAPS + 1))) {
-  t += me.H; rivals.step(me.car, false, t); me.step(me.autoInput(line.v, meInp, 0.93, line));
+  t += me.H; rivals.step(me.car, false, t); me.step(me.autoInput(line.v, meInp, +(process.env.ME || 0.93), line));
   if (CONTACT) touches += collideCars(everyone);
   if (me.car.prevS > T.len * 0.75 && me.car.s < T.len * 0.25 && me.car.vx > 0) meCross++;
   rivals.list.forEach((r, i) => { if (r.lastCross === t) { if (r.crossings > 1) laps[i].push(t - lastX[i]); lastX[i] = t; } });

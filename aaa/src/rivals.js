@@ -7,6 +7,10 @@
 // each has its own level, drawn at random rather than by grid place; a reaction time at the lights; a pace that drifts
 // a little from one stretch to the next; a line that wanders off the ideal one; and now and then a mistake: braking too
 // late for a corner, lifting off for a moment, or running wide. The better the driver, the fewer and smaller.
+//
+// The top level ("Pro", api.setPro): the rivals drive a line and speeds they have practised on this circuit (pro.js), with
+// hands that follow such a plan closely (torcsCar.js), and the whole field is quick: the last car is 3% off the first,
+// where at the other levels it is a tenth off. Same car and physics as everyone. Not for drivers who drive like people.
 import { loadTorcs } from './torcsCar.js';
 import { gridSlot } from './track.js';
 export { gridSlot };
@@ -25,6 +29,10 @@ export async function makeRivals(T, runoff, line, ids, xml) {
     // the quickest is a little under the pace Auto drive laps at, the slowest about a tenth slower
     return { id, tc, car: tc.car, inp: {}, pace: 0.985 - 0.095 * (n > 1 ? k / (n - 1) : 0), off: 0, want: 0, cap: Infinity, crossings: 0, finish: 0, slot: 0, r: null };
   }));
+  // each rival's pace and what it drives by, for the level in use: its place in the list sets its pace
+  let pro = null;
+  const dress = () => list.forEach((r, k) => { const share = n > 1 ? k / (n - 1) : 0; r.pro = !!pro && !r.h; r.pace = r.h ? r.h.pace : r.pro ? 1 - 0.03 * share : 0.985 - 0.095 * share; });
+  const pathOf = r => r.pro ? pro.line : line;
   let tick = 0;
   // The speed that keeps a sensible space behind a car: its own speed, a little more while the space is bigger than wanted
   // (so a whole grid pulls away together at the start) and less once it is smaller. Space wanted: 7.5 m plus 0.26 s of travel.
@@ -32,8 +40,8 @@ export async function makeRivals(T, runoff, line, ids, xml) {
 
   // put every rival on its grid slot. slots = the slot number of each rival, in the order of ids
   function grid(slots) {
-    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - line.d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; r.h = api.human ? person() : null; if (r.h) r.pace = r.h.pace; });
-    tick = 0;
+    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - pathOf(r).d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; r.h = api.human ? person() : null; });
+    dress(); tick = 0;
   }
   // One driver's habits. sk = how good, 0..1. slip = how untidy (0.6 the tidiest, 1.6 the least).
   function person() {
@@ -59,7 +67,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
 
   // other = every car on the track that is not this rival: { s, d, vx }
   function think(r, others) {
-    const me = r.car, v = Math.max(me.vx, 0), home = line.d[me.idx]; let want = home; r.cap = Infinity;
+    const me = r.car, v = Math.max(me.vx, 0), home = pathOf(r).d[me.idx]; let want = home; r.cap = Infinity;
     let ahead = null, gap = 1e9;
     for (const o of others) {
       let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L;
@@ -96,9 +104,9 @@ export async function makeRivals(T, runoff, line, ids, xml) {
     for (const r of list) {
       r.off += clamp(r.want - r.off, -0.005, 0.005); // 2.5 m/s sideways at most
       // never aimed off the road; in a corner no further out than the racing line itself goes, which already uses the road it can
-      const home = line.d[r.car.idx], edge = room[r.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home);
+      const P = pathOf(r), home = P.d[r.car.idx], edge = room[r.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home);
       const h = r.h; // a person: slow to react at the lights, a pace that drifts, and a corner arrived at too fast now and then
-      r.tc.step(r.tc.autoInput(line.v, r.inp, r.pace * api.level * (h ? 1 + h.form + (h.kind === 'late' ? 0.11 : 0) : 1), line, r), hold || (!!h && raceT < h.react));
+      r.tc.step(r.tc.autoInput(r.pro ? pro.v : line.v, r.inp, r.pace * api.level * (h ? 1 + h.form + (h.kind === 'late' ? 0.11 : 0) : 1), P, r), hold || (!!h && raceT < h.react));
       const c = r.car; if (c.prevS > L * 0.75 && c.s < L * 0.25 && c.vx > 0) { r.crossings++; r.lastCross = raceT; if (r.crossings === api.laps + 1 && !r.finish) r.finish = raceT; }
     }
   }
@@ -108,7 +116,8 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   // extra = more cars on the track for the rivals to mind, each { s, d, vx } (the other players' cars in a multiplayer room)
   // level = how hard the rivals drive: 1 is their full pace, less is slower everywhere
   // human = drive like people (see the top of this file); set before grid()
-  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [], human: false };
+  // setPro(plan) = drive as the top level: plan = { line, v } from pro.js, or null for the usual driving. At any moment, also mid-race.
+  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [], human: false, setPro: plan => { pro = plan || null; dress(); }, get pro() { return pro; } };
   return api;
 }
 

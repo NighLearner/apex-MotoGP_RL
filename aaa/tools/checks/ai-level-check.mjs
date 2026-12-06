@@ -1,0 +1,59 @@
+// The Opponents' level in a race against AI, in a hidden copy of the game: the tile steps through the four levels; a race
+// at Pro has every opponent on the practised plan, with a close field; the quickest of them laps as its practice file
+// says (the game stepped by hand, the player's car on Auto drive); and changing the level mid-race takes effect at once.
+//   node tools/checks/ai-level-check.mjs [circuit=monza]      needs the dev server on port 5391 (or BASE=...); about three minutes
+import { spawn } from 'node:child_process';
+import { rmSync, readFileSync } from 'node:fs';
+const PORT = 9691, PROF = '/tmp/browser-gp-ai-level-chrome', CIRCUIT = process.argv[2] || 'monza', BASE = process.env.BASE || 'http://localhost:5391/';
+const file = JSON.parse(readFileSync(new URL('../../public/circuits/pro/' + CIRCUIT + '.json', import.meta.url), 'utf8'));
+rmSync(PROF, { recursive: true, force: true });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROF}`, '--use-angle=metal', '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
+process.on('exit', () => chrome.kill());
+await sleep(2500);
+let t; for (let i = 0; i < 60 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json(); } catch { await sleep(500); } }
+const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
+let id = 0; const waiting = new Map(), errs = [];
+ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
+const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { errs.push(r.result.exceptionDetails.exception?.description || 'error in ' + expr.slice(0, 60)); return undefined; } return r.result?.result?.value; };
+const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error('timed out waiting for ' + what); };
+let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
+const fmt = s => Math.floor(s / 60) + ':' + (s % 60).toFixed(2).padStart(5, '0');
+await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
+await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('apex.set.rivals', '5'); localStorage.setItem('apex.set.level', '"hard"'); localStorage.setItem('apex.set.laps', '5'); } catch {}` });
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nolineup&nopodium&nodaily&pr=0.5&circuit=' + CIRCUIT });
+await until("window.__apx && window.__apx.state === 'title'", 180, 'the game to load');
+await ev("document.getElementById('titleGo').click(); document.querySelector('#menuList [data-go=single]').click(); 1"); await sleep(400);
+await ev("document.getElementById('toSetup').click(); 1"); await sleep(500);
+const tile = () => ev("document.querySelector('#setupTiles [data-tile=level] em').textContent"), next = async () => { await ev("document.querySelector('#setupTiles [data-tile=level]').click(); 1"); await sleep(150); return tile(); };
+const seen = [await tile()]; for (let k = 0; k < 4; k++) seen.push(await next());
+check('the tile steps Hard, Pro, Easy, Normal, Hard', seen.join() === 'Hard,Pro,Easy,Normal,Hard', seen);
+check('and the Start tile names the level', /Hard/.test(await ev("document.getElementById('startSub').textContent")), 0);
+await next(); // Pro
+await ev("document.getElementById('startRace').click(); 1");
+await until("['intro', 'grid'].includes(__apx.state)", 120, 'the race to load'); await ev("__apx.press('Enter'); 1"); await until("__apx.state === 'grid'", 10, 'the grid');
+const field = "__apx.S.rivals.list.map(r => ({ pro: r.pro, pace: +r.pace.toFixed(3) }))";
+let f = await ev(field);
+check('at Pro every opponent drives the practised plan', await ev('!!__apx.S.rivals.pro && __apx.S.rivals.level === 1') && f.every(r => r.pro), f);
+check('and the field is close: the first at full pace, the last 3% off it', f[0].pace === 1 && f[f.length - 1].pace === 0.97, f.map(r => r.pace));
+// the race, stepped by hand: 2 s of it at a time, until the quickest opponent has done two flying laps
+await ev('__apx.renderer.setAnimationLoop(null); 1'); for (let k = 0; k < 80 && await ev('__apx.state') !== 'drive'; k++) await ev('__apx.frames(30); 1');
+await ev('__apx.auto(true); 1');
+const laps = []; let crossings = 1, last = 0, off = 0;
+for (let k = 0; k < 220 && laps.length < 2; k++) {
+  await ev('__apx.frames(120); 1');
+  const r = await ev("(() => { const r = __apx.S.rivals.list[0]; return { c: r.crossings, at: r.lastCross, off: __apx.S.rivals.list.filter(x => x.car.grassWheels === 4).length }; })()");
+  off += r.off; if (r.c > crossings) { if (crossings >= 2) laps.push(r.at - last); last = r.at; crossings = r.c; }
+}
+check(`the quickest opponent's flying laps in the game (${laps.map(fmt).join(', ')}) are within 1.5 s of its practice (${fmt(file.lap)})`, laps.length === 2 && laps.every(l => Math.abs(l - file.lap) < 1.5), laps);
+check('no opponent was seen with all four wheels off the road', off === 0, off);
+await next(); await sleep(300); f = await ev(field); // Easy, mid-race
+check('changed to Easy in the middle of the race: the usual driving at four fifths of its pace, at once', await ev('!__apx.S.rivals.pro && __apx.S.rivals.level === 0.8') && f.every(r => !r.pro) && f[0].pace === 0.985, [await ev('__apx.S.rivals.level'), f]);
+await next(); await next(); await next(); await sleep(600); f = await ev(field); // Normal, Hard, Pro
+check('and back to Pro: the practised plan again', await ev('!!__apx.S.rivals.pro') && f.every(r => r.pro) && f[0].pace === 1, f);
+await ev('__apx.frames(600); 1');
+check('ten more seconds of racing after the changes: every car still pointing the right way and moving', await ev("__apx.S.rivals.list.every(r => r.car.vx > 5 && Number.isFinite(r.car.x))"), await ev("__apx.S.rivals.list.map(r => Math.round(r.car.vx))"));
+check('no page errors', errs.length === 0, errs.slice(0, 3));
+console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

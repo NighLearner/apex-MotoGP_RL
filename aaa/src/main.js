@@ -24,6 +24,7 @@ import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './b
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
 import { QUICK } from '../server/open.mjs';
+import { loadPro } from './pro.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
@@ -388,7 +389,7 @@ $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccou
 // pace: how early the braking help brakes. 0.82 slows the car well before every corner; 1 brakes only where a clean lap
 // itself brakes, so it costs a driver who brakes properly nothing (measured: tools/circuits/level-feel.mjs).
 const DRIVE = { beginner: ['Beginner', { brake: true, pace: 0.82, steer: 1, grass: true, reset: true }], standard: ['Standard', { brake: true, pace: 1, steer: 1, grass: false, reset: false }], pro: ['Pro', { brake: false, pace: 0.9, steer: 0, grass: false, reset: false }] };
-const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1] }; // an AI level's name, and its share of the rivals' full pace
+const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1], pro: ['Pro', 1] }; // an AI level's name, and its share of the rivals' full pace. Pro: the rivals have practised the circuit and the whole field is quick (pro.js, rivals.js)
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   drive: DRIVE[settings.get('drive', '')] ? settings.get('drive', '') : settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? 'pro' : 'beginner',
@@ -506,7 +507,7 @@ const ICON = { // drawn on a 24 x 24 grid
 const TILES = {
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
   rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
-  level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); if (S.rivals) S.rivals.level = AI_LEVELS[opts.level][1]; } }, // takes effect at once, also in the middle of a race
+  level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard. Pro: every car has practised the circuit and is quick.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); applyLevel(); } }, // takes effect at once, also in the middle of a race
   laps: { name: 'Race length', value: () => lapsText(opts.laps), help: 'How long a race against opponents lasts. Enter: 3, 5 or 10 laps. Minus and plus: any number, one lap at a time.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); }, step: d => { opts.laps = clamp(opts.laps + d, 1, LAP_MAX); settings.set('laps', opts.laps); } },
   drive: { name: 'Driving level', value: () => DRIVE[opts.drive][0], help: 'Beginner: the car brakes early for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: steadied steering, and the car brakes for you only at the last moment. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
   more: { name: 'More settings', value: () => 'Steering feel, contact, ghost, names', help: 'Keyboard and stick sensitivity, contact between cars, ghost car, names over cars.', go: () => show('more') },
@@ -596,9 +597,20 @@ $('toBoard').onclick = () => openBoard(pick, 'single');
 $('startRace').onclick = async () => { if (busy) return; await setupRivals(); startIntro(); };
 
 // ── the other cars in a race (rivals.js): one per other team, in the order of TEAMS ──
+// How hard the rivals drive (AI_LEVELS): in a race against AI the player's own setting, in a private room what the host
+// chose for the room. An open room's AI cars drive like people at the level of the player whose browser runs them.
+const aiLevel = () => mp && mp.racing && !mp.open && AI_LEVELS[mp.level] ? mp.level : opts.level;
+// Give the rivals their level. Pro needs the circuit's practised plan (pro.js), fetched the first time it is asked for;
+// a circuit that has none is driven as on Hard.
+async function applyLevel() {
+  const s = S, rv = s && s.rivals; if (!rv) return;
+  if (aiLevel() === 'pro' && !rv.human && s.pro === undefined) s.pro = await loadPro(s.T, s.c.id);
+  if (S !== s || s.rivals !== rv) return;
+  const lv = aiLevel(); rv.level = AI_LEVELS[lv][1]; rv.setPro(lv === 'pro' && !rv.human ? s.pro || null : null);
+}
 async function setupRivals() {
   const ids = opts.rivals ? TEAMS.filter(t => t !== carId).slice(0, opts.rivals) : [];
-  if (S.rivals && S.rivals.key === ids.join()) return; // the same cars are already here
+  if (S.rivals && S.rivals.key === ids.join()) { await applyLevel(); return; } // the same cars are already here
   dropRivals(); if (!ids.length) { toGrid(); return; }
   busy = true; loader.open('Race', `Bringing ${ids.length} cars to the grid`);
   try {
@@ -607,7 +619,7 @@ async function setupRivals() {
     const need = ids.filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb'); if (need.length) await loader.download(need);
     const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, ids), Promise.all(ids.map(getCar))]);
     $('miniRivals').innerHTML = ''; dressRivals(rv, views);
-    rv.key = ids.join(); rv.laps = opts.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; toGrid();
+    rv.key = ids.join(); rv.laps = opts.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; await applyLevel(); toGrid();
     await loader.settle(); loader.release();
   } finally { busy = false; loader.close(); }
 }
@@ -865,7 +877,7 @@ function mpLinks(m) {
 function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return; $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: myName(), team: carId }); if (code) q.set('room', code); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
-  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, ai: [], ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
+  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', ai: [], ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
   m.ws = mpSocket(m, q);
 }
 // A connection to the room. The first one makes or joins it. If it drops (a moment without internet is enough), the
@@ -905,7 +917,7 @@ function mpGot(m, d) {
       const was = new Map([...m.players, ...m.ai].map(p => [p.id, p.name])), now = new Map([...d.players, ...(d.ai || [])].map(p => [p.id, p.name]));
       for (const [id, n] of was) if (!now.has(id)) mpLine(m, { sys: n + ' left' }); for (const [id, n] of now) if (!was.has(id)) mpLine(m, { sys: n + ' joined' });
     }
-    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, open: own ? m.open : !!d.open, ai: Array.isArray(d.ai) ? d.ai : [], lobby: d.state === 'lobby' });
+    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, level: own || m.racing ? m.level : AI_LEVELS[d.level] ? d.level : 'normal', open: own ? m.open : !!d.open, ai: Array.isArray(d.ai) ? d.ai : [], lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
     mpLinks(m); drawLobby(); if (d.t === 'hello' && !d.back) { show('multi'); mpFocus(); }
     if (d.t === 'hello' && d.back) { // back after a dropped connection: catch up with what the room did meanwhile, and say again what it may have missed
@@ -1028,9 +1040,9 @@ function drawLobby() {
     + ai.map(a => seat(a, '', `<i class="ping" data-air="${a.ping}"></i>`)).join('') + '<div class="open">Open seat</div>'.repeat(Math.max(0, MP_SEATS - taken)); mpNet();
   $('mpCount').textContent = taken + ' of ' + MP_SEATS;
   $('mpCircuitV').textContent = 'Circuit · ' + (c ? c.fullName || c.name : mp.circuit) + (host ? '' : ' · the host chooses');
-  $('mpLapsV').textContent = lapsText(mp.laps); $('mpTeamV').textContent = teamName(carId); $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None'; $('mpOpenV').textContent = mp.open ? 'Open to everyone' : 'Invite only';
+  $('mpLapsV').textContent = lapsText(mp.laps); $('mpTeamV').textContent = teamName(carId); $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None'; $('mpLevelV').textContent = AI_LEVELS[mp.level][0]; $('mpLevel').classList.toggle('hidden', mp.open || !mp.bots); /* how hard the AI cars drive: shown only where the host chose to have them */ $('mpOpenV').textContent = mp.open ? 'Open to everyone' : 'Invite only';
   $('mpBots').classList.toggle('hidden', mp.open); // an open room fills its own grid
-  $('mpLaps').disabled = $('mpBots').disabled = $('mpOpen').disabled = $('mpStart').disabled = !host || !mp.lobby; $('mpStart').classList.toggle('hidden', !host); mpStrip(host);
+  $('mpLaps').disabled = $('mpBots').disabled = $('mpLevel').disabled = $('mpOpen').disabled = $('mpStart').disabled = !host || !mp.lobby; $('mpStart').classList.toggle('hidden', !host); mpStrip(host);
   $('mpNote').textContent = !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.';
   $('mpSay').classList.toggle('hidden', mp.open); $('mpChatNote').textContent = mp.open ? 'Typing is on in private rooms.' : ''; drawChat();
 }
@@ -1050,9 +1062,10 @@ $('mpDiscord').onclick = () => openDiscord($('mpMsg'));
 $('mpJoin').onclick = () => { const code = $('mpCode').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('mpMsg').textContent = 'A room code is four letters.'; return; } mpConnect(code); };
 // Race length: a press steps through the usual lengths, minus and plus set any number of laps from 1 to LAP_MAX
 // The host changes the room: shown at once, then sent. Each press builds on the last press, not on the server's last answer.
-function mpSet(o) { if (mp.host !== mp.id) return; Object.assign(mp, o); mp.setAt = performance.now(); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: mp.bots, open: mp.open })); drawLobby(); }
+function mpSet(o) { if (mp.host !== mp.id) return; Object.assign(mp, o); mp.setAt = performance.now(); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: mp.bots, level: mp.level, open: mp.open })); drawLobby(); }
 $('mpLaps').onclick = e => { const st = e.target.closest('[data-step]'); mpSet({ laps: st ? clamp(mp.laps + +st.dataset.step, 1, LAP_MAX) : next(MP_LAPS, mp.laps) }); };
 $('mpBots').onclick = () => mpSet({ bots: next(MP_BOTS, mp.bots) });
+$('mpLevel').onclick = () => mpSet({ level: next(Object.keys(AI_LEVELS), mp.level) });
 $('mpOpen').onclick = () => mpSet({ open: !mp.open, bots: 0 });
 $('mpTeam').onclick = () => openTeam('multi');
 $('mpStart').onclick = () => mp.ws.send(JSON.stringify({ t: 'start' }));
@@ -1062,7 +1075,7 @@ async function mpStart(d) {
   const m = mp; if (!m) return;
   if (busy) { if (clock() + m.offset < d.at + 20000) setTimeout(() => { if (mp === m) mpStart(d); }, 100); return; } // a car still loading in Team Select: start as soon as it is in
   if (state === 'team') show('multi');
-  Object.assign(m, { racing: true, lobby: false, startAt: d.at, laps: d.laps, circuit: d.circuit, driver: d.driver || 0, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)), over: false, endAt: 0, dnf: null }); m.finish.clear(); auto = false;
+  Object.assign(m, { racing: true, lobby: false, startAt: d.at, laps: d.laps, level: AI_LEVELS[d.level] ? d.level : m.level, circuit: d.circuit, driver: d.driver || 0, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: performance.now() + (d.at - (clock() + m.offset)), over: false, endAt: 0, dnf: null }); m.finish.clear(); auto = false;
   const c = circuitOf(d.circuit) || S.c;
   // AI cars: numbers above 100 on the grid. The browser of the player named as "driver" (the host) runs them, on the full
   // physics, and tells the others where they are, as it does for its own car. Their teams are worked out the same way in
@@ -1079,7 +1092,7 @@ async function mpStart(d) {
       const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, botTeams), Promise.all(botTeams.map(getCar))]);
       dressRivals(rv, views); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.name = botName(r.bot); r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
       rv.human = cast.size > 0; // named like players: they drive like players too (rivals.js)
-      rv.key = 'room'; rv.laps = d.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)];
+      rv.key = 'room'; rv.laps = d.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; await applyLevel();
     }
     const others = m.players.filter(p => p.id !== m.id).map(p => ({ id: p.id, name: p.name, team: p.team }));
     if (!mine) botIds.forEach((id, k) => others.push({ id, name: botName(id), team: botTeams[k], bot: true }));
@@ -1325,7 +1338,7 @@ function startGrid() {
   endAfter(); if (S.rivals || (mp && mp.racing)) preloadPodium([carId]);
   linkWake();
   stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
-  if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[opts.level][1]; }
+  if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[aiLevel()][1]; } // which plan the rivals drive by was settled when they were brought to the grid (applyLevel)
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
   lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;

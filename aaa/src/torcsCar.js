@@ -6,6 +6,7 @@ import { createHuman } from './torcs/human.js';
 import { makeGround } from './torcsGround.js';
 
 const DT = 0.002, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+export const PRO_GRIP = { mu: 1.75, kDown: 0.005 }; // the grip the top level of opponents plans with: about what the car has (tyres 1.6 on a road of 1.1, less under load; downforce measured)
 
 export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   const xml = carXml || await (await fetch('/torcs/apex-f1.xml')).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
@@ -170,7 +171,9 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
       if (v > 9) out.brakeAxis = 0.5; else out.accelAxis = car.grassWheels >= 2 ? 0.3 : 0.45;
       return out;
     }
-    const sp = Math.max(v, 0), ld = (offRoad ? 16 : 8) + sp * 0.28, j = (car.idx + Math.round(ld / T.ds)) % T.N;
+    const sp = Math.max(v, 0);
+    if (lane && lane.pro && !offRoad) return proHands(prof, out, pace, path, lane, sp);
+    const ld = (offRoad ? 16 : 8) + sp * 0.28, j = (car.idx + Math.round(ld / T.ds)) % T.N;
     const off = lane ? lane.off : 0, px = path.x[j] + T.nx[j] * off - car.x, pz = path.z[j] + T.nz[j] * off - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
     out.wheel = clamp(Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) / steerLock(), -1, 1);
     let vt = prof[(car.idx + 3 + Math.round(sp * 0.12 / T.ds)) % T.N] * pace, top = 1;
@@ -186,6 +189,29 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     const slide = sp > 4 ? Math.atan2(car.vy, sp) : 0;
     if (Math.abs(slide) > 0.06) { top = Math.min(top, 0.18); out.wheel = clamp(out.wheel + slide * 1.2 / steerLock(), -1, 1); }
     if (sp > vt + 0.5) { if (v > 2.5) out.brakeAxis = clamp((sp - vt) / 6, 0.1, 1); } else out.accelAxis = clamp((vt - sp) / 3, Math.min(0.15, top), top);
+    return out;
+  }
+
+  // The hands of the top level of opponents (lane.pro; rivals.js). The same car on the same physics: what differs is that
+  // prof is a plan this driver has practised on this circuit (tools/circuits/practice.mjs), close to what the car can
+  // really do, so it has to be followed closely. The brake goes on by as much as the plan itself slows at this point
+  // (the usual driver brakes only once it is over the plan's speed, which is late), the wheel is also pulled by how far
+  // the car is from its line, and the throttle is shared with cornering by the car's real grip.
+  function proHands(prof, out, pace, path, lane, sp) {
+    const N = T.N, off = lane.off || 0, j = (car.idx + Math.round((7 + sp * 0.25) / T.ds)) % N;
+    const px = path.x[j] + T.nx[j] * off - car.x, pz = path.z[j] + T.nz[j] * off - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
+    const err = path.d[car.idx] + off - car.d; // above zero: the line is to the left of the car
+    out.wheel = clamp((Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) + Math.atan(0.9 * err / (sp + 8)) * 0.6) / steerLock(), -1, 1);
+    const bend = path.kap[car.idx], ahead = Math.max(bend, path.kap[(car.idx + Math.round(sp * 0.9 / T.ds)) % N]);
+    const k = pace * (1 - Math.min(2.5, Math.abs(off)) * (0.02 + Math.min(0.07, ahead * 9))); // off its line to go round a car: slower, as the usual driver
+    const i = (car.idx + 2 + Math.round(sp * 0.06 / T.ds)) % N, vn = prof[(i + 1) % N] * k, grip = PRO_GRIP.mu * (9.81 + PRO_GRIP.kDown * sp * sp);
+    let vt = prof[i] * k, slowing = (vt * vt - vn * vn) / (2 * T.ds); // how hard the plan slows here, m/s2
+    if (lane.cap < vt) { vt = lane.cap; slowing = 0; } // following a car: its speed, not the plan's
+    const cornering = Math.min(1, bend * sp * sp / grip); let top = Math.max(0.12, Math.sqrt(1 - cornering * cornering));
+    const slide = sp > 4 ? Math.atan2(car.vy, sp) : 0;
+    if (Math.abs(slide) > 0.06) { top = Math.min(top, 0.25); out.wheel = clamp(out.wheel + slide * 1.2 / steerLock(), -1, 1); }
+    const want = clamp(slowing / grip, 0, 1) + (sp - vt) / 2.5; // the share of the grip the plan uses to slow here, plus catching up with it
+    if ((slowing > 1.5 && want > 0.03) || sp > vt + 0.8) { if (car.vx > 2.5) out.brakeAxis = clamp(want, 0.05, 1); } else out.accelAxis = clamp((vt - sp) / 2, Math.min(0.15, top), top);
     return out;
   }
 

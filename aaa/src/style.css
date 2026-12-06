@@ -575,6 +575,7 @@ button[disabled] .step{display:none}
 #mpTiles button:not(:has(.step)) em,#mpTiles button[disabled] em{margin-left:auto}
 #mpTiles button:focus,#mpTiles button:hover:not([disabled]){border-color:var(--ink);background:rgba(66,68,78,.86)}#mpTiles button:focus em,#mpTiles button:hover:not([disabled]) em{color:var(--ink)}
 #mpTiles button[disabled]{cursor:default;opacity:.7}
+#mpTiles:has(#mpLevel:not(.hidden)){gap:4px}#mpTiles:has(#mpLevel:not(.hidden)) button{min-height:clamp(33px,4.6vh,48px);padding-top:4px;padding-bottom:4px} /* five tiles (a room with AI cars has their level too) in the height of four */
 #mpGo{display:flex;flex-direction:column;margin-top:auto;padding-top:10px}#mpGo .primary{align-self:auto;padding:13px 14px;font-size:20px;font-stretch:115%}
 #mpNote{margin:6px 0 0;font-size:13px;text-align:center}
 #mpChat{display:flex;flex-direction:column}

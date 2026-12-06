@@ -1,0 +1,26 @@
+// The top level of opponents ("Pro"): what it drives by on a circuit.
+//
+// The other levels drive the racing line of raceline.js at speeds worked out from a careful guess of the car's grip. Pro
+// drives its own line, which uses more of the road's width, at speeds it has practised: tools/circuits/practice.mjs laps
+// the circuit many times on the game's physics, slows the plan before every place the car ran wide or slid and raises it
+// where it had room, and writes what it ends with to public/circuits/pro/<id>.json. Same car, same physics: only the
+// driver knows the circuit better. A circuit with no such file (or one whose shape has changed since) has no Pro
+// driver, and the opponents then drive there as on Hard.
+import { raceLine } from './raceline.js';
+
+export const PRO_MARGIN = 1.3; // metres Pro's line stays from the road's edge (the usual line: 1.9)
+
+export const proLine = T => raceLine(T, undefined, PRO_MARGIN);
+// a number that changes if the line does, kept in the file so that a plan is never driven on a line it was not made for
+export const lineSum = line => { let s = 0; for (let i = 0; i < line.d.length; i++) s += Math.abs(line.d[i]); return Math.round(s * 10); };
+
+// file = the practice file's contents ({ n, sum, v: speeds in tenths of m/s }); gives { line, v } or null
+export function proFrom(T, file) {
+  if (!file || file.n !== T.N || !Array.isArray(file.v) || file.v.length !== T.N) return null;
+  const line = proLine(T); if (lineSum(line) !== file.sum) return null;
+  const v = new Float32Array(T.N); for (let i = 0; i < T.N; i++) v[i] = file.v[i] / 10;
+  return { line, v, lap: file.lap };
+}
+export async function loadPro(T, id) {
+  try { const r = await fetch('/circuits/pro/' + id + '.json'); return r.ok ? proFrom(T, await r.json()) : null; } catch { return null; }
+}
