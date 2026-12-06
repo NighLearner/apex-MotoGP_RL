@@ -10,6 +10,18 @@
 // Chat: anyone may send one of the QUICK messages (by number). Typed messages are passed on only in a private room.
 export const FILL = 6, CHAT_GAP = 1200, CHAT_MAX = 120, LIST_FOR = 70000; // LIST_FOR = ms an open room stays on the list after it last reported
 export const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
+// A player's own paint for one car, as one short string: three places for colours (six hex digits, or empty for the car's
+// own colour) and whether sponsor logos show: '00a19b.101010.ff2d8d.0'. Anything that does not read as that is no paint.
+const PAINT = /^(?:[0-9a-f]{6})?\.(?:[0-9a-f]{6})?\.(?:[0-9a-f]{6})?\.[01]$/;
+export const cleanPaint = s => (typeof s === 'string' && PAINT.test(s) && s !== '...1' ? s : ''); // '...1' is a car as it comes
+export const readPaint = s => { s = cleanPaint(s); if (!s) return null; const p = s.split('.'); return { colours: p.slice(0, 3).map(c => (c ? '#' + c : null)), logos: p[3] === '1' }; };
+// A player's paints for all their cars, as kept with the settings: 'mclaren=00a19b.101010..1;ferrari=1b4fd8.f5c400..0'.
+// Returns the string, or null if any part of it cannot be read.
+export const cleanPaints = s => {
+  if (typeof s !== 'string' || s.length > 480) return null; if (!s) return '';
+  const seen = new Set(); for (const part of s.split(';')) { const [team, p, more] = part.split('='); if (more !== undefined || !TEAMS.includes(team) || seen.has(team) || !cleanPaint(p)) return null; seen.add(team); }
+  return s;
+};
 export const QUICK = ['Ready', 'Good luck', 'Starting soon', 'Wait for me', 'Good race', 'One more?'];
 
 const FIRST = 'liam noah mateo lucas leo arjun rohan kabir ishaan dev yuto haruto ren kaito harry thiago santi tomas rafael pedro joao pablo hugo dani emre kerem louis jules theo nathan ethan mason owen luca marco felix jonas lars erik tariq omar amir kenji min wei ivan dima sam ben tom josh ryan kyle jake eli finn ravi sid yash neil karan sahil enzo bruno caio diego milan filip jan kuba andre marc iker gio teo sara mia zoe ana lena nora maya kira priya ines'.split(' ');

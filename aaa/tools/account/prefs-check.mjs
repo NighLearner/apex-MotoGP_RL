@@ -28,4 +28,16 @@ r = await post('prefs', { handle, key: a.key, prefs: { 'bad name!': 1 } });
 check('an odd setting name is refused', r.status === 400, r);
 r = await post('prefs', { handle, key: a.key });
 check('the refused tries changed nothing', r.status === 200 && r.prefs && r.prefs.keySens === 4 && Object.keys(r.prefs).length === 3, r);
+// a player's own car paints travel with the same settings (one string, checked by the server; see server/open.mjs)
+const PAINTS = 'mclaren=00a19b.101010.ff2d8d.0;ferrari=1b4fd8.f5c400..1';
+r = await post('prefs', { handle, key: a.key, prefs: { keySens: 4, stickSens: 1, paint: PAINTS, at: 2000 } });
+check('paints can be saved with the settings', r.status === 200 && r.prefs.paint === PAINTS, r);
+r = await post('prefs', { handle, key: a.key });
+check('and read back as they were', r.status === 200 && r.prefs && r.prefs.paint === PAINTS && r.prefs.keySens === 4, r);
+for (const [what, bad_] of [['a paint for a team that does not exist', 'nope=00a19b...1'], ['a colour that is not six hex digits', 'mclaren=00a19b.red..1'], ['markup in place of a paint', 'mclaren=<img src=x>'], ['the same team twice', 'mclaren=00a19b...1;mclaren=101010...1'], ['a paint string of 500 letters', 'mclaren=00a19b...1;' + 'x'.repeat(500)]]) {
+  r = await post('prefs', { handle, key: a.key, prefs: { keySens: 4, stickSens: 1, paint: bad_, at: 3000 } });
+  check(what + ' is refused', r.status === 400, r);
+}
+r = await post('prefs', { handle, key: a.key, prefs: { keySens: 4, stickSens: 1, paint: '', at: 4000 } });
+check('no paints at all is fine', r.status === 200 && r.prefs.paint === '', r);
 console.log(bad ? `FAILED: ${bad}` : 'all 12 passed'); process.exit(bad ? 1 : 0);

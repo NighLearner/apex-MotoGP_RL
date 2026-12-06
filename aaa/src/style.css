@@ -256,6 +256,20 @@ tr.top td{color:var(--purple)}
 #teamRow span{font-size:clamp(10px,.86vw,13px);font-weight:700;text-align:center;line-height:1.15;white-space:nowrap}
 #teamRow button:focus,#teamRow button:hover{border-color:var(--ink);background:rgba(8,8,12,.86);transform:translateY(-4px)}
 #teamRow button.sel span::after{content:" ✓"}
+/* the paint panel: under the team's facts, left of the car */
+#paintBox{position:absolute;left:5vw;bottom:calc(9.5vh + clamp(96px,9.4vw,150px));padding:11px 12px 10px;background:rgba(8,8,12,.62);border-radius:9px;--chip:clamp(16px,1.36vw,24px)}
+#paintBox h4{margin:0 0 7px;font-size:14px;font-weight:900;font-stretch:118%;text-transform:uppercase;letter-spacing:.03em}
+#paintRows span{display:block;margin:0 0 4px;font-size:11.5px;color:rgba(244,243,239,.75)}
+#paintRows p{display:flex;gap:4px;margin:0 0 8px}
+#paintRows button{width:var(--chip);height:var(--chip);padding:0;background:var(--c);border:0;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+#paintRows button.own{border-radius:50%}
+#paintRows button.sel{box-shadow:0 0 0 2px rgba(8,8,12,.9),0 0 0 4px var(--ink)}
+#paintRows button:focus,#paintRows button:hover{transform:scale(1.22);outline:0}
+#paintRows button:focus:not(.sel){box-shadow:0 0 0 2px var(--ink)}
+#paintEnd{display:flex;gap:6px;padding-top:2px}
+#paintEnd button{flex:1;padding:6px 8px;background:rgba(244,243,239,.1);border:2px solid transparent;border-radius:6px;font-size:12px;font-weight:700;white-space:nowrap}
+#paintEnd button b{margin-left:4px;color:var(--ink)}#paintEnd button:focus,#paintEnd button:hover{border-color:var(--ink)}#paintEnd button:disabled{opacity:.35;border-color:transparent}
+@media (max-width:900px){#paintBox{display:none}}
 #shade.team{background:linear-gradient(to top,rgba(6,6,10,.6),rgba(6,6,10,0) 34%),linear-gradient(to bottom,rgba(6,6,10,.34),rgba(6,6,10,0) 40%)}
 @media (max-width:900px){#teamRow{grid-template-columns:repeat(6,1fr)}#teamFacts{grid-template-columns:repeat(2,auto)}}
 #teamLoad{position:absolute;right:5vw;top:calc(8vh + 52px);width:min(300px,30vw);display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:6px 12px;padding:10px 14px 12px;background:rgba(8,8,12,.6);border-radius:9px}

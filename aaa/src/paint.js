@@ -78,4 +78,5 @@ export function paintCar(body, id, spec) {
     }
   }
   const logos = !(spec && spec.logos === false); for (const m of st.logos) m.visible = logos;
+  st.worn = spec ? [0, 1, 2].map(i => (colours[i] || '').slice(1)).join('.') + '.' + (logos ? 1 : 0) : ''; // what the car wears now, for checks
 }
