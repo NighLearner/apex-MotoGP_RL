@@ -25,6 +25,7 @@ export const PAINT_ZONES = {
 };
 const isPaint = n => /paint|chasis|chassis/i.test(n) && !/driver/i.test(n);
 const isLogos = n => /decal/i.test(n) && !/sw_/i.test(n); // sw_ = the steering wheel's own labels
+const isNumber = n => /number/i.test(n); // the race number and the driver's name: its own layer on nine cars, drawn in the car's colours, so it follows a repaint
 
 // Colours are compared in a space close to how the eye sees them (the square root of light): in plain light values a
 // black and a dark navy are almost the same number.
@@ -58,7 +59,7 @@ export function paintCar(body, id, spec) {
   let st = body.userData.paint;
   if (!st) {
     st = body.userData.paint = { paints: new Set(), logos: new Set(), on: false, from: { value: [] }, to: { value: [] } };
-    body.traverse(o => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (isPaint(m.name) && m.map) st.paints.add(m); else if (isLogos(m.name)) st.logos.add(m); } });
+    body.traverse(o => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if ((isPaint(m.name) || isNumber(m.name)) && m.map) st.paints.add(m); else if (isLogos(m.name)) st.logos.add(m); } });
     const own = [0, 1, 2].map(i => eye(zones[Math.min(i, zones.length - 1)])); st.from.value = own; st.to.value = own.map(v => v.clone());
   }
   const colours = spec && spec.colours ? zones.map((z, i) => validPaint(spec.colours[i]) ? spec.colours[i] : null) : [], on = colours.some(Boolean);

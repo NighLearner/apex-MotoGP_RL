@@ -1721,9 +1721,10 @@ async function loadCars(id) {
   const [v, g] = await Promise.all([getCar(id), loadCar(id)]);
   const mat = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.22, depthWrite: false });
   g.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = false; if (o.name === 'ground-shade') o.visible = false; } });
+  if (view && view !== v && view.painted) { paintCar(view.body, view.painted, null); view.painted = null; } // the car being left goes back to its own paint: an AI driver may take it
   if (view && view !== v) view.root.removeFromParent(); // kept in carViews for the team select screen
   if (ghostView) { ghostView.root.removeFromParent(); ghostView.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-  view = v; ghostView = g; if (PAINT) paintCar(view.body, id, PAINT); CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
+  view = v; ghostView = g; if (PAINT) { paintCar(view.body, id, PAINT); view.painted = id; } CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
 }
 // A phone cannot play: the game needs a keyboard or a controller, and a 31 MB download. It gets a screen that says so
 // and hands the link on (with the room code, if it came by an invite), and nothing more is loaded.
@@ -1812,6 +1813,7 @@ window.__apx = { get S() { return S; }, get view() { return view; }, get camera(
   lap(t) { lapValid = true; lapDone(t); },
   get mp() { return mp; }, // as if a clean lap of t seconds had just been finished
   get studio() { return studio; },
+  paint(spec) { paintCar(view.body, carId, spec); view.painted = spec ? carId : null; }, // for checks: the player's car in a paint, or null for its own
   get teamReady() { return !teamPick || carViews.has(teamPick); }, // on the team screen: is the highlighted team's car here yet
   frames(n) { for (let i = 0; i < n; i++) frame(last + 16.7); }, // whole frames, for when the tab is hidden and the browser draws none
   advance(n) { for (let i = 0; i < n; i++) simStep(H); view.update(S.car, S.T, n * H); drawGhost(); cams.drive(CAMS[camIdx], S.car, S.T, view, n * H, true); S.world.follow(S.car.x, S.car.y, S.car.z); composer.render(0.016); } };

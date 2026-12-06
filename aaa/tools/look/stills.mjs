@@ -43,6 +43,7 @@ await ev("__apx.renderer.setAnimationLoop(null); const st = document.createEleme
 if (process.env.GRID) { await ev('__apx.frames(40); 1'); await shot(`${CIRCUIT}-grid.jpg`); console.log('grid picture saved'); }
 if (process.env.CARV) { // the car at rest on the grid, seen from places given in its own frame
   await ev('__apx.frames(40); 1');
+  if (process.env.PRE) await ev(process.env.PRE + '; 1'); // something to run in the page first, for example PRE='__apx.paint(null)'
   for (const [n, v] of process.env.CARV.split(';').entries()) {
     const [f, l, u] = v.split(',').map(Number);
     await ev(`(() => { const c = __apx.car, cam = __apx.camera, sh = Math.sin(c.h), ch = Math.cos(c.h);
