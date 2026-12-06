@@ -6,6 +6,7 @@ import { HARBOR, buildTrack, fitRunoff, gridSlot, locate, planSides } from './tr
 import { CAR } from './car.js';
 import { buildWorld, WORLD_FILES } from './world.js';
 import { loadCar, carRenderer } from './carview.js';
+import { paintCar } from './paint.js';
 import { loadTorcs } from './torcsCar.js';
 import { makeCameras, driveCams, CAM_NAMES } from './cameras.js';
 import { FinishPass } from './finish.js';
@@ -27,6 +28,9 @@ import { QUICK } from '../server/open.mjs';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
+// A trial of a player's own paint, from the address: ?paint=ff6400,,085064 (the car's colours in order, most surface first;
+// an empty place keeps the car's own) and &logos=0 for no sponsor logos. Without either, no car is touched.
+const PAINT = Q.has('paint') || Q.get('logos') === '0' ? { colours: (Q.get('paint') || '').split(',').map(c => c ? '#' + c : null), logos: Q.get('logos') !== '0' } : null;
 
 // ── renderer and picture finishing ──
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' });
@@ -1719,7 +1723,7 @@ async function loadCars(id) {
   g.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = false; if (o.name === 'ground-shade') o.visible = false; } });
   if (view && view !== v) view.root.removeFromParent(); // kept in carViews for the team select screen
   if (ghostView) { ghostView.root.removeFromParent(); ghostView.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-  view = v; ghostView = g; CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
+  view = v; ghostView = g; if (PAINT) paintCar(view.body, id, PAINT); CAMS = driveCams(view.info); camIdx = Math.max(0, CAMS.findIndex(c => c.id === settings.get('camera', 'chase')));
 }
 // A phone cannot play: the game needs a keyboard or a controller, and a 31 MB download. It gets a screen that says so
 // and hands the link on (with the room code, if it came by an invite), and nothing more is loaded.
