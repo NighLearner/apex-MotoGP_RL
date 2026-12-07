@@ -402,6 +402,7 @@ const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', tr
   drive: DRIVE[settings.get('drive', '')] ? settings.get('drive', '') : settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? 'pro' : 'beginner',
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
+if (Q.has('duel')) { opts.rivals = 1; opts.level = 'pro'; } /* ?duel: this visit's race is one on one against the quickest Pro car, whatever is saved */
 const RIVAL_COUNTS = [0, 1, 5, 10], LAP_COUNTS = [3, 5, 10], LAP_MAX = 60; // Enter steps through the usual lengths; minus and plus set any length from 1 to LAP_MAX
 const lapsText = n => n + (n === 1 ? ' lap' : ' laps');
 // Steering sensitivity, five steps each, the middle one being TORCS's own setting. Keys: how fast the wheel turns while a
