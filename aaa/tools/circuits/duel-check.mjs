@@ -36,11 +36,14 @@ function recAt(t) { while (ri < rec.length - 1 && rec[ri + 1][C.raceT] <= t) ri+
 async function race(name, kind, late, laps, solo) {
   const rivals = await makeRivals(T, 11, line, ['pro'], xml), r = rivals.list[0], him = kind === 'car' ? await loadTorcs(T, 11, xml) : null, inp = {}, PACE = +(E.PACE || 0.93);
   rivals.setPro(plan); rivals.laps = laps; rivals.grid([kind === 'car' ? 1 : 0]); ri = 0;
+  const wake = kind === 'rec' ? { DynGCg: { pos: { x: 0, y: 0, az: 0 } }, DynGC: { vel: { x: 0 } }, aero: { Cd: r.tc.sim.simu.aero.Cd } } : null; if (wake) r.tc.sim.simu.wake = [wake]; // the recorded car's slipstream, as the game gives the Pro car behind a player
   if (him) { const g = gridSlot(T, 0); him.place(g.s, g.d); r.tc.sim.simu.wake = [him.sim.simu]; him.sim.simu.wake = [r.tc.sim.simu]; }
   for (let k = 0; k < 500; k++) { rivals.step(him ? him.car : null, true, 0); if (him) him.step({}, true); }
   let t = 0, hisX = 0, sign = 0, held = 0, near = 0, touches = 0, same = 0, wasHit = false, off4 = 0, spun = false, done = false, gap = 0; const why = {}, events = [], speeds = kind === 'alone' ? new Float32Array(N) : null;
   while (t < 300 * laps && !done) {
-    t += 0.002; const o = kind === 'rec' ? recAt(t) : him ? him.car : null; rivals.step(o, t < late, t);
+    t += 0.002; const o = kind === 'rec' ? recAt(t) : him ? him.car : null;
+    if (wake) { const i = Math.round(o.s / T.ds) % N; wake.DynGCg.pos.x = T.z[i] + T.nz[i] * o.d; wake.DynGCg.pos.y = T.x[i] + T.nx[i] * o.d; wake.DynGCg.pos.az = T.th[i]; wake.DynGC.vel.x = o.vx; }
+    rivals.step(o, t < late, t);
     if (him) { him.step(him.autoInput(line.v, inp, PACE, line)); collideCars([r.tc, him]); if (him.car.prevS > T.len * 0.75 && him.car.s < T.len * 0.25 && him.car.vx > 0) hisX++; }
     const p = r.car; if (speeds && r.crossings >= 1) speeds[p.idx] = Math.max(speeds[p.idx], p.vx);
     if (p.grassWheels === 4) off4 += 0.002; if (Math.abs(Math.atan2(Math.sin(p.h - T.th[p.idx]), Math.cos(p.h - T.th[p.idx]))) > 2) spun = true;
