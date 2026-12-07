@@ -188,7 +188,8 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     const sp = Math.max(v, 0);
     if (lane && lane.pro && !offRoad) return proHands(prof, out, pace, path, lane, sp);
     const ld = (offRoad ? 16 : 8) + sp * 0.28, j = (car.idx + Math.round(ld / T.ds)) % T.N;
-    const off = lane ? lane.off : 0, px = path.x[j] + T.nx[j] * off - car.x, pz = path.z[j] + T.nz[j] * off - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
+    const off = lane ? lane.off : 0, home = off && path.d ? path.d[j] : 0, dj = off ? clamp(home + off, 1.15 - T.halfW, T.halfW - 1.15) - home : 0; // beside another car, the point aimed at is held on the road (the line may cross the road faster than the car's place beside the other is looked at again)
+    const px = path.x[j] + T.nx[j] * dj - car.x, pz = path.z[j] + T.nz[j] * dj - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
     out.wheel = clamp(Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) / steerLock(), -1, 1);
     let vt = prof[(car.idx + 3 + Math.round(sp * 0.12 / T.ds)) % T.N] * pace, top = 1;
     if (offRoad) { vt = Math.min(vt, 17); top = 0.4; } // on the grass: no more than about 60 km/h and a light foot, or the car spins
@@ -198,7 +199,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     top = Math.min(top, Math.max(0.12, Math.sqrt(1 - cornering * cornering)));
     // Away from the ideal line a corner is tighter than the speeds were worked out for: slower, by more the further off and the
     // sharper the corner. And never faster than a car being followed.
-    if (lane) { const ahead = path.kap ? Math.max(bend, path.kap[(car.idx + Math.round(sp * 0.9 / T.ds)) % T.N]) : bend; vt *= 1 - Math.min(2.5, Math.abs(off)) * (0.02 + Math.min(0.07, ahead * 9)); if (lane.cap < vt) vt = lane.cap; }
+    if (lane) { const ahead = path.kap ? Math.max(bend, path.kap[(car.idx + Math.round(sp * 0.9 / T.ds)) % T.N]) : bend; vt *= 1 - Math.min(2.5, Math.abs(off)) * Math.min(0.09, ahead * 12); if (lane.cap < vt) vt = lane.cap; } // nothing is given up on a straight, or a car could never get past another at top speed
     // sliding sideways: ease off and steer into the slide, as a driver does
     const slide = sp > 4 ? Math.atan2(car.vy, sp) : 0;
     if (Math.abs(slide) > 0.06) { top = Math.min(top, 0.18); out.wheel = clamp(out.wheel + slide * 1.2 / steerLock(), -1, 1); }

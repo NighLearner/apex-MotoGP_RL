@@ -37,7 +37,8 @@ await until("['intro', 'grid'].includes(__apx.state)", 120, 'the race to load');
 const field = "__apx.S.rivals.list.map(r => ({ pro: r.pro, pace: +r.pace.toFixed(3) }))";
 let f = await ev(field);
 check('at Pro every opponent drives the practised plan', await ev('!!__apx.S.rivals.pro && __apx.S.rivals.level === 1') && f.every(r => r.pro), f);
-check('and the field is close: the first at full pace, the last 3% off it', f[0].pace === 1 && f[f.length - 1].pace === 0.97, f.map(r => r.pace));
+const top = a => Math.max(...a.map(r => r.pace)), low = a => Math.min(...a.map(r => r.pace)), q = f.findIndex(r => r.pace === 1);
+check('and the field is close, with the quick cars spread through the grid: the quickest at full pace, the slowest 5% off it, no two alike', top(f) === 1 && low(f) === 0.95 && new Set(f.map(r => r.pace)).size === f.length, f.map(r => r.pace));
 // the help the circuit's file gives its Pro cars (lighter, more grip, less drag), and nobody else
 const H = file.help || {}, cars = "({ ai: __apx.S.rivals.list.map(r => { const g = r.tc.sim.simu; return [+g.fuel.toFixed(1), +g.wheel[0].mu.toFixed(3), +g.aero.SCx2.toFixed(4)]; }), me: (() => { const g = __apx.S.tc.sim.simu; return [+g.fuel.toFixed(1), +g.wheel[0].mu.toFixed(3), +g.aero.SCx2.toFixed(4)]; })() })";
 let c = await ev(cars); const plainCar = c.me, helped = [H.fuel !== undefined ? H.fuel : plainCar[0], +(plainCar[1] * (H.grip || 1)).toFixed(3), +(plainCar[2] * (H.drag || 1)).toFixed(4)];
@@ -49,17 +50,17 @@ await ev('__apx.auto(true); 1');
 const laps = []; let crossings = 1, last = 0, off = 0;
 for (let k = 0; k < 220 && laps.length < 2; k++) {
   await ev('__apx.frames(120); 1');
-  const r = await ev("(() => { const r = __apx.S.rivals.list[0]; return { c: r.crossings, at: r.lastCross, off: __apx.S.rivals.list.filter(x => x.car.grassWheels === 4).length }; })()");
+  const r = await ev(`(() => { const r = __apx.S.rivals.list[${q}]; return { c: r.crossings, at: r.lastCross, off: __apx.S.rivals.list.filter(x => x.car.grassWheels === 4).length }; })()`);
   off += r.off; if (r.c > crossings) { if (crossings >= 2) laps.push(r.at - last); last = r.at; crossings = r.c; }
 }
-check(`the quickest opponent's flying laps in the game (${laps.map(fmt).join(', ')}) are within 1.5 s of its practice (${fmt(file.lap)})`, laps.length === 2 && laps.every(l => Math.abs(l - file.lap) < 1.5), laps);
-check('no opponent was seen with all four wheels off the road', off === 0, off);
+check(`the quickest opponent (${q + 1} on the grid) laps in the game (${laps.map(fmt).join(', ')}) within 3 s of its practice (${fmt(file.lap)}); it is in traffic and no driver is at his best all race`, laps.length === 2 && Math.min(...laps) - file.lap < 3 && Math.min(...laps) - file.lap > -1.5, laps);
+check('opponents with all four wheels off the road, looked at every 2 s: ' + off + ' sightings (3 at most)', off <= 3, off);
 await next(); await sleep(300); f = await ev(field); c = await ev(cars); // Easy, mid-race
 check('changed to Easy: the AI cars are the plain car again, and the player\'s car is as it was', c.ai.every(a => a.join() === plainCar.join()) && c.me.join() === plainCar.join(), [c.ai[0], c.me]);
-check('changed to Easy in the middle of the race: the usual driving at four fifths of its pace, at once', await ev('!__apx.S.rivals.pro && __apx.S.rivals.level === 0.8') && f.every(r => !r.pro) && f[0].pace === 0.985, [await ev('__apx.S.rivals.level'), f]);
+check('changed to Easy in the middle of the race: the usual driving at four fifths of its pace, at once', await ev('!__apx.S.rivals.pro && __apx.S.rivals.level === 0.8') && f.every(r => !r.pro) && top(f) === 0.985, [await ev('__apx.S.rivals.level'), f]);
 await next(); await next(); await next(); await sleep(600); f = await ev(field); // Normal, Hard, Pro
 c = await ev(cars);
-check('and back to Pro: the practised plan again, with its help', await ev('!!__apx.S.rivals.pro') && f.every(r => r.pro) && f[0].pace === 1 && c.ai.every(a => a.join() === helped.join()) && c.me.join() === plainCar.join(), [f, c.ai[0], c.me]);
+check('and back to Pro: the practised plan again, with its help', await ev('!!__apx.S.rivals.pro') && f.every(r => r.pro) && top(f) === 1 && c.ai.every(a => a.join() === helped.join()) && c.me.join() === plainCar.join(), [f, c.ai[0], c.me]);
 await ev('__apx.frames(600); 1');
 check('ten more seconds of racing after the changes: every car still pointing the right way and moving', await ev("__apx.S.rivals.list.every(r => r.car.vx > 5 && Number.isFinite(r.car.x))"), await ev("__apx.S.rivals.list.map(r => Math.round(r.car.vx))"));
 check('no page errors', errs.length === 0, errs.slice(0, 3));

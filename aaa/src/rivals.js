@@ -9,7 +9,7 @@
 // late for a corner, lifting off for a moment, or running wide. The better the driver, the fewer and smaller.
 //
 // The top level ("Pro", api.setPro): the rivals drive a line and speeds they have practised on this circuit (pro.js), with
-// hands that follow such a plan closely (torcsCar.js), and the whole field is quick: the last car is 3% off the first,
+// hands that follow such a plan closely (torcsCar.js), and the whole field is quick: the slowest car is 5% off the quickest,
 // where at the other levels it is a tenth off. Same physics as everyone; the car is the player's car, except where the
 // circuit's plan carries help for it (pro.js: lighter, more grip, less drag). Not for drivers who drive like people.
 import { loadTorcs } from './torcsCar.js';
@@ -17,7 +17,7 @@ import { gridSlot } from './track.js';
 export { gridSlot };
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const WIDE = 2.7, THINK = 25; // metres between the middles of two cars side by side; traffic is looked at every 25 steps (0.05 s)
+const WIDE = 2.7, THINK = 25, PRO_SPREAD = 0.05, FORM = 0.025, PASS_ROOM = 280; // the slowest Pro car, as a share under the quickest; how far a car's pace drifts under its best; the most straight road (m) a pass is made to wait for // metres between the middles of two cars side by side; traffic is looked at every 25 steps (0.05 s)
 
 // ids = one entry per rival (a team id, kept on the rival as .id); line = the racing line (raceline.js); xml = the car file, in tests
 export async function makeRivals(T, runoff, line, ids, xml) {
@@ -32,7 +32,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   }));
   // each rival's pace and what it drives by, for the level in use: its place in the list sets its pace
   let pro = null;
-  const dress = () => list.forEach((r, k) => { const share = n > 1 ? k / (n - 1) : 0; r.pro = !!pro && !r.h; r.pace = r.h ? r.h.pace : r.pro ? 1 - 0.03 * share : 0.985 - 0.095 * share; r.tc.works(r.pro ? pro.help : null); }); // works: the help a circuit's Pro cars are given over the plain car (pro.js), and taken away again at any other level
+  const dress = () => list.forEach((r, k) => { const share = n > 1 ? (r.rank === undefined ? k : r.rank) / (n - 1) : 0; r.pro = !!pro && !r.h; r.pace = r.h ? r.h.pace : r.pro ? 1 - PRO_SPREAD * share : 0.985 - 0.095 * share; r.tc.works(r.pro ? pro.help : null); }); // works: the help a circuit's Pro cars are given over the plain car (pro.js), and taken away again at any other level
   const pathOf = r => r.pro ? pro.line : line;
   let tick = 0;
   // The speed that keeps a sensible space behind a car: its own speed, a little more while the space is bigger than wanted
@@ -41,8 +41,11 @@ export async function makeRivals(T, runoff, line, ids, xml) {
 
   // put every rival on its grid slot. slots = the slot number of each rival, in the order of ids
   function grid(slots) {
-    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - pathOf(r).d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; r.h = api.human ? person() : null; });
-    dress(); tick = 0;
+    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - pathOf(r).d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; r.h = api.human ? person() : null; r.form = 0; r.formTo = 0; r.formT = 0; });
+    // Who is quick is drawn afresh for every race, so the quick cars are spread through the grid and have cars to get past
+    // (with the quickest on pole and the slowest last, as it was, nobody ever caught anybody). api.order = 'grid' keeps the old way, for tests.
+    const rank = list.map((_, k) => k); if (api.order !== 'grid') for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rank[i], rank[j]] = [rank[j], rank[i]]; }
+    list.forEach((r, k) => { r.rank = rank[k]; }); dress(); tick = 0;
   }
   // One driver's habits. sk = how good, 0..1. slip = how untidy (0.6 the tidiest, 1.6 the least).
   function person() {
@@ -72,22 +75,31 @@ export async function makeRivals(T, runoff, line, ids, xml) {
     let ahead = null, gap = 1e9;
     for (const o of others) {
       let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L;
-      if (Math.abs(g) < 6.2 && Math.abs(o.d - want) < WIDE - 0.3) { // alongside: hold my side of it, and if the road ahead is no place for two abreast, the one behind gives way
-        want = clamp(o.d + (me.d >= o.d ? WIDE : -WIDE), -lim, lim); if (g > 0 && room[me.idx] < 60) r.cap = Math.min(r.cap, Math.max(3, o.vx - 2)); }
+      if (Math.abs(g) < 6.2 && Math.abs(o.d - want) < WIDE - 0.3) {
+        // Alongside: hold my side of it. With a corner coming (no room for two abreast within about a second and a half),
+        // the one behind gives way, and the one that is a clear car's length ahead takes its line back: a pass made on the
+        // straight is then kept through the corner.
+        const corner = room[me.idx] < Math.max(60, v * 1.6);
+        if (corner && g < -5.4) continue;
+        want = clamp(o.d + (me.d >= o.d ? WIDE : -WIDE), -lim, lim); if (g > 0 && corner) r.cap = Math.min(r.cap, Math.max(3, o.vx - 2)); }
       else if (g > 0 && g < gap) { gap = g; ahead = o; }
     }
+    let tow = null; // the car whose slipstream this one is sitting in, waiting to go round it
     if (ahead && gap < 7 + 0.4 * v && Math.abs(ahead.d - want) < WIDE - 0.4 && v - ahead.vx > -1.5) {
       // The car ahead is where I want to be and I am not being left behind. If the road is straight for long enough to get
-      // by, round it on the nearer side that has room; otherwise follow it.
-      const closing = Math.max(1.5, v - ahead.vx), need = (gap + 12) / closing * v, straight = room[me.idx] > Math.min(need, 400) + 30;
+      // by: sit in its slipstream and close up, and go round it, on the nearer side that has room, only once it is near
+      // (the faster the closing, the sooner). Pulling out at once, as it used to, threw the slipstream away and with equal
+      // cars the pass never came. If the road is not straight for long enough, follow it.
+      const closing = Math.max(1.5, v - ahead.vx), need = (gap + 12) / closing * v, straight = room[me.idx] > Math.min(need, PASS_ROOM) + 30;
       const left = ahead.d + WIDE, right = ahead.d - WIDE, canL = straight && left <= lim, canR = straight && right >= -lim;
-      if (canL || canR) want = canL && canR ? (Math.abs(left - me.d) <= Math.abs(right - me.d) ? left : right) : canL ? left : right;
+      if (canL || canR) { if (gap < 6.5 + Math.max(0, v - ahead.vx) * 1.4) want = canL && canR ? (Math.abs(left - me.d) <= Math.abs(right - me.d) ? left : right) : canL ? left : right; else tow = ahead; }
       else r.cap = Math.min(r.cap, follow(ahead.vx, gap, v, r.pro && room[me.idx] > 200));
     }
-    // Whatever the plan, never run into the back of a car that is in front of where this one is right now.
+    // Whatever the plan, never run into the back of a car that is in front of where this one is right now. Behind the car it
+    // is about to go round it may close up, but never faster than leaves time to move clear of it sideways (2.5 m/s).
     let block = null, bg = 1e9;
     for (const o of others) { let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L; if (g > 4.5 && g < bg && Math.abs(o.d - me.d) < 2.15) { bg = g; block = o; } }
-    if (block) r.cap = Math.min(r.cap, follow(block.vx, bg, v, r.pro && room[me.idx] > 200));
+    if (block) r.cap = Math.min(r.cap, block === tow || (block === ahead && want !== home) ? block.vx + Math.max(0, bg - 5.6) / Math.max(0.15, (2.15 - Math.abs(block.d - me.d)) / 2.5) : follow(block.vx, bg, v, r.pro && room[me.idx] > 200));
     r.want = want - home;
   }
 
@@ -97,6 +109,8 @@ export async function makeRivals(T, runoff, line, ids, xml) {
     if (tick++ % THINK === 0 && !hold) {
       for (const r of list) {
         const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); for (const x of api.extra) others.push(x); think(r, others);
+        if (!r.h && (r.formT -= THINK * 0.002) <= 0) { r.formT = 8 + 14 * Math.random(); r.formTo = -FORM * Math.random(); } // no driver is at his best all race: each one's pace drifts a little under its best, a stretch at a time, so cars catch and lose each other
+        if (!r.h) r.form += clamp(r.formTo - r.form, -0.0004, 0.0004);
         if (r.h) { live(r, raceT); if (Math.abs(r.want) < 0.01) r.want = r.h.wander; if (r.h.kind === 'lift') r.cap = Math.min(r.cap, Math.max(8, r.car.vx * 0.9)); } // off the ideal line only when not going round another car
       }
       if (g) think(g, [...list.map(o => o.car), ...api.extra]);
@@ -107,7 +121,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
       // never aimed off the road; in a corner no further out than the racing line itself goes, which already uses the road it can
       const P = pathOf(r), home = P.d[r.car.idx], edge = room[r.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home);
       const h = r.h; // a person: slow to react at the lights, a pace that drifts, and a corner arrived at too fast now and then
-      r.tc.step(r.tc.autoInput(r.pro ? pro.v : line.v, r.inp, r.pace * api.level * (h ? 1 + h.form + (h.kind === 'late' ? 0.11 : 0) : 1), P, r), hold || (!!h && raceT < h.react));
+      r.tc.step(r.tc.autoInput(r.pro ? pro.v : line.v, r.inp, r.pace * api.level * (h ? 1 + h.form + (h.kind === 'late' ? 0.11 : 0) : 1 + r.form), P, r), hold || (!!h && raceT < h.react));
       const c = r.car; if (c.prevS > L * 0.75 && c.s < L * 0.25 && c.vx > 0) { r.crossings++; r.lastCross = raceT; if (r.crossings === api.laps + 1 && !r.finish) r.finish = raceT; }
     }
   }
@@ -118,7 +132,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   // level = how hard the rivals drive: 1 is their full pace, less is slower everywhere
   // human = drive like people (see the top of this file); set before grid()
   // setPro(plan) = drive as the top level: plan = { line, v } from pro.js, or null for the usual driving. At any moment, also mid-race.
-  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [], human: false, setPro: plan => { pro = plan || null; dress(); }, get pro() { return pro; } };
+  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [], human: false, order: '', setPro: plan => { pro = plan || null; dress(); }, get pro() { return pro; } };
   return api;
 }
 
