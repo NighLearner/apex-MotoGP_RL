@@ -166,7 +166,10 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   function autoInput(prof, out, pace = 0.85, path = T, lane = null) {
     // v = speed along the car, below zero when it is rolling backwards. In TORCS's controls the brake pedal becomes the
     // throttle of reverse gear whenever the car is not moving forwards, so the brake is only ever used while v is well above zero.
-    const v = car.vx, rel = wrapPi(car.h - T.th[car.idx]), offRoad = car.grassWheels >= 2 || Math.abs(car.d) > T.halfW + 0.5;
+    // The top level's plan may itself have wheels off the road (a searched lap, pro.js): such a car is only "off the road"
+    // with all four off, far past the edge, or with two or more off somewhere its plan does not go.
+    const v = car.vx, rel = wrapPi(car.h - T.th[car.idx]), away = lane && lane.pro ? Math.abs(car.d - path.d[car.idx] - (lane.off || 0)) : 0;
+    const offRoad = lane && lane.pro ? car.grassWheels === 4 || Math.abs(car.d) > T.halfW + 2.4 || (car.grassWheels >= 2 && away > 2.6) : car.grassWheels >= 2 || Math.abs(car.d) > T.halfW + 0.5;
     out.accelAxis = 0; out.brakeAxis = 0;
     // stopped but trying to move: nose is against the barrier or the wheels are spinning on the spot. Back away for a moment.
     bot.still = Math.hypot(car.vx, car.vy) < 0.6 && bot.back <= 0 ? bot.still + DT : 0;
@@ -216,7 +219,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     const N = T.N, off = lane.off || 0, j = (car.idx + Math.round((7 + sp * 0.25) / T.ds)) % N;
     // Off its line to go round a car, the point it aims at is held on the road: the line may cross from one edge to the other
     // faster than the car's place beside it is looked at again, and at speed an aim past the edge is a car on the grass.
-    const dj = off ? clamp(path.d[j] + off, 1.15 - T.halfW, T.halfW - 1.15) : 0, ax = off ? T.x[j] + T.nx[j] * dj : path.x[j], az = off ? T.z[j] + T.nz[j] * dj : path.z[j];
+    const dj = off ? clamp(path.d[j] + off, Math.min(1.15 - T.halfW, path.d[j]), Math.max(T.halfW - 1.15, path.d[j])) : 0, ax = off ? T.x[j] + T.nx[j] * dj : path.x[j], az = off ? T.z[j] + T.nz[j] * dj : path.z[j];
     const px = ax - car.x, pz = az - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
     const err = path.d[car.idx] + off - car.d; // above zero: the line is to the left of the car
     out.wheel = clamp((Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) + Math.atan(0.9 * err / (sp + 8)) * 0.6) / steerLock(), -1, 1);

@@ -4,7 +4,7 @@
 //   node tools/circuits/pro-check.mjs [id ...]        (default: every circuit in public/circuits/index.json)
 // A circuit whose shape has changed fails here: run tools/circuits/practice.mjs <id> for it again.
 import fs from 'node:fs';
-import { buildTrack, fitRunoff } from '../../src/track.js';
+import { HARBOR, buildTrack, fitRunoff } from '../../src/track.js';
 import { loadTorcs } from '../../src/torcsCar.js';
 import { raceLine } from '../../src/raceline.js';
 import { proFrom } from '../../src/pro.js';
@@ -15,16 +15,16 @@ const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0')
 let bad = 0; const fail = m => { console.log('FAIL ' + m); bad++; };
 check('a plan made for another circuit is refused', (() => { const T = track('monza'), f = file('spa'); return proFrom(T, f) === null && proFrom(T, null) === null && proFrom(T, { ...file('monza'), sum: 1 }) === null; })());
 function check(name, ok) { if (ok) console.log('ok   ' + name); else fail(name); }
-function track(id) { const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8')); return fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), RUNOFF[id] || 11); }
+function track(id) { if (id === 'harbor') return fitRunoff(buildTrack(HARBOR), 11); const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8')); return fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), RUNOFF[id] || 11); } // harbor: the test circuit built into the game (not in the list, so only checked when named)
 function file(id) { const f = new URL('../../public/circuits/pro/' + id + '.json', import.meta.url); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; }
-// two laps from before the line, the second timed (the tank stays full, as in the game)
+// from 500 m before the line: one lap to get up to speed, then the timed lap (the tank stays full, as in the game)
 async function lap(T, prof, path, lane, help) {
   const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}; tc.works(help); tc.place(T.len - 500, path.d[Math.round((T.len - 500) / T.ds) % T.N]);
   let t = 0, start = -1, n = 0, off = 0, hits = 0, spun = false;
-  for (let k = 0; k < 900 / tc.H; k++) {
+  for (let k = 0; k < 1300 / tc.H; k++) {
     tc.step(tc.autoInput(prof, inp, 1, path, lane)); t += tc.H;
-    if (start >= 0) { if (car.grassWheels === 4) off += tc.H; if (car.hit > 0.3) hits++; if (Math.abs(Math.atan2(Math.sin(car.h - T.th[car.idx]), Math.cos(car.h - T.th[car.idx]))) > 2) spun = true; }
-    if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) { if (++n === 2) return { time: t - start, off, hits, spun }; start = t; }
+    if (n >= 2) { if (car.grassWheels === 4) off += tc.H; if (car.hit > 0.3) hits++; if (Math.abs(Math.atan2(Math.sin(car.h - T.th[car.idx]), Math.cos(car.h - T.th[car.idx]))) > 2) spun = true; }
+    if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) { if (++n === 3) return { time: t - start, off, hits, spun }; start = t; if (n === 1) { off = 0; hits = 0; } }
   }
   return { time: 0, off, hits, spun };
 }

@@ -331,7 +331,7 @@ function menuPlayer() {
   $('menuWhoLogo').src = '/teams/' + carId + '.png'; $('menuPlayer').textContent = account.me ? account.me.handle : 'No handle yet'; $('menuWhoTeam').textContent = t.name;
   again.classList.toggle('hidden', !on); if (!on) return;
   again.style.setProperty('--c', t.colour); $('againName').textContent = c.name || c.id;
-  $('againFacts').textContent = (opts.rivals ? `${lapsText(opts.laps)} against ${opts.rivals} cars` : 'Alone against the clock') + (best ? `, your best ${fmtLap(best)}` : '');
+  $('againFacts').textContent = (opts.rivals ? `${lapsText(opts.laps)} against ${opts.rivals === 1 ? 'one car' : opts.rivals + ' cars'}` : 'Alone against the clock') + (best ? `, your best ${fmtLap(best)}` : '');
   circuitDef(c).then(() => again.querySelector('path').setAttribute('d', outline(c.def.pts, 96, 64, 4))).catch(() => { /* the card keeps its name without an outline */ });
 }
 function openAccount(code) {
@@ -402,7 +402,7 @@ const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', tr
   drive: DRIVE[settings.get('drive', '')] ? settings.get('drive', '') : settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? 'pro' : 'beginner',
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
-const RIVAL_COUNTS = [0, 5, 10], LAP_COUNTS = [3, 5, 10], LAP_MAX = 60; // Enter steps through the usual lengths; minus and plus set any length from 1 to LAP_MAX
+const RIVAL_COUNTS = [0, 1, 5, 10], LAP_COUNTS = [3, 5, 10], LAP_MAX = 60; // Enter steps through the usual lengths; minus and plus set any length from 1 to LAP_MAX
 const lapsText = n => n + (n === 1 ? ' lap' : ' laps');
 // Steering sensitivity, five steps each, the middle one being TORCS's own setting. Keys: how fast the wheel turns while a
 // key is held (times the stock rate: centre to full lock in 1.6, 1.15, 0.8, 0.57 and 0.4 s). Stick: the power its travel
@@ -551,7 +551,7 @@ const ICON = { // drawn on a 24 x 24 grid
 };
 const TILES = {
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
-  rivals: { name: 'Opponents', value: () => opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
+  rivals: { name: 'Opponents', value: () => opts.rivals === 1 ? 'One on one' : opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, one on one against the quickest of them, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard. Pro: every car has practised the circuit and is set up to beat the best lap on its leaderboard: lighter than yours, with more grip.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); applyLevel(); } }, // takes effect at once, also in the middle of a race
   laps: { name: 'Race length', value: () => lapsText(opts.laps), help: 'How long a race against opponents lasts. Enter: 3, 5 or 10 laps. Minus and plus: any number, one lap at a time.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); }, step: d => { opts.laps = clamp(opts.laps + d, 1, LAP_MAX); settings.set('laps', opts.laps); } },
   drive: { name: 'Driving level', value: () => DRIVE[opts.drive][0], help: 'Beginner: the car brakes early for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: steadied steering, and the car brakes for you only at the last moment. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
@@ -576,7 +576,7 @@ function drawTiles(holder, ids) {
 const optText = () => {
   for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
   $('levelInfo').dataset.level = opts.drive; // Settings: the level in use is the marked column
-  $('startSub').textContent = opts.rivals ? `Race · ${lapsText(opts.laps)} · ${opts.rivals} opponents · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
+  $('startSub').textContent = opts.rivals ? `Race · ${lapsText(opts.laps)} · ${opts.rivals === 1 ? 'one on one' : opts.rivals + ' opponents'} · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['drive', 'team', 'rivals', 'level', 'laps']);
 drawTiles($('settingsTiles'), ['drive', 'camera', 'line', 'map', 'sound', 'more']);
@@ -707,7 +707,7 @@ const MOMENT = 5.5;
 function finishRace() {
   race.finish = raceT; if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'finish', time: +raceT.toFixed(3) }));
   const st = standings(), me = st.findIndex(e => e.me);
-  rec.mark('finish', { t: +raceT.toFixed(3), place: me + 1, of: st.length, order: st.map(e => e.me ? 'YOU' : e.name) });
+  rec.mark('finish', { t: +raceT.toFixed(3), place: me + 1, of: st.length, order: st.map(e => e.me ? 'YOU' : e.name || (e.team && e.team.driver) || '?') });
   stat('finish', { mode: playMode(), circuit: S.c.id, team: carId, time: +raceT.toFixed(3), n: me + 1 });
   bankDrive(); if (st.length > 1) record.add({ races: 1, wins: me === 0 ? 1 : 0, podiums: me < 3 ? 1 : 0, rooms: mp && mp.racing && mp.players.length > 1 ? 1 : 0 }); record.sync(); // a race needs someone to race: a run alone counts its laps and distance only
   for (const k in keys) keys[k] = false;
@@ -1425,7 +1425,7 @@ function startGrid() {
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
   lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   rec.begin({ circuit: S.c.id, len: +S.T.len.toFixed(1), car: carId, drive: opts.drive, laps: raceLaps(), contact: opts.contact, room: online, level: S.rivals ? aiLevel() : '', pace: S.rivals ? S.rivals.level : 0, pro: !!(S.rivals && S.rivals.pro), help: S.rivals && S.rivals.pro && S.rivals.pro.help || null,
-    ai: S.rivals ? S.rivals.list.map(r => ({ id: r.id, name: r.name, slot: r.slot, pace: +r.pace.toFixed(4), pro: !!r.pro })) : [] });
+    ai: S.rivals ? S.rivals.list.map(r => ({ id: r.id, name: r.name || (r.team && r.team.driver), slot: r.slot, pace: +r.pace.toFixed(4), pro: !!r.pro })) : [] });
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–';
   show('grid');
 }

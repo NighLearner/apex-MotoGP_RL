@@ -28,7 +28,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   const list = await Promise.all(ids.map(async (id, k) => {
     const tc = await loadTorcs(T, runoff, xml);
     // the quickest is a little under the pace Auto drive laps at, the slowest about a tenth slower
-    return { id, tc, car: tc.car, inp: {}, pace: 0.985 - 0.095 * (n > 1 ? k / (n - 1) : 0), off: 0, want: 0, cap: Infinity, crossings: 0, finish: 0, slot: 0, r: null };
+    return { id, tc, car: tc.car, inp: {}, pace: 0.985 - 0.095 * (n > 1 ? k / (n - 1) : 0), /* one opponent alone (a duel) is the quickest there is, and its pace does not drift */ off: 0, want: 0, cap: Infinity, crossings: 0, finish: 0, slot: 0, r: null };
   }));
   // each rival's pace and what it drives by, for the level in use: its place in the list sets its pace
   let pro = null;
@@ -109,7 +109,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
     if (tick++ % THINK === 0 && !hold) {
       for (const r of list) {
         const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); for (const x of api.extra) others.push(x); think(r, others);
-        if (!r.h && (r.formT -= THINK * 0.002) <= 0) { r.formT = 8 + 14 * Math.random(); r.formTo = -FORM * Math.random(); } // no driver is at his best all race: each one's pace drifts a little under its best, a stretch at a time, so cars catch and lose each other
+        if (!r.h && n > 1 && (r.formT -= THINK * 0.002) <= 0) { r.formT = 8 + 14 * Math.random(); r.formTo = -FORM * Math.random(); } // no driver is at his best all race: each one's pace drifts a little under its best, a stretch at a time, so cars catch and lose each other
         if (!r.h) r.form += clamp(r.formTo - r.form, -0.0004, 0.0004);
         if (r.h) { live(r, raceT); if (Math.abs(r.want) < 0.01) r.want = r.h.wander; if (r.h.kind === 'lift') r.cap = Math.min(r.cap, Math.max(8, r.car.vx * 0.9)); } // off the ideal line only when not going round another car
       }
@@ -119,7 +119,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
     for (const r of list) {
       r.off += clamp(r.want - r.off, -0.005, 0.005); // 2.5 m/s sideways at most
       // never aimed off the road; in a corner no further out than the racing line itself goes, which already uses the road it can
-      const P = pathOf(r), home = P.d[r.car.idx], edge = room[r.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home);
+      const P = pathOf(r), home = P.d[r.car.idx], edge = Math.max(Math.abs(home), room[r.car.idx] > 40 ? lim : T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home); // its own path is always allowed, also where a searched lap's path is past the edge
       const h = r.h; // a person: slow to react at the lights, a pace that drifts, and a corner arrived at too fast now and then
       r.tc.step(r.tc.autoInput(r.pro ? pro.v : line.v, r.inp, r.pace * api.level * (h ? 1 + h.form + (h.kind === 'late' ? 0.11 : 0) : 1 + r.form), P, r), hold || (!!h && raceT < h.react));
       const c = r.car; if (c.prevS > L * 0.75 && c.s < L * 0.25 && c.vx > 0) { r.crossings++; r.lastCross = raceT; if (r.crossings === api.laps + 1 && !r.finish) r.finish = raceT; }

@@ -4,6 +4,7 @@
 // off the road. The rule is the game's own for a player's lap: never all four wheels off, no barrier, no spin.
 //   node tools/circuits/lap-search.mjs [circuit=monza]
 //   MINUTES=20: how long to search. WORKERS=6: laps driven at the same time. RESUME=1: carry on from the last result.
+//   EXPORT=1: no search: write the saved result as the circuit's Pro plan (public/circuits/pro/<circuit>.json).
 //   OUT=1.3: metres past the road's edge the path may go. HELP='{"fuel":10}': search for a helped car (default: the plain car).
 // The best so far is written to tools/circuits/cache/search-<circuit>.json every time it improves.
 //
@@ -17,9 +18,9 @@
 import fs from 'node:fs';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { buildTrack, fitRunoff, wrapPi } from '../../src/track.js';
+import { HARBOR, buildTrack, fitRunoff, wrapPi } from '../../src/track.js';
 import { loadTorcs, PRO_GRIP } from '../../src/torcsCar.js';
-import { proLine } from '../../src/pro.js';
+import { proLine, lineSum } from '../../src/pro.js';
 
 const E = process.env, G = 9.81, OUT = +(E.OUT || 1.3), RUNOFF = { monaco: 1.8 }, HELP = E.HELP ? JSON.parse(E.HELP) : null;
 const id = process.argv[2] || 'monza', clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -28,8 +29,8 @@ const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(3).padStart(6, '0')
 // the circuit, one car on it, and a lap driven by a path and a scale
 async function makeEnv() {
   const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
-  const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), RUNOFF[id] || 11), N = T.N, ds = T.ds, lim = T.halfW + OUT;
+  const c = id === 'harbor' ? null : JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8')); // harbor: the test circuit built into the game
+  const T = fitRunoff(buildTrack(c ? { name: c.name, width: c.width || 12, pts: c.pts } : HARBOR), RUNOFF[id] || 11), N = T.N, ds = T.ds, lim = T.halfW + OUT;
   const tc = await loadTorcs(T, 11, xml), car = tc.car, H = tc.H; tc.works(HELP);
   const MU = PRO_GRIP.mu * (HELP && HELP.grip || 1), KD = PRO_GRIP.kDown * (HELP && HELP.fuel !== undefined ? 700 / (600 + HELP.fuel) : 1), VMAX = 120;
   const px = new Float32Array(N), pz = new Float32Array(N), raw = new Float32Array(N), kap = new Float32Array(N), v = new Float32Array(N);
@@ -80,11 +81,23 @@ async function makeEnv() {
     }
     return { times, tAt, bad, lost: car.idx, wheels, lvl, top };
   }
-  return { T, N, ds, lim, lap };
+  return { T, N, ds, lim, lap, speeds: (d, sc) => { plan(d, sc); return v; } };
 }
 
 const env = await makeEnv(), { T, N, ds, lim } = env;
 if (E.ROLE === 'worker') { process.on('message', m => process.send(env.lap(m.d, m.sc, m.pace, m.laps || 1))); await new Promise(() => {}); }
+
+// EXPORT=1: no search. The saved result becomes the circuit's plan for the top level of opponents (src/pro.js):
+// public/circuits/pro/<circuit>.json, with the path, its speeds and the lap it does (the slowest of three in a row).
+if (E.EXPORT) {
+  const f = JSON.parse(fs.readFileSync(new URL('./cache/search-' + id + (HELP ? '-helped' : '') + '.json', import.meta.url), 'utf8')); if (f.n !== N) throw new Error('the saved result is for another shape of this circuit');
+  const d = Float32Array.from(f.d), sc = Float32Array.from(f.sc), r = env.lap(d, sc, 1, 3), slow = env.lap(d, sc, 0.97, 2);
+  if (r.lost >= 0 || r.bad.length || r.times.length < 3 || slow.lost >= 0 || slow.bad.length) throw new Error('the saved lap does not hold for three laps in a row, or a little slower: not written');
+  const out = { id, n: N, sum: lineSum(proLine(T)), lap: +Math.max(...r.times).toFixed(2), q: 100, v: Array.from(env.speeds(d, sc), x => Math.round(x * 100)), d: Array.from(d, x => Math.round(x * 1000)) }; if (HELP) out.help = HELP;
+  fs.writeFileSync(new URL('../../public/circuits/pro/' + id + '.json', import.meta.url), JSON.stringify(out));
+  console.log(`${id}: the searched lap is now the Pro plan (${HELP ? 'help ' + JSON.stringify(HELP) : 'the plain car'}). Three laps in a row: ${r.times.map(fmt).join(', ')}; at 97% pace ${slow.times.map(fmt).join(', ')}. Wheels off per lap: one ${(r.wheels[1] / 3).toFixed(1)} s, two ${(r.wheels[2] / 3).toFixed(1)} s, three ${(r.wheels[3] / 3).toFixed(1)} s.`);
+  process.exit(0);
+}
 
 // ── the search ──
 const MINUTES = +(E.MINUTES || 20), W = +(E.WORKERS || 6), t0 = Date.now(), left = () => MINUTES * 60 - (Date.now() - t0) / 1000;
