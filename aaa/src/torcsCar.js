@@ -86,6 +86,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   // One 0.002 s step (hold = true keeps the car on the grid). input: { left, right, accel, brake } key states, or analog { steer (stick, + = right), accelAxis, brakeAxis },
   // or { wheel } = a steering command in [-1, 1] (+ = left) that goes straight to the car (the test driver uses it).
   function step(input, hold) {
+    if (hold) { bot.still = 0; bot.back = 0; } // waiting for the lights is not being stuck: without this the driver that drives the AI cars took it for that, and after some waits backed away from the grid when the lights went out
     if ((tick & 1) === 0) {
       const pull = input.help && !hold ? assist(input) : null;
       human.drive(sim.car, input, 2 * DT, time);
@@ -226,7 +227,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     const bend = path.kap[car.idx], ahead = Math.max(bend, path.kap[(car.idx + Math.round(sp * 0.9 / T.ds)) % N]);
     // Off its line to go round a car, a bend is tighter than the plan was made for: slower, by more the further off and the
     // sharper the bend. On a straight nothing is taken off (the usual driver gives up 5% there, and so cannot pass at top speed).
-    const k = pace * (1 - Math.min(2.5, Math.abs(off)) * Math.min(0.09, ahead * 12));
+    const give = lane.slow || 0.09, k = pace * (1 - Math.min(2.5, Math.abs(off)) * Math.min(give, ahead * 12)); // lane.slow: racing the player's car for a corner, it gives up less (rivals.js)
     const i = (car.idx + 2 + Math.round(sp * 0.06 / T.ds)) % N, vn = prof[(i + 1) % N] * k, grip = PRO_GRIP.mu * (works && works.grip || 1) * (9.81 + PRO_GRIP.kDown * sp * sp);
     let vt = prof[i] * k, slowing = (vt * vt - vn * vn) / (2 * T.ds); // how hard the plan slows here, m/s2
     if (lane.cap < vt) { vt = lane.cap; slowing = 0; } // following a car: its speed, not the plan's

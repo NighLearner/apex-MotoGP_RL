@@ -34,10 +34,12 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   let pro = null;
   const dress = () => list.forEach((r, k) => { const share = n > 1 ? (r.rank === undefined ? k : r.rank) / (n - 1) : 0; r.pro = !!pro && !r.h; r.pace = r.h ? r.h.pace : r.pro ? 1 - PRO_SPREAD * share : 0.985 - 0.095 * share; r.tc.works(r.pro ? pro.help : null); }); // works: the help a circuit's Pro cars are given over the plain car (pro.js), and taken away again at any other level
   const pathOf = r => r.pro ? pro.line : line;
+  // does the top level's plan have to slow within the next second and a half of road? (its corners: see think)
+  const slows = (r, i, v) => { const k = r.pace * api.level, far = Math.max(40, v * 1.5); for (let q = 0; q * T.ds <= far; q += 4) if (pro.v[(i + q) % N] * k < v - 2) return true; return false; };
   let tick = 0;
   // The speed that keeps a sensible space behind a car: its own speed, a little more while the space is bigger than wanted
   // (so a whole grid pulls away together at the start) and less once it is smaller. Space wanted: 7.5 m plus 0.26 s of travel.
-  const follow = (theirV, gap, v, close) => Math.max(3, theirV + (gap - (close ? 6 + 0.16 * v : 7.5 + 0.26 * v)) * 1.1); // close (the top level, on a straight with 200 m of it left): it sits nearer, in the tow, ready to pass
+  const follow = (theirV, gap, v, close) => Math.max(3, theirV + (gap - (close === 2 ? 6.2 + 0.07 * v : close ? 6 + 0.16 * v : 7.5 + 0.26 * v)) * 1.1); // close (the top level, on a straight with 200 m of it left): it sits nearer, in the tow, ready to pass. close = 2 (the top level behind the player's car): right behind, a car's length and a half off at speed
 
   // put every rival on its grid slot. slots = the slot number of each rival, in the order of ids
   function grid(slots) {
@@ -70,36 +72,61 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   }
 
   // other = every car on the track that is not this rival: { s, d, vx }
-  function think(r, others) {
-    const me = r.car, v = Math.max(me.vx, 0), home = pathOf(r).d[me.idx]; let want = home; r.cap = Infinity;
+  // player = the one among them that a person is driving: the top level races that car hard (below); among themselves the
+  // AI cars keep the calmer manners, which keep a whole field on the road
+  function think(r, others, player) {
+    const me = r.car, v = Math.max(me.vx, 0), home = pathOf(r).d[me.idx]; let want = home; r.cap = Infinity; r.why = ''; r.slow = 0;
+    const hard = o => r.pro && o === player;
+    const hold = (speed, why) => { if (speed < r.cap) { r.cap = speed; r.why = why; } }; // why: which rule is holding the car back, for tools to read
+    // The top level also reads where each car is heading across the road (from where it was a moment ago): a car ahead that is
+    // moving over onto this one's line will be in its way, and is treated as if it already were. to(o) = where it will be in 0.6 s.
+    const seen = r.pro && player ? r.seen || (r.seen = new WeakMap()) : null, where = new Map();
+    if (seen) for (const o of [player]) { const last = seen.get(o); where.set(o, o.d + (last === undefined ? 0 : clamp((o.d - last) / (THINK * 0.002), -8, 8)) * 0.6); seen.set(o, o.d); }
+    const to = o => seen && o === player ? where.get(o) : o.d, apart = (o, d) => Math.min(Math.abs(o.d - d), Math.abs(to(o) - d));
     let ahead = null, gap = 1e9;
     for (const o of others) {
       let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L;
+      if (hard(o) && Math.abs(g) < 15) r.slow = 0.04; // with the player's car this near, it gives up less speed for being off its line (torcsCar.js)
       if (Math.abs(g) < 6.2 && Math.abs(o.d - want) < WIDE - 0.3) {
         // Alongside: hold my side of it. With a corner coming (no room for two abreast within about a second and a half),
         // the one behind gives way, and the one that is a clear car's length ahead takes its line back: a pass made on the
         // straight is then kept through the corner.
-        const corner = room[me.idx] < Math.max(60, v * 1.6);
-        if (corner && g < -5.4) continue;
-        want = clamp(o.d + (me.d >= o.d ? WIDE : -WIDE), -lim, lim); if (g > 0 && corner) r.cap = Math.min(r.cap, Math.max(3, o.vx - 2)); }
+        // The top level races for the corner. A corner, for it, is where its own plan has to slow within the next second and
+        // a half (a bend it takes flat out is no reason to give anything up). There, a car has a claim only if its middle is
+        // within 3.2 m of this one's (its nose up to this car's cockpit): a car further back than that is not left room, and
+        // this car gives way only to one further ahead than that.
+        const H = hard(o), corner = H ? slows(r, me.idx, v) : room[me.idx] < Math.max(60, v * 1.6), claim = H ? 3.2 : 0;
+        if (corner && g < (H ? -claim : -5.4)) continue;
+        want = clamp(o.d + (me.d >= o.d ? WIDE : -WIDE), -lim, lim); if (g > claim && corner) hold(Math.max(3, o.vx - 2), 'gives way'); }
       else if (g > 0 && g < gap) { gap = g; ahead = o; }
     }
     let tow = null; // the car whose slipstream this one is sitting in, waiting to go round it
-    if (ahead && gap < 7 + 0.4 * v && Math.abs(ahead.d - want) < WIDE - 0.4 && v - ahead.vx > -1.5) {
+    if (ahead && gap < 7 + 0.4 * v && apart(ahead, want) < WIDE - 0.4 && v - ahead.vx > -1.5) { // (a car held behind another is doing that car's speed, so the top level's wish to pass does not fade)
       // The car ahead is where I want to be and I am not being left behind. If the road is straight for long enough to get
       // by: sit in its slipstream and close up, and go round it, on the nearer side that has room, only once it is near
       // (the faster the closing, the sooner). Pulling out at once, as it used to, threw the slipstream away and with equal
       // cars the pass never came. If the road is not straight for long enough, follow it.
       const closing = Math.max(1.5, v - ahead.vx), need = (gap + 12) / closing * v, straight = room[me.idx] > Math.min(need, PASS_ROOM) + 30;
-      const left = ahead.d + WIDE, right = ahead.d - WIDE, canL = straight && left <= lim, canR = straight && right >= -lim;
-      if (canL || canR) { if (gap < 6.5 + Math.max(0, v - ahead.vx) * 1.4) want = canL && canR ? (Math.abs(left - me.d) <= Math.abs(right - me.d) ? left : right) : canL ? left : right; else tow = ahead; }
-      else r.cap = Math.min(r.cap, follow(ahead.vx, gap, v, r.pro && room[me.idx] > 200));
+      const left = Math.max(ahead.d, to(ahead)) + WIDE, right = Math.min(ahead.d, to(ahead)) - WIDE; let canL = straight && left <= lim, canR = straight && right >= -lim, quick = false;
+      if (hard(ahead) && !canL && !canR) {
+        // The top level does not wait for a long straight. If, over the stretch a pass takes, its own plan (an eighth under it,
+        // for being off its line) is still 4 m/s quicker than the car ahead is going, it goes round wherever there is road beside it.
+        const far = Math.min(260, 40 + gap * 4 + v * 1.2), k = r.pace * api.level * 0.87; let spare = 1e9;
+        for (let q = 0; q * T.ds <= far; q += 6) spare = Math.min(spare, pro.v[(me.idx + q) % N] * k - ahead.vx);
+        if (spare > 4) { quick = gap < 14 + 0.1 * v; canL = left <= lim; canR = right >= -lim; }
+      }
+      if (canL || canR) {
+        // which side: the nearer one; with speed to spare in a bend, the side its own line is about to be on
+        const to = quick ? pathOf(r).d[(me.idx + 30) % N] : me.d;
+        if (quick || gap < 6.5 + Math.max(0, v - ahead.vx) * 1.4) want = canL && canR ? (Math.abs(left - to) <= Math.abs(right - to) ? left : right) : canL ? left : right; else if (straight) tow = ahead; else hold(follow(ahead.vx, gap, v, 2), 'closes up to pass');
+      }
+      else hold(follow(ahead.vx, gap, v, hard(ahead) ? 2 : r.pro && room[me.idx] > 200), 'follows');
     }
     // Whatever the plan, never run into the back of a car that is in front of where this one is right now. Behind the car it
     // is about to go round it may close up, but never faster than leaves time to move clear of it sideways (2.5 m/s).
     let block = null, bg = 1e9;
-    for (const o of others) { let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L; if (g > 4.5 && g < bg && Math.abs(o.d - me.d) < 2.15) { bg = g; block = o; } }
-    if (block) r.cap = Math.min(r.cap, block === tow || (block === ahead && want !== home) ? block.vx + Math.max(0, bg - 5.6) / Math.max(0.15, (2.15 - Math.abs(block.d - me.d)) / 2.5) : follow(block.vx, bg, v, r.pro && room[me.idx] > 200));
+    for (const o of others) { let g = (o.s - me.s) % L; if (g > L / 2) g -= L; else if (g < -L / 2) g += L; if (g > 4.5 && g < bg && (Math.abs(o.d - me.d) < 2.15 || (g < 8 + 0.5 * v && apart(o, me.d) < 2.15))) { bg = g; block = o; } }
+    if (block) { const round = block === tow || (block === ahead && want !== home); hold(round ? block.vx + Math.max(0, bg - 5.6) / Math.max(0.15, (2.15 - apart(block, me.d)) / 2.5) : follow(block.vx, bg, v, hard(block) ? 2 : r.pro && room[me.idx] > 200), round ? 'closing to go round' : 'behind a car in its way'); }
     r.want = want - home;
   }
 
@@ -108,7 +135,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
     const g = api.guest;
     if (tick++ % THINK === 0 && !hold) {
       for (const r of list) {
-        const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); for (const x of api.extra) others.push(x); think(r, others);
+        const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); for (const x of api.extra) others.push(x); think(r, others, player);
         if (!r.h && n > 1 && (r.formT -= THINK * 0.002) <= 0) { r.formT = 8 + 14 * Math.random(); r.formTo = -FORM * Math.random(); } // no driver is at his best all race: each one's pace drifts a little under its best, a stretch at a time, so cars catch and lose each other
         if (!r.h) r.form += clamp(r.formTo - r.form, -0.0004, 0.0004);
         if (r.h) { live(r, raceT); if (Math.abs(r.want) < 0.01) r.want = r.h.wander; if (r.h.kind === 'lift') r.cap = Math.min(r.cap, Math.max(8, r.car.vx * 0.9)); } // off the ideal line only when not going round another car
