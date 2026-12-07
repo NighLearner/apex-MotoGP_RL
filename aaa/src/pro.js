@@ -45,7 +45,7 @@ export function pathFrom(T, d) {
 export function proFrom(T, file) {
   if (!file || file.n !== T.N || !Array.isArray(file.v) || file.v.length !== T.N) return null;
   let line = proLine(T); if (lineSum(line) !== file.sum) return null;
-  if (Array.isArray(file.d)) { if (file.d.length !== T.N) return null; line = pathFrom(T, Float32Array.from(file.d, x => x / 1000)); }
+  if (Array.isArray(file.d)) { if (file.d.length !== T.N) return null; line = pathFrom(T, Float32Array.from(file.d, x => x / 1000)); line.full = !!file.full; } // full: searched with the driver that holds full throttle in fast bends (torcsCar.js, proHands)
   const v = new Float32Array(T.N), q = file.q || 10; for (let i = 0; i < T.N; i++) v[i] = file.v[i] / q;
   const h = file.help, help = h && typeof h === 'object' ? { fuel: Number.isFinite(h.fuel) ? h.fuel : undefined, grip: h.grip > 0 ? h.grip : undefined, drag: h.drag > 0 ? h.drag : undefined } : null;
   return { line, v, lap: file.lap, help };

@@ -5,6 +5,7 @@
 //   node tools/circuits/lap-search.mjs [circuit=monza]
 //   MINUTES=20: how long to search. WORKERS=6: laps driven at the same time. RESUME=1: carry on from the last result.
 //   EXPORT=1: no search: write the saved result as the circuit's Pro plan (public/circuits/pro/<circuit>.json).
+//   FULL=0: the driver that lifts in fast bends, as the plans made before 7 Dec 2026 afternoon were searched (default: full throttle there).
 //   OUT=1.3: metres past the road's edge the path may go. HELP='{"fuel":10}': search for a helped car (default: the plain car).
 // The best so far is written to tools/circuits/cache/search-<circuit>.json every time it improves.
 //
@@ -23,7 +24,7 @@ import { loadTorcs, PRO_GRIP } from '../../src/torcsCar.js';
 import { proLine, lineSum } from '../../src/pro.js';
 
 const E = process.env, G = 9.81, OUT = +(E.OUT || 1.3), RUNOFF = { monaco: 1.8 }, HELP = E.HELP ? JSON.parse(E.HELP) : null;
-const id = process.argv[2] || 'monza', clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const FULL = E.FULL !== '0', id = process.argv[2] || 'monza', clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(3).padStart(6, '0');
 
 // the circuit, one car on it, and a lap driven by a path and a scale
@@ -53,6 +54,7 @@ async function makeEnv() {
     out.wheel = clamp((Math.atan(2 * wb * Math.sin(alpha) / dist) + Math.atan(0.9 * err / (sp + 8)) * 0.6) / lock, -1, 1);
     const i = (car.idx + 2 + Math.round(sp * 0.06 / ds)) % N, vn = v[(i + 1) % N] * pace, vt = v[i] * pace, grip = MU * (G + KD * sp * sp), slowing = (vt * vt - vn * vn) / (2 * ds);
     const cornering = Math.min(1, kap[car.idx] * sp * sp / grip); let top = Math.max(0.12, Math.sqrt(1 - cornering * cornering));
+    if (FULL) top = Math.max(0.12, Math.min(1, top / Math.min(1, PRO_GRIP.push / (Math.max(sp, 1) * grip)))); // full throttle through fast bends (see proHands)
     const slide = sp > 4 ? Math.atan2(car.vy, sp) : 0;
     if (Math.abs(slide) > 0.06) { top = Math.min(top, 0.25); out.wheel = clamp(out.wheel + slide * 1.2 / lock, -1, 1); }
     const want = clamp(slowing / grip, 0, 1) + (sp - vt) / 2.5;
@@ -93,7 +95,7 @@ if (E.EXPORT) {
   const f = JSON.parse(fs.readFileSync(new URL('./cache/search-' + id + (HELP ? '-helped' : '') + '.json', import.meta.url), 'utf8')); if (f.n !== N) throw new Error('the saved result is for another shape of this circuit');
   const d = Float32Array.from(f.d), sc = Float32Array.from(f.sc), r = env.lap(d, sc, 1, 3), slow = env.lap(d, sc, 0.97, 2);
   if (r.lost >= 0 || r.bad.length || r.times.length < 3 || slow.lost >= 0 || slow.bad.length) throw new Error('the saved lap does not hold for three laps in a row, or a little slower: not written');
-  const out = { id, n: N, sum: lineSum(proLine(T)), lap: +Math.max(...r.times).toFixed(2), q: 100, v: Array.from(env.speeds(d, sc), x => Math.round(x * 100)), d: Array.from(d, x => Math.round(x * 1000)) }; if (HELP) out.help = HELP;
+  const out = { id, n: N, sum: lineSum(proLine(T)), lap: +Math.max(...r.times).toFixed(2), q: 100, full: FULL ? 1 : undefined, v: Array.from(env.speeds(d, sc), x => Math.round(x * 100)), d: Array.from(d, x => Math.round(x * 1000)) }; if (HELP) out.help = HELP;
   fs.writeFileSync(new URL('../../public/circuits/pro/' + id + '.json', import.meta.url), JSON.stringify(out));
   console.log(`${id}: the searched lap is now the Pro plan (${HELP ? 'help ' + JSON.stringify(HELP) : 'the plain car'}). Three laps in a row: ${r.times.map(fmt).join(', ')}; at 97% pace ${slow.times.map(fmt).join(', ')}. Wheels off per lap: one ${(r.wheels[1] / 3).toFixed(1)} s, two ${(r.wheels[2] / 3).toFixed(1)} s, three ${(r.wheels[3] / 3).toFixed(1)} s.`);
   process.exit(0);

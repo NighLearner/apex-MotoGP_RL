@@ -6,7 +6,7 @@ import { createHuman } from './torcs/human.js';
 import { makeGround } from './torcsGround.js';
 
 const DT = 0.002, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-export const PRO_GRIP = { mu: 1.75, kDown: 0.005 }; // the grip the top level of opponents plans with: about what the car has (tyres 1.6 on a road of 1.1, less under load; downforce measured)
+export const PRO_GRIP = { mu: 1.75, kDown: 0.005, push: 660 }; // push: the engine's power for the car's weight, W/kg (from how the car gains speed at 240 km/h) // the grip the top level of opponents plans with: about what the car has (tyres 1.6 on a road of 1.1, less under load; downforce measured)
 
 export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   const xml = carXml || await (await fetch('/torcs/apex-f1.xml')).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
@@ -232,6 +232,10 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     let vt = prof[i] * k, slowing = (vt * vt - vn * vn) / (2 * T.ds); // how hard the plan slows here, m/s2
     if (lane.cap < vt) { vt = lane.cap; slowing = 0; } // following a car: its speed, not the plan's
     const cornering = Math.min(1, bend * sp * sp / grip); let top = Math.max(0.12, Math.sqrt(1 - cornering * cornering));
+    // A plan made with path.full (lap-search.mjs): at speed the engine can only use a small share of the tyres' grip, so the
+    // throttle is held back only by as much of that share as the cornering leaves (a person keeps it flat through a fast bend;
+    // the rule above lifted there). At low speed it comes to the same thing as the rule above.
+    if (path.full) top = Math.max(0.12, Math.min(1, top / Math.min(1, PRO_GRIP.push / (Math.max(sp, 1) * grip)))); // push / (speed x grip): the share of the grip full throttle takes at this speed (all of it at low speed)
     const slide = sp > 4 ? Math.atan2(car.vy, sp) : 0;
     if (Math.abs(slide) > 0.06) { top = Math.min(top, 0.25); out.wheel = clamp(out.wheel + slide * 1.2 / steerLock(), -1, 1); }
     const want = clamp(slowing / grip, 0, 1) + (sp - vt) / 2.5; // the share of the grip the plan uses to slow here, plus catching up with it
