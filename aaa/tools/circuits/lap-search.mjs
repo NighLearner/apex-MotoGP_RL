@@ -4,6 +4,7 @@
 // off the road. The rule is the game's own for a player's lap: never all four wheels off, no barrier, no spin.
 //   node tools/circuits/lap-search.mjs [circuit=monza]
 //   MINUTES=20: how long to search. WORKERS=6: laps driven at the same time. RESUME=1: carry on from the last result.
+//   TAG=name: keep this run's result in a file of its own. SNAP=<folder>: save the best so far at stages. TRACE=<file>: write where the car goes on a saved plan (for films).
 //   EXPORT=1: no search: write the saved result as the circuit's Pro plan (public/circuits/pro/<circuit>.json).
 //   FULL=0: the driver that lifts in fast bends, as the plans made before 7 Dec 2026 afternoon were searched (default: full throttle there).
 //   OUT=1.3: metres past the road's edge the path may go. HELP='{"fuel":10}': search for a helped car (default: the plain car).
@@ -65,7 +66,7 @@ async function makeEnv() {
   // every point of the first lap (tAt), where it broke the rule (bad: all four wheels off, or a barrier), where it was lost
   // (spun or stopped; -1 if not), the seconds it had 1, 2 and 3 wheels off, and with detail: how each point went (lvl:
   // 1 = room to spare, 2 = fine, 3 = off its path or sliding, 4 = a wheel off or a barrier), for the practice at the start.
-  function lap(d, sc, pace = 1, laps = 1, detail = false) {
+  function lap(d, sc, pace = 1, laps = 1, detail = false, trace = null) { // trace: an array that is given the car's place 62.5 times a second from the start of the first timed lap [x, z, heading, speed]
     plan(d, sc);
     const run = Math.min(1500, 0.3 * T.len), out = {}, tAt = new Float32Array(N).fill(-1), bad = [], wheels = [0, 0, 0, 0, 0], times = [], lvl = detail ? new Uint8Array(N) : null;
     tc.place(T.len - run, d[Math.round((T.len - run) / ds) % N]);
@@ -76,6 +77,7 @@ async function makeEnv() {
       if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) { if (start >= 0) { times.push(t - start); if (times.length === laps) return { times, tAt, bad, lost: -1, wheels, lvl, top }; } start = t; }
       if (start < 0) continue;
       const k = car.idx; if (!times.length && tAt[k] < 0) tAt[k] = t - start;
+      if (trace && n % 8 === 0) trace.push([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(4), +car.vx.toFixed(1), +car.s.toFixed(1)]);
       if (car.grassWheels === 4 || car.hit > 0.2) { if (bad[bad.length - 1] !== k) bad.push(k); }
       wheels[car.grassWheels] += H; if (car.vx > top) top = car.vx;
       if (lvl) { const e = Math.abs(car.d - d[k]), fast = car.vx > 20, sl = Math.abs(Math.atan2(car.vy, Math.max(car.vx, 3)));
@@ -88,6 +90,14 @@ async function makeEnv() {
 
 const env = await makeEnv(), { T, N, ds, lim } = env;
 if (E.ROLE === 'worker') { process.on('message', m => process.send(env.lap(m.d, m.sc, m.pace, m.laps || 1))); await new Promise(() => {}); }
+
+// TRACE=<a saved result or snapshot>: no search. Drives that plan for one lap (and 4 s more) and writes where the car was,
+// 62.5 times a second, to <that file>.trace.json: for films (tools/film/search3d.mjs).
+if (E.TRACE) {
+  const f = JSON.parse(fs.readFileSync(E.TRACE, 'utf8')), trace = [], r = env.lap(Float32Array.from(f.d), Float32Array.from(f.sc), 1, 2, false, trace), n = Math.round((r.times[0] + 4) * 62.5);
+  fs.writeFileSync(E.TRACE.replace(/\.json$/, '') + '.trace.json', JSON.stringify({ id, lap: +r.times[0].toFixed(3), tries: f.tries || 0, hz: 62.5, poses: trace.slice(0, n) }));
+  console.log(`${E.TRACE}: lap ${fmt(r.times[0])}, ${Math.min(n, trace.length)} places written`); process.exit(0);
+}
 
 // EXPORT=1: no search. The saved result becomes the circuit's plan for the top level of opponents (src/pro.js):
 // public/circuits/pro/<circuit>.json, with the path, its speeds and the lap it does (the slowest of three in a row).
@@ -103,7 +113,9 @@ if (E.EXPORT) {
 
 // ── the search ──
 const MINUTES = +(E.MINUTES || 20), W = +(E.WORKERS || 6), t0 = Date.now(), left = () => MINUTES * 60 - (Date.now() - t0) / 1000;
-const FILE = new URL('./cache/search-' + id + (HELP ? '-helped' : '') + '.json', import.meta.url); fs.mkdirSync(new URL('./cache/', import.meta.url), { recursive: true });
+const FILE = new URL('./cache/search-' + id + (HELP ? '-helped' : '') + (E.TAG ? '-' + E.TAG : '') + '.json', import.meta.url); // TAG=name: a result file of its own, so a trial does not replace the circuit's saved result
+const SNAP = E.SNAP || ''; if (SNAP) fs.mkdirSync(SNAP, { recursive: true }); let nextSnap = 300; // SNAP=<folder>: the best so far is also saved there at stages of the search (300 tries, then every three times as many), for films
+const snap = (b, tries) => { if (SNAP) fs.writeFileSync(SNAP + '/snap-' + String(tries).padStart(6, '0') + '.json', JSON.stringify({ id, n: N, tries, lap: +b.r.times[0].toFixed(3), d: Array.from(b.d, x => +x.toFixed(3)), sc: Array.from(b.sc, x => +x.toFixed(4)) })); }; fs.mkdirSync(new URL('./cache/', import.meta.url), { recursive: true });
 const ok = r => r.lost < 0 && r.times.length > 0 && !r.bad.length, say = m => console.log(`[${String(Math.floor((Date.now() - t0) / 60000)).padStart(2)}:${String(Math.floor((Date.now() - t0) / 1000) % 60).padStart(2, '0')}] ${m}`);
 const save = (b, extra = {}) => fs.writeFileSync(FILE, JSON.stringify({ id, n: N, help: HELP, out: OUT, lap: +b.r.times[0].toFixed(3), ...extra, d: Array.from(b.d, x => +x.toFixed(3)), sc: Array.from(b.sc, x => +x.toFixed(4)) }));
 
@@ -156,7 +168,7 @@ const inSpan = (i, a, e) => e > a ? i >= a && i < e : i >= a || i < e;
 const fill = r => { if (r.tAt.some(x => x >= 0)) { if (r.tAt[0] < 0) r.tAt[0] = 0; for (let i = 1; i < N; i++) if (r.tAt[i] < 0 && r.tAt[i - 1] >= 0 && (r.lost < 0 || i < r.lost)) r.tAt[i] = r.tAt[i - 1]; } return r; }; // a point the car's place skipped over takes the time of the one before
 const apart = (p, q) => { const g = Math.abs(p.c - q.c) * ds, far = Math.min(g, T.len - g); return far > p.w + q.w + LEAD; };
 
-fill(best.r);
+fill(best.r); snap(best, 0);
 let gen = 0, tried = 0, kept = 0, lastSay = Date.now();
 while (left() > 0) {
   gen++;
@@ -174,11 +186,12 @@ while (left() > 0) {
     const sets = [...new Set([take.length, Math.ceil(take.length / 2), 1])].map(n => take.slice(0, n).map(x => x.b)).slice(0, Math.floor(W / 2)), cands = sets.map(withBumps);
     const runs = await Promise.all(cands.flatMap((c, k) => [ask(workers[2 * k], { d: c.d, sc: c.sc, pace: 1 }), ask(workers[2 * k + 1], { d: c.d, sc: c.sc, pace: 0.985 })]));
     let pickK = -1; for (let k = 0; k < cands.length; k++) { const r1 = runs[2 * k], r2 = runs[2 * k + 1]; if (ok(r1) && ok(r2) && r1.times[0] < best.r.times[0] - 0.002 && (pickK < 0 || r1.times[0] < runs[2 * pickK].times[0])) pickK = k; }
-    if (pickK >= 0) { best = { ...cands[pickK], r: fill(runs[2 * pickK]) }; kept += sets[pickK].length; save(best, { from: +start.toFixed(3) }); say(`${fmt(best.r.times[0])}  (${(start - best.r.times[0]).toFixed(3)} s under the start; ${sets[pickK].length} bumps kept of ${won.length} that gained; try ${tried})`); lastSay = Date.now(); }
+    if (pickK >= 0) { best = { ...cands[pickK], r: fill(runs[2 * pickK]) }; kept += sets[pickK].length; save(best, { from: +start.toFixed(3) }); say(`${fmt(best.r.times[0])}  (${(start - best.r.times[0]).toFixed(3)} s under the start; ${sets[pickK].length} bumps kept of ${won.length} that gained; try ${tried})`); lastSay = Date.now(); if (tried >= nextSnap) { snap(best, tried); nextSnap *= 3; } }
   }
   if (Date.now() - lastSay > 60000) { say(`still ${fmt(best.r.times[0])} after ${tried} tries, ${kept} kept`); lastSay = Date.now(); }
 }
 
+snap(best, tried);
 // the result, driven for three laps in a row from one start
 const fin = env.lap(best.d, best.sc, 1, 3), w = best.r.wheels, past = Math.max(...Array.from(best.d, (x, i) => Math.abs(x) - T.halfW));
 save(best, { from: +start.toFixed(3), three: fin.times.map(x => +x.toFixed(3)), top: +(fin.top * 3.6).toFixed(0) });
