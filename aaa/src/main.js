@@ -26,6 +26,7 @@ import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
 import { QUICK, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
+import { makeRec } from './rec.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
@@ -706,6 +707,7 @@ const MOMENT = 5.5;
 function finishRace() {
   race.finish = raceT; if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'finish', time: +raceT.toFixed(3) }));
   const st = standings(), me = st.findIndex(e => e.me);
+  rec.mark('finish', { t: +raceT.toFixed(3), place: me + 1, of: st.length, order: st.map(e => e.me ? 'YOU' : e.name) });
   stat('finish', { mode: playMode(), circuit: S.c.id, team: carId, time: +raceT.toFixed(3), n: me + 1 });
   bankDrive(); if (st.length > 1) record.add({ races: 1, wins: me === 0 ? 1 : 0, podiums: me < 3 ? 1 : 0, rooms: mp && mp.racing && mp.players.length > 1 ? 1 : 0 }); record.sync(); // a race needs someone to race: a run alone counts its laps and distance only
   for (const k in keys) keys[k] = false;
@@ -1422,6 +1424,8 @@ function startGrid() {
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
   lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
+  rec.begin({ circuit: S.c.id, len: +S.T.len.toFixed(1), car: carId, drive: opts.drive, laps: raceLaps(), contact: opts.contact, room: online, level: S.rivals ? aiLevel() : '', pace: S.rivals ? S.rivals.level : 0, pro: !!(S.rivals && S.rivals.pro), help: S.rivals && S.rivals.pro && S.rivals.pro.help || null,
+    ai: S.rivals ? S.rivals.list.map(r => ({ id: r.id, name: r.name, slot: r.slot, pace: +r.pace.toFixed(4), pro: !!r.pro })) : [] });
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–';
   show('grid');
 }
@@ -1429,6 +1433,7 @@ function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').ch
 
 // ── driving ──
 const keys = {}, tin = {}, help = {};
+const rec = makeRec(); /* on this computer's own copy of the game, every race is recorded for reading afterwards (rec.js) */
 let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let after = null; // set once the player is out of the race (finishRace)
 let stuckT = 0, lostT = 0, backT = 0; // Beginner level: how long the car has been stuck, or off the road; the race time at which the "put back" note goes
@@ -1459,6 +1464,7 @@ function input() {
   return tin;
 }
 function lapDone(time) {
+  rec.mark('lap', { t: +raceT.toFixed(3), time: +time.toFixed(3), clean: lapValid });
   stat('lap', { mode: playMode(), circuit: S.c.id, team: carId, time: +time.toFixed(3), n: lapValid ? 1 : 0 });
   bankDrive(); record.add({ laps: 1, clean: lapValid ? 1 : 0 });
   lastLap = time; const pb = lapValid && time > MIN_LAP && (!best || time < best); // a time of 20 s or less is no lap of any circuit: shown, never kept as a best
@@ -1494,18 +1500,19 @@ function linkWake() {
 }
 function simStep(dt) {
   const car = S.car, T = S.T;
-  if (state === 'grid') { S.tc.step(input(), true); if (S.rivals) S.rivals.step(car, true, 0); return; }
+  if (state === 'grid') { S.tc.step(input(), true); if (S.rivals) S.rivals.step(car, true, 0); rec.step(0, 0, car, T, tin, auto, S.rivals && S.rivals.list, 0, 1); return; }
   const gone = after && after.why !== 'finish'; // retired or out of time: this player's car is off the track
   raceT += dt; if (!gone) S.tc.step(input());
   if (S.rivals) { S.rivals.step(gone ? null : car, false, raceT); if (opts.contact && !(mp && mp.racing)) collideCars(after ? after.rest : S.everyone); } // in a room, mpTouch does the contact
   if (mp && mp.racing) mpTouch(dt);
   if (after) return; // this player's race is run: no more laps are timed
+  rec.step(raceT, 1, car, T, tin, auto, S.rivals && S.rivals.list, race ? race.crossings : 0, S.tc.sim.simu.towK);
   // Beginner level: a car that has been trying to move and going nowhere for 3 s (against a barrier, beached), or that has
   // had all four wheels off the road for 6 s, is put back in the middle of the road, as the R key does.
   if (DRIVE[opts.drive][1].reset && !auto && !tut) {
     const slow = Math.hypot(car.vx, car.vy) < 2, trying = tin.accel || tin.brake || (tin.accelAxis || 0) > 0.2 || (tin.brakeAxis || 0) > 0.2;
     lostT = car.grassWheels === 4 ? lostT + dt : 0; stuckT = slow && trying && raceT > 4 ? stuckT + dt : 0;
-    if (stuckT > 3 || lostT > 6) { stuckT = lostT = 0; S.tc.place(S.car.s, 0); if (lapStart >= 0) lapValid = false; backT = raceT + 2.2; $('backTag').classList.remove('hidden'); }
+    if (stuckT > 3 || lostT > 6) { rec.mark('back', { t: +raceT.toFixed(3), why: stuckT > 3 ? 'stuck' : 'off the road' }); stuckT = lostT = 0; S.tc.place(S.car.s, 0); if (lapStart >= 0) lapValid = false; backT = raceT + 2.2; $('backTag').classList.remove('hidden'); }
   }
   if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) lapValid = false; // all four wheels off the road: this lap is not kept (nothing on screen says so: Gourav asked for the message to go)
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);

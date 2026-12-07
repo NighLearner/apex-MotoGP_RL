@@ -10,14 +10,25 @@ import { makeRooms } from './server/rooms.mjs';
 // does not exist and the game stops reporting after the first try.
 const perfLog = () => ({
   name: 'apex-perf-log',
-  configureServer(server) { server.middlewares.use('/__perf', log); },
-  configurePreviewServer(server) { server.middlewares.use('/__perf', log); }
+  configureServer(server) { server.middlewares.use('/__perf', log); server.middlewares.use('/__rec', recLog); },
+  configurePreviewServer(server) { server.middlewares.use('/__perf', log); server.middlewares.use('/__rec', recLog); }
 });
 const log = (req, res) => {
   let body = '';
   req.on('data', c => { if (body.length < 4000) body += c; });
   req.on('end', () => {
     try { fs.mkdirSync('tools/perf', { recursive: true }); fs.appendFileSync('tools/perf/perf.log', JSON.stringify({ at: new Date().toISOString(), from: req.socket.remoteAddress, ...JSON.parse(body) }) + '\n'); } catch { /* a bad report is dropped */ }
+    res.statusCode = 204; res.end();
+  });
+};
+
+// A race driven on this computer's own copy of the game is recorded (src/rec.js): its rows arrive here a couple of
+// seconds at a time and are appended to tools/perf/races/<id>.ndjson.
+const recLog = (req, res) => {
+  const id = (new URL(req.url, 'http://x').searchParams.get('id') || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 60), parts = []; let size = 0;
+  req.on('data', c => { size += c.length; if (size < 400000) parts.push(c); });
+  req.on('end', () => {
+    try { if (id) { fs.mkdirSync('tools/perf/races', { recursive: true }); fs.appendFileSync('tools/perf/races/' + id + '.ndjson', Buffer.concat(parts)); } } catch { /* a bad recording is dropped */ }
     res.statusCode = 204; res.end();
   });
 };
