@@ -10,10 +10,10 @@ const sid = rid(), ua = navigator.userAgent;
 export const device = /iPad|Tablet/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'phone' : 'desktop';
 let dead = off; // also set when the server has no counts (the game run from a computer with npm run dev)
 
-function post(path, body) {
+function post(path, body, read) { // read: the answer matters (the check-in's says whether an update is coming), so it is fetched, not sent as a beacon
   if (dead || busy()) return;
   const s = JSON.stringify({ vid, sid, device, ...body });
-  try { if (!navigator.sendBeacon || !navigator.sendBeacon(path, s)) fetch(path, { method: 'POST', body: s, keepalive: true }).catch(() => {}); } catch { /* counts are never worth an error */ }
+  try { if (read || !navigator.sendBeacon || !navigator.sendBeacon(path, s)) fetch(path, { method: 'POST', body: s, keepalive: true }).catch(() => {}); } catch { /* counts are never worth an error */ }
 }
 // one thing that happened: see EVENTS in worker/stats.js for the kinds and what each field means
 export const stat = (type, data) => post('/t', { type, ...data });
@@ -21,7 +21,7 @@ export const stat = (type, data) => post('/t', { type, ...data });
 // who has the game open right now: a check-in every 30 s while the tab is in view. where() = { screen, circuit, mode, room }.
 export function presence(where) {
   if (off) return;
-  const here = bye => post('/hb', bye ? { bye: true } : where());
+  const here = bye => post('/hb', bye ? { bye: true } : where(), !bye);
   setInterval(() => { if (!document.hidden) here(); }, 30000);
   addEventListener('visibilitychange', () => here(document.hidden));
   addEventListener('pagehide', () => { stat('leave', { why: where().screen, time: Math.round(performance.now() / 1000) }); here(true); });

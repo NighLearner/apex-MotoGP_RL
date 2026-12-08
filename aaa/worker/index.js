@@ -9,6 +9,7 @@ import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
 import { Stats, intake, admin, statsOf, FULL, full } from './stats.js';
+import { BUILD } from './build.js';
 import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, LIST_FOR, cleanChat, listRow, listOrder, cleanPaint, cleanPaints } from '../server/open.mjs';
 export { Stats };
 
@@ -194,7 +195,7 @@ export class Room extends DurableObject {
   join(ws, q, fresh, country) {
     const bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
     if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', beat: null, botDone: new Set(), endAt: 0, over: false, timer: null };
-    const R = this.R; if (!R) return bye('There is no room with that code.');
+    const R = this.R; if (!R) return bye(q.get('back') ? 'That room has closed. If Browser GP was just updated, reload the page to get the new version.' : 'There is no room with that code.'); // a seat number: a player coming back after a drop, as every player does when a new version of this server ends the rooms
     const hostOf = () => R.players.get(R.host) || {};
     // the list of open rooms (kept by the Board object): told of every change, and every 25 s for as long as the room is open
     const pub = () => {
@@ -297,14 +298,15 @@ async function part(req, env) {
 
 // Every answer this server gives carries x-bgp, so that the game can tell the server's own answers from Cloudflare's
 // refusals once the day's allowance is used up (src/busy.js). x-bgp: full = one of the server's own stores is over its
-// allowance for the day.
+// allowance for the day. x-bgp-v = the version of the game's files this server went out with: a page that is older
+// asks its player to reload.
 export default {
   async fetch(req, env, ctx) {
     let res;
     try { res = await route(req, env, ctx); }
     catch (e) { console.error('route', e); if (FULL.test(String(e && e.message))) return full(); return new Response(null, { status: 500, headers: { 'x-bgp': '1' } }); }
     if (res.status === 101 || res.webSocket) return res;
-    const out = new Response(res.body, res); if (!out.headers.has('x-bgp')) out.headers.set('x-bgp', '1'); return out;
+    const out = new Response(res.body, res); if (!out.headers.has('x-bgp')) out.headers.set('x-bgp', '1'); out.headers.set('x-bgp-v', BUILD); return out;
   }
 };
 async function route(req, env, ctx) {

@@ -24,7 +24,7 @@ import { makeTow } from './tow.js';
 import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
-import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff } from './busy.js';
+import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
 import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
@@ -935,6 +935,7 @@ function mpLinks(m) {
 function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return;
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
+  if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }
   $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
   const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };

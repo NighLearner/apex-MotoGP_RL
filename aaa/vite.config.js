@@ -57,4 +57,10 @@ const board = () => { const id = googleId(), api = makeBoard('tools/server-data/
 const rooms = () => { const attach = makeRooms(), list = (req, res) => { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify({ rooms: attach.list() })); };
   return { name: 'apex-rooms', configureServer(s) { attach(s.httpServer); s.middlewares.use('/api/rooms', list); }, configurePreviewServer(s) { attach(s.httpServer); s.middlewares.use('/api/rooms', list); } }; };
 
-export default defineConfig({ server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [perfLog(), sizes(), rooms(), board()] });
+// The version of the game's files: the moment of the build. The page knows its own (__BUILD__) and the server stamps
+// its answers with the one it went out with (worker/build.js, written here), so a page that is older than the server
+// can ask its player to reload (src/busy.js).
+const BUILD = new Date().toISOString().slice(0, 19) + 'Z', building = process.argv.includes('build');
+const stamp = () => ({ name: 'apex-build', apply: 'build', buildStart() { fs.writeFileSync('worker/build.js', `// written by every build (vite.config.js): the version of the game's files this server goes out with\nexport const BUILD = '${BUILD}';\n`); } });
+
+export default defineConfig({ define: { __BUILD__: JSON.stringify(building ? BUILD : 'dev') }, server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [perfLog(), sizes(), stamp(), rooms(), board()] });

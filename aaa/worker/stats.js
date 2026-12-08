@@ -46,9 +46,9 @@ export async function intake(req, env, ctx, kind) {
   let b; try { const text = await req.text(); if (text.length > MAX_BODY) return done(400); b = JSON.parse(text); } catch { return done(400); }
   if (!b || typeof b !== 'object') return done(400);
   const vid = id(b.vid), sid = id(b.sid); if (!vid || !sid) return done(400);
-  if (kind === 'hb') {
-    ctx.waitUntil(statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) }).catch(e => console.error('hb', e)));
-    return done(204);
+  if (kind === 'hb') { // the answer says whether an update has been announced (x-bgp-soon: seconds until it; src/busy.js)
+    let soon = 0; try { soon = await statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) }); } catch (e) { console.error('hb', e); }
+    return new Response(null, { status: 204, headers: soon > 0 ? { 'x-bgp-soon': String(soon) } : {} });
   }
   const type = pick(b.type, EVENTS); if (!type) return done(400);
   const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
@@ -82,6 +82,10 @@ export async function admin(req, env, url) {
   if (!(await authed(req, env))) return json({ error: 'Wrong key' }, 401);
   const api = url.pathname.slice('/admin/api/'.length), now = Date.now();
   if (api === 'live') return json({ now, ...(await statsOf(env).live()) });
+  if (api === 'soon' && req.method === 'POST') { // announce an update: ?minutes=5 (0 takes the announcement back). Every open page shows a countdown within a check-in
+    const m = +url.searchParams.get('minutes'); if (!(m >= 0 && m <= 60)) return json({ error: 'Minutes from 0 to 60' }, 400);
+    return json(await statsOf(env).setSoon(m));
+  }
   if (api === 'lap' && req.method === 'POST') { // set one leaderboard lap by hand: ?circuit=monza&handle=name&time=seconds
     const q = url.searchParams, time = +q.get('time'); if (!(time > 20 && time < 1200)) return json({ error: 'Bad time' }, 400);
     return json(await env.BOARD.get(env.BOARD.idFromName('board')).setLap(q.get('circuit') || '', (q.get('handle') || '').toLowerCase(), time));
@@ -116,6 +120,7 @@ export class Stats extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER, circuit TEXT,
       max_players INTEGER NOT NULL DEFAULT 0, joins INTEGER NOT NULL DEFAULT 0, races INTEGER NOT NULL DEFAULT 0, bots INTEGER NOT NULL DEFAULT 0, country TEXT, state TEXT, players INTEGER NOT NULL DEFAULT 0, laps INTEGER)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS rooms_created ON rooms (created_at)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS notes (k TEXT PRIMARY KEY, v INTEGER)'); const soon = [...this.sql.exec("SELECT v FROM notes WHERE k = 'soon'")][0]; this.soon = soon ? soon.v : 0; // when an announced update lands (ms), kept because this object is unloaded when idle
     // Cloudflare drops this object from memory when it has been idle, so the rooms still open are read back from the database
     for (const r of this.all('SELECT * FROM rooms WHERE closed_at IS NULL AND updated_at > ?', Date.now() - ROOM_QUIET_MS))
       this.rooms.set(r.code, { id: r.id, code: r.code, created: r.created_at, updated: r.updated_at, races: r.races, joins: r.joins, max: r.max_players, country: r.country, state: r.state || 'lobby', circuit: r.circuit, players: r.players, bots: r.bots, laps: r.laps });
@@ -123,7 +128,8 @@ export class Stats extends DurableObject {
   all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
 
   event(row) { this.sql.exec(`INSERT INTO events (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...row); }
-  hb(p) { if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: Date.now() }); }
+  hb(p) { if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: Date.now() }); return Math.max(0, Math.round((this.soon - Date.now()) / 1000)); } // answers with the seconds until an announced update, or 0
+  setSoon(minutes) { this.soon = minutes > 0 ? Date.now() + minutes * 60000 : 0; this.sql.exec("INSERT INTO notes (k, v) VALUES ('soon', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", this.soon); return { soon: this.soon, minutes }; }
 
   // called by a Room each time it changes: kind = open, join, leave, setup, start, lobby or close; s = the room afterwards
   room(kind, s) {

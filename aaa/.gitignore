@@ -15,3 +15,4 @@ tools/server-data/
 .wrangler/
 .dev.vars
 ADMIN_KEY.txt
+worker/build.js
