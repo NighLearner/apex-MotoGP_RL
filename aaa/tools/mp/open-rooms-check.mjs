@@ -93,7 +93,7 @@ await shot('find-empty');
 
 const h2 = await player('name=Kazu27&team=mercedes&open=1&circuit=suzuka'), code2 = h2.room.room;
 const g2 = await player(`room=${code2}&name=Mika&team=williams`);
-await until(`document.querySelectorAll('#mpRooms .mpR').length === 1`, 8, 'the room on the list');
+await until(`document.querySelectorAll('#mpRooms .mpR').length === 1`, 16, 'the room on the list');
 check('an open room shows on the list within a few seconds: circuit, host, seats', /Suzuka/i.test(await text('mpRooms') || '') && /host Kazu27/.test(await text('mpRooms') || '') && /2 of 8/.test(await text('mpRooms') || '') && await ev(`document.querySelectorAll('#mpRooms .mpR .dots i[style]').length === 2`), await text('mpRooms'));
 check('Quick race shows that room: its circuit and two drivers on the grid', /suzuka/i.test(await text('mpQuickName') || '') && /2 drivers on the grid/.test(await text('mpQuickSub') || ''), [await text('mpQuickName'), await text('mpQuickSub')]);
 await until(`!!document.querySelector('#mpRooms .mpR path[d]') && !!document.querySelector('#mpQuickMap path[d]')`, 8, 'the outlines');
@@ -123,7 +123,7 @@ const box = await ev(`(() => { const R = el => document.getElementById(el).getBo
 check('on 1280 x 720 the room fits: nothing over the circuit strip, nothing off the side', box && box.colsEnd <= box.label && box.chatRight <= box.w && !box.wide, box);
 await shot('room-open');
 await click('#mpLeave'); await until(`!__apx.mp`, 5, 'leaving'); await h2.leave(); await sleep(400);
-await until(`/No room is waiting/.test(document.getElementById('mpRooms').textContent)`, 10, 'the empty list');
+await until(`/No room is waiting/.test(document.getElementById('mpRooms').textContent)`, 18, 'the empty list');
 check('back out, the list empties when that room closes', /No room is waiting/.test(await text('mpRooms') || ''), await text('mpRooms'));
 
 await click('#mpQuickGo'); await until(`__apx.mp && __apx.mp.room && __apx.mp.host === __apx.mp.id`, 15, 'a room of its own');

@@ -8,7 +8,9 @@ const call = async (path, data) => {
   if (!r.ok || !out) throw new Error((out && out.error) || 'The leaderboard cannot be reached right now.');
   return out;
 };
-const keep = a => { try { localStorage.setItem(SLOT, JSON.stringify(a)); } catch { /* private window: the handle lasts until the tab closes */ } held = a; return a; };
+const KEPT = 45000, reads = new Map(); // a read of the boards: its answer, for 45 s; forgotten when this player sends a lap or changes handle
+const kept = path => { const now = Date.now(), h = reads.get(path); if (h && now - h.t < KEPT) return h.p; const p = call(path); reads.set(path, { t: now, p }); p.catch(() => reads.delete(path)); return p; };
+const keep = a => { reads.clear(); try { localStorage.setItem(SLOT, JSON.stringify(a)); } catch { /* private window: the handle lasts until the tab closes */ } held = a; return a; };
 let held = null, cfg = null; try { held = JSON.parse(localStorage.getItem(SLOT)); } catch { held = null; }
 
 export const account = {
@@ -26,7 +28,7 @@ export const account = {
   async signIn(handle, code) { const r = await call('login', { handle, code }); return keep({ handle: r.handle, key: r.key, linked: !!r.linked }); },
   signOut() { try { localStorage.removeItem(SLOT); } catch { /* nothing kept */ } held = null; },
   // send a lap; resolves to { place, of, best } or null when not signed in or the board cannot be reached
-  async lap(circuit, team, time) { const a = this.me; if (!a) return null; try { return await call('lap', { handle: a.handle, key: a.key, circuit, team, time }); } catch { return null; } },
+  async lap(circuit, team, time) { const a = this.me; if (!a) return null; try { const r = await call('lap', { handle: a.handle, key: a.key, circuit, team, time }); reads.clear(); return r; } catch { return null; } },
   // the player's control settings, kept with the handle: prefs(p) saves them, prefs() fetches them; { prefs } (null when
   // none are saved yet), or null when not signed in or the server cannot be reached
   async prefs(p) { const a = this.me; if (!a) return null; try { return await call('prefs', { handle: a.handle, key: a.key, prefs: p }); } catch { return null; } },
@@ -35,9 +37,10 @@ export const account = {
   async record(add) { const a = this.me; if (!a) return null; try { return await call('record', { handle: a.handle, key: a.key, add }); } catch { return null; } },
   // the fastest laps on a circuit: { laps: [{ handle, team, time, at }], of }, and for a player with a handle
   // me: { place, ...lap } and ahead: { handle, time } (the lap one place better)
-  board(circuit) { const a = this.me; return call('board?circuit=' + encodeURIComponent(circuit) + (a ? '&handle=' + encodeURIComponent(a.handle) : '')); },
-  // how many laps each circuit's board holds and its fastest: { boards: { monza: { of, best } } }
-  boards: () => call('boards'),
+  // Both reads are kept for a short while (KEPT): going back and forth between screens and circuits must not ask again.
+  board(circuit) { const a = this.me; return kept('board?circuit=' + encodeURIComponent(circuit) + (a ? '&handle=' + encodeURIComponent(a.handle) : '')); },
+  // how many laps each circuit's board holds, its fastest and whose it is: { boards: { monza: { of, best, by } } }
+  boards: () => kept('boards'),
   // the open multiplayer rooms (server/open.mjs): { rooms: [{ code, circuit, laps, state, host, players, seats: [team], of }] }
   rooms: () => call('rooms'),
   // today's track (server/daily.mjs): { day, circuit, ends, now, laps, of }, and me and ahead for a player with a handle

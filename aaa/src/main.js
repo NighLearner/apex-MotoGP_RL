@@ -101,11 +101,10 @@ const loader = (() => {
   // it starts), else a still at /media/boot.jpg, else the red streaks. Put the file in public/media and it is used;
   // nothing else to change. The film is for the first loading screen only: it plays without sound until the player
   // asks for it, and plays on behind the title screen until the player goes in (hold, end).
-  const has = async (url, kind) => { try { const r = await fetch(url, { method: 'HEAD' }); return r.ok && (r.headers.get('content-type') || '').startsWith(kind); } catch { return false; } };
-  (async () => {
-    if (await has('/media/boot.mp4', 'video')) { if (filmOver) return; shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {}); }
-    else if (await has('/media/boot.jpg', 'image')) { box.classList.add('still'); box.style.backgroundImage = 'url(/media/boot.jpg)'; }
-  })();
+  // The film is not asked about first (each question was a request to the server): it is given to the player, and if
+  // it cannot be played the still stands in.
+  shot.addEventListener('error', () => { if (filmOver) return; box.classList.remove('shot'); snd.classList.add('hidden'); box.classList.add('still'); box.style.backgroundImage = 'url(/media/boot.jpg)'; }, { once: true });
+  shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {});
   const sound = on => { shot.muted = !on; snd.textContent = on ? 'Turn sound off' : 'Turn sound on'; };
   snd.onclick = () => { sound(shot.muted); shot.play().catch(() => { sound(false); shot.play().catch(() => {}); }); snd.blur(); }; // a browser that will not play it with sound: without, rather than stopped
   // Downloads the given files, moving the bar by the bytes that have really arrived out of the real total
@@ -627,8 +626,8 @@ async function showCircuit(c) {
   const best = bestLap(c.id), facts = [['Turns', c.turns || '–'], ['Circuit length', `${c.lengthKm.toFixed(3)} km / ${(c.lengthKm * 0.621371).toFixed(3)} mi`], ['First Grand Prix', c.firstGrandPrix || '–'], ['Your best lap', best ? fmtLap(best) : 'No lap yet'], ['Leaderboard best', '<span id="cTop">…</span>']];
   $('cFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   // the fastest lap anyone has put on the shared board here, and whose it is
-  let top = null; try { top = await account.board(c.id); } catch { top = null; }
-  if (c === pick && $('cTop')) $('cTop').textContent = !top ? 'Board not reachable' : top.laps.length ? `${fmtLap(top.laps[0].time)} · ${top.laps[0].handle}` : 'No lap yet';
+  let all = null; try { all = (await account.boards()).boards; } catch { all = null; } // one read covers every circuit's card
+  const top = all && all[c.id]; if (c === pick && $('cTop')) $('cTop').textContent = !all ? 'Board not reachable' : top ? `${fmtLap(top.best)} · ${top.by || ''}` : 'No lap yet';
 }
 function pickCircuit(c, b) {
   if (pick === c) return; pick = c;
@@ -1045,7 +1044,7 @@ const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeA
 const waiting = () => mpRows.filter(r => r.state === 'lobby' && r.players < MP_SEATS);
 onBusy(() => { if (!mp) $('mpMsg').textContent = roomsOff(); }); // the server is full for the day (busy.js)
 async function mpPoll() { if (state !== 'multi' || mp || serverFull()) return; try { const r = await account.rooms(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } if (state === 'multi' && !mp) drawFind(); }
-setInterval(mpPoll, 4000);
+setInterval(mpPoll, 8000);
 function drawFind() {
   const best = waiting()[0], id = best ? best.circuit : quickCircuit(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id]);
   if (key === mpRowsDrawn) return; mpRowsDrawn = key;
@@ -1740,7 +1739,7 @@ function between(car, a, R) {
 // Watches frame times. Too many late frames: one step less sharp. A long clean run: try one step sharper again.
 const perf = { gaps: [], interval: 0, ring: new Uint8Array(120), i: 0, slow: 0, since: 0, noUpUntil: 0, wentUpAt: 0 };
 // Every five seconds of driving, tell the server the game came from how the frames went (see vite.config.js).
-const rep = { gaps: [], t: 0, gpu: '', off: false };
+const rep = { gaps: [], t: 0, gpu: '', off: !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) }; // the report goes to the dev server on this computer only; the public site has nowhere to put it
 function report(now, gap) {
   if (state !== 'drive' || rep.off) return;
   rep.gaps.push(gap); if (!rep.t) rep.t = now; if (now - rep.t < 5000) return;

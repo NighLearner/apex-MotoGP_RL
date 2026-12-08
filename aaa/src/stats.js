@@ -18,11 +18,11 @@ function post(path, body, read) { // read: the answer matters (the check-in's sa
 // one thing that happened: see EVENTS in worker/stats.js for the kinds and what each field means
 export const stat = (type, data) => post('/t', { type, ...data });
 
-// who has the game open right now: a check-in every 30 s while the tab is in view. where() = { screen, circuit, mode, room }.
+// who has the game open right now: a check-in every 2 minutes while the tab is in view (each one is a request to the server). where() = { screen, circuit, mode, room }.
 export function presence(where) {
   if (off) return;
   const here = bye => post('/hb', bye ? { bye: true } : where(), !bye);
-  setInterval(() => { if (!document.hidden) here(); }, 30000);
+  setInterval(() => { if (!document.hidden) here(); }, 120000);
   addEventListener('visibilitychange', () => here(document.hidden));
   addEventListener('pagehide', () => { stat('leave', { why: where().screen, time: Math.round(performance.now() / 1000) }); here(true); });
   here();

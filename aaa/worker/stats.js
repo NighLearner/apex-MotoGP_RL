@@ -5,7 +5,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import ADMIN_HTML from './admin.html';
 
-const ONLINE_MS = 70000;      // pages check in every 30 s
+const ONLINE_MS = 250000;     // pages check in every 2 minutes
 const ROOM_QUIET_MS = 6 * 3600000; // a live room with no news for this long is taken as gone
 const MAX_BODY = 1024;
 const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave'];

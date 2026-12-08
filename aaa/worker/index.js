@@ -92,7 +92,7 @@ export class Board extends DurableObject {
         return json(200, out);
       }
       if (req.method === 'GET' && path === '/boards') {
-        const boards = {}; for (const r of this.sql.exec('SELECT circuit, COUNT(*) AS n, MIN(time) AS best FROM laps GROUP BY circuit').toArray()) boards[r.circuit] = { of: r.n, best: r.best };
+        const boards = {}; for (const r of this.sql.exec('SELECT circuit, COUNT(*) AS n, MIN(time) AS best, handle AS who FROM laps GROUP BY circuit').toArray()) boards[r.circuit] = { of: r.n, best: r.best, by: r.who }; // with MIN(), SQLite takes the other columns from the row that holds the minimum
         return json(200, { boards });
       }
       if (req.method === 'GET' && path === '/daily') { // today's track and its board (the same answer as server/board.mjs)

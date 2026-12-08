@@ -26,6 +26,8 @@ export function start() {
   const grit = ctx.createWaveShaper(), gc = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; gc[i] = Math.tanh(x * 3.2) * 0.8; } grit.curve = gc;
   const rc = ctx.createDynamicsCompressor(); rc.threshold.value = -28; rc.ratio.value = 12; rc.attack.value = 0.002; rc.release.value = 0.12;
   radioBus.connect(hp).connect(lo).connect(grit).connect(rc).connect(ctx.destination);
+  // lines.json lists the radio messages that have a recorded clip beside it (key.wav). None is recorded yet, so the
+  // list is empty: every listed clip that is missing costs a request to the server. The lines to record are in lines.script.json.
   fetch('/sound/radio/lines.json').then(r => r.json()).then(lines => { for (const key in lines) fetch('/sound/radio/' + key + '.wav').then(r => r.ok ? r.arrayBuffer() : null).then(b => b && ctx.decodeAudioData(b)).then(buf => { if (buf) clips[key] = { buf, text: lines[key] }; }).catch(() => {}); });
   eng = { voices, lp, eg, wind: nz(500, 0.5), tyre: nz(1250, 5), dirt: nz(220, 0.8), intake: nz(2400, 1.2), kerbO, kerbG };
 }

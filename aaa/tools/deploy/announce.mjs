@@ -1,5 +1,5 @@
 // Tell every open page that an update is coming, before deploying: a countdown goes up on each page within one check-in
-// (30 s), in a race too. Deploy when it reaches zero. Putting a new version on the server ends every room in progress.
+// (2 minutes), in a race too, so announce at least 5 minutes ahead. Deploy when it reaches zero. Putting a new version on the server ends every room in progress.
 //   node tools/deploy/announce.mjs 5            five minutes from now, on the live site
 //   node tools/deploy/announce.mjs 0            take the announcement back
 //   BASE=http://localhost:8788/ node tools/deploy/announce.mjs 1      the Cloudflare version under wrangler dev (key from .dev.vars)

@@ -31,7 +31,7 @@ function set() {
 }
 
 // A new version of the game. Putting one on the server ends every room and race in progress, so it is announced first:
-// the server's answer to the check-in (stats.js, every 30 s) carries x-bgp-soon, the seconds until it, and a countdown
+// the server's answer to the check-in (stats.js, every 2 minutes) carries x-bgp-soon, the seconds until it, and a countdown
 // goes up on every open page, in a race too. Afterwards every answer carries the new version (x-bgp-v); a page that is
 // older shows a notice with a button to reload, and does not open rooms.
 const MINE = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';

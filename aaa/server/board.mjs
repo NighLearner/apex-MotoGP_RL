@@ -11,7 +11,7 @@
 //   GET  /api/board?circuit=monza[&handle=name]         -> { laps: [{ handle, team, time, at }], of } the fastest 50; with a handle
 //                                                          also me: { place, handle, team, time, at } (that handle's lap, wherever it
 //                                                          stands) and ahead: { handle, time } (the lap one place better), when there are such
-//   GET  /api/boards                                    -> { boards: { monza: { of, best }, ... } } how many laps each board holds, and its fastest
+//   GET  /api/boards                                    -> { boards: { monza: { of, best, by }, ... } } how many laps each board holds, its fastest and whose it is
 //   GET  /api/daily[?handle=name]                       -> { day, circuit, ends, now, laps, of } today's track (server/daily.mjs):
 //                                                          its circuit, when it gives way to the next (ends, ms) and the
 //                                                          server's clock (now, ms), today's fastest 50 and how many drivers;
@@ -71,7 +71,7 @@ export function makeBoard(file, google) {
         return send(res, 200, out);
       }
       if (req.method === 'GET' && url.pathname === '/boards') {
-        const boards = {}; for (const c in db.laps) { const all = board(c); if (all.length) boards[c] = { of: all.length, best: all[0].time }; }
+        const boards = {}; for (const c in db.laps) { const all = board(c); if (all.length) boards[c] = { of: all.length, best: all[0].time, by: all[0].handle }; }
         return send(res, 200, { boards });
       }
       if (req.method === 'GET' && url.pathname === '/daily') {
