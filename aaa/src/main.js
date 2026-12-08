@@ -24,6 +24,7 @@ import { makeTow } from './tow.js';
 import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
+import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff } from './busy.js';
 import { QUICK, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
@@ -234,7 +235,7 @@ function show(name) {
   if (name !== state && !(ROOM.includes(state) && ROOM.includes(name))) leaveTeam(); // Settings from the pause menu, and Player from the leaderboard, never entered the room: the track stays behind them
   if (state === 'lineup' && name !== 'lineup') lineupOff();
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
-  state = name;
+  state = name; busyQuiet(name === 'drive' || name === 'grid' || name === 'lineup' || name === 'intro' || name === 'podium');
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   if (state === 'drive' && name !== 'drive') bankDrive();
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
@@ -932,7 +933,9 @@ function mpLinks(m) {
   for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
 function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
-  if (mp) return; $('mpMsg').textContent = 'Connecting';
+  if (mp) return;
+  if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
+  $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
   const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', ai: [], ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
   m.ws = mpSocket(m, q);
@@ -947,7 +950,7 @@ function mpSocket(m, q) {
   ws.onmessage = e => (NET ? netLate(got, e, late) : got(e));
   ws.onclose = () => {
     if (m.left) return;
-    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (m.fail) m.fail(); return; } // never got in
+    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (!m.why) askServer(); if (m.fail) m.fail(); return; } // never got in
     if (ws === m.ws) { if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
     else if (m.back) { if (m.why) mpEnd(m, m.why); else setTimeout(() => mpRetry(m), 1000); } // a try that failed: the room said no for good, or try again
   };
@@ -1039,7 +1042,8 @@ const quickCircuit = () => { const c = dailyCircuit(); return c ? c.id : 'monza'
 const seatDots = (seats, n = MP_SEATS) => Array.from({ length: n }, (_, i) => { const t = seats[i] && teamOf(seats[i]); return t ? `<i style="background:${t.colour};border-color:${t.colour}"></i>` : '<i></i>'; }).join('');
 const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
 const waiting = () => mpRows.filter(r => r.state === 'lobby' && r.players < MP_SEATS);
-async function mpPoll() { if (state !== 'multi' || mp) return; try { const r = await account.rooms(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } if (state === 'multi' && !mp) drawFind(); }
+onBusy(() => { if (!mp) $('mpMsg').textContent = roomsOff(); }); // the server is full for the day (busy.js)
+async function mpPoll() { if (state !== 'multi' || mp || serverFull()) return; try { const r = await account.rooms(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } if (state === 'multi' && !mp) drawFind(); }
 setInterval(mpPoll, 4000);
 function drawFind() {
   const best = waiting()[0], id = best ? best.circuit : quickCircuit(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id]);

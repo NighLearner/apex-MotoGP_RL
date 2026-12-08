@@ -1,5 +1,6 @@
 // The player's handle and the shared leaderboard (server/board.mjs). The browser keeps the handle and the key that
 // proves it is this player's; with the handle the server keeps the player's best laps, control settings and record.
+import './busy.js';
 const SLOT = 'apex.account';
 const call = async (path, data) => {
   let r; try { r = await fetch('/api/' + path, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : undefined); } catch { throw new Error('The leaderboard cannot be reached right now.'); }

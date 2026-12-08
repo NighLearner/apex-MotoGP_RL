@@ -175,7 +175,7 @@ export class Board extends DurableObject {
         return json(200, { place: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ? AND time < ?', c, best).one().n + 1, of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n, best });
       }
       return json(404, { error: 'Not found' });
-    } catch { return json(400, { error: 'That request could not be read.' }); }
+    } catch (e) { if (FULL.test(String(e && e.message))) return full(); return json(400, { error: 'That request could not be read.' }); }
   }
 }
 
@@ -295,8 +295,22 @@ async function part(req, env) {
   return new Response(req.method === 'HEAD' ? null : buf.slice(a, b + 1), { status: 206, headers: h });
 }
 
+// Every answer this server gives carries x-bgp, so that the game can tell the server's own answers from Cloudflare's
+// refusals once the day's allowance is used up (src/busy.js). x-bgp: full = one of the server's own stores is over its
+// allowance for the day.
+const FULL = /exceed|limit|quota|free tier|overloaded/i;
+const full = () => new Response(JSON.stringify({ error: 'More drivers came today than the server can take. Back tomorrow.' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-bgp': 'full' } });
 export default {
   async fetch(req, env, ctx) {
+    let res;
+    try { res = await route(req, env, ctx); }
+    catch (e) { console.error('route', e); if (FULL.test(String(e && e.message))) return full(); return new Response(null, { status: 500, headers: { 'x-bgp': '1' } }); }
+    if (res.status === 101 || res.webSocket) return res;
+    const out = new Response(res.body, res); if (!out.headers.has('x-bgp')) out.headers.set('x-bgp', '1'); return out;
+  }
+};
+async function route(req, env, ctx) {
+  {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/media/') && req.headers.has('range')) return part(req, env);
     if (url.pathname === '/t' || url.pathname === '/hb') return intake(req, env, ctx, url.pathname.slice(1));
