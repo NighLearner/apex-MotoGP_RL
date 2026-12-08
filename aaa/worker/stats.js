@@ -34,6 +34,10 @@ function limited(req, bucket, max) {
   return n > max;
 }
 
+// x-bgp: full = one of the server's own stores is over its allowance for the day (Cloudflare's free plan); see index.js
+export const FULL = /exceed|limit|quota|free tier|overloaded/i;
+export const full = () => new Response(JSON.stringify({ error: 'More drivers came today than the server can take. Back tomorrow.' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-bgp': 'full' } });
+
 // POST /t (one event) and POST /hb (still here)
 export async function intake(req, env, ctx, kind) {
   const done = status => new Response(null, { status });
@@ -49,8 +53,12 @@ export async function intake(req, env, ctx, kind) {
   const type = pick(b.type, EVENTS); if (!type) return done(400);
   const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
   const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick']) : null;
-  ctx.waitUntil(statsOf(env).event([Date.now(), type, vid, sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
-    roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)]).catch(e => console.error('event', e)));
+  const row = [Date.now(), type, vid, sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
+    roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)];
+  // A visit's report is waited for: it is the first thing a visitor's page asks of the server, so on a day when the
+  // stores are over their allowance this answer is how the page learns of it at once (src/busy.js).
+  if (type === 'visit') { try { await statsOf(env).event(row); } catch (e) { console.error('event', e); if (FULL.test(String(e && e.message))) return full(); } return done(204); }
+  ctx.waitUntil(statsOf(env).event(row).catch(e => console.error('event', e)));
   return done(204);
 }
 

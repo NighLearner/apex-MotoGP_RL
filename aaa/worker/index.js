@@ -8,7 +8,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
-import { Stats, intake, admin, statsOf } from './stats.js';
+import { Stats, intake, admin, statsOf, FULL, full } from './stats.js';
 import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, LIST_FOR, makeCast, fillFor, aiSeats, cleanChat, listRow, listOrder, cleanPaint, cleanPaints } from '../server/open.mjs';
 export { Stats };
 
@@ -298,8 +298,6 @@ async function part(req, env) {
 // Every answer this server gives carries x-bgp, so that the game can tell the server's own answers from Cloudflare's
 // refusals once the day's allowance is used up (src/busy.js). x-bgp: full = one of the server's own stores is over its
 // allowance for the day.
-const FULL = /exceed|limit|quota|free tier|overloaded/i;
-const full = () => new Response(JSON.stringify({ error: 'More drivers came today than the server can take. Back tomorrow.' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-bgp': 'full' } });
 export default {
   async fetch(req, env, ctx) {
     let res;
