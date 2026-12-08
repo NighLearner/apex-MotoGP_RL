@@ -25,7 +25,7 @@ import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './b
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff } from './busy.js';
-import { QUICK, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
 
@@ -852,7 +852,7 @@ function mpPing(m, n, run) { // called with no `run`: a new round of pings begin
   for (const L of m.links.values()) if (L.open) { try { L.ch.send(JSON.stringify({ t: 'pp', c: clock() })); } catch { /* closing */ } } // and the same straight to each player
   setTimeout(() => mpPing(m, n - 1, run), n > 1 ? 250 : 2000);
 }
-const pingClass = ms => !(ms >= 0) ? '' : ms < 80 ? 'good' : ms < 160 ? 'fair' : 'poor';
+const pingClass = ms => !(ms >= 0) ? '' : ms < 150 ? 'good' : ms < 350 ? 'fair' : 'poor';
 // How long a message takes to another player and back: [ms, direct?]. Over the direct link when it is up; otherwise both
 // players' pings to the room added together, since the message goes through the room.
 const linkMs = (m, id) => { const L = m.links.get(id); if (L && L.open && L.ping >= 0) return [Math.round(L.ping), true]; const b = m.pings.get(id); return [m.ping >= 0 && b >= 0 ? Math.round(m.ping + b) : -1, false]; };
@@ -863,9 +863,9 @@ function mpNet() {
     const id = +el.dataset.ping, [ms, direct] = id === m.id ? [Math.round(m.ping), false] : linkMs(m, id);
     // your own row: the delay to the lobby server, which only runs the lobby and introduces the players, so it is not
     // rated good or poor. The other rows: the delay to that player, which is what racing them feels like.
-    el.textContent = !(ms >= 0) ? '' : id === m.id ? ms + ' ms to the lobby server' : ms + ' ms ' + (direct ? 'direct' : 'through the room'); el.className = 'ping ' + (id === m.id ? '' : pingClass(ms));
+    el.innerHTML = !(ms >= 0) ? '' : (id === m.id ? '' : '<s></s><s></s><s></s>') + ms + ' ms'; el.className = 'ping ' + (id === m.id ? '' : pingClass(ms));
+    el.title = !(ms >= 0) ? '' : id === m.id ? 'Your delay to the lobby server' : 'The delay between you and this driver, ' + (direct ? 'on a direct link' : 'through the room');
   }
-  for (const el of document.querySelectorAll('#mpPlayers [data-air]')) { const ms = +el.dataset.air + Math.round(3 * Math.sin(performance.now() / 2600 + +el.dataset.air)); el.textContent = ms + ' ms direct'; el.className = 'ping ' + pingClass(ms); }
   const quiet = performance.now() - m.pongAt > 6000, others = m.players.filter(p => p.id !== m.id).map(p => linkMs(m, p.id));
   const ms = others.length ? Math.max(...others.map(o => o[0])) : Math.round(m.ping), how = !others.length ? '' : others.every(o => o[1]) ? ' direct' : ' through the room';
   $('towerNet').innerHTML = quiet ? '<b class="poor">No answer from the room</b>' : (others.length ? `<b class="${pingClass(ms)}">Ping ${ms >= 0 ? ms : '–'} ms${how}</b>` : '') + `<span>Room ${m.room || ''}</span>`; // alone in the room there is nobody to have a ping to
@@ -937,7 +937,7 @@ function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a n
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
   $('mpMsg').textContent = 'Connecting';
   const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
-  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', ai: [], ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
+  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
   m.ws = mpSocket(m, q);
 }
 // A connection to the room. The first one makes or joins it. If it drops (a moment without internet is enough), the
@@ -975,10 +975,10 @@ function mpGot(m, d) {
   if (d.t === 'hello' || d.t === 'room') {
     const own = d.host === m.id && performance.now() - (m.setAt || 0) < 1500; // the host's own presses stand until the server has caught up: on a slow line its answers trail the keys
     if (d.t === 'room' && m.room && !!d.open === m.open && !own) { // who came and who went, for the chat
-      const was = new Map([...m.players, ...m.ai].map(p => [p.id, p.name])), now = new Map([...d.players, ...(d.ai || [])].map(p => [p.id, p.name]));
+      const was = new Map(m.players.map(p => [p.id, p.name])), now = new Map(d.players.map(p => [p.id, p.name]));
       for (const [id, n] of was) if (!now.has(id)) mpLine(m, { sys: n + ' left' }); for (const [id, n] of now) if (!was.has(id)) mpLine(m, { sys: n + ' joined' });
     }
-    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, level: own || m.racing ? m.level : AI_LEVELS[d.level] ? d.level : 'normal', open: own ? m.open : !!d.open, ai: Array.isArray(d.ai) ? d.ai : [], lobby: d.state === 'lobby' });
+    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, level: own || m.racing ? m.level : AI_LEVELS[d.level] ? d.level : 'normal', open: own ? m.open : !!d.open, lobby: d.state === 'lobby' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
     mpLinks(m); drawLobby(); if (d.t === 'hello' && !d.back) { show('multi'); mpFocus(); }
     if (d.t === 'hello' && d.back) { // back after a dropped connection: catch up with what the room did meanwhile, and say again what it may have missed
@@ -1071,42 +1071,58 @@ async function mpQuickRace() {
   const codes = waiting().map(r => r.code), go = () => { if (mp) return; const code = codes.shift(); if (code) mpConnect(code, 'quick', { fail: go }); else mpConnect('', 'quick', { open: true, circuit: quickCircuit() }); };
   go();
 }
-// The chat. A line is a player's ready-made message (its number), a typed message (private rooms only), or a note of
-// who came and went. Everything is put on the page as text, never as markup.
-function mpLine(m, line) { m.chat.push(line); if (m.chat.length > 40) m.chat.shift(); if (mp === m) drawChat(); }
+// The chat. A line is a player's ready-made message (its number), a typed message, or a note of who came and went.
+// Everything is put on the page as text, never as markup.
+// chatDown: the log follows its newest line. It stops while the reader has scrolled up to read.
+let chatDown = true, chatH = 0, chatAt = -1e9, chatNoteT = 0;
+function mpLine(m, line) { m.chat.push(line); if (m.chat.length > 80) m.chat.shift(); if (mp === m) drawChat(); }
 function mpSaid(m, d) {
   const p = m.players.find(q => q.id === d.id); if (!p || m.muted.has(d.id)) return;
   const text = Number.isInteger(d.q) ? QUICK[d.q] : typeof d.text === 'string' ? d.text.slice(0, 120) : ''; if (text) mpLine(m, { id: p.id, name: p.name, colour: teamOf(p.team).colour, text });
 }
 function drawChat() {
-  const m = mp, h = $('mpLog'); if (!m) return; h.innerHTML = '';
-  for (const l of m.chat.slice(-9)) {
+  const m = mp, h = $('mpLog'); if (!m) return; const top = h.scrollTop; if (!m.chat.length) chatDown = true; h.innerHTML = '';
+  if (!m.chat.some(l => !l.sys)) { const el = document.createElement('p'); el.className = 'sys'; el.textContent = 'Say hello. Click a name to mute that driver.'; h.append(el); }
+  for (const l of m.chat) {
     const el = document.createElement('p');
     if (l.sys) { el.className = 'sys'; el.textContent = l.sys; if (l.undo) { const u = document.createElement('u'); u.textContent = ' Undo'; u.style.cursor = 'pointer'; u.onclick = () => { m.muted.delete(l.undo); l.sys = l.sys.replace(/ is muted.*/, ' is back'); l.undo = 0; drawChat(); }; el.append(u); } }
-    else { const b = document.createElement('b'); b.textContent = l.name; b.style.color = l.colour; if (l.id !== m.id) { b.title = 'Mute ' + l.name; b.onclick = () => { m.muted.add(l.id); mpLine(m, { sys: l.name + ' is muted.', undo: l.id }); }; } else b.style.cursor = 'default'; el.append(b, document.createTextNode(l.text)); }
+    else { const b = document.createElement('b'); b.textContent = l.name; b.style.color = l.colour; if (l.id !== m.id) { b.title = 'Mute ' + l.name; b.onclick = () => { m.muted.add(l.id); mpLine(m, { sys: l.name + ' is muted.', undo: l.id }); }; } else el.className = 'me'; el.append(b, document.createTextNode(l.text)); }
     h.append(el);
   }
+  h.scrollTop = chatDown ? h.scrollHeight : top;
 }
-QUICK.forEach((text, q) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => { if (mp && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'chat', q })); }; $('mpTaps').append(b); });
-$('mpSay').onsubmit = e => { e.preventDefault(); const i = $('mpText'), text = i.value.trim(); if (!text || !mp || mp.open || mp.ws.readyState !== 1) return; mp.ws.send(JSON.stringify({ t: 'chat', text })); i.value = ''; };
+$('mpLog').onscroll = e => { const h = e.currentTarget; if (h.clientHeight) chatDown = h.scrollHeight - h.scrollTop - h.clientHeight < 24; };
+// The log has no height while the room screen is hidden (a race) and loses a line's height while the note shows: its
+// place is lost then, so it goes back to the newest line.
+new ResizeObserver(() => { const h = $('mpLog'); if (!chatH) chatDown = true; chatH = h.clientHeight; if (chatDown) h.scrollTop = h.scrollHeight; }).observe($('mpLog'));
+const chatNote = text => { clearTimeout(chatNoteT); $('mpChatNote').textContent = text; if (text) chatNoteT = setTimeout(() => { $('mpChatNote').textContent = ''; }, 2500); };
+// The room passes on one message per player every CHAT_GAP ms, counted from when they reach it, and drops a sooner
+// one without saying so. So a sooner one is not sent (150 ms to spare for an uneven line). Returns whether it went.
+function chatSend(msg) {
+  if (!mp || mp.ws.readyState !== 1) return false; const now = performance.now(); if (now - chatAt < CHAT_GAP + 150) { chatNote('One message a second.'); return false; }
+  chatAt = now; mp.ws.send(JSON.stringify(msg)); chatNote(''); return true;
+}
+QUICK.forEach((text, q) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => { chatSend({ t: 'chat', q }); }; $('mpTaps').append(b); });
+$('mpSay').onsubmit = e => {
+  e.preventDefault(); const i = $('mpText'), text = i.value.trim(); if (!text) return; if (!cleanChat(text)) return void chatNote('Links are not sent in chat.');
+  if (chatSend({ t: 'chat', text })) { i.value = ''; i.focus(); }
+};
 function drawLobby() {
   const nm = $('mpName'); if (document.activeElement !== nm) nm.value = cleanName(settings.get('name', '')); nm.placeholder = account.me ? account.me.handle : 'Player'; // not while it is being typed in
   $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); $('mpTop').classList.toggle('hidden', !mp); if (!mp) { mpRowsDrawn = ''; return void drawFind(); }
   const host = mp.host === mp.id, c = circuitOf(mp.circuit), hostName = (mp.players.find(p => p.id === mp.host) || {}).name || 'the host';
   $('mpRoom').textContent = mp.room; $('mpTitle').textContent = c ? c.name || c.id : mp.circuit;
   $('mpMeta').innerHTML = lapsText(mp.laps) + ' · ' + (mp.open ? '<i>Open to everyone</i>' : 'Invite only');
-  // the drivers: the players, then an open room's AI cars, shown the same way
-  const seat = (p, tags, ping) => { const t = teamOf(p.team); return `<div><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${p.name}${tags}</b><span>${ping}</span></p></div>`; };
-  const ai = mp.open ? mp.ai : [], taken = mp.players.length + ai.length;
-  $('mpPlayers').innerHTML = mp.players.map(p => seat(p, (p.id === mp.id ? '<em>You</em>' : '') + (p.id === mp.host ? '<em>Host</em>' : ''), `<i class="ping" data-ping="${p.id}"></i>`)).join('')
-    + ai.map(a => seat(a, '', `<i class="ping" data-air="${a.ping}"></i>`)).join('') + '<div class="open">Open seat</div>'.repeat(Math.max(0, MP_SEATS - taken)); mpNet();
+  const seat = p => { const t = teamOf(p.team); return `<div${p.id === mp.id ? ' class="me"' : ''}><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${p.name}</b>${p.id === mp.host ? '<em>Host</em>' : ''}${p.id === mp.id ? '<em>You</em>' : ''}<span><i class="ping" data-ping="${p.id}"></i></span></p></div>`; };
+  const taken = mp.players.length;
+  $('mpPlayers').innerHTML = mp.players.map(seat).join('') + '<div class="open">Open seat</div>'.repeat(Math.max(0, MP_SEATS - taken)); mpNet();
   $('mpCount').textContent = taken + ' of ' + MP_SEATS;
   $('mpCircuitV').textContent = 'Circuit · ' + (c ? c.fullName || c.name : mp.circuit) + (host ? '' : ' · the host chooses');
   $('mpLapsV').textContent = lapsText(mp.laps); $('mpTeamV').textContent = teamName(carId); $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None'; $('mpLevelV').textContent = AI_LEVELS[mp.level][0]; $('mpLevel').classList.toggle('hidden', mp.open || !mp.bots); /* how hard the AI cars drive: shown only where the host chose to have them */ $('mpOpenV').textContent = mp.open ? 'Open to everyone' : 'Invite only';
-  $('mpBots').classList.toggle('hidden', mp.open); // an open room fills its own grid
+  $('mpBots').classList.toggle('hidden', mp.open); // an open room is players only
   $('mpLaps').disabled = $('mpBots').disabled = $('mpLevel').disabled = $('mpOpen').disabled = $('mpStart').disabled = !host || !mp.lobby; $('mpStart').classList.toggle('hidden', !host); mpStrip(host);
   $('mpNote').textContent = !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.';
-  $('mpSay').classList.toggle('hidden', mp.open); $('mpChatNote').textContent = mp.open ? 'Typing is on in private rooms.' : ''; drawChat();
+  drawChat();
 }
 // The name the others see in a room: what the player typed on the Multiplayer screen, else the handle, else "Player".
 // Letters, digits, spaces and underscores, 16 at most (the room server holds every name to the same rule). It is kept in
@@ -1141,10 +1157,10 @@ async function mpStart(d) {
   const c = circuitOf(d.circuit) || S.c;
   // AI cars: numbers above 100 on the grid. The browser of the player named as "driver" (the host) runs them, on the full
   // physics, and tells the others where they are, as it does for its own car. Their teams are worked out the same way in
-  // every browser: the teams in order, leaving out the driver's own. An open room names its AI cars and gives them teams (d.ai).
+  // every browser: the teams in order, leaving out the driver's own.
   const botIds = d.grid.filter(id => id > 100).sort((a, b) => a - b), mine = m.driver === m.id && botIds.length > 0;
-  const driverTeam = (m.players.find(p => p.id === m.driver) || {}).team, spare = TEAMS.filter(t => t !== driverTeam), cast = new Map((Array.isArray(d.ai) ? d.ai : []).map(a => [a.id, a]));
-  const botTeams = botIds.map((id, k) => { const a = cast.get(id); return a && TEAMS.includes(a.team) && a.team !== driverTeam ? a.team : spare[k % spare.length]; }), botName = id => (cast.get(id) || {}).name || '';
+  const driverTeam = (m.players.find(p => p.id === m.driver) || {}).team, spare = TEAMS.filter(t => t !== driverTeam);
+  const botTeams = botIds.map((id, k) => spare[k % spare.length]);
   busy = true; loader.open(c.name || c.id, `Multiplayer race · ${d.laps} ${d.laps === 1 ? 'lap' : 'laps'}`);
   try {
     await wait(60); dropRivals(); mpClear(); if (c !== S.c) await openSession(c);
@@ -1152,12 +1168,11 @@ async function mpStart(d) {
     $('miniRivals').innerHTML = '';
     if (mine) {
       const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, botTeams), Promise.all(botTeams.map(getCar))]);
-      dressRivals(rv, views); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.name = botName(r.bot); r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
-      rv.human = cast.size > 0; // named like players: they drive like players too (rivals.js)
+      dressRivals(rv, views); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
       rv.key = 'room'; rv.laps = d.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; await applyLevel();
     }
     const others = m.players.filter(p => p.id !== m.id).map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint }));
-    if (!mine) botIds.forEach((id, k) => others.push({ id, name: botName(id), team: botTeams[k], bot: true }));
+    if (!mine) botIds.forEach((id, k) => others.push({ id, name: '', team: botTeams[k], bot: true }));
     for (const p of others) {
       // an AI car's model is the one kept for that team, unless this player is driving that team's car, which is then loaded again
       const view = p.bot && p.team !== carId ? await getCar(p.team) : await loadCar(p.team), theirs = p.bot ? null : readPaint(p.paint); if (theirs) paintCar(view.body, p.team, theirs); // another player's car is its own copy, so it can wear their paint

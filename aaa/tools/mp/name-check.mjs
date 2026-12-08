@@ -14,16 +14,16 @@ function player(name, room) {
 }
 const a = await player('Asha').ready, b = await player(null, a.room).ready, c = await player('<b>Zed</b> the 3rd!!', a.room).ready; await sleep(300);
 check('the name given when joining is the name everyone sees', a.names() === b.names() && a.names().startsWith('Asha|'), a.names());
-check('no name given: shown as Player', a.last.players[1].name === 'Player', a.names());
+check('no name given: shown as Player and their number in the room', a.last.players[1].name === 'Player ' + b.id, a.names());
 check('marks and symbols are taken out of a name', a.last.players[2].name === 'bZedb the 3rd', a.last.players[2].name);
 b.send({ t: 'name', name: 'Vikram Singh' }); await sleep(300);
 check('a name changed in the lobby reaches everyone', [a, b, c].every(p => p.last.players[1].name === 'Vikram Singh'), [a.names(), c.names()]);
 b.send({ t: 'name', name: 'A name that is far too long to fit' }); await sleep(300);
 check('a long name is cut to 16 letters', a.last.players[1].name === 'A name that is f', a.last.players[1].name);
 b.send({ t: 'name', name: '   ' }); await sleep(300);
-check('an empty name becomes Player', a.last.players[1].name === 'Player', a.last.players[1].name);
+check('an empty name becomes Player and their number', a.last.players[1].name === 'Player ' + b.id, a.last.players[1].name);
 b.send({ t: 'name', name: 42 }); b.send({ t: 'name', name: 'x'.repeat(500) }); await sleep(300);
-check('something that is not a name, or a huge one, is ignored', a.last.players[1].name === 'Player', a.last.players[1].name);
+check('something that is not a name, or a huge one, is ignored', a.last.players[1].name === 'Player ' + b.id, a.last.players[1].name);
 b.send({ t: 'name', name: 'Vikram' }); await sleep(200); c.send({ t: 'name', name: 'Vikram' }); await sleep(300);
 check('two players may share a name', a.last.players[1].name === 'Vikram' && a.last.players[2].name === 'Vikram' && a.last.players[1].id !== a.last.players[2].id, a.names());
 a.send({ t: 'start' }); await sleep(300); b.send({ t: 'name', name: 'Changed' }); await sleep(300);

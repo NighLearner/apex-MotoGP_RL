@@ -36,8 +36,8 @@ const B = await open(9632, 'b', '&room=' + code);
 await A.until(`__apx.mp.players.length === 2`, 20, 'the second player'); await sleep(2500); // the clock messages
 // BOTS=3, 5 or 10: the host adds AI cars (its browser drives them; the other browser is told where they are)
 // LEVEL=easy, hard or pro (with BOTS): the host also sets how hard they drive, from the room's Normal
-// OPEN=1: a public room instead: it fills its own grid, here with four AI cars shown as players (server/open.mjs)
-const BOTS = process.env.OPEN === '1' ? 4 : +(process.env.BOTS || 0); if (process.env.OPEN !== '1') for (let k = 0; k < [0, 3, 5, 10].indexOf(BOTS); k++) { await A.ev(`document.getElementById('mpBots').click(); 1`); await sleep(500); }
+// OPEN=1: a public room instead: players only, no AI cars (server/open.mjs)
+const BOTS = process.env.OPEN === '1' ? 0 : +(process.env.BOTS || 0); if (process.env.OPEN !== '1') for (let k = 0; k < [0, 3, 5, 10].indexOf(BOTS); k++) { await A.ev(`document.getElementById('mpBots').click(); 1`); await sleep(500); }
 if (BOTS && process.env.LEVEL && process.env.OPEN !== '1') for (let k = 0; k < ['normal', 'hard', 'pro', 'easy'].indexOf(process.env.LEVEL); k++) { await A.ev(`document.getElementById('mpLevel').click(); 1`); await sleep(500); }
 await A.ev(`document.getElementById('mpStart').click(); 1`);
 await Promise.all([A.until(`__apx.state === 'drive'`, 60, 'the lights'), B.until(`__apx.state === 'drive'`, 60, 'the lights')]);

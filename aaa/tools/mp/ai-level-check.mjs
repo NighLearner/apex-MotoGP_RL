@@ -1,6 +1,5 @@
 // How hard a room's AI cars drive, tried with scripted players: a new room's level, the host changing it, who may not,
-// what is not a level, and the level going out with the start of a race. An open room sends none (its AI cars drive
-// like people).
+// what is not a level, and the level going out with the start of a race. An open room sends none (it has no AI cars).
 //   node tools/mp/ai-level-check.mjs                against the dev server (ws://localhost:5391/mp)
 //   BASE=ws://localhost:8788/mp node ...            against the Cloudflare version run locally
 const BASE = process.env.BASE || 'ws://localhost:5391/mp', FAR = /^wss:/.test(BASE) ? 4 : 1;
@@ -32,6 +31,6 @@ a.send({ t: 'start' }); await sleep(300); b.start = null; a.send({ t: 'restart' 
 check('a restart keeps the level', b.start && b.start.level === 'pro', b.start);
 for (const p of [a, b]) { p.send({ t: 'leave' }); }
 const o = await player('Open', '', { open: '1' }).ready; await sleep(300); o.send({ t: 'setup', level: 'pro' }); await sleep(250); o.send({ t: 'start' }); await sleep(400);
-check('an open room starts its race with no level (its AI cars drive like people) and with its named AI drivers', o.start && o.start.level === undefined && Array.isArray(o.start.ai) && o.start.ai.length === 5, o.start);
+check('an open room starts its race with no level and no AI cars', o.start && o.start.level === undefined && !('ai' in o.start) && o.start.grid.length === 1 && o.start.grid[0] === o.id, o.start);
 o.send({ t: 'leave' }); await sleep(200);
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); process.exit(bad ? 1 : 0);
