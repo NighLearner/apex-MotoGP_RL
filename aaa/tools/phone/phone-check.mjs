@@ -49,12 +49,14 @@ check('the title says Tap to start', /Tap to start/.test(await ev(`document.getE
 await look('01-title');
 if (FIRST) {
   await tap('#titleGo'); await sleep(900);
-  check('a first visit goes from the title to the lessons, on the grid', ['grid', 'drive'].includes(await ev(`__apx.state`)) && await ev(`!document.getElementById('coach').classList.contains('hidden')`), await ev(`__apx.state`));
-  await until(`__apx.state === 'drive'`, 30, 'the lights to go out'); await sleep(600);
-  const says = await ev(`document.getElementById('coachP').textContent`); check('the first lesson speaks of the Go button, not of keys', /Go/.test(says || '') && !/W|↑/.test(says || ''), says);
-  await shot('20-lesson'); const g = await spot('#tGas'); await touch('touchStart', [{ ...g, id: 1 }]); await sleep(5000); await touch('touchEnd', []);
-  check('holding Go completes the first lesson', /Steer/.test(await ev(`document.getElementById('coachT').textContent`) || ''), await ev(`document.getElementById('coachT').textContent`)); await shot('21-lesson-two');
-  await tap('#coachSkip'); await sleep(900); check('a tap on the skip line ends the lessons', await ev(`document.getElementById('coach').classList.contains('hidden')`) === true, await ev(`__apx.state`)); await look('22-after-lessons');
+  check('a first visit goes from the title to the first-race card, with no lesson card', await ev(`__apx.state`) === 'ready' && await ev(`document.getElementById('coach').classList.contains('hidden')`) === true, await ev(`__apx.state`));
+  check('the card says where the buttons are', /left thumb/.test(await ev(`document.getElementById('readyLine').textContent`) || ''), 0);
+  await look('20-first-race-card');
+  await tap('#readyList [data-ready=first]'); await sleep(900);
+  for (let i = 0; i < 40 && !['grid', 'drive'].includes(await ev(`__apx.state`)); i++) { await touch('touchStart', [{ x: 400, y: 150 }]); await sleep(50); await touch('touchEnd', []); await sleep(500); }
+  await until(`__apx.state === 'drive'`, 40, 'the lights to go out'); await sleep(500);
+  check('the first race starts with no lesson card on the screen', await ev(`document.getElementById('coach').classList.contains('hidden')`) === true, 0);
+  const g = await spot('#tGas'); await touch('touchStart', [{ ...g, id: 1 }]); await sleep(2500); const v = await ev(`__apx.car.vx * 3.6`); await touch('touchEnd', []); check('Go drives the car in it', v > 30, v); await shot('21-first-race');
   check('no errors on the page', errs.length === 0, errs.slice(0, 4)); console.log(bad ? `${bad} FAILED` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);
 }
 await tap('#titleGo'); await sleep(500);

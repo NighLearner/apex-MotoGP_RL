@@ -669,3 +669,5 @@ html.phone #mpTiles button{min-height:52px}html.phone #mpTaps button{padding:13p
 html.phone #mpTaps button{padding:15px 13px}
 html.phone #mpInvite,html.phone #mpLeave{padding:16px 14px}html.phone #mpTaps button{padding:17px 13px}
 html.phone #mpInvite,html.phone #mpLeave{padding:17px 14px 18px}
+html.phone #menuList [data-go=lessons]{display:none} /* the lessons are a keyboard's and a controller's */
+html.phone #touch,html.phone #touch *,html.phone #hud,html.phone #hud *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

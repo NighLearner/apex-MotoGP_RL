@@ -32,11 +32,22 @@ import { makeTouch } from './touch.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
-// A phone plays by touch (touch.js), held sideways. For now only with ?phone in the address: without it a phone still
-// gets the screen that says the game is made for a laptop. The page is laid out 1040 wide whatever the phone's own
-// width, and the browser scales it to fit: every screen is then fitted to one size (about 1040 by 440 to 480).
-const PHONE = Q.has('phone');
+// A phone or a tablet plays by touch (touch.js), held sideways. ?phone gives a computer the same, for trying it;
+// ?nophone gives a phone the old screen that says the game is made for a laptop. The page is laid out 1040 wide
+// whatever the phone's own width, and the browser scales it to fit: every screen is then fitted to one size (about
+// 1040 by 440 to 480 on a phone).
+const PHONE = !Q.has('nophone') && (Q.has('phone') || device !== 'desktop');
 if (PHONE) { const f = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function () { f.call(this, { preventScroll: true }); }; } // a screen that scrolls is not moved by the button the game marks
+if (PHONE) {
+  // An iPhone zooms the page on a pinch or a quick double tap whatever the page's settings say, and two thumbs on the
+  // buttons are a pinch to it. So: its own pinch events are refused, a second finger never moves the page, and while
+  // driving (where nothing needs a click) no touch is left for the browser to act on. Menus keep their taps and scrolling.
+  const racing = () => state === 'drive' || state === 'grid' || state === 'intro' || state === 'lineup' || state === 'podium';
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 || racing()) e.preventDefault(); }, { passive: false });
+  for (const t of ['touchstart', 'touchend']) document.addEventListener(t, e => { if (racing() && !e.target.closest('input')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('dblclick', e => e.preventDefault());
+}
 if (PHONE) { document.documentElement.classList.add('phone'); document.querySelector('meta[name=viewport]').content = 'width=1040, user-scalable=no, viewport-fit=cover'; }
 // The player's own paint for each car they have painted: one short string per team (server/open.mjs), kept in this
 // browser and with the handle. A car with no entry is never touched. wear() puts a car in the player's paint for it,
@@ -1625,6 +1636,12 @@ function endLessons() {
   $('readyLine').textContent = opts.drive === 'pro' ? 'You are driving at the Pro level: braking and steering are all yours.' : `You are driving at the ${DRIVE[opts.drive][0]} level, with help on. When you want more of the control yourself, change the Driving level in Settings.`;
   show('ready'); $('readyList').firstElementChild.focus();
 }
+// A phone has no lessons (the card lay over the race): its first visit opens the first-race card, with one line on the buttons.
+function phoneFirst() {
+  settings.set('tutored', true); toGrid();
+  $('readyLine').textContent = 'Steer with the two arrows under your left thumb. Brake and Go are under your right. At the Beginner level the car also brakes for the corners.';
+  show('ready');
+}
 $('readyList').onclick = async e => {
   const b = e.target.closest('button'); if (!b || busy) return; const a = b.dataset.ready;
   if (a === 'first') { // five cars, easy, two laps: kept as this player's settings, bar the two laps
@@ -1748,7 +1765,7 @@ if (PHONE) {
   // a tap anywhere stands for Enter where a key press skips: the fly-over, the starting grid cards, the podium, the finish shot
   addEventListener('pointerdown', e => { if (e.target.closest('#touch, button, input, a, #coachSkip')) return; if (state === 'intro' || state === 'lineup' || state === 'podium' || (after && state === 'drive')) key('Enter', FAKE); });
 }
-$('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (Q.has('duel') && !mp) { openSingle(); openSetup(); } else if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) startLessons(); else show('menu'); }; // ?duel: straight to the race settings, set to one on one against the quickest Pro car, also on a first visit (the lessons and their easy first race would change those settings) // a first visit goes straight to the lessons
+$('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (Q.has('duel') && !mp) { openSingle(); openSetup(); } else if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) { if (PHONE) phoneFirst(); else startLessons(); } else show('menu'); }; // ?duel: straight to the race settings, set to one on one against the quickest Pro car, also on a first visit (the lessons and their easy first race would change those settings) // a first visit goes straight to the lessons
 
 // ── loop ──
 const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0, perfN = 0, perfSum = 0;
