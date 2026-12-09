@@ -1167,7 +1167,7 @@ function drawLobby() {
   $('mpRulesV').textContent = (mpRule() || { name: (mp.drive ? DRIVE[mp.drive][0] : 'Driver\'s choice') + (mp.reset ? '' : ', no reset') }).name; $('mpRules').disabled = !host || !mp.lobby;
   $('mpLaps').disabled = $('mpBots').disabled = $('mpLevel').disabled = $('mpOpen').disabled = $('mpStart').disabled = !host || !mp.lobby; $('mpStart').classList.toggle('hidden', !host); mpStrip(host);
   const help = mpHelp && MP_HELP[mpHelp]; $('mpNote').classList.toggle('help', !!help);
-  $('mpNote').textContent = help ? help() : !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : 'Everyone is here? Start the race.';
+  $('mpNote').textContent = help ? help() : !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : '';
   drawChat();
 }
 // The name the others see in a room: what the player typed on the Multiplayer screen, else the handle, else "Player".

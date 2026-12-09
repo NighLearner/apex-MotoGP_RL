@@ -186,7 +186,8 @@ export class Room extends DurableObject {
     else if (!me.awayUntil || me.awayUntil > Date.now() + GRACE) me.awayUntil = Date.now() + GRACE;
     if (this.R) { this.goIfReady(); this.save(); this.arm(); } // a warm-up does not wait for a dropped connection
   }
-  webSocketClose(ws) { this.lost(ws); }
+  // the other side has closed: answer it, so that its close is finished at once (a browser waits for the answer before it tries again)
+  webSocketClose(ws) { try { ws.close(1000, 'closed'); } catch { /* answered already */ } this.lost(ws); }
   webSocketError(ws) { this.lost(ws); }
 
   async alarm() {
