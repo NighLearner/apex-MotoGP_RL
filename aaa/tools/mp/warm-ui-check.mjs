@@ -56,9 +56,11 @@ const rows = P => P.ev(`[...document.querySelectorAll('#mpWarmList li')].map(li 
 // ── 1. one real copy as host, one scripted player; Race start = When everyone is in ──
 const A = await open(9641, 'a');
 await click(A, 'mpCreate'); await A.until(`__apx.mp && __apx.mp.room`, 20, 'a room'); const code = await A.ev(`__apx.mp.room`);
-check('a new room: each driver\'s own level, Back on the road allowed, contact on, the race starts when everyone is in',
-  await txt(A, 'mpDriveV') === 'Each driver\'s own' && await txt(A, 'mpResetV') === 'Allowed' && await txt(A, 'mpContactV') === 'On' && await txt(A, 'mpWaitV') === 'When everyone is in',
-  [await txt(A, 'mpDriveV'), await txt(A, 'mpResetV'), await txt(A, 'mpContactV'), await txt(A, 'mpWaitV')]);
+check('a new room: the rules are the driver\'s choice, and the race starts by itself when everyone is in',
+  await txt(A, 'mpRulesV') === 'Driver\'s choice' && await A.ev(`__apx.mp.wait === 'auto' && __apx.mp.contact === true && __apx.mp.reset === true && !__apx.mp.drive`), await txt(A, 'mpRulesV'));
+// the room's "still there?" (server/open.mjs), as if it had just arrived
+await A.ev(`window.__sent = []; const s = __apx.mp.ws.send.bind(__apx.mp.ws); __apx.mp.ws.send = x => { __sent.push(x); s(x); }; __apx.press('KeyC'); __apx.mp.ws.onmessage({ data: JSON.stringify({ t: 'idle', secs: 60 }) }); 1`);
+check('asked "still there?" just after a key press: the game answers for the player', await A.ev(`__sent.filter(x => /"here"/.test(x)).length`) === 1, await A.ev(`__sent`));
 const bob = await player('Bob', code); await A.until(`__apx.mp.players.length === 2`, 20, 'the scripted player'); await sleep(1500);
 await click(A, 'mpStart');
 await A.until(`__apx.warm && __apx.state === 'drive'`, 90, 'the warm-up');
@@ -98,14 +100,13 @@ bob.send({ t: 'leave' }); bob.ws.close();
 await A.ev(`__apx.toRoom(); 1`); await A.until(`__apx.state === 'multi' && __apx.mp.lobby`, 10, 'the room');
 const B = await open(9642, 'b', '&room=' + code);
 await A.until(`__apx.mp.players.length === 2`, 30, 'the second copy'); await sleep(2500);
-await click(A, 'mpWait'); await sleep(300);
-for (let k = 0; k < 3; k++) { await click(A, 'mpDrive'); await sleep(300); }
-await click(A, 'mpReset'); await sleep(300); await click(A, 'mpContact'); await sleep(1200);
-const tiles = async P => [await txt(P, 'mpWaitV'), await txt(P, 'mpDriveV'), await txt(P, 'mpResetV'), await txt(P, 'mpContactV')];
-const want = ['When the host says', 'Pro for all', 'Not allowed', 'Off'];
-check('the host sets the rules', JSON.stringify(await tiles(A)) === JSON.stringify(want), await tiles(A));
-check('the guest reads the same rules', JSON.stringify(await tiles(B)) === JSON.stringify(want), await tiles(B));
-check('and cannot change them', await B.ev(`['mpWait', 'mpDrive', 'mpReset', 'mpContact', 'mpLaps'].every(i => document.getElementById(i).disabled)`));
+// the Rules tile, stepped back once from the driver's choice: Pro, no reset. The two settings with no tile (the host
+// decides the start, no contact) are sent as the host's browser would send them.
+await A.ev(`document.querySelector('#mpRules [data-d="-1"]').click(); 1`); await sleep(400);
+await A.ev(`__apx.mp.ws.send(JSON.stringify({ t: 'setup', wait: 'host', contact: false })); 1`); await sleep(1200);
+check('the host sets the rules', await txt(A, 'mpRulesV') === 'Pro, no reset', await txt(A, 'mpRulesV'));
+check('the guest reads the same rules', await txt(B, 'mpRulesV') === 'Pro, no reset', await txt(B, 'mpRulesV'));
+check('and cannot change them', await B.ev(`['mpRules', 'mpLaps', 'mpOpen'].every(i => document.getElementById(i).disabled)`));
 await A.shot('2-room-host'); await B.shot('2-room-guest');
 check('the guest\'s own level is still Beginner', await B.ev(`__apx.driveNow`) === 'beginner', await B.ev(`__apx.driveNow`));
 await click(A, 'mpStart');

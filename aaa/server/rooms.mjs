@@ -33,7 +33,7 @@
 // room = { room, host, state: 'lobby' | 'race', circuit, laps, bots (how many AI cars: always 0 in an open room), level (how hard they drive: open.mjs), open, drive, reset, contact, wait (the host's rules for the race: open.mjs), players: [{ id, name, team, paint }] }
 import { WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, cleanChat, listRow, listOrder, cleanPaint } from './open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, listOrder, cleanPaint } from './open.mjs';
 
 const MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
@@ -41,7 +41,7 @@ const named = (s, id) => { const n = clean(s); return n === 'Player' ? 'Player '
 
 // opts.warmMs: a warm-up shorter than WARM_MS, for tools/mp/warm-check.mjs
 export function makeRooms(opts = {}) {
-  const warmMs = opts.warmMs ?? WARM_MS;
+  const warmMs = opts.warmMs ?? WARM_MS, idleScale = opts.idleScale ?? 1; // idleScale: only for the checks, which cannot wait minutes
   const rooms = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const hostOf = R => R.players.get(R.host) || {};
@@ -73,14 +73,27 @@ export function makeRooms(opts = {}) {
       if (R.state !== 'race' || R.over || R.warm) return;
       const open = [...R.players.values()].filter(p => !p.done && !p.out);
       if (open.length && !(R.endAt && Date.now() >= R.endAt)) return;
-      R.over = true; clearTimeout(R.timer); all(R, { t: 'over', dnf: open.map(p => p.id) });
+      R.over = true; clearTimeout(R.timer); all(R, { t: 'over', dnf: open.map(p => p.id) }); queueMicrotask(rest);
     };
     R.players.set(id, me); if (!R.host) R.host = id;
     send(ws, { t: 'hello', id, now: Date.now(), key: me.key, back: !!old, start: old && R.state === 'race' ? R.last : undefined, ...info(R) }); all(R, { t: 'room', ...info(R) }, id);
     if (old && R.warm) { send(ws, { t: 'ready', ids: readyIds(R) }); goIfReady(R); }
 
+    // The idle clock (server/open.mjs): started again by anything a player does, and by the room changing state.
+    const rest = () => {
+      clearTimeout(R.idle); clearTimeout(R.idleEnd); R.idle = R.idleEnd = null; if (rooms.get(code) !== R) return;
+      R.idle = setTimeout(() => {
+        all(R, { t: 'idle', secs: Math.round(IDLE_WARN * idleScale / 1000) });
+        R.idleEnd = setTimeout(() => {
+          for (const p of [...R.players.values()]) { p.left = true; clearTimeout(p.away); send(p.ws, { t: 'bye', why: IDLE_BYE }); try { p.ws.close(); } catch { /* closed already */ } }
+          R.players.clear(); clearTimeout(R.timer); clearTimeout(R.warmer); rooms.delete(code);
+        }, IDLE_WARN * idleScale);
+      }, idleFor(R) * idleScale);
+    };
+    rest();
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
+      if (!QUIET.has(m.t)) queueMicrotask(rest);
       const host = R.host === id;
       if (m.t === 'ping') { // answered with the server's clock and everyone's ping (each player reports their own)
         if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) me.ping = Math.max(-1, Math.min(9999, Math.round(m.ms)));
@@ -128,7 +141,7 @@ export function makeRooms(opts = {}) {
     });
     const gone = () => { // out of the room for good
       if (R.players.get(id) !== me) return; clearTimeout(me.away); R.players.delete(id);
-      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); return void rooms.delete(code); }
+      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); clearTimeout(R.idle); clearTimeout(R.idleEnd); return void rooms.delete(code); }
       if (R.host === id) R.host = R.players.keys().next().value;
       all(R, { t: 'room', ...info(R) }); goIfReady(R); settle(); // the one who left may have been the last not ready, or the last still racing
     };

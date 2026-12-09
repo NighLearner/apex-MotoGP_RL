@@ -159,22 +159,17 @@
     </div>
   </div>
   <div id="mpIn" class="hidden">
-    <div id="mpTop" class="hidden"><h3 id="mpTitle"></h3><div class="meta"><b id="mpMeta"></b><span><i>Room</i><b id="mpRoom"></b><button id="mpInvite" class="ghost">Copy invite link</button><button id="mpLeave" class="ghost">Leave room</button><span id="mpInviteMsg" role="status"></span></span></div></div>
+    <div id="mpTop" class="hidden"><h3 id="mpTitle"></h3><div class="meta"><b id="mpMeta"></b><span><i>Room</i><b id="mpRoom" title="Copy the invite link"></b><button id="mpInvite" class="ghost">Copy invite link</button><button id="mpLeave" class="ghost">Leave room</button><span id="mpInviteMsg" role="status"></span></span></div></div>
     <div id="mpCols">
       <div class="mpP" id="mpDrivers"><h4>Drivers <em id="mpCount"></em></h4><div id="mpPlayers"></div></div>
       <div class="mpP" id="mpSide">
         <div id="mpTiles">
           <div class="grp" id="mpRaceGrp"><h4>Race</h4>
             <button id="mpLaps"><b>Race length</b><em id="mpLapsV"></em><span class="step"><i data-step="-1" aria-label="One less">−</i><i data-step="1" aria-label="One more">+</i></span></button>
-            <button id="mpWait"><b>Race start</b><em id="mpWaitV"></em></button>
-            <button id="mpOpen"><b>Room</b><em id="mpOpenV"></em></button>
-            <button id="mpBots"><b>AI cars</b><em id="mpBotsV"></em></button>
-            <button id="mpLevel"><b>AI level</b><em id="mpLevelV"></em></button>
-          </div>
-          <div class="grp" id="mpRulesGrp"><h4>Rules</h4>
-            <button id="mpDrive"><b>Driving level</b><em id="mpDriveV"></em></button>
-            <button id="mpReset"><b>Back on the road</b><em id="mpResetV"></em></button>
-            <button id="mpContact"><b>Contact</b><em id="mpContactV"></em></button>
+            <button id="mpRules"><b>Rules</b><em id="mpRulesV"></em><span class="step"><i data-d="-1" aria-label="Previous">‹</i><i data-d="1" aria-label="Next">›</i></span></button>
+            <button id="mpOpen"><b>Room</b><em id="mpOpenV"></em><span class="step"><i data-d="-1" aria-label="Previous">‹</i><i data-d="1" aria-label="Next">›</i></span></button>
+            <button id="mpBots"><b>AI cars</b><em id="mpBotsV"></em><span class="step"><i data-d="-1" aria-label="Previous">‹</i><i data-d="1" aria-label="Next">›</i></span></button>
+            <button id="mpLevel"><b>AI level</b><em id="mpLevelV"></em><span class="step"><i data-d="-1" aria-label="Previous">‹</i><i data-d="1" aria-label="Next">›</i></span></button>
           </div>
           <div class="grp" id="mpYou"><button id="mpTeam"><b>Your team</b><em id="mpTeamV"></em></button></div>
         </div>
@@ -307,7 +302,7 @@
   <div id="finishCard"><i></i><b>Finish</b><span><em id="finishPlace"></em> · <em id="finishTime"></em></span></div>
   <div id="watchBar"><span>Watching</span><b id="watchName"></b><em>← → another car · Enter result</em></div>
   <div id="raceClock" class="hidden"></div>
-  <div id="mpWarm" class="hidden"><b id="mpWarmT"></b><ol id="mpWarmList"></ol><button id="mpWarmGo" class="hidden">Start now</button></div>
+  <div id="mpWarm" class="hidden"><b id="mpWarmT"></b><p id="mpWarmHint">Free driving. Nothing counts yet. You start the race from the grid.</p><ol id="mpWarmList"></ol><button id="mpWarmGo" class="hidden">Start now</button></div>
 </div>
 
 <section id="s-pause" class="screen panel center">

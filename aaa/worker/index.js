@@ -10,7 +10,7 @@ import { addRecord } from '../server/record.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
 import { Stats, intake, admin, statsOf, FULL, full } from './stats.js';
 import { BUILD } from './build.js';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_FOR, cleanChat, listRow, listOrder, cleanPaint, cleanPaints } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_FOR, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, listOrder, cleanPaint, cleanPaints } from '../server/open.mjs';
 export { Stats };
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
@@ -226,15 +226,28 @@ export class Room extends DurableObject {
       if (R.state !== 'race' || R.over || R.warm) return;
       const open = [...R.players.values()].filter(p => !p.done && !p.out);
       if (open.length && !(R.endAt && Date.now() >= R.endAt)) return;
-      R.over = true; clearTimeout(R.timer); all({ t: 'over', dnf: open.map(p => p.id) }); note('over');
+      R.over = true; clearTimeout(R.timer); all({ t: 'over', dnf: open.map(p => p.id) }); note('over'); queueMicrotask(rest);
     };
     R.players.set(id, me); if (!R.host) R.host = id;
     send(ws, { t: 'hello', id, now: Date.now(), key: me.key, back: !!old, start: old && R.state === 'race' ? R.last : undefined, ...info() }); all({ t: 'room', ...info() }, id); if (!old) note(fresh ? 'open' : 'join'); pub();
     if (old && R.warm) { send(ws, { t: 'ready', ids: readyIds() }); goIfReady(); }
 
+    // The idle clock (server/open.mjs): started again by anything a player does, and by the room changing state.
+    const rest = () => {
+      clearTimeout(R.idle); clearTimeout(R.idleEnd); R.idle = R.idleEnd = null; if (this.R !== R) return;
+      R.idle = setTimeout(() => {
+        all({ t: 'idle', secs: Math.round(IDLE_WARN / 1000) });
+        R.idleEnd = setTimeout(() => {
+          for (const p of [...R.players.values()]) { p.left = true; clearTimeout(p.away); send(p.ws, { t: 'bye', why: IDLE_BYE }); try { p.ws.close(1000, 'idle'); } catch { /* closed already */ } }
+          R.players.clear(); clearTimeout(R.timer); clearTimeout(R.warmer); if (this.R === R) this.R = null; note('close'); pub();
+        }, IDLE_WARN);
+      }, idleFor(R));
+    };
+    rest();
     ws.addEventListener('message', e => {
       if (typeof e.data !== 'string' || e.data.length > 8192) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (!QUIET.has(m.t)) queueMicrotask(rest);
       const host = R.host === id;
       if (m.t === 'pose') {
         if (R.state !== 'race' || !Array.isArray(m.p) || m.p.length > 16 || !m.p.every(Number.isFinite)) return;
@@ -282,7 +295,7 @@ export class Room extends DurableObject {
     const leave = () => { // out of the room for good
       if (R.players.get(id) !== me) return; clearTimeout(me.away); try { me.ws.close(1000, 'left'); } catch { /* closed already */ }
       R.players.delete(id);
-      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); if (this.R === R) this.R = null; note('close'); pub(); return; } // the room is over: its code is free again
+      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); clearTimeout(R.idle); clearTimeout(R.idleEnd); if (this.R === R) this.R = null; note('close'); pub(); return; } // the room is over: its code is free again
       if (R.host === id) R.host = R.players.keys().next().value;
       all({ t: 'room', ...info() }); note('leave'); pub(); goIfReady(); settle(); // the one who left may have been the last not ready, or the last still racing
     };

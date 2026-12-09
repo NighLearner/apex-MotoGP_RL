@@ -488,8 +488,6 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #mpWarmGo{pointer-events:auto;display:block;width:100%;margin-top:8px;padding:6px 10px;box-sizing:border-box;background:var(--red);border:2px solid transparent;border-radius:7px;text-align:center;font-size:13px;font-weight:800;font-stretch:108%;text-transform:uppercase}
 #mpWarmGo:focus,#mpWarmGo:hover{border-color:var(--ink);background:#ff2a44}
 /* the notes that share the top centre go under the panel while it is up, and the panel is away while the start lights are */
-#hud:has(#mpWarm:not(.hidden)) :is(#backTag,#autoTag,#radio,#raceClock){top:218px}
-#hud:has(#mpWarm:not(.hidden)) #lapToast{top:max(15vh,262px)}
 #lights:not(.hidden)~#hud #mpWarm{display:none}
 #resultsClock{margin:-8px 0 12px;font-size:16px;font-weight:800;color:var(--yellow)}#resultsClock:empty{display:none}
 
@@ -653,6 +651,10 @@ html:not(.phone) #mpTitle{font-size:clamp(28px,3vw,38px)}
 html:not(.phone) #mpTop{margin-bottom:1.2vh}
 html:not(.phone) #mpCols>.mpP{padding:9px 13px 9px}
 html:not(.phone) #mpCircuitV{display:none}
+html:not(.phone) #mpTiles button{min-height:40px}html:not(.phone) #mpTiles button[disabled]{min-height:0}
+html:not(.phone) #mpCols .mpP>h4,html:not(.phone) #mpSide .grp>h4{margin-bottom:5px;padding-bottom:4px}
+html:not(.phone) #mpRulesGrp{margin-top:7px}html:not(.phone) #mpTeam,html:not(.phone) #mpGo{margin-top:7px}
+html:not(.phone) #mpNote{margin-top:4px;font-size:12.5px}html:not(.phone) #mpTaps button{padding:4px 8px}html:not(.phone) #mpTaps{margin-top:6px}html:not(.phone) #mpSay{margin-top:6px}
 }
 @media (max-height:625px){
 html:not(.phone) #mpPlayers{gap:2px}html:not(.phone) #mpPlayers>div{height:22px}
@@ -660,6 +662,43 @@ html:not(.phone) #mpTop{margin-top:-2.6vh}
 }
 @media (max-width:1180px){#mpFind{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}#mpQuick h3{margin-right:0}#mpQuickMap{opacity:.25}.mpR{grid-template-columns:52px minmax(0,1fr) 118px 78px;gap:10px}}
 #mpCircuitV{position:absolute;left:5vw;bottom:calc(10.5vh + 116px);margin:0;font-size:14px;font-weight:700}
+
+/* The room, second pass (tools/reference/multiplayer-ui): panels with a lit top edge and small spaced headings; host
+   tiles that look pressable, with arrows to step back and forward; a guest's tiles as a plain read-out; the team tile
+   in the team's colour; the room code as a chip that copies; quieter circuit cards; the warm-up panel in the corner. */
+#mpCols>.mpP{background:rgba(10,11,16,.9);border-radius:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.28)}
+#mpCols .mpP>h4,#mpSide .grp>h4{margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.09);font-size:11.5px;letter-spacing:.14em;color:rgba(244,243,239,.66)}
+#mpCols .mpP>h4 em,#mpSide .grp>h4::after{letter-spacing:0;font-size:12px}
+#mpTiles button{border-color:rgba(255,255,255,.13);border-radius:5px;background:rgba(255,255,255,.055)}
+#mpTiles button em{font-variant-numeric:tabular-nums}
+#mpTiles .step i{width:21px;height:21px;border:0;border-radius:4px;background:rgba(255,255,255,.1);font-size:16px;line-height:1;padding-bottom:2px}
+#mpTiles .step i:hover{background:var(--red)}
+#mpTiles button[disabled]{background:none;border-color:transparent;padding-left:2px;min-height:0;padding-top:1px;padding-bottom:3px}
+#mpTiles button[disabled] b{font-size:10.5px;color:rgba(244,243,239,.5)}
+#mpSide:has(#mpStart.hidden) #mpRaceGrp,#mpSide:has(#mpStart.hidden) #mpRulesGrp{gap:9px 5px}
+#mpTeam{border-color:rgba(255,255,255,.22);border-left:4px solid var(--team,var(--red));background:rgba(255,255,255,.07)}
+#mpTeam b,#mpTeam em{grid-column:1}
+#mpTeam::after{content:"Change";grid-column:2;grid-row:1/3;align-self:center;padding:3px 7px;border-radius:4px;background:rgba(255,255,255,.1);font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:rgba(244,243,239,.75)}
+#mpTeam:hover::after,#mpTeam:focus::after{background:var(--red);color:#fff}
+#mpTeam{position:relative}#mpTeam::after{position:absolute;right:10px;top:50%;transform:translateY(-50%)}
+#mpNote.help{color:var(--ink)}
+#mpMeta{font-variant-numeric:tabular-nums}
+#mpRoom{padding:5px 4px 5px 11px;border-radius:5px;background:rgba(255,255,255,.1);cursor:pointer;transition:background .1s}#mpRoom:hover{background:rgba(255,255,255,.2)}
+#mpInvite.ok{border-color:var(--green);color:var(--green)}
+#mpLeave{margin-left:10px;border-color:transparent;background:none;text-decoration:underline;text-underline-offset:3px;font-weight:700}
+#mpWho{background:rgba(10,11,16,.88);border-radius:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+#mpTaps{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#mpTaps button{padding:6px 8px;border-radius:5px;background:rgba(255,255,255,.09);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpSay input,#mpSay .primary{border-radius:5px}
+#mpPlayers>div{border-radius:4px}
+#s-multi .cstrip button{background:rgba(10,11,16,.82);border-color:rgba(255,255,255,.1);border-radius:6px}
+#s-multi .cstrip button:not(.sel) path{stroke:rgba(244,243,239,.34)}
+#s-multi .cstrip button:not(.sel) b{color:rgba(244,243,239,.78)}
+#s-multi .cstrip button.sel{border-color:var(--red);background:linear-gradient(rgba(229,19,43,.2),rgba(229,19,43,.06))}
+#s-multi .cstrip button:hover:not([disabled]):not(.sel){border-color:rgba(255,255,255,.6)}
+#mpWarm{left:38px;top:38px;transform:none;width:272px;min-width:0;max-width:none;padding:10px 13px 11px;background:rgba(10,11,16,.9);border-bottom:0;border-left:3px solid var(--red);border-radius:0 6px 6px 0}
+#mpWarmHint{margin:3px 0 0;font-size:11.5px;line-height:1.35;color:rgba(244,243,239,.66)}
+#mpWarmList li{color:rgba(244,243,239,.72)}
 
 /* ── a phone, held sideways (html.phone: main.js lays the page out 1040 wide and the browser scales it to fit) ── */
 html.phone,html.phone body{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
@@ -728,7 +767,7 @@ html.phone #mpRaceGrp{grid-row:3;margin-top:8px}html.phone #mpRulesGrp{grid-row:
 html.phone #mpTiles button{min-height:54px}html.phone #mpGo .primary{padding-top:13px;padding-bottom:13px}
 html.phone #mpRaceGrp button{flex-basis:40%}html.phone #mpLaps b{grid-column:1}html.phone #mpTiles .step{grid-row:1/3;align-self:center;margin:0;gap:8px}html.phone #mpTiles .step i{width:50px;height:50px;font-size:24px}
 /* the warm-up panel on a phone: between the position tower and the three small buttons, its button finger-sized */
-html.phone #mpWarm{left:264px;top:16px;transform:none;width:302px;max-width:302px}html.phone #mpWarmGo{padding:17px 10px}html.phone #hud:has(#mpWarm:not(.hidden)) #camName{top:218px}
+html.phone #mpWarm{left:38px;top:16px;width:300px}html.phone #mpTiles .step i{background:rgba(255,255,255,.12)}html.phone #mpTiles button[disabled]{padding:6px 8px}html.phone #mpWarmGo{padding:17px 10px}
 html.phone #menuList [data-go=lessons]{display:none} /* the lessons are a keyboard's and a controller's */
 html.phone #touch,html.phone #touch *,html.phone #hud,html.phone #hud *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
