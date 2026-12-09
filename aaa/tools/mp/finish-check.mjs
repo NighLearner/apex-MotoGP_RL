@@ -4,18 +4,23 @@
 //   BASE=ws://localhost:8788/mp node ...                 against the Cloudflare version run locally
 //   BASE=wss://f1.honkpop.com/mp node ...                against the live game (it makes one real room)
 // Takes about 50 s: one test waits for the real 45 s clock.
+// A race begins with a warm-up (warm-check.mjs): each scripted player says it is ready as soon as it is told of the start,
+// so the room says go at once, and only then do finishes and retirements count.
 const BASE = process.env.BASE || 'ws://localhost:5391/mp';
 const FAR = /^wss:/.test(BASE) ? 4 : 1; // over the internet a message takes about 0.2 s there and back: wait four times as long
 const sleep = ms => new Promise(r => setTimeout(r, ms * (ms < 1000 ? FAR : 1)));
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
 function player(name, room) {
   const ws = new WebSocket(`${BASE}?name=${name}&team=ferrari${room ? '&room=' + room : ''}`), p = { ws, got: [], id: 0, room: '', name };
-  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); p.got.push(m); if (m.t === 'hello') { p.id = m.id; p.room = m.room; res(p); } }; });
+  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); p.got.push(m); if (m.t === 'start' && m.warm) ws.send(JSON.stringify({ t: 'ready' })); if (m.t === 'hello') { p.id = m.id; p.room = m.room; res(p); } }; });
   p.send = m => ws.send(JSON.stringify(m)); p.seen = t => p.got.filter(m => m.t === t); p.clear = () => { p.got.length = 0; };
   return p;
 }
 const a = await player('Ann').ready, b = await player('Bob', a.room).ready, c = await player('Cy', a.room).ready, all = [a, b, c];
-const start = async () => { for (const p of all) p.clear(); a.send({ t: 'start' }); await sleep(300); };
+const start = async () => {
+  for (const p of all) p.clear(); a.send({ t: 'start' }); for (let i = 0; i < 100 && !all.every(p => p.seen('go').length); i++) await sleep(50);
+  check('the race is on: everyone was ready, so the warm-up ended', all.every(p => p.seen('start').length === 1 && p.seen('go').length === 1), all.map(p => p.got.map(m => m.t)));
+};
 check('three players are in one room', a.room.length === 4 && b.room === a.room && c.room === a.room && a.id !== b.id, [a.room, b.room, c.room]);
 
 // race 1: one finishes, one retires, the last finishes

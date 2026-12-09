@@ -51,7 +51,7 @@ try {
   await A.ev(`document.querySelector('#paintRows button[data-zone="0"][data-c="ffd400"]').click(); 1`); await A.ev(`__apx.press('Escape'); 1`); await A.until(`__apx.state === 'multi'`, 20, 'the lobby again'); await sleep(900);
   check('a paint changed in Team Select from the lobby reaches the other player', await seen(B, ida) === PA2, await seen(B, ida));
   await A.ev(`document.getElementById('mpStart').click(); 1`);
-  await Promise.all([A.until(`__apx.state === 'grid' || __apx.state === 'drive'`, 90, 'the grid'), B.until(`__apx.state === 'grid' || __apx.state === 'drive'`, 90, 'the grid')]); await sleep(1500);
+  await Promise.all([A.until(`(__apx.state === 'grid' || __apx.state === 'drive') && !__apx.warm`, 90, 'the grid'), B.until(`(__apx.state === 'grid' || __apx.state === 'drive') && !__apx.warm`, 90, 'the grid')]); await sleep(1500);
   const ra = await A.ev('__apx.roomPainted'), rb = await B.ev('__apx.roomPainted');
   check('on the grid, A draws B\'s car in B\'s paint', ra.endsWith(':' + PB), ra);
   check('and B draws A\'s car in A\'s paint', rb.endsWith(':' + PA2), rb);

@@ -472,6 +472,25 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #hud.after:not(.moment) #watchBar.on{display:block}
 #watchBar span{margin-right:9px;font-size:14px;color:var(--dim)}#watchBar b{font-size:21px;font-weight:800}#watchBar em{display:block;margin-top:2px;font-style:normal;font-size:13px;color:var(--dim)}
 #raceClock{position:absolute;left:50%;top:30px;transform:translateX(-50%);padding:7px 14px;background:var(--yellow);color:#111;font-size:16px;font-weight:800;text-shadow:none}
+/* a room's warm-up, top centre of the race screen: when the race starts and who has loaded, while the drivers who have are on the track */
+#mpWarm{position:absolute;left:50%;top:30px;transform:translateX(-50%);min-width:216px;max-width:300px;box-sizing:border-box;padding:8px 12px 9px;background:rgba(8,9,13,.78);border-bottom:2px solid var(--red);text-shadow:none}
+#mpWarmT{display:block;font-size:14px;font-weight:800;font-stretch:104%;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpWarmList{list-style:none;display:grid;grid-template-columns:minmax(0,1fr);gap:2px 14px;margin:6px 0 0;padding:6px 0 0;border-top:1px solid rgba(255,255,255,.1);font-size:12.5px;line-height:1.3}
+#mpWarmList:empty{display:none}
+#mpWarmList:has(li:nth-child(5)){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#mpWarmList li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
+#mpWarmList li::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;box-sizing:border-box;border:1.5px solid rgba(244,243,239,.45);border-radius:50%;animation:warmWait 1.1s ease-in-out infinite alternate}
+#mpWarmList li.in{color:var(--ink);font-weight:600}#mpWarmList li.in::before{background:var(--green);border-color:var(--green);animation:none}
+#mpWarmList li:not(.in)::after{content:" · loading";font-size:11.5px}
+/* five drivers or more stand in two columns, where there is no room for the word: the hollow dot and the dimmer name say it */
+#mpWarmList:has(li:nth-child(5)) li:not(.in)::after{content:none}
+@keyframes warmWait{from{opacity:.35}to{opacity:1}}
+#mpWarmGo{pointer-events:auto;display:block;width:100%;margin-top:8px;padding:6px 10px;box-sizing:border-box;background:var(--red);border:2px solid transparent;border-radius:7px;text-align:center;font-size:13px;font-weight:800;font-stretch:108%;text-transform:uppercase}
+#mpWarmGo:focus,#mpWarmGo:hover{border-color:var(--ink);background:#ff2a44}
+/* the notes that share the top centre go under the panel while it is up, and the panel is away while the start lights are */
+#hud:has(#mpWarm:not(.hidden)) :is(#backTag,#autoTag,#radio,#raceClock){top:218px}
+#hud:has(#mpWarm:not(.hidden)) #lapToast{top:max(15vh,262px)}
+#lights:not(.hidden)~#hud #mpWarm{display:none}
 #resultsClock{margin:-8px 0 12px;font-size:16px;font-weight:800;color:var(--yellow)}#resultsClock:empty{display:none}
 
 /* the award ceremony: a tag and the circuit's name top left, and a card under each driver's close-up */
@@ -525,8 +544,8 @@ button[disabled] .step{display:none}
 #s-multi #mpWho label{margin:0;font-size:13px}
 #mpNameRow{width:min(180px,40vw)}#mpNameRow input{padding:7px 10px;font-size:15px}
 .mpP{background:rgba(12,12,18,.86);border-radius:10px;box-sizing:border-box}
-.mpP>h4{margin:0 0 9px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase}
-.mpP>h4 em{font-style:normal;font-weight:700;font-stretch:100%;text-transform:none;color:var(--dim)}
+.mpP>h4,#mpSide .grp>h4{margin:0 0 9px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase}
+.mpP>h4 em,#mpSide .grp>h4::after{font-style:normal;font-weight:700;font-stretch:100%;text-transform:none;color:var(--dim)}
 .dots{display:flex;gap:4px;min-height:12px}.dots i{width:12px;height:12px;border-radius:50%;box-sizing:border-box;border:1.5px solid rgba(255,255,255,.3)}
 #mpFind{display:grid;grid-template-columns:minmax(0,452px) minmax(0,620px);gap:22px;align-items:start;margin-top:-1vh}
 #mpQuick{position:relative;display:flex;flex-direction:column;padding:16px 22px 18px;border-left:6px solid var(--red);overflow:hidden}
@@ -562,15 +581,15 @@ button[disabled] .step{display:none}
 .mpR .j{display:flex;align-items:center;justify-content:center;height:38px;border-radius:7px;background:var(--red);font-size:15px;font-weight:800;text-transform:uppercase}
 .mpR[disabled]{cursor:default;opacity:.6}.mpR[disabled] .seats em{color:var(--yellow)}.mpR[disabled] .j{background:none;border:1.5px solid rgba(255,255,255,.25);font-size:12px;font-weight:700;text-transform:none;color:var(--dim)}
 #mpTop{display:flex;align-items:flex-end;gap:24px;margin:-1.6vh 0 1.8vh}
-#mpTitle{margin:0;font-size:clamp(34px,4.4vw,64px);line-height:.9;font-weight:800;font-stretch:118%;text-transform:uppercase;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#mpTop .meta{display:flex;flex-direction:column;gap:5px;padding-bottom:2px}
+#mpTitle{flex:0 1 auto;min-width:0;margin:0;font-size:clamp(30px,3.8vw,58px);line-height:.9;font-weight:800;font-stretch:118%;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpTop .meta{flex:none;display:flex;flex-direction:column;gap:5px;padding-bottom:2px}
 #mpMeta{font-size:16px;font-weight:700}#mpMeta i{font-style:normal;color:var(--green)}
 #mpTop .meta>span{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim)}#mpTop .meta>span>i{font-style:normal}
 #mpRoom{font-size:21px;font-weight:900;font-stretch:118%;letter-spacing:.2em;line-height:1;color:var(--ink);user-select:all}
-#mpInvite,#mpLeave{padding:5px 11px;border:1.5px solid rgba(255,255,255,.4);border-radius:7px;background:rgba(14,14,20,.6);color:var(--ink);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+#mpInvite,#mpLeave{padding:5px 11px;border:1.5px solid rgba(255,255,255,.4);border-radius:7px;background:rgba(14,14,20,.6);color:var(--ink);font:inherit;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
 #mpLeave{color:var(--dim);border-color:rgba(255,255,255,.22)}
 #mpInvite:hover,#mpInvite:focus,#mpLeave:hover,#mpLeave:focus{border-color:var(--ink);color:var(--ink);outline:none}#mpInviteMsg{font-size:13px;color:var(--dim)}
-#mpCols{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr) minmax(0,.95fr);gap:14px;width:min(1130px,100%);align-items:stretch}
+#mpCols{display:grid;grid-template-columns:minmax(0,.62fr) minmax(0,1fr) minmax(0,.54fr);gap:14px;width:min(1240px,100%);align-items:stretch}
 #mpCols>.mpP{padding:13px 15px 14px;min-width:0}
 #mpPlayers{display:flex;flex-direction:column;gap:3px}
 #mpPlayers>div{position:relative;display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:10px;height:clamp(30px,4.3vh,43px);padding:0 10px 0 15px;box-sizing:border-box;background:rgba(255,255,255,.06);border-radius:6px;overflow:hidden}
@@ -586,16 +605,33 @@ button[disabled] .step{display:none}
 #mpPlayers .ping s:nth-child(1){height:5px}#mpPlayers .ping s:nth-child(2){height:8px}#mpPlayers .ping s:nth-child(3){height:11px;margin-right:7px}
 #mpPlayers .ping.good s{background:#5fd38a}#mpPlayers .ping.fair s:nth-child(-n+2){background:#f0c14b}#mpPlayers .ping.poor s:nth-child(1){background:#ff6b5e}
 #mpPlayers>.open{grid-template-columns:1fr;background:none;border:1.5px dashed rgba(255,255,255,.16);color:rgba(244,243,239,.4);font-weight:500;font-size:13px}
-#mpSide{display:flex;flex-direction:column}
-#mpTiles{display:flex;flex-direction:column;gap:5px}
-#mpTiles button{display:flex;align-items:center;gap:12px;min-height:clamp(38px,5.4vh,48px);padding:6px 12px 6px 14px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:6px;text-align:left;transition:background .1s,border-color .1s}
-#mpTiles button b{font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase}#mpTiles button em{font-style:normal;font-size:15px;font-weight:700;color:var(--dim)}
-#mpTiles button:not(:has(.step)) em,#mpTiles button[disabled] em{margin-left:auto}
+/* the Race panel: what the host has set, in two groups (every driver reads them, only the host can press them), then
+   the driver's own team beside Start race. The groups and the team tile are laid out as children of the panel's grid. */
+#mpSide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;column-gap:8px}
+#mpTiles,#mpYou{display:contents}
+#mpRaceGrp,#mpRulesGrp{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px}
+#mpRaceGrp{grid-row:1}#mpRulesGrp{grid-row:2;margin-top:11px}
+#mpSide .grp>h4{flex:0 0 100%;margin-bottom:3px}
+#mpSide:has(#mpStart.hidden) .grp>h4::after{content:"Set by the host";font-size:12px;font-weight:600}
+#mpTiles button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:1px 8px;min-width:0;min-height:clamp(44px,6.2vh,56px);padding:4px 8px 5px 10px;box-sizing:border-box;background:rgba(255,255,255,.07);border:2px solid transparent;border-radius:6px;text-align:left;transition:background .1s,border-color .1s}
+#mpSide .grp button{flex:1 1 30%}
+/* the one tile every driver can press has an outline */
+#mpYou button{border-color:rgba(255,255,255,.3)}
+/* four tiles (AI cars but no AI level) make two rows of two; three or five make rows of three and two */
+#mpRaceGrp:has(#mpLevel.hidden):not(:has(#mpBots.hidden)) button{flex-basis:40%}
+#mpTiles button b{grid-column:1/-1;font-size:clamp(11px,.82vw,12px);font-weight:800;font-stretch:112%;line-height:1.25;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpTiles button em{grid-column:1;min-height:1.25em;font-style:normal;font-size:clamp(13.5px,1.09vw,15px);font-weight:700;line-height:1.25;color:rgba(244,243,239,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpTiles button:not(:has(.step)) em,#mpTiles button[disabled] em{grid-column:1/-1}
+/* minus and plus sit on the value's line and reach a little above it, so the tile is no taller than its neighbours */
+#mpTiles .step{grid-column:2;grid-row:2;align-self:end;margin:-4px 0 -1px;gap:5px}#mpTiles .step i{box-sizing:border-box;width:22px;height:22px;border-width:1.5px;border-radius:6px;font-size:17px}
 #mpTiles button:focus,#mpTiles button:hover:not([disabled]){border-color:var(--ink);background:rgba(66,68,78,.86)}#mpTiles button:focus em,#mpTiles button:hover:not([disabled]) em{color:var(--ink)}
-#mpTiles button[disabled]{cursor:default;opacity:.7}
-#mpTiles:has(#mpLevel:not(.hidden)){gap:4px}#mpTiles:has(#mpLevel:not(.hidden)) button{min-height:clamp(33px,4.6vh,48px);padding-top:4px;padding-bottom:4px} /* five tiles (a room with AI cars has their level too) in the height of four */
-#mpGo{display:flex;flex-direction:column;margin-top:auto;padding-top:10px}#mpGo .primary{align-self:auto;padding:13px 14px;font-size:20px;font-stretch:115%}
-#mpNote{margin:6px 0 0;font-size:13px;text-align:center}
+/* a tile the reader cannot press: no fill, the name dimmed, the value as easy to read as before */
+#mpTiles button[disabled]{cursor:default;background:none;border-color:rgba(255,255,255,.1)}#mpTiles button[disabled] b{color:var(--dim)}
+#mpTeam,#mpGo{grid-row:4;margin-top:11px}
+#mpTeam{grid-column:1}#mpGo{grid-column:2;display:grid}
+#mpSide:has(#mpStart.hidden) #mpTeam{grid-column:1/-1}#mpSide:has(#mpStart.hidden) #mpGo{display:none}
+#mpGo .primary{align-self:auto;padding:8px 14px;font-size:20px;font-stretch:115%}
+#mpNote{grid-row:5;grid-column:1/-1;margin:6px 0 0;font-size:13px;text-align:center}
 #mpChat{display:flex;flex-direction:column}
 #mpLog{flex:1 1 0;min-height:60px;display:flex;flex-direction:column;gap:2px;margin:0 -7px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent;font-size:14.5px;line-height:1.3}
 #mpLog::-webkit-scrollbar{width:6px}#mpLog::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:3px}
@@ -608,6 +644,20 @@ button[disabled] .step{display:none}
 #mpTaps button:focus,#mpTaps button:hover{border-color:var(--ink);background:rgba(255,255,255,.22)}
 #mpSay{width:auto;gap:6px;margin-top:8px}#mpSay input{padding:8px 10px;font-size:14.5px;font-weight:500}#mpSay .primary{padding:8px 13px;font-size:14px}
 #mpChatNote{margin:8px 0 0;font-size:12px}#mpChatNote:empty{display:none}
+/* a narrower window: the Race panel keeps its width, the panels beside it give way */
+@media (max-width:1270px){#mpCols{grid-template-columns:minmax(0,.52fr) minmax(0,1fr) minmax(0,.46fr)}}
+/* a short window (a small laptop with the browser's bars showing): the room is packed tighter so its panels end above the circuit cards */
+@media (max-height:680px){
+html:not(.phone) #mpPlayers>div{height:25px}
+html:not(.phone) #mpTitle{font-size:clamp(28px,3vw,38px)}
+html:not(.phone) #mpTop{margin-bottom:1.2vh}
+html:not(.phone) #mpCols>.mpP{padding:9px 13px 9px}
+html:not(.phone) #mpCircuitV{display:none}
+}
+@media (max-height:625px){
+html:not(.phone) #mpPlayers{gap:2px}html:not(.phone) #mpPlayers>div{height:22px}
+html:not(.phone) #mpTop{margin-top:-2.6vh}
+}
 @media (max-width:1180px){#mpFind{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}#mpQuick h3{margin-right:0}#mpQuickMap{opacity:.25}.mpR{grid-template-columns:52px minmax(0,1fr) 118px 78px;gap:10px}}
 #mpCircuitV{position:absolute;left:5vw;bottom:calc(10.5vh + 116px);margin:0;font-size:14px;font-weight:700}
 
@@ -665,9 +715,22 @@ html.phone #paintBox{display:none} /* the paint panel does not fit beside the te
 /* a room on a phone: the circuit cards follow the three panels instead of lying over them, and the screen scrolls */
 html.phone #s-multi .cstrip,html.phone #mpCircuitV{position:static}html.phone #mpCircuitV{margin:14px 0 6px}html.phone #s-multi .cstrip{margin-bottom:10px}
 html.phone #mpInvite,html.phone #mpLeave{padding:13px 14px}
-html.phone #mpTiles button{min-height:52px}html.phone #mpTaps button{padding:13px 13px}html.phone #mpSay input,html.phone #mpSay .primary{padding-top:15px;padding-bottom:15px}
+html.phone #mpTaps button{padding:13px 13px}html.phone #mpSay input,html.phone #mpSay .primary{padding-top:15px;padding-bottom:15px}
 html.phone #mpTaps button{padding:15px 13px}
 html.phone #mpInvite,html.phone #mpLeave{padding:16px 14px}html.phone #mpTaps button{padding:17px 13px}
 html.phone #mpInvite,html.phone #mpLeave{padding:17px 14px 18px}
+/* the room's panels on a phone: Drivers beside Race, the chat under both. In the Race panel Your team and Start race
+   come first, so Start race is on the first screenful, and the tiles are finger-sized, two to a row */
+html.phone #mpCols{grid-template-columns:minmax(0,.52fr) minmax(0,1fr)}html.phone #mpChat{grid-column:1/-1}html.phone #mpLog{min-height:84px}
+html.phone #mpSide{grid-template-rows:auto auto auto auto minmax(0,1fr)}
+html.phone #mpTeam,html.phone #mpGo{grid-row:1;margin-top:0}html.phone #mpNote{grid-row:2}
+html.phone #mpRaceGrp{grid-row:3;margin-top:8px}html.phone #mpRulesGrp{grid-row:4}
+html.phone #mpTiles button{min-height:54px}html.phone #mpGo .primary{padding-top:13px;padding-bottom:13px}
+html.phone #mpRaceGrp button{flex-basis:40%}html.phone #mpLaps b{grid-column:1}html.phone #mpTiles .step{grid-row:1/3;align-self:center;margin:0;gap:8px}html.phone #mpTiles .step i{width:50px;height:50px;font-size:24px}
+/* the warm-up panel on a phone: between the position tower and the three small buttons, its button finger-sized */
+html.phone #mpWarm{left:264px;top:16px;transform:none;width:302px;max-width:302px}html.phone #mpWarmGo{padding:17px 10px}html.phone #hud:has(#mpWarm:not(.hidden)) #camName{top:218px}
 html.phone #menuList [data-go=lessons]{display:none} /* the lessons are a keyboard's and a controller's */
 html.phone #touch,html.phone #touch *,html.phone #hud,html.phone #hud *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* a room race whose host has switched Back on the road off: the phone's button for it is dimmed */
+html.phone #touch.noreset #tReset{opacity:.28}

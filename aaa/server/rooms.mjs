@@ -8,41 +8,56 @@
 // no AI cars; a private room's host may add them.
 // A new room is open when it is made with ?open=1; the host may change it with 'setup'.
 //
-// To the server:  { t: 'team', team, paint } (paint = the player's own paint for that car, see open.mjs; also given when joining, as ?paint=) · { t: 'name', name } (in the lobby: the name the others see; no name, or plain "Player", is shown as "Player N", N = the player's number) · host only: { t: 'setup', circuit, laps, bots, level, open } { t: 'start' } { t: 'restart' } (the race again, from the grid, for everyone) { t: 'lobby' }
+// To the server:  { t: 'team', team, paint } (paint = the player's own paint for that car, see open.mjs; also given when joining, as ?paint=) · { t: 'name', name } (in the lobby: the name the others see; no name, or plain "Player", is shown as "Player N", N = the player's number) · host only: { t: 'setup', circuit, laps, bots, level, open, drive, reset, contact, wait } { t: 'start' } { t: 'restart' } (the race again, from the grid, for everyone) { t: 'go' } (ends the warm-up) { t: 'lobby' }
+//                 { t: 'ready' } (in a race: this player's game has loaded the circuit)
 //                 { t: 'leave' } (going for good: without it a closed connection keeps its seat for 20 s, and the player may come
 //                 back to it by connecting with ?room=CODE&back=<id>&key=<the key from hello>)
 //                 host only, for the AI cars its browser drives: { t: 'bots', l: [[number, report]], to? } { t: 'finish', b, time }
 //                 { t: 'sig', to, d } (passed to that player as { t: 'sig', from, d }: how two players set up a direct link)
 //                 { t: 'pose', p: [numbers], to?: [ids] } · { t: 'finish', time } · { t: 'retire' } · { t: 'ping', c, ms } (answered with the server's clock)
 //                 { t: 'chat', q } (a ready-made message, by its number) · { t: 'chat', text } (typed; rude words go out as asterisks) -> everyone gets { t: 'chat', id, q | text }
-// From the server: { t: 'hello', id, now, ...room } · { t: 'room', ...room } · { t: 'start', at, grid, circuit, laps, level, driver }
+// From the server: { t: 'hello', id, now, ...room } · { t: 'room', ...room } · { t: 'start', warm: true, by, grid, circuit, laps, level, driver, drive, reset, contact, wait }
+//                 { t: 'ready', ids: [the players who are ready] } · { t: 'go', at }
 //                 { t: 'bots', id, l }
 //                 { t: 'pose', id, p } · { t: 'finish', id, time } · { t: 'pong', c, now, pings: [[id, ms]] } · { t: 'bye', why }
 //                 { t: 'retire', id } · { t: 'clock', at } · { t: 'over', dnf: [ids] }
+// How a race starts (open.mjs). 'start' opens a warm-up and carries no time for the lights: every game loads the circuit
+// and says 'ready'. With wait 'auto' the warm-up ends when every player still connected is ready, or at "by" (the
+// server's time, WARM_MS after the start) at the latest; with wait 'host' "by" is 0 and it ends only when the host says
+// 'go' (the host may say it in 'auto' too). 'go' then gives everyone the lights time: at = LEAD_MS from then. Nobody can
+// finish or retire during the warm-up. A player who comes back after a dropped connection is given the start as it now
+// stands in 'hello' (warm: false and "at" once the warm-up has ended).
 // How a race ends. When the first player crosses the line, the rest have CLOCK ms to finish ('clock', at = the server's
 // time when it runs out). A player may retire. The race is over when no player is still racing, or when the clock runs
 // out: 'over' names the players who did not finish. Nobody has to wait for a slow or idle player.
-// room = { room, host, state: 'lobby' | 'race', circuit, laps, bots (how many AI cars: always 0 in an open room), level (how hard they drive: open.mjs), open, players: [{ id, name, team, paint }] }
+// room = { room, host, state: 'lobby' | 'race', circuit, laps, bots (how many AI cars: always 0 in an open room), level (how hard they drive: open.mjs), open, drive, reset, contact, wait (the host's rules for the race: open.mjs), players: [{ id, name, team, paint }] }
 import { WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, cleanChat, listRow, listOrder, cleanPaint } from './open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, cleanChat, listRow, listOrder, cleanPaint } from './open.mjs';
 
-const MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAP_MAX = 60, BOTS = [0, 3, 5, 10], LEAD = 9000, CLOCK = 45000, GRACE = 20000; // LEAD = ms from "start" to the lights going out; CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
+const MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
 const named = (s, id) => { const n = clean(s); return n === 'Player' ? 'Player ' + id : n; }; // no name of their own: told apart by their number in the room
 
-export function makeRooms() {
+// opts.warmMs: a warm-up shorter than WARM_MS, for tools/mp/warm-check.mjs
+export function makeRooms(opts = {}) {
+  const warmMs = opts.warmMs ?? WARM_MS;
   const rooms = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const hostOf = R => R.players.get(R.host) || {};
-  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) });
+  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) });
   const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but && p.ws.readyState === 1) p.ws.send(s); };
+  // The warm-up before a race (open.mjs). go: it ends, and the lights go out LEAD_MS from now.
+  const readyIds = R => [...R.players.values()].filter(p => p.ready).map(p => p.id);
+  const go = R => { if (!R.warm) return; R.warm = false; clearTimeout(R.warmer); R.last = { ...R.last, warm: false, at: Date.now() + LEAD_MS }; all(R, { t: 'go', at: R.last.at }); };
+  // with wait 'auto' it ends as soon as every player still connected is ready: a dropped connection is not waited for
+  const goIfReady = R => { if (!R.warm || R.wait !== 'auto') return; const here = [...R.players.values()].filter(p => !p.away); if (here.length && here.every(p => p.ready)) go(R); };
   const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[Math.floor(Math.random() * LETTERS.length)]; if (!rooms.has(c)) return c; } };
 
   function join(ws, q) {
     let code = String(q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
-    if (!code) { code = newCode(); rooms.set(code, { code, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', botDone: new Set(), endAt: 0, over: false, timer: null }); }
+    if (!code) { code = newCode(); rooms.set(code, { code, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: true, wait: 'auto', warm: false, warmer: null, botDone: new Set(), endAt: 0, over: false, timer: null }); }
     const R = rooms.get(code), bye = why => { send(ws, { t: 'bye', why }); ws.close(); };
     if (!R) return bye('There is no room with that code.');
     // A player whose connection dropped comes back with the seat's number and the key it was given: the seat was kept
@@ -51,17 +66,18 @@ export function makeRooms() {
     if (back && !(old && old.key === q.get('key'))) return bye('Your seat in that room is gone.');
     if (!old && R.players.size >= MAX) return bye('That room is full.');
     if (!old && R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
-    const id = old ? old.id : R.next++, me = old || { id, ws, name: named(q.get('name'), id), team, paint: cleanPaint(q.get('paint')), done: 0, out: false, ping: -1, key: crypto.randomBytes(12).toString('hex'), away: null, left: false };
+    const id = old ? old.id : R.next++, me = old || { id, ws, name: named(q.get('name'), id), team, paint: cleanPaint(q.get('paint')), done: 0, out: false, ready: false, ping: -1, key: crypto.randomBytes(12).toString('hex'), away: null, left: false };
     if (old) { clearTimeout(me.away); me.away = null; const was = me.ws; me.ws = ws; try { was.close(); } catch { /* closed already */ } }
     // is the race decided? Over when nobody is still racing, or when the clock has run out.
     const settle = () => {
-      if (R.state !== 'race' || R.over) return;
+      if (R.state !== 'race' || R.over || R.warm) return;
       const open = [...R.players.values()].filter(p => !p.done && !p.out);
       if (open.length && !(R.endAt && Date.now() >= R.endAt)) return;
       R.over = true; clearTimeout(R.timer); all(R, { t: 'over', dnf: open.map(p => p.id) });
     };
     R.players.set(id, me); if (!R.host) R.host = id;
     send(ws, { t: 'hello', id, now: Date.now(), key: me.key, back: !!old, start: old && R.state === 'race' ? R.last : undefined, ...info(R) }); all(R, { t: 'room', ...info(R) }, id);
+    if (old && R.warm) { send(ws, { t: 'ready', ids: readyIds(R) }); goIfReady(R); }
 
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
@@ -78,25 +94,29 @@ export function makeRooms() {
       else if (m.t === 'sig') { const p = R.players.get(m.to); if (p && p.id !== id && m.d && typeof m.d === 'object') send(p.ws, { t: 'sig', from: id, d: m.d }); } // two players setting up their direct link
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; me.paint = cleanPaint(m.paint); all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = named(m.name, id); all(R, { t: 'room', ...info(R) }); }
-      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (typeof m.open === 'boolean' && m.open !== R.open) { R.open = m.open; R.bots = 0; } if (!R.open && BOTS.includes(m.bots)) R.bots = m.bots; if (AI_LEVELS.includes(m.level)) R.level = m.level; all(R, { t: 'room', ...info(R) }); }
+      else if (m.t === 'setup' && host && R.state === 'lobby') { if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (typeof m.open === 'boolean' && m.open !== R.open) { R.open = m.open; R.bots = 0; } if (!R.open && BOTS.includes(m.bots)) R.bots = m.bots; if (AI_LEVELS.includes(m.level)) R.level = m.level; if (DRIVES.includes(m.drive)) R.drive = m.drive; if (typeof m.reset === 'boolean') R.reset = m.reset; if (typeof m.contact === 'boolean') R.contact = m.contact; if (WAITS.includes(m.wait)) R.wait = m.wait; all(R, { t: 'room', ...info(R) }); }
       else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone, at any moment of it
-        R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer);
+        R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; p.ready = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer); clearTimeout(R.warmer);
         const grid = [...R.players.keys()]; for (let k = 1; k <= R.bots; k++) grid.push(100 + k); // AI cars are numbers above 100
         for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; } // a drawn grid
-        R.last = { t: 'start', at: Date.now() + LEAD, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host }; all(R, R.last); // driver: whose browser runs the AI cars; kept for a player who comes back after a dropped connection
+        // the warm-up begins: no time for the lights yet ('go' brings it). by = when it ends by itself; 0 = only when the host says go
+        R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + warmMs : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait }; all(R, R.last); // driver: whose browser runs the AI cars; kept for a player who comes back after a dropped connection
+        if (R.wait === 'auto') R.warmer = setTimeout(() => go(R), warmMs);
       }
-      else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all(R, { t: 'finish', id: m.b, time: +m.time }, id); } } // an AI car has finished
+      else if (m.t === 'ready' && R.state === 'race') { me.ready = true; all(R, { t: 'ready', ids: readyIds(R) }); goIfReady(R); }
+      else if (m.t === 'go' && host && R.warm) go(R);
+      else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && !R.warm && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all(R, { t: 'finish', id: m.b, time: +m.time }, id); } } // an AI car has finished
       else if (m.t === 'bots') { // the AI cars, from the host whose browser drives them: passed on like its own car's reports
         if (!host || R.state !== 'race' || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + R.bots && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite))) return;
         if (!Array.isArray(m.to)) return all(R, { t: 'bots', id, l: m.l }, id);
         const s = JSON.stringify({ t: 'bots', id, l: m.l }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); }
       }
-      else if (m.t === 'finish' && R.state === 'race' && !R.over && !me.done && !me.out && m.time > 0 && m.time < 36000) {
+      else if (m.t === 'finish' && R.state === 'race' && !R.warm && !R.over && !me.done && !me.out && m.time > 0 && m.time < 36000) {
         me.done = +m.time; all(R, { t: 'finish', id, time: me.done });
         if (!R.endAt && [...R.players.values()].some(p => !p.done && !p.out)) { R.endAt = Date.now() + CLOCK; all(R, { t: 'clock', at: R.endAt }); R.timer = setTimeout(settle, CLOCK + 30); }
         settle();
       }
-      else if (m.t === 'retire' && R.state === 'race' && !R.over && !me.done && !me.out) { me.out = true; all(R, { t: 'retire', id }); settle(); }
+      else if (m.t === 'retire' && R.state === 'race' && !R.warm && !R.over && !me.done && !me.out) { me.out = true; all(R, { t: 'retire', id }); settle(); }
       else if (m.t === 'chat') { // a ready-made message or a typed one, in any room. One every CHAT_GAP ms at most
         const now = Date.now(); if (now - (me.said || 0) < CHAT_GAP) return; let out = null;
         if (Number.isInteger(m.q) && m.q >= 0 && m.q < QUICK.length) out = { t: 'chat', id, q: m.q };
@@ -104,18 +124,19 @@ export function makeRooms() {
         if (out) { me.said = now; all(R, out); }
       }
       else if (m.t === 'leave') { me.left = true; ws.close(); }
-      else if (m.t === 'lobby' && host && R.state === 'race') { R.state = 'lobby'; clearTimeout(R.timer); all(R, { t: 'room', ...info(R) }); }
+      else if (m.t === 'lobby' && host && R.state === 'race') { R.state = 'lobby'; R.warm = false; clearTimeout(R.timer); clearTimeout(R.warmer); all(R, { t: 'room', ...info(R) }); }
     });
     const gone = () => { // out of the room for good
       if (R.players.get(id) !== me) return; clearTimeout(me.away); R.players.delete(id);
-      if (!R.players.size) { clearTimeout(R.timer); return void rooms.delete(code); }
+      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); return void rooms.delete(code); }
       if (R.host === id) R.host = R.players.keys().next().value;
-      all(R, { t: 'room', ...info(R) }); settle(); // the one who left may have been the last still racing
+      all(R, { t: 'room', ...info(R) }); goIfReady(R); settle(); // the one who left may have been the last not ready, or the last still racing
     };
     ws.on('close', () => {
       if (me.ws !== ws) return;                  // this player is already back on a new connection
       if (me.left) return gone();                // said goodbye first: the seat is free at once
       me.away = setTimeout(gone, GRACE);         // a dropped connection: the seat is kept for a while
+      goIfReady(R);                              // and a warm-up does not wait for it
     });
   }
 

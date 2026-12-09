@@ -14,7 +14,7 @@ const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/monza.json',
 // a scripted player: joins the room and, while "driving", reports a car running along the middle of the road at a steady speed
 function player(name, room, speed) {
   const ws = new WebSocket(`${WS}?name=${name}&team=mclaren&room=${room}`), p = { ws, got: [], id: 0, name, s: 0, laps: 1, driving: false };
-  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t !== 'pose' && m.t !== 'pong') p.got.push(m); if (m.t === 'hello') { p.id = m.id; res(p); } }; });
+  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t !== 'pose' && m.t !== 'pong') p.got.push(m); if (m.t === 'start' && m.warm) ws.send(JSON.stringify({ t: 'ready' })); if (m.t === 'hello') { p.id = m.id; res(p); } }; });
   p.send = m => ws.send(JSON.stringify(m)); p.seen = t => p.got.filter(m => m.t === t);
   p.go = from => { p.s = from; p.laps = 1; p.driving = true; }; p.stop = () => { p.driving = false; };
   let last = Date.now();
@@ -47,7 +47,7 @@ await ev(`document.getElementById('mpCreate').click(); 1`); await until(`__apx.m
 const code = await ev('__apx.mp.room'), me = await ev('__apx.mp.id');
 const bob = await player('Bob', code, 52).ready, cy = await player('Cy', code, 44).ready;
 await until(`__apx.mp.players.length === 3`, 20, 'three players'); await sleep(1500);
-const start = async () => { bob.got.length = cy.got.length = 0; bob.stop(); cy.stop(); await ev(`document.getElementById('mpStart').click(); 1`); await until(`__apx.state === 'drive'`, 90, 'the lights'); bob.go(400); cy.go(250); await sleep(1500); };
+const start = async () => { bob.got.length = cy.got.length = 0; bob.stop(); cy.stop(); await ev(`document.getElementById('mpStart').click(); 1`); await until(`__apx.state === 'drive' && !__apx.warm`, 90, 'the lights'); bob.go(400); cy.go(250); await sleep(1500); };
 const disp = id => ev(`getComputedStyle(document.getElementById('${id}')).display`);
 const rows = () => ev(`[...document.querySelectorAll('#resultsTable tr')].slice(1).map(r => r.innerText.replace(/\\s+/g, ' '))`);
 // when a room's race is over the award ceremony plays first: how many stand on the podium, a picture, then Enter to skip to the result

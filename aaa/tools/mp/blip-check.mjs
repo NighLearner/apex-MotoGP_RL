@@ -3,6 +3,8 @@
 // Then one real copy of the game (hidden Chrome) in a race: its connection is cut, it stays in the race, shows a note,
 // comes back by itself, tells the room again that it finished, and gives up cleanly when the room no longer has its seat.
 //   node tools/mp/blip-check.mjs        needs the dev server on port 5391 (or BASE=https://f1.honkpop.com/); about 1.5 minutes
+//   RULES=1 node tools/mp/blip-check.mjs   the rules only, no hidden game
+// A race begins with a warm-up (warm-check.mjs): a scripted player says it is ready as soon as it is told of the start.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +14,7 @@ let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAI
 function player(name, room, extra = '') {
   const ws = new WebSocket(`${WS}?name=${name}&team=mclaren${room ? '&room=' + room : ''}${extra}`), p = { ws, got: [], id: 0, room: '', name, key: '', closed: false };
   ws.onclose = () => { p.closed = true; };
-  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t !== 'pose' && m.t !== 'pong') p.got.push(m); if (m.t === 'hello') { p.id = m.id; p.room = m.room; p.key = m.key; p.hello = m; res(p); } if (m.t === 'bye') res(p); }; });
+  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t !== 'pose' && m.t !== 'pong') p.got.push(m); if (m.t === 'start' && m.warm) ws.send(JSON.stringify({ t: 'ready' })); if (m.t === 'hello') { p.id = m.id; p.room = m.room; p.key = m.key; p.hello = m; res(p); } if (m.t === 'bye') res(p); }; });
   p.send = m => ws.send(JSON.stringify(m)); p.seen = t => p.got.filter(m => m.t === t); p.clear = () => { p.got.length = 0; };
   return p;
 }
@@ -29,16 +31,16 @@ const names = m => m ? m.players.map(p => p.name).join(',') : '';
   const b2 = await player('Bob', a.room, `&back=${b.id}&key=${b.key}`).ready; await sleep(300);
   check('with the right key he is back in the same seat', b2.id === b.id && b2.hello.back === true && b2.hello.players.length === 2, b2.hello);
   a.send({ t: 'start' }); await sleep(300);
-  const st = b2.seen('start')[0];
-  check('and is part of the race the host then starts', !!st && st.grid.includes(b.id), b2.got.map(m => m.t));
+  const st = b2.seen('start')[0], lit = b2.seen('go')[0]; // both are ready at once, so the warm-up ends: "go" brings the time for the lights
+  check('and is part of the race the host then starts', !!st && st.grid.includes(b.id) && !!lit, b2.got.map(m => m.t));
   b2.ws.close(); await sleep(400); a.clear();
   const b3 = await player('Bob', a.room, `&back=${b.id}&key=${b.key}`).ready; await sleep(300);
-  check('dropped mid-race and back: he is told which race is on (the same start)', b3.id === b.id && b3.hello.state === 'race' && !!b3.hello.start && b3.hello.start.at === st.at, b3.hello);
+  check('dropped mid-race and back: he is told which race is on (the same start)', b3.id === b.id && b3.hello.state === 'race' && !!b3.hello.start && !!lit && b3.hello.start.warm === false && b3.hello.start.at === lit.at, b3.hello);
   b3.send({ t: 'finish', time: 91.5 }); await sleep(300);
   check('and his finish counts', a.seen('finish').some(m => m.id === b.id && m.time === 91.5), a.got.map(m => m.t));
   b3.ws.close(); await sleep(300); a.send({ t: 'restart' }); await sleep(300);
   const b4 = await player('Bob', a.room, `&back=${b.id}&key=${b.key}`).ready; await sleep(300);
-  check('the host restarts while he is away: on coming back he is given the new start', !!b4.hello.start && b4.hello.start.at > st.at, [st.at, b4.hello.start]);
+  check('the host restarts while he is away (the warm-up does not wait for him): on coming back he is given the new start', !!b4.hello.start && !!lit && b4.hello.start.at > lit.at, [lit, b4.hello.start]);
   a.clear(); b4.send({ t: 'leave' }); await sleep(500);
   check('"leave" frees the seat at once: the host sees one player', a.seen('room').some(m => m.players.length === 1), a.seen('room').map(names));
   const late = await player('Bob', a.room, `&back=${b.id}&key=${b.key}`).ready;
@@ -49,6 +51,7 @@ const names = m => m ? m.players.map(p => p.name).join(',') : '';
   check('a seat nobody comes back to is given up after 20 s', a.seen('room').some(m => m.players.length === 1), a.seen('room').map(names));
   a.ws.close(); await sleep(300);
 }
+if (process.env.RULES) { console.log(bad ? `FAILED: ${bad}` : 'all passed (the rules only)'); process.exit(bad ? 1 : 0); }
 
 // ── the real game ──
 const prof = `${tmpdir()}/browser-gp-blip`; fs.rmSync(prof, { recursive: true, force: true });
@@ -71,7 +74,7 @@ const host = await player('Hana').ready;
 await ev(`document.getElementById('mpCode').value = '${host.room}'; document.getElementById('mpJoin').click(); 1`);
 await until('__apx.mp && __apx.mp.players && __apx.mp.players.length === 2', 20, 'the game to join the room');
 const me = await ev('__apx.mp.id'), away = () => ev("getComputedStyle(document.getElementById('mpAway')).display !== 'none'");
-host.send({ t: 'start' }); await until("__apx.state === 'drive'", 90, 'the lights');
+host.send({ t: 'start' }); await until("__apx.state === 'drive' && !__apx.warm", 90, 'the lights');
 // the note may be up for a fraction of a second only (on this computer the game is back at once): a watcher notes that it was shown
 await ev("window.__sawAway = false; new MutationObserver(() => { if (!document.getElementById('mpAway').classList.contains('hidden')) window.__sawAway = true; }).observe(document.getElementById('mpAway'), { attributes: true }); 1");
 host.clear(); await ev('window.__old = __apx.mp.ws; __apx.mp.ws.close(); 1'); await wait(400);
@@ -84,7 +87,7 @@ await until('__apx.mp && __apx.mp.ws !== window.__old && __apx.mp.ws.readyState 
 check('it took the flag while cut off: back on, the room is told, and the host sees the finish', host.seen('finish').some(m => m.id === me), host.got.map(m => m.t));
 host.send({ t: 'restart' }); await until("__apx.state === 'grid'", 30, 'the restart to reach the game');
 check('the connection it came back on is a working one: the host\'s restart reaches it', await ev('__apx.state') === 'grid', await ev('__apx.state'));
-await until("__apx.state === 'drive'", 30, 'the lights');
+await until("__apx.state === 'drive' && !__apx.warm", 30, 'the lights');
 await ev("__apx.mp.key = 'not-the-key'; __apx.mp.ws.close(); 1"); // the room will refuse this seat
 await until("__apx.state === 'multi'", 15, 'the game to give up');
 check('when the room no longer has its seat, the game goes back to the Multiplayer screen and says why', await ev('!__apx.mp') && /seat/i.test(await ev("document.getElementById('mpMsg').textContent") || '') && !(await away()), await ev("document.getElementById('mpMsg').textContent"));

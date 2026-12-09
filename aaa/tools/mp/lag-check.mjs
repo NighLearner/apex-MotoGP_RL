@@ -36,7 +36,7 @@ const B = await open(9652, 'b', '&room=' + await A.ev(`__apx.mp.room`));
 await A.until(`__apx.mp.players.length === 2`, 30, 'the second player'); await sleep(3000 + 6 * LAG); // the clock messages
 await A.ev(`document.getElementById('mpStart').click(); 1`);
 const both = f => Promise.all([f(A), f(B)]);
-await both(P => P.until(`__apx.state === 'drive'`, 90, 'the lights'));
+await both(P => P.until(`__apx.state === 'drive' && !__apx.warm`, 90, 'the lights'));
 // every drawn frame: this Mac's clock, own car (x, z, heading, speed), the other car as drawn (x, z), how old its newest report is (s)
 const LOG = `(() => { const L = window.__log = []; const f = () => { const c = __apx.car, m = __apx.mp, r = [...m.remotes.values()][0], now = performance.timeOrigin + performance.now(); if (r && r.last) L.push([now, c.x, c.z, c.h, c.vx, r.car.x, r.car.z, (now + m.offset - r.last[13]) / 1000]); requestAnimationFrame(f); }; f(); return 1; })()`;
 await A.ev(`__apx.S.tc.place(140, 0, 0, 0); __apx.auto(true); 1`); await B.ev(`__apx.S.tc.place(60, 0, 0, 0); __apx.auto(true); 1`); await sleep(2000);

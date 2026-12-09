@@ -2,6 +2,7 @@
 // scripted players, then the Multiplayer screen in a hidden copy of the game on a 1280 x 720 window.
 //   node tools/mp/open-rooms-check.mjs [folder for pictures]        needs the dev server on port 5391
 //   BASE=http://localhost:8788/ node tools/mp/open-rooms-check.mjs   the Cloudflare version run locally (npx wrangler@4 dev --port 8788)
+//   RULES=1 node tools/mp/open-rooms-check.mjs                       the rules only, no hidden game
 // It makes rooms and sends chat, so it is for local servers: it refuses any other address.
 import { spawn } from 'node:child_process';
 import { writeFileSync, rmSync } from 'node:fs';
@@ -11,9 +12,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
 const list = async () => (await (await fetch(BASE + 'api/rooms')).json()).rooms;
 // a scripted player: q = the address's extras. Keeps the last room message, the start message and every chat line it is sent.
+// It says it is ready as soon as it is told of a start (a race begins with a warm-up: warm-check.mjs).
 const player = async q => {
   const f = new WebSocket(`${WS}mp?${q}`), p = { ws: f, room: null, start: null, chat: [], bye: '', id: 0 };
-  f.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'hello') p.id = m.id; if (m.room) p.room = m; if (m.t === 'start') p.start = m; if (m.t === 'chat') p.chat.push(m); if (m.t === 'bye') p.bye = m.why; };
+  f.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'hello') p.id = m.id; if (m.room) p.room = m; if (m.t === 'start') p.start = m; if (m.t === 'start' && m.warm) f.send(JSON.stringify({ t: 'ready' })); if (m.t === 'chat') p.chat.push(m); if (m.t === 'bye') p.bye = m.why; };
   await new Promise(r => { f.onopen = r; f.onerror = r; }); for (let i = 0; i < 40 && !p.room && !p.bye; i++) await sleep(50);
   p.send = m => f.send(JSON.stringify(m)); p.leave = async () => { try { p.send({ t: 'leave' }); } catch { /* gone already */ } await sleep(150); };
   return p;
@@ -65,6 +67,7 @@ const late = await player(`room=${code}&name=Late&team=audi`);
 check('nobody can join mid-race', /middle of a race/.test(late.bye), late.bye);
 await anon.leave(); await anon2.leave(); await guest.leave(); await host.leave(); await priv.leave(); await sleep(300);
 check('when everyone has left, the room is off the list', !(await row(code)), await list());
+if (process.env.RULES) { console.log(bad ? `FAILED: ${bad}` : 'all passed (the rules only)'); process.exit(bad ? 1 : 0); }
 
 // ── the screen ──
 rmSync(PROF, { recursive: true, force: true });
@@ -135,7 +138,7 @@ await ev(`(() => { const i = document.getElementById('mpText'); i.value = 'see y
 check('a typed message shows in a private room', /Tester\s*see you at turn one/.test(await text('mpLog') || ''), await text('mpLog'));
 await shot('room-private');
 await click('#mpOpen'); await until(`__apx.mp.open === true`, 5, 'open again');
-await click('#mpStart'); const started = await until(`__apx.state === 'grid' || __apx.state === 'drive'`, 120, 'the race to load');
+await click('#mpStart'); const started = await until(`(__apx.state === 'grid' || __apx.state === 'drive') && !__apx.warm`, 120, 'the race to load');
 const race = await ev(`({ n: __apx.S.rivals ? __apx.S.rivals.list.length : 0, others: __apx.mp.remotes.size })`);
 check('the race in a public room: the player alone on the grid, no AI cars', started && race && race.n === 0 && race.others === 0, race);
 await shot('race-grid');

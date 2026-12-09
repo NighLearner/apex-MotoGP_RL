@@ -25,6 +25,15 @@ export const cleanPaints = s => {
 export const QUICK = ['Ready', 'Good luck', 'Starting soon', 'Wait for me', 'Good race', 'One more?'];
 // How hard a private room's AI cars drive: the host chooses (the levels of the game's "Opponents' level").
 export const AI_LEVELS = ['easy', 'normal', 'hard', 'pro'], AI_LEVEL = 'normal';
+// What else the host sets in the lobby, for everyone in the room:
+//   drive    the driving level every player must use (DRIVES); 'free' = each player's own
+//   reset    whether the "back on the road" button is allowed
+//   contact  whether cars can touch
+//   wait     how the race starts after the warm-up (WAITS)
+// A race begins with a warm-up: every player's game loads the circuit and says when it is ready. With wait 'auto' the
+// warm-up ends when every player still connected is ready, or after WARM_MS at the latest; with 'host' it ends only
+// when the host says go (the host may say go in 'auto' too). The lights go out LEAD_MS after the warm-up ends.
+export const DRIVES = ['free', 'beginner', 'standard', 'pro'], WAITS = ['auto', 'host'], WARM_MS = 30000, LEAD_MS = 7000;
 
 // Rude words (English, and Hindi written in English letters): whole words only, any letter case.
 const RUDE = new RegExp('\\b(?:' + ('fuck fucks fucked fucker fuckers fucking fuckin fck fuk motherfucker motherfuckers mofo stfu shit shits shitty bullshit bitch bitches asshole assholes arsehole bastard bastards dick dicks dickhead cock cocks cunt cunts pussy slut sluts whore whores wanker twat prick porn boobs tits rape rapist kys ' +

@@ -8,7 +8,7 @@ let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAI
 function player(name, room, more = {}) {
   const q = new URLSearchParams({ team: 'ferrari', name, ...more }); if (room) q.set('room', room);
   const ws = new WebSocket(`${BASE}?${q}`), p = { ws, last: null, start: null, id: 0, room: '' };
-  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'hello' || m.t === 'room') p.last = m; if (m.t === 'start') p.start = m; if (m.t === 'hello') { p.id = m.id; p.room = m.room; res(p); } }; });
+  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'hello' || m.t === 'room') p.last = m; if (m.t === 'start') p.start = m; if (m.t === 'start' && m.warm) ws.send(JSON.stringify({ t: 'ready' })); if (m.t === 'hello') { p.id = m.id; p.room = m.room; res(p); } }; });
   p.send = m => ws.send(JSON.stringify(m));
   return p;
 }

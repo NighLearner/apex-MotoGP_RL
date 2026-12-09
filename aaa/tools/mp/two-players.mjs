@@ -40,7 +40,7 @@ await A.until(`__apx.mp.players.length === 2`, 20, 'the second player'); await s
 const BOTS = process.env.OPEN === '1' ? 0 : +(process.env.BOTS || 0); if (process.env.OPEN !== '1') for (let k = 0; k < [0, 3, 5, 10].indexOf(BOTS); k++) { await A.ev(`document.getElementById('mpBots').click(); 1`); await sleep(500); }
 if (BOTS && process.env.LEVEL && process.env.OPEN !== '1') for (let k = 0; k < ['normal', 'hard', 'pro', 'easy'].indexOf(process.env.LEVEL); k++) { await A.ev(`document.getElementById('mpLevel').click(); 1`); await sleep(500); }
 await A.ev(`document.getElementById('mpStart').click(); 1`);
-await Promise.all([A.until(`__apx.state === 'drive'`, 60, 'the lights'), B.until(`__apx.state === 'drive'`, 60, 'the lights')]);
+await Promise.all([A.until(`__apx.state === 'drive' && !__apx.warm`, 60, 'the lights'), B.until(`__apx.state === 'drive' && !__apx.warm`, 60, 'the lights')]);
 // every drawn frame: this Mac's clock, own car (x, z, heading, forward speed, bumps so far, distance round the lap, across the road), the other car as drawn
 const LOG = `(() => { const L = window.__log = []; const f = () => { const c = __apx.car, r = [...__apx.mp.remotes.values()][0], o = r ? r.car : c; L.push([performance.timeOrigin + performance.now(), c.x, c.z, c.h, c.vx, c.bumped || 0, c.s, c.d, o.x, o.z]); requestAnimationFrame(f); }; f(); return 1; })()`;
 await A.ev(LOG); await B.ev(LOG);

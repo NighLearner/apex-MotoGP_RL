@@ -14,7 +14,7 @@ const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/monza.json',
 // a scripted player: joins the room and, while "driving", reports a car running along the middle of the road at a steady speed
 function player(name, room, speed, team) {
   const ws = new WebSocket(`${WS}?name=${name}&team=${team}&room=${room}`), p = { ws, got: [], id: 0, name, s: 0, laps: 1, driving: false };
-  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t !== 'pose' && m.t !== 'pong') p.got.push(m); if (m.t === 'hello') { p.id = m.id; res(p); } }; });
+  p.ready = new Promise(res => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t !== 'pose' && m.t !== 'pong') p.got.push(m); if (m.t === 'start' && m.warm) ws.send(JSON.stringify({ t: 'ready' })); if (m.t === 'hello') { p.id = m.id; res(p); } }; });
   p.send = m => ws.send(JSON.stringify(m)); p.seen = t => p.got.filter(m => m.t === t);
   p.go = from => { p.s = from; p.laps = 1; p.driving = true; }; p.stop = () => { p.driving = false; };
   let last = Date.now();
@@ -69,7 +69,7 @@ const mine = await ev(`__apx.mp.players.find(p => p.id === __apx.mp.id).name`);
 check('the player\'s own car has no tag', !!mine && !G.some(t => t.name === mine), [mine, G.map(t => t.name)]);
 await shot('tags-grid');
 const drivers0 = await ev(`__apx.S.rivals.list.map(r => r.team.driver)`);
-await until(`__apx.state === 'drive'`, 30, 'the lights');
+await until(`__apx.state === 'drive' && !__apx.warm`, 30, 'the lights');
 // the game's car stands still, so the AI cars that started behind it come past
 const drivers = await ev(`__apx.S.rivals.list.map(r => r.team.driver)`), seen = new Set(G.filter(t => drivers0.includes(t.name) && over(t)).map(t => t.name)), wrong = []; // the grid is drawn: an AI car that started ahead was seen there, and may never come past
 for (let i = 0; i < 160 && seen.size < 3; i++) { await sleep(150); for (const t of await tags()) if (drivers.includes(t.name)) { if (over(t) && t.colour === rgb(t.team)) seen.add(t.name); else wrong.push(t); } if (seen.size === 2 && OUT && !fs.existsSync(`${OUT}/tags-ai-cars.jpg`)) await shot('tags-ai-cars'); }

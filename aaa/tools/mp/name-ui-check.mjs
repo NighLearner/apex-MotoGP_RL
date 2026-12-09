@@ -39,7 +39,7 @@ await type('Gourav Dev'); await sleep(900); await shot('name-lobby');
 check('changing it in the lobby changes the list here', (await names()) === 'Gourav Dev|Bob', await names());
 check('and for the friend, without leaving the room', bob.last.players.find(p => p.id === me).name === 'Gourav Dev', bob.last.players);
 // it is used in a race: the player's own row in the tower
-bob.ws.send(JSON.stringify({ t: 'pose', p: [] })); await ev(`document.getElementById('mpStart').click(); 1`); await until(`__apx.state === 'drive'`, 90, 'the lights'); await sleep(800);
+bob.ws.send(JSON.stringify({ t: 'pose', p: [] })); await ev(`document.getElementById('mpStart').click(); 1`); await until(`__apx.state === 'drive' && !__apx.warm`, 90, 'the lights'); await sleep(800);
 check('in the race the tower shows the player under that name', /GOURAV DEV/.test(await ev(`document.querySelector('#towerRows li.me').innerText`) || ''), await ev(`document.getElementById('towerRows').innerText`));
 bob.ws.close();
 // the name is kept for next time
