@@ -8,7 +8,7 @@
 //
 // Chat, in every room: anyone may send one of the QUICK messages (by number) or type a message. A typed message is
 // tidied, cut to CHAT_MAX letters, refused if it carries a link, and its rude words are passed on as asterisks.
-export const CHAT_GAP = 1200, CHAT_MAX = 120, LIST_FOR = 70000; // LIST_FOR = ms an open room stays on the list after it last reported
+export const CHAT_GAP = 1200, CHAT_MAX = 120, LIST_BEAT = 5 * 60000, LIST_FOR = 11 * 60000; // an open room reports to the list on every change and every LIST_BEAT; one that has not reported for LIST_FOR is taken off (it ended without saying so)
 export const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 // A player's own paint for one car, as one short string: three places for colours (six hex digits, or empty for the car's
 // own colour) and whether sponsor logos show: '00a19b.101010.ff2d8d.0'. Anything that does not read as that is no paint.
@@ -22,14 +22,14 @@ export const cleanPaints = s => {
   const seen = new Set(); for (const part of s.split(';')) { const [team, p, more] = part.split('='); if (more !== undefined || !TEAMS.includes(team) || seen.has(team) || !cleanPaint(p)) return null; seen.add(team); }
   return s;
 };
-// A room nobody is using is closed, because a room costs money for every second it is open. After IDLE[state] with
-// nothing done in it, the room asks every player 'idle'; a browser whose player has touched it lately (or whose car is
-// moving) answers 'here' by itself and the room stays. With no answer in IDLE_WARN it says goodbye and closes.
-// alone: one player in the lobby; lobby: several; race: a race in progress; after: a race that is over.
-export const IDLE = { alone: 5 * 60000, lobby: 12 * 60000, race: 10 * 60000, after: 6 * 60000 }, IDLE_WARN = 60000;
+// A race nobody is driving is closed, because every car report that passes through a room costs money. After IDLE.race
+// with nothing done in it (IDLE.after once the race is over), the room asks every player 'idle'; a browser whose player
+// has touched it lately (or whose car is moving) answers 'here' by itself and the room stays. With no answer in IDLE_WARN
+// the room says goodbye and closes. A lobby is left alone: nothing passes through it, and on Cloudflare it sleeps for free.
+export const IDLE = { race: 10 * 60000, after: 6 * 60000 }, IDLE_WARN = 60000;
 export const IDLE_BYE = 'This room was closed because nobody was active in it.';
 export const QUIET = new Set(['ping', 'pose', 'bots', 'sig', 'ready', 'finish', 'retire']); // messages that do not show a player is there
-export const idleFor = R => (R.state === 'lobby' ? (R.players.size > 1 ? IDLE.lobby : IDLE.alone) : R.over ? IDLE.after : IDLE.race);
+export const idleFor = R => (R.state !== 'race' ? 0 : R.over ? IDLE.after : IDLE.race);
 export const QUICK = ['Ready', 'Good luck', 'Starting soon', 'Wait for me', 'Good race', 'One more?'];
 // How hard a private room's AI cars drive: the host chooses (the levels of the game's "Opponents' level").
 export const AI_LEVELS = ['easy', 'normal', 'hard', 'pro'], AI_LEVEL = 'normal';

@@ -82,6 +82,7 @@ export function makeRooms(opts = {}) {
     // The idle clock (server/open.mjs): started again by anything a player does, and by the room changing state.
     const rest = () => {
       clearTimeout(R.idle); clearTimeout(R.idleEnd); R.idle = R.idleEnd = null; if (rooms.get(code) !== R) return;
+      if (!idleFor(R)) return;
       R.idle = setTimeout(() => {
         all(R, { t: 'idle', secs: Math.round(IDLE_WARN * idleScale / 1000) });
         R.idleEnd = setTimeout(() => {
