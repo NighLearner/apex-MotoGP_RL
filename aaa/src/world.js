@@ -55,7 +55,7 @@ export function sharpen(scene) {
 }
 function tex(file, rx, ry, srgb, aniso) {
   const key = file + '|' + rx + '|' + ry + '|' + srgb; if (texCache.has(key)) return texCache.get(key);
-  const lite = !full && BIG.includes(file), t = TL.load('/assets/tex/' + (lite ? half(file) : file)); texCache.set(key, t); t.userData.shared = true; if (lite) t.userData.full = file;
+  const lite = !full && BIG.includes(file), t = TL.load('/assets/tex/' + (lite ? half(file) : file)); texCache.set(key, t); t.userData.shared = true; t.userData.pic = file; if (lite) t.userData.full = file;
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = aniso;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
