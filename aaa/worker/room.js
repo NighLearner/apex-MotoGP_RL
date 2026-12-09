@@ -103,7 +103,10 @@ export class Room extends DurableObject {
     const bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
     if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: {}, host: 0, next: 1, conns: 0, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: true, wait: 'auto', warm: false, last: null, botDone: [], endAt: 0, over: false, alarm: 0, due: { warm: 0, clock: 0, idle: 0, idleEnd: 0, list: 0 } };
     const R = fresh ? this.R : this.wake();
-    if (!R) return bye(q.get('back') ? 'That room has closed. If Browser GP was just updated, reload the page to get the new version.' : 'There is no room with that code.');
+    if (!R) { // no such room: if the list of open rooms still shows it (a room that ended without saying so), it comes off now
+      this.ctx.waitUntil(this.env.BOARD.get(this.env.BOARD.idFromName('board')).openRoom(q.get('room'), null).catch(() => {}));
+      return bye(q.get('back') ? 'That room has closed. If Browser GP was just updated, reload the page to get the new version.' : 'There is no room with that code.');
+    }
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
     // a player whose connection dropped comes back with the seat's number and its key
     const back = +q.get('back') || 0, old = back ? R.players[back] : null;
