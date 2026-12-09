@@ -12,11 +12,50 @@ import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
 const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
 // a file missing from this list still loads, only without being counted.
-export const WORLD_FILES = ['/assets/sky/sky_2k.hdr', '/assets/trees.webp', '/assets/tex/metal_plate_rough.webp', ...['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `/assets/tex/${n}_${k}.webp`))];
-const skyCache = {};
+// Light first. The six big ground pictures and the sky arrive at half size (1.6 + 0.9 MB in place of 6.5 + 3.5 MB), so
+// the first drive starts sooner. The full ones are fetched behind the game (fetchFull) and put in place at a moment
+// when nothing is moving (sharpen). ?fullfirst = the full ones from the start, as it was.
+const BIG = ['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `${n}_${k}.webp`)), half = f => f.replace('.webp', '_1k.webp');
+let full = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fullfirst');
+export const WORLD_FILES = [full ? '/assets/sky/sky_2k.hdr' : '/assets/sky/sky_1k.hdr', '/assets/trees.webp', '/assets/tex/metal_plate_rough.webp', ...BIG.map(f => '/assets/tex/' + (full ? f : half(f)))];
+const skyCache = {}, fullPics = new Map(); let fullSky = null, fetching = null;
+// Fetches the full pictures (and the full sky when `sky`), one after another so that they never crowd out what the
+// game itself is downloading. Answers true when all of them are here.
+export function fetchFull(sky) {
+  if (full) return Promise.resolve(false);
+  return fetching || (fetching = (async () => {
+    try {
+      for (const f of BIG) {
+        const r = await fetch('/assets/tex/' + f); if (!r.ok) return false;
+        const img = new Image(), url = URL.createObjectURL(await r.blob());
+        await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+        fullPics.set(f, img);
+      }
+      if (sky) {
+        const packed = typeof DecompressionStream === 'function', r = await fetch('/assets/sky/sky_2k.hdr' + (packed ? '.packed' : '')); if (!r.ok) return false;
+        const buf = await (packed ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))) : r).arrayBuffer(), url = URL.createObjectURL(new Blob([buf]));
+        fullSky = await new HDRLoader().loadAsync(url); URL.revokeObjectURL(url); fullSky.mapping = THREE.EquirectangularReflectionMapping;
+      }
+      return true;
+    } catch { return false; }
+  })());
+}
+// Puts the full pictures in place of the half-size ones, in every material that uses them, and the full sky into
+// `scene` (the world on screen, if there is one). A picture that changes size has to be let go of first.
+export function sharpen(scene) {
+  if (full || fullPics.size < BIG.length) return false;
+  full = true;
+  for (const t of texCache.values()) if (t.userData.full) { t.dispose(); t.image = fullPics.get(t.userData.full); t.needsUpdate = true; delete t.userData.full; }
+  if (fullSky) {
+    const old = skyCache['sky_1k.hdr']; skyCache['sky_2k.hdr'] = Promise.resolve(fullSky);
+    if (scene && old) old.then(o => { if (scene.environment === o) scene.environment = fullSky; if (scene.background === o) scene.background = fullSky; }); // the half-size sky is not let go of: the menu's room may still be lit by it
+    delete skyCache['sky_1k.hdr'];
+  }
+  return true;
+}
 function tex(file, rx, ry, srgb, aniso) {
   const key = file + '|' + rx + '|' + ry + '|' + srgb; if (texCache.has(key)) return texCache.get(key);
-  const t = TL.load('/assets/tex/' + file); texCache.set(key, t); t.userData.shared = true;
+  const lite = !full && BIG.includes(file), t = TL.load('/assets/tex/' + (lite ? half(file) : file)); texCache.set(key, t); t.userData.shared = true; if (lite) t.userData.full = file;
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = aniso;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -157,7 +196,7 @@ export async function buildWorld(renderer, T, line) {
   await loadSponsorArt(); // the sponsors' logos, before any board is drawn
   const scene = new THREE.Scene(), aniso = renderer.capabilities.getMaxAnisotropy();
   const LIGHT = T.side && T.side.light; // a trial of other light for the newer look: another sky, more haze, a warmer sun
-  const skyFile = LIGHT && LIGHT.skyFile || 'sky_2k.hdr', hdr = await (skyCache[skyFile] || (skyCache[skyFile] = new HDRLoader().loadAsync('/assets/sky/' + skyFile)));
+  const skyFile = LIGHT && LIGHT.skyFile || (full && (fullSky || !fetching) ? 'sky_2k.hdr' : 'sky_1k.hdr'), hdr = await (skyCache[skyFile] || (skyCache[skyFile] = new HDRLoader().loadAsync('/assets/sky/' + skyFile)));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   // The sky picture's own sun is in its light too, and that part is never shadowed. So the sky is turned down and the
   // sun lamp up until a shadow on the road is a little under half as bright as the road in the sun (it was 72%).

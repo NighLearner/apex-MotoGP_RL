@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { HARBOR, buildTrack, fitRunoff, gridSlot, locate, planSides } from './track.js';
 import { CAR } from './car.js';
-import { buildWorld, WORLD_FILES } from './world.js';
+import { buildWorld, WORLD_FILES, fetchFull, sharpen } from './world.js';
 import { loadCar, carRenderer } from './carview.js';
 import { paintCar, PAINT_ZONES } from './paint.js';
 import { loadTorcs } from './torcsCar.js';
@@ -196,7 +196,11 @@ async function circuitDef(c) {
 
 // ── a session: one circuit built, with the car on its grid ──
 let S = null, view = null, ghostView = null, busy = false;
+// The full-size pictures, once they have arrived, go in when nothing on screen is moving: a new circuit, the grid, a menu.
+let fullHere = false;
+function sharpNow() { if (fullHere) { fullHere = false; sharpen(S && S.world.scene); } }
 async function openSession(c) {
+  sharpNow();
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
   const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHT; } // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
   const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
@@ -252,6 +256,7 @@ const ROOM = ['menu', 'settings', 'more', 'account'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
 function show(name) {
   if (name !== 'title') loader.end();
+  if (name !== 'drive') sharpNow();
   if (name !== state && !(ROOM.includes(state) && ROOM.includes(name))) leaveTeam(); // Settings from the pause menu, and Player from the leaderboard, never entered the room: the track stays behind them
   if (state === 'lineup' && name !== 'lineup') lineupOff();
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
@@ -1982,12 +1987,14 @@ if (device === 'phone' && !PHONE) {
 }
 loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
-await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && f === '/assets/sky/sky_2k.hdr' ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
+await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
 await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
+// The full-size ground pictures and sky come behind the game (src/world.js); a phone keeps the half-size ones.
+if (!PHONE && !Q.has('light')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.skyFile)).then(ok => { fullHere = ok; }), 3000);
 show('title'); loader.hold(); prefsSync();
 stat('loaded', { time: Math.round(performance.now()) / 1000 });
 presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined }));
@@ -1996,7 +2003,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
   if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
-window.__apx = { get keys() { return keys; }, get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
+window.__apx = { sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)

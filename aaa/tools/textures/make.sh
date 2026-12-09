@@ -13,4 +13,7 @@ for n in asphalt_track sparse_grass; do
   cwebp -quiet -m 6 -q 82 -sharp_yuv "$T/${n}_arm.jpg" -o "$T/${n}_arm.webp"
 done
 cwebp -quiet -m 6 -q 82 "$T/metal_plate_rough.jpg" -o "$T/metal_plate_rough.webp"
+# the half-size copies the game shows first (src/world.js): ground pictures, and a sky that keeps the sun's light
+/opt/homebrew/bin/python3.13 tools/textures/half.py
+/opt/homebrew/bin/python3.13 tools/textures/sky-half.py public/assets/sky/sky_2k.hdr public/assets/sky/sky_1k.hdr
 ls -l "$T"/*.webp | awk '{ s += $5; print $5, $9 } END { printf "%.2f MB in all\n", s / 1048576 }'

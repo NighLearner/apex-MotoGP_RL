@@ -11,6 +11,7 @@
 //   COVER=1           the nothing-on-or-over-the-road test (the car itself shows up as one item where it stands)
 //   PROBE=1           set the car down 6 m beyond the left edge at 760 m and say what its wheels are on
 //   CAR=mclaren       the player's car (ferrari by default)
+//   SHARP=1           swap the half-size ground pictures and sky for the full ones before the pictures (Q='&light' keeps the half-size ones, Q='&fullfirst' loads the full ones from the start)
 //   BASE=https://f1.honkpop.com/   another copy of the game (the address always carries nostats; nothing is sent or saved)
 //   CARV='3.2,2.6,1.3;...'  pictures of the car standing on the grid: the camera that many metres ahead of it, to its left and up
 // Prints what one frame costs at the end: draw calls, triangles, milliseconds.
@@ -40,6 +41,7 @@ await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{ let s = 7 * 2654
 await cmd('Page.navigate', { url: `${process.env.BASE || 'http://localhost:5391/'}?mute&nostats&notutor&nolineup&nopodium&nodaily&circuit=${CIRCUIT}&car=${CAR}&pr=${DSF}${Q}` });
 for (let i = 0; i < 900 && !(await ev("!!(window.__apx && window.__apx.state === 'title')")); i++) await sleep(200);
 await ev("document.getElementById('titleGo').click(); 1"); await sleep(400);
+if (process.env.SHARP) await ev('__apx.sharp()'); // the full-size ground pictures and sky put in place first (src/world.js)
 await ev("__apx.renderer.setAnimationLoop(null); const st = document.createElement('style'); st.textContent = '#autoTag,#hints,#camName,#flag{display:none!important}'; document.head.append(st); __apx.startGrid(); 1");
 if (process.env.GRID) { await ev('__apx.frames(40); 1'); await shot(`${CIRCUIT}-grid.jpg`); console.log('grid picture saved'); }
 if (process.env.CARV) { // the car at rest on the grid, seen from places given in its own frame
