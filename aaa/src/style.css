@@ -610,3 +610,62 @@ button[disabled] .step{display:none}
 #mpChatNote{margin:8px 0 0;font-size:12px}#mpChatNote:empty{display:none}
 @media (max-width:1180px){#mpFind{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}#mpQuick h3{margin-right:0}#mpQuickMap{opacity:.25}.mpR{grid-template-columns:52px minmax(0,1fr) 118px 78px;gap:10px}}
 #mpCircuitV{position:absolute;left:5vw;bottom:calc(10.5vh + 116px);margin:0;font-size:14px;font-weight:700}
+
+/* ── a phone, held sideways (html.phone: main.js lays the page out 1040 wide and the browser scales it to fit) ── */
+html.phone,html.phone body{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+html.phone input{-webkit-user-select:text;user-select:text}
+html.phone #gl{touch-action:none}
+#turn{display:none}
+@media (orientation:portrait){html.phone #turn{display:flex;position:fixed;inset:0;z-index:50;flex-direction:column;align-items:center;justify-content:center;gap:2.4vw;padding:0 8vw;background:var(--night);text-align:center}
+  #turn b{font-size:7vw;font-weight:900;font-style:italic;font-stretch:112%;text-transform:uppercase;line-height:1.05}#turn span{font-size:4.2vw;color:var(--dim)}}
+#touch{position:fixed;inset:0;z-index:6;pointer-events:none;touch-action:none}
+#touch .tGroup{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:12px;padding:26px 14px 0;pointer-events:auto;touch-action:none}
+#touch .tGroup.left{left:max(16px,env(safe-area-inset-left))}#touch .tGroup.right{right:max(16px,env(safe-area-inset-right))}
+#touch i{display:flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:18px;background:rgba(10,11,18,.46);border:2px solid rgba(244,243,239,.5);font-style:normal;color:var(--ink)}
+#touch i.on{background:rgba(244,243,239,.3);border-color:#fff}
+#touch svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#touch b{font-size:17px;font-weight:900;font-stretch:112%;text-transform:uppercase;letter-spacing:.02em;pointer-events:none}
+#tLeft,#tRight{width:112px;height:112px}
+#tBrake{width:104px;height:104px;border-color:rgba(255,110,110,.75)}#tBrake.on{background:rgba(232,17,45,.5)}
+#tGas{width:118px;height:150px;border-color:rgba(110,255,150,.75)}#tGas.on{background:rgba(49,214,123,.45)}
+#touch .tTop{position:absolute;right:max(292px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;gap:10px;pointer-events:auto}
+#touch .tTop i{width:50px;height:50px;border-radius:12px;border-width:1.5px}
+#phoneBack{position:fixed;left:max(18px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));z-index:7;padding:11px 20px 11px 14px;border-radius:9px;background:rgba(10,11,18,.82);border:1.5px solid rgba(244,243,239,.4);font-size:16px;font-weight:800;font-stretch:112%;text-transform:uppercase}
+#phoneBack::before{content:"‹";margin-right:8px;font-size:20px;line-height:0}
+html.phone #coachSkip{pointer-events:auto;text-decoration:underline;padding:6px 0}
+/* the race screen: the map moves out from under the left thumb to below the lap box, and the dials shrink a little */
+html.phone #mini{left:auto;right:38px;top:132px;bottom:auto;width:150px}html.phone #mini.zoom{width:170px}
+html.phone #lap{top:16px}html.phone #tower{top:16px}
+html.phone #dial{bottom:14px;width:250px}html.phone #gear{font-size:46px}
+html.phone #towTag{bottom:108px}
+/* menus on a phone: the Back button takes the top left corner, so each screen's red label starts to its right; a screen
+   taller than the phone scrolls; whatever a finger presses is at least about 40 px tall on the phone itself */
+html.phone #phoneBack{top:calc(8vh - 5px)}
+html.phone .screen.panel:not(.center){overflow-y:auto;padding-bottom:22px}
+html.phone .panel[data-back]>h2{margin-left:106px}
+html.phone #s-setup h2,html.phone #s-team h2{left:calc(5vw + 106px)}
+html.phone #titleGo{font-size:26px;padding:14px 6px}
+html.phone #menuList .rest button{padding:11px 14px 12px}html.phone #menuHelp{display:none}
+html.phone .panel.center .list button{padding:13px 14px 14px}
+html.phone #circuitMap{display:none}html.phone .cstrip{bottom:14px}html.phone #pickGo{bottom:calc(14px + 124px)}
+html.phone #toBoard,html.phone #pickGo .primary{padding-top:15px;padding-bottom:15px}
+html.phone #boardLink,html.phone #boardRace{padding-top:13px;padding-bottom:13px}
+html.phone .field input,html.phone .field .primary{padding-top:14px;padding-bottom:14px}
+html.phone #mpNameRow input{padding:12px 10px}
+html.phone #mpQuick{padding:12px 18px 14px}html.phone #mpQuick .dim,html.phone .way p{display:none}
+html.phone #camName{bottom:auto;top:78px}
+html.phone #menuList .rest button{padding:14px 14px 15px}html.phone .panel.center .list button{padding:15px 14px 16px}
+html.phone #boardLink,html.phone #boardRace{padding-top:16px;padding-bottom:16px}
+html.phone #mpNameRow input{padding:15px 10px}html.phone .way .pair button,html.phone .way .field .primary,html.phone .way .field input{padding-top:15px;padding-bottom:15px}
+html.phone #s-settings h3.sub,html.phone #s-settings .keys{display:none} /* the keyboard's and the controller's keys: not a phone's */
+html.phone #lights{top:74px;padding:9px 12px;gap:9px}html.phone #lights i{width:28px;height:28px} /* under the row of buttons */
+@media (orientation:portrait){#turn b{font-size:9vw}#turn span{font-size:5vw}}
+html.phone .panel.center{overflow-y:auto;align-content:safe center}
+html.phone #paintBox{display:none} /* the paint panel does not fit beside the team's facts on a phone yet */
+/* a room on a phone: the circuit cards follow the three panels instead of lying over them, and the screen scrolls */
+html.phone #s-multi .cstrip,html.phone #mpCircuitV{position:static}html.phone #mpCircuitV{margin:14px 0 6px}html.phone #s-multi .cstrip{margin-bottom:10px}
+html.phone #mpInvite,html.phone #mpLeave{padding:13px 14px}
+html.phone #mpTiles button{min-height:52px}html.phone #mpTaps button{padding:13px 13px}html.phone #mpSay input,html.phone #mpSay .primary{padding-top:15px;padding-bottom:15px}
+html.phone #mpTaps button{padding:15px 13px}
+html.phone #mpInvite,html.phone #mpLeave{padding:16px 14px}html.phone #mpTaps button{padding:17px 13px}
+html.phone #mpInvite,html.phone #mpLeave{padding:17px 14px 18px}

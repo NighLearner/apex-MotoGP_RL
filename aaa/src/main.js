@@ -28,9 +28,16 @@ import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outd
 import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
+import { makeTouch } from './touch.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
+// A phone plays by touch (touch.js), held sideways. For now only with ?phone in the address: without it a phone still
+// gets the screen that says the game is made for a laptop. The page is laid out 1040 wide whatever the phone's own
+// width, and the browser scales it to fit: every screen is then fitted to one size (about 1040 by 440 to 480).
+const PHONE = Q.has('phone');
+if (PHONE) { const f = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function () { f.call(this, { preventScroll: true }); }; } // a screen that scrolls is not moved by the button the game marks
+if (PHONE) { document.documentElement.classList.add('phone'); document.querySelector('meta[name=viewport]').content = 'width=1040, user-scalable=no, viewport-fit=cover'; }
 // The player's own paint for each car they have painted: one short string per team (server/open.mjs), kept in this
 // browser and with the handle. A car with no entry is never touched. wear() puts a car in the player's paint for it,
 // bare() puts it back in its own: the cars kept in carViews are also the AI drivers' cars, so only the player's own car
@@ -47,10 +54,13 @@ renderer.localClippingEnabled = true; // the team select screen draws a car in f
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.78; carRenderer(renderer);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.15, 9000);
 // Picture sharpness steps: the game moves down a step by itself when the screen's refresh rate cannot be held.
-const LEVELS = Q.has('pr') ? [+Q.get('pr')] : [1.5, 1.3, 1.15, 1.0, 0.85].filter(p => p <= devicePixelRatio + 0.01);
+const LEVELS = Q.has('pr') ? [+Q.get('pr')] : (PHONE ? [1.5, 1.25, 1.0, 0.8, 0.65] : [1.5, 1.3, 1.15, 1.0, 0.85]).filter(p => p <= devicePixelRatio + 0.01);
 if (!LEVELS.length) LEVELS.push(devicePixelRatio);
 let level = 0, PR = LEVELS[level];
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+// The picture is drawn into a wide-range target and brought down to the screen's range at the end. A graphics chip that
+// cannot draw into one (some phones) gets a plain target: a flatter picture, but a picture. ?plain forces it, ?aa=0 or 2 sets the edge smoothing.
+const WIDE = !Q.has('plain') && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: WIDE ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: Q.has('aa') ? +Q.get('aa') : 4 }));
 const scenePass = new RenderPass(new THREE.Scene(), camera); composer.addPass(scenePass);
 const lens = new FinishPass({ glow: 0.11, threshold: 1.25 }); // glow and speed blur
 // The newer look's light (?look2): a clear sky with a high sun (Poly Haven pizzo_pernice_puresky, CC0, the 1K file: a clear
@@ -241,11 +251,14 @@ function show(name) {
   $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); $('prox').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names and arrows are not kept up behind the pause menu
   if (name !== 'drive' && name !== 'grid') { $('padView').classList.add('hidden'); towNow = 0; tow.update(0, 0, 0); $('towTag').classList.remove('on'); }
   $('lights').classList.toggle('hidden', name !== 'grid');
+  if (touch) { touch.show(name === 'drive' || name === 'grid'); const el = $('s-' + name); $('phoneBack').classList.toggle('hidden', !(name === 'team' || (el && el.dataset.back))); }
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); }
   const el = $('s-' + name), first = el && (el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
+// Bring a circuit card into view in its strip. On a phone only the strip moves, sideways: the screen itself may scroll there, and must not jump.
+function cardInView(b) { if (!PHONE) return b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const st = b.parentElement; st.scrollLeft = b.offsetLeft - (st.clientWidth - b.offsetWidth) / 2; }
 const focusables = () => [...document.querySelectorAll('.screen.on button:not([disabled]), .screen.on input')].filter(b => b.offsetParent);
 // Move to the nearest button in the given direction, judged by where the buttons are on the screen (lists, rows and grids alike).
 function moveFocus(dx, dy) {
@@ -398,7 +411,7 @@ $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccou
 const DRIVE = { beginner: ['Beginner', { brake: true, pace: 0.82, steer: 1, grass: true, reset: true }], standard: ['Standard', { brake: true, pace: 1, steer: 1, grass: false, reset: false }], pro: ['Pro', { brake: false, pace: 0.9, steer: 0, grass: false, reset: false }] };
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1], pro: ['Pro', 1] }; // an AI level's name, and its share of the rivals' full pace. Pro: the rivals have practised the circuit and the whole field is quick (pro.js, rivals.js)
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
-const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
+const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   drive: DRIVE[settings.get('drive', '')] ? settings.get('drive', '') : settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? 'pro' : 'beginner',
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
@@ -606,7 +619,7 @@ function circuitCards(holder, chosen, onLook, onPress) {
   holder.innerHTML = ''; stripEdges(holder);
   for (const c of circuits) {
     const b = document.createElement('button'); b.innerHTML = `<b>${c.countryCode ? c.country : 'Test'}</b><span>${c.name || c.id}</span><svg viewBox="0 0 120 50" aria-hidden="true"><path/></svg>`;
-    b.onfocus = () => { if (onLook) onLook(c, b); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }; if (onLook) b.onmouseenter = () => onLook(c, b); b.onclick = () => onPress(c, b);
+    b.onfocus = () => { if (onLook) onLook(c, b); cardInView(b); }; if (onLook) b.onmouseenter = () => onLook(c, b); b.onclick = () => onPress(c, b);
     c.id === chosen && b.classList.add('sel'); holder.append(b);
     circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 120, 50, 5))).catch(() => { /* the card keeps its name without an outline */ });
   }
@@ -1033,7 +1046,7 @@ function openMulti() { drawLobby(); show('multi'); mpFocus(); mpPoll(); }
 function mpStrip(host) {
   const h = $('mpCircuits');
   if (h.children.length !== circuits.length) circuitCards(h, mp.circuit, null, c => { if (mp && mp.lobby) mpSet({ circuit: c.id }); });
-  [...h.children].forEach((b, i) => { const on = circuits[i].id === mp.circuit; if (on && !b.classList.contains('sel')) requestAnimationFrame(() => b.scrollIntoView({ block: 'nearest', inline: 'nearest' })); b.classList.toggle('sel', on); b.disabled = !host || !mp.lobby; }); // a newly chosen circuit is brought into view for everyone in the room
+  [...h.children].forEach((b, i) => { const on = circuits[i].id === mp.circuit; if (on && !b.classList.contains('sel')) requestAnimationFrame(() => cardInView(b)); b.classList.toggle('sel', on); b.disabled = !host || !mp.lobby; }); // a newly chosen circuit is brought into view for everyone in the room
 }
 // Before a room: Quick race and the list of open rooms. The list is asked for every few seconds while this screen is up.
 let mpRows = [], mpRowsDrawn = '';
@@ -1439,7 +1452,7 @@ function startGrid() {
   saved = null;
   endAfter(); if (S.rivals || (mp && mp.racing)) preloadPodium([carId]);
   linkWake();
-  stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
+  stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
   if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[aiLevel()][1]; } // which plan the rivals drive by was settled when they were brought to the grid (applyLevel)
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
@@ -1453,6 +1466,9 @@ function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').ch
 
 // ── driving ──
 const keys = {}, tin = {}, help = {};
+// A phone's buttons are heard as keys: pressed through key() like a key press, let go like a key release.
+const FAKE = { preventDefault() {} };
+const touch = PHONE ? makeTouch($('touch'), { down: c => key(c, FAKE), up: c => { keys[c] = false; } }) : null;
 const rec = makeRec(); /* on this computer's own copy of the game, every race is recorded for reading afterwards (rec.js) */
 let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let after = null; // set once the player is out of the race (finishRace)
@@ -1577,21 +1593,21 @@ function hud(now) {
 // card offers an easy first race. Enter skips the lessons; "How to drive" on the main menu runs them again.
 // p(car, lesson, seconds since the last frame) returns how much to add to the lesson's bar (0..1 fills it).
 const LESSONS = [
-  { name: 'Accelerate', keys: 'Hold <kbd>↑</kbd> or <kbd>W</kbd>.', pad: 'Hold the right trigger.', more: 'Keep it down along the straights.', p: c => c.vx * 3.6 >= 100 ? 1 : 0, show: c => clamp(c.vx * 3.6 / 100, 0, 1) },
-  { name: 'Steer', keys: 'Turn with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>.', pad: 'Turn with the left stick.', more: 'Follow the line painted on the road.', p: (c, L, dt) => tin.left || tin.right || Math.abs(tin.steer || 0) > 0.2 ? dt / 0.8 : 0 },
-  { name: 'Brake', keys: 'Slow down with <kbd>↓</kbd> or <kbd>S</kbd>.', pad: 'Slow down with the left trigger.', more: 'Where the line turns red you are too fast for the corner. At the Beginner and Standard levels the car also brakes for you.', p: (c, L, dt) => c.brk > 0.2 && c.vx > 10 ? dt / 0.8 : 0 },
-  { name: 'Back on the road', keys: 'Spun or stuck? Press <kbd>R</kbd>.', pad: 'Spun or stuck? Press Back.', more: 'It puts the car back on the road.', p: (c, L, dt) => tut.keys.KeyR ? 1 : dt / 9 },
-  { name: 'Camera', keys: 'Press <kbd>C</kbd> for another view.', pad: 'Press Y for another view.', more: 'N changes the map in the corner.', p: (c, L, dt) => tut.keys.KeyC ? 1 : dt / 9 }
+  { name: 'Accelerate', keys: 'Hold <kbd>↑</kbd> or <kbd>W</kbd>.', pad: 'Hold the right trigger.', touch: 'Hold <kbd>Go</kbd> under your right thumb.', more: 'Keep it down along the straights.', p: c => c.vx * 3.6 >= 100 ? 1 : 0, show: c => clamp(c.vx * 3.6 / 100, 0, 1) },
+  { name: 'Steer', keys: 'Turn with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>.', pad: 'Turn with the left stick.', touch: 'Turn with the two arrows under your left thumb.', more: 'Follow the line painted on the road.', p: (c, L, dt) => tin.left || tin.right || Math.abs(tin.steer || 0) > 0.2 ? dt / 0.8 : 0 },
+  { name: 'Brake', keys: 'Slow down with <kbd>↓</kbd> or <kbd>S</kbd>.', pad: 'Slow down with the left trigger.', touch: 'Slow down with <kbd>Brake</kbd>.', more: 'Where the line turns red you are too fast for the corner. At the Beginner and Standard levels the car also brakes for you.', p: (c, L, dt) => c.brk > 0.2 && c.vx > 10 ? dt / 0.8 : 0 },
+  { name: 'Back on the road', keys: 'Spun or stuck? Press <kbd>R</kbd>.', pad: 'Spun or stuck? Press Back.', touch: 'Spun or stuck? Tap the round arrow at the top.', more: 'It puts the car back on the road.', p: (c, L, dt) => tut.keys.KeyR ? 1 : dt / 9 },
+  { name: 'Camera', keys: 'Press <kbd>C</kbd> for another view.', pad: 'Press Y for another view.', touch: 'Tap the camera at the top for another view.', more: PHONE ? '' : 'N changes the map in the corner.', p: (c, L, dt) => tut.keys.KeyC ? 1 : dt / 9 }
 ];
 let tut = null;
 function startLessons() {
   if (busy) return; dropRivals(); auto = false; tut = { i: -1, fill: 0, t: 0, doneAt: 0, keys: {} };
-  $('coach').classList.remove('hidden', 'done'); $('coachSkip').textContent = pad.used ? 'Start: pause' : 'Enter: skip the lessons'; coachText(); startGrid();
+  $('coach').classList.remove('hidden', 'done'); $('coachSkip').textContent = PHONE ? 'Tap here to skip the lessons' : pad.used ? 'Start: pause' : 'Enter: skip the lessons'; coachText(); startGrid();
 }
 function coachText() {
   const L = LESSONS[tut.i];
   $('coachN').textContent = L ? `Lesson ${tut.i + 1} of ${LESSONS.length}` : 'The start'; $('coachT').textContent = L ? L.name : 'Wait for the lights';
-  $('coachP').innerHTML = L ? `${pad.used ? L.pad : L.keys} ${L.more}` : 'Five red lights come on one by one. When they all go out, go.';
+  $('coachP').innerHTML = L ? `${PHONE ? L.touch : pad.used ? L.pad : L.keys} ${L.more}` : 'Five red lights come on one by one. When they all go out, go.';
   $('coachBar').firstElementChild.style.width = '0%'; $('coach').classList.remove('done');
 }
 function coach(now) {
@@ -1700,7 +1716,7 @@ function padNow() {
 const PAD_HINTS = { ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
-  $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = on ? 'Press Ⓐ to start' : 'Press Enter to start';
+  $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = PHONE ? 'Tap to start' : on ? 'Press Ⓐ to start' : 'Press Enter to start';
 }
 function pollPad(now) {
   const p = padNow(); if (!p) return;
@@ -1723,6 +1739,15 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let pausedFrom = 'drive';
 const resume = () => { show(pausedFrom); last = performance.now(); };
 $('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'settings') openSettings('pause'); else if (a === 'retire') mpRetire(); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); else if (mp.host === mp.id) mp.ws.send(JSON.stringify({ t: 'restart' })); } else if (mp && mp.racing) mpLeave(); else { toGrid(); show('menu'); } };
+if (PHONE) {
+  $('titleGo').textContent = 'Tap to start'; $('hints').classList.add('hidden');
+  // the first tap also asks for the whole screen, held sideways (an iPhone has no such thing: it plays inside the browser's bars)
+  $('titleGo').addEventListener('click', () => { const d = document.documentElement; try { const p = d.requestFullscreen && d.requestFullscreen({ navigationUI: 'hide' }); if (p) p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {}); } catch { /* not allowed here */ } });
+  $('s-title').addEventListener('click', e => { if (!e.target.closest('#titleGo')) $('titleGo').click(); }); // the whole title screen is the button
+  $('phoneBack').onclick = () => key('Escape'); $('coachSkip').onclick = () => { if (tut) endLessons(); };
+  // a tap anywhere stands for Enter where a key press skips: the fly-over, the starting grid cards, the podium, the finish shot
+  addEventListener('pointerdown', e => { if (e.target.closest('#touch, button, input, a, #coachSkip')) return; if (state === 'intro' || state === 'lineup' || state === 'podium' || (after && state === 'drive')) key('Enter', FAKE); });
+}
 $('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (Q.has('duel') && !mp) { openSingle(); openSetup(); } else if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) startLessons(); else show('menu'); }; // ?duel: straight to the race settings, set to one on one against the quickest Pro car, also on a first visit (the lessons and their easy first race would change those settings) // a first visit goes straight to the lessons
 
 // ── loop ──
@@ -1739,7 +1764,7 @@ function between(car, a, R) {
 // Watches frame times. Too many late frames: one step less sharp. A long clean run: try one step sharper again.
 const perf = { gaps: [], interval: 0, ring: new Uint8Array(120), i: 0, slow: 0, since: 0, noUpUntil: 0, wentUpAt: 0 };
 // Every five seconds of driving, tell the server the game came from how the frames went (see vite.config.js).
-const rep = { gaps: [], t: 0, gpu: '', off: !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) }; // the report goes to the dev server on this computer only; the public site has nowhere to put it
+const rep = { gaps: [], t: 0, gpu: '', off: !(Q.has('perf') || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) }; // the report goes to the dev server on this computer only; the public site has nowhere to put it
 function report(now, gap) {
   if (state !== 'drive' || rep.off) return;
   rep.gaps.push(gap); if (!rep.t) rep.t = now; if (now - rep.t < 5000) return;
@@ -1849,7 +1874,7 @@ async function loadCars(id) {
 }
 // A phone cannot play: the game needs a keyboard or a controller, and a 31 MB download. It gets a screen that says so
 // and hands the link on (with the room code, if it came by an invite), and nothing more is loaded.
-if (device === 'phone') {
+if (device === 'phone' && !PHONE) {
   $('bootTitle').textContent = 'Made for a laptop or desktop'; $('bootTip').textContent = 'Browser GP needs a keyboard or a controller. Open this page on your computer to play.';
   document.querySelector('#s-boot .tag').classList.add('hidden'); $('bootFoot').classList.add('hidden');
   const send = $('bootSend'); send.classList.remove('hidden');
@@ -1873,7 +1898,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
   if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
-window.__apx = { get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
+window.__apx = { get keys() { return keys; }, get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)
