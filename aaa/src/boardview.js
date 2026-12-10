@@ -6,6 +6,14 @@ import { fmtLap } from './laps.js';
 // the circuits the game's menus show, in their order: six real ones, then the made-up shapes (tools/circuits/made.mjs)
 export const FEATURED = ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos', 'oval', 'trioval', 'paperclip', 'eight'];
 // a circuit's outline from its own points alone (no track built): a closed smooth line, for small pictures of it
+// The circuit's 3D map as a still picture (public/tracks/<id>.webp, or .wide.webp for the circuit strip; made by
+// tools/tracks/stills.mjs), put just before the outline svg it stands in for. A circuit with no picture keeps the outline.
+export function trackPic(svg, id, wide) {
+  let im = svg.previousElementSibling;
+  if (!(im && im.classList.contains('tPic'))) { im = new Image(); im.className = 'tPic'; im.alt = ''; im.decoding = 'async'; if (svg.hasAttribute('data-deco')) im.dataset.deco = ''; svg.before(im); }
+  if (im.dataset.c === id) return; im.dataset.c = id; im.hidden = false;
+  im.onerror = () => { im.hidden = true; }; im.src = `/tracks/${id}${wide ? '.wide' : ''}.webp`;
+}
 export function outline(pts, w, h, pad) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
   const k = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (z1 - z0)), ox = (w - (x1 - x0) * k) / 2 - x0 * k, oz = (h - (z1 - z0) * k) / 2 - z0 * k;

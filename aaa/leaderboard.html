@@ -42,6 +42,7 @@ main{display:grid;grid-template-columns:270px minmax(0,1fr);gap:38px;max-width:1
 #circuits a:hover{background:rgba(255,255,255,.05)}
 #circuits a[aria-current]{background:rgba(255,255,255,.08);border-left-color:var(--red)}
 #circuits svg{width:46px;height:30px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linejoin:round;opacity:.8}
+.tPic{display:block;width:46px;height:30px;object-fit:cover;border-radius:3px;background:#0b0e13}.tPic[hidden]{display:none}.tPic:not([hidden])+svg{display:none}
 #circuits a>div{min-width:0}
 #circuits b{display:block;font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} /* one line: a long name (Spa-Francorchamps) used to wrap under the count beside it */
 #circuits span{font-size:12px;color:var(--dim)}
@@ -59,7 +60,7 @@ h1{margin:0;font-size:clamp(26px,3.4vw,40px);font-weight:900;font-stretch:112%;l
   #circuits::-webkit-scrollbar{display:none}
   #circuits a{flex:none;grid-template-columns:38px auto;gap:8px;padding:7px 12px 7px 8px;border-left:0;border-bottom:3px solid transparent;background:rgba(255,255,255,.05)}
   #circuits a[aria-current]{border-bottom-color:var(--red)}
-  #circuits svg{width:38px;height:25px}#circuits b{font-size:13px}#circuits span{display:none}#circuits em{grid-column:2;margin-top:-4px}
+  #circuits svg,#circuits .tPic{width:38px;height:25px}#circuits b{font-size:13px}#circuits span{display:none}#circuits em{grid-column:2;margin-top:-4px}
   #circuits a>div{display:contents}
   .pitch{flex-direction:column;align-items:flex-start}
 }

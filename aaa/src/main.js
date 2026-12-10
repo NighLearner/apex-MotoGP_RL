@@ -25,7 +25,7 @@ import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
 import { record } from './record.js';
 import { makeTow } from './tow.js';
-import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine, fitText } from './boardview.js';
+import { FEATURED, outline, trackPic, placeName, boardHtml, boardSub, nextLine, fitText } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device, onlineNow } from './stats.js';
 import { liveScreen, drawScreen } from './buildings.js';
@@ -378,7 +378,7 @@ async function phoneDaily() {
     const draw = async () => {
       const c = (list.circuits || list).find(x => x.id === daily.circuit); if (!c) return;
       const def = await (await fetch('/circuits/' + (c.file || c.id + '.json'))).json(), b = await daily.load(true);
-      el.innerHTML = dailyCard(c, outline(def.pts, 150, 96, 5), b, { note: 'Open the game on a computer to race it. Tap for the whole board.' }); el.dataset.c = c.id; el.classList.remove('hidden');
+      el.innerHTML = dailyCard(c, outline(def.pts, 150, 96, 5), b, { note: 'Open the game on a computer to race it. Tap for the whole board.' }); el.dataset.c = c.id; el.classList.remove('hidden'); trackPic(el.querySelector('svg'), c.id);
     };
     await draw();
     setInterval(() => { const k = el.querySelector('.dClock'); if (k) k.textContent = daily.clock(); if (el.dataset.c !== daily.circuit) draw().catch(() => { /* the old card stays */ }); }, 1000);
@@ -400,6 +400,7 @@ function menuPlayer() {
   again.classList.toggle('hidden', !on); if (!on) return;
   again.style.setProperty('--c', t.colour); $('againName').textContent = c.name || c.id;
   $('againFacts').textContent = (opts.rivals ? `${lapsText(opts.laps)} against ${opts.rivals === 1 ? 'one car' : opts.rivals + ' cars'}` : 'Alone against the clock') + (best ? `, your best ${fmtLap(best)}` : '');
+  trackPic(again.querySelector('svg'), c.id);
   circuitDef(c).then(() => again.querySelector('path').setAttribute('d', outline(c.def.pts, 96, 64, 4))).catch(() => { /* the card keeps its name without an outline */ });
 }
 function openAccount(code, from) {
@@ -840,7 +841,7 @@ function circuitCards(holder, chosen, onLook, onPress) {
   for (const c of circuits) {
     const b = document.createElement('button'); b.innerHTML = `<b>${c.countryCode ? c.country : 'Test'}</b><span>${c.name || c.id}</span><svg viewBox="0 0 120 50" aria-hidden="true"><path/></svg>`;
     b.onfocus = () => { if (onLook) onLook(c, b); cardInView(b); }; if (onLook) b.onmouseenter = () => onLook(c, b); b.onclick = () => onPress(c, b);
-    c.id === chosen && b.classList.add('sel'); holder.append(b);
+    c.id === chosen && b.classList.add('sel'); holder.append(b); trackPic(b.querySelector('svg'), c.id, true);
     circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 120, 50, 5))).catch(() => { /* the card keeps its name without an outline */ });
   }
   fitScreen();
@@ -854,6 +855,7 @@ async function showCircuit(c) {
   const T = c === S.c ? S.T : buildTrack(c.def), m = mapPath(T, 300, 150, 12), s = m.at(T.x[0], T.z[0]);
   c.lengthKm = c.lengthKm || T.len / 1000;
   if (c !== pick) return;
+  trackPic($('circuitMap'), c.id, true);
   $('circuitPath').setAttribute('d', m.d); $('circuitStart').setAttribute('cx', s[0]); $('circuitStart').setAttribute('cy', s[1]);
   $('cName').textContent = c.fullName || c.name; $('cPlace').textContent = [c.city, c.country].filter(Boolean).join(', ');
   const big = $('pickCountry'), land = c.countryCode ? c.country : 'Test circuit'; big.textContent = land; big.style.setProperty('--n', land.length);
@@ -1300,7 +1302,7 @@ let mpRows = [], mpRowsDrawn = '', mpKnown = false; // mpKnown: the rooms list h
 const circuitOf = id => circuits.find(x => x.id === id) || everyCircuit.find(x => x.id === id) || null;
 const quickCircuit = () => { const c = dailyCircuit(); return c ? c.id : 'monza'; }; // a room that Quick race opens runs today's track
 const seatDots = (seats, n = MP_SEATS) => Array.from({ length: n }, (_, i) => { const t = seats[i] && teamOf(seats[i]); return t ? `<i style="background:${t.colour};border-color:${t.colour}"></i>` : '<i></i>'; }).join('');
-const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
+const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); trackPic(path.parentNode, id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
 const waiting = () => mpRows.filter(r => r.state === 'lobby' && r.players < MP_SEATS);
 onBusy(() => { if (!mp) $('mpMsg').textContent = roomsOff(); }); // the server is full for the day (busy.js)
 async function mpPoll(now) { if (state !== 'multi' || mp || serverFull()) return; try { const r = await account.rooms(now === true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true; if (state === 'multi' && !mp) drawFind(); }
@@ -1683,7 +1685,7 @@ function openBoard(c, back) {
     const b = document.createElement('button'); b.dataset.c = c.id; b.innerHTML = `<svg viewBox="0 0 46 30" aria-hidden="true"><path/></svg><div><b>${c.name || c.id}</b><span>${c.countryCode ? c.country : 'Test circuit'}</span></div><em></em>`;
     const look = () => { if (pick === c && boardFor === c) return; pick = c; for (const q of nav.children) q.classList.toggle('sel', q === b); drawBoard(c); };
     b.onfocus = b.onmouseenter = look; b.onclick = () => { look(); $('boardRace').focus(); };
-    c === pick && b.classList.add('sel'); nav.append(b);
+    c === pick && b.classList.add('sel'); nav.append(b); trackPic(b.querySelector('svg'), c.id);
     circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3))).catch(() => { /* the row keeps its name without an outline */ });
   }
   account.boards().then(r => { if (seq === boardSeq) for (const b of nav.children) { const n = (r.boards[b.dataset.c] || {}).of || 0; b.querySelector('em').textContent = n ? n + (n === 1 ? ' driver' : ' drivers') : ''; } }).catch(() => { /* no counts without the shared leaderboard */ });

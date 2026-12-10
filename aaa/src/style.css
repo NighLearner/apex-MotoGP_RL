@@ -1060,3 +1060,13 @@ html.phone #rpSeek{flex-basis:100%;order:-1}
 html.phone #rpNote{bottom:120px;white-space:normal;max-width:90vw}
 html.phone #rpPhotoBox{bottom:10px}
 html.phone #keyRows{width:100%;gap:5px 18px;margin-top:10px}html.phone .kRow button{height:40px}html.phone #s-keys>.note:first-of-type{display:none}
+
+/* circuit pictures (the 3D map as a still, boardview.js trackPic) in place of the outlines */
+.tPic{display:block;object-fit:cover;border-radius:4px;background:#0b0e13}.tPic[hidden]{display:none}.tPic:not([hidden])+svg{display:none!important}
+.cstrip button .tPic{width:100%;aspect-ratio:12/5;height:auto;margin-top:5px}
+#menuAgain .tPic{width:4.4vw;height:3vw}
+#boardCircuits .tPic{width:46px;height:30px;border-radius:3px}
+.mpR .tPic{width:64px;height:44px}
+.tPic:has(+#mpQuickMap){position:absolute;right:12px;top:12px;width:150px;height:110px;opacity:.55}
+.daily .tPic{width:150px;height:96px}
+.tPic:has(+#circuitMap){width:100%;aspect-ratio:12/5;max-height:17vh;object-fit:contain;margin-bottom:6px}html.phone .tPic:has(+#circuitMap){display:none}

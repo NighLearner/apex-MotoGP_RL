@@ -3,6 +3,8 @@
 // at a tilt from a camera that turns slowly round it. The surroundings come from public/tracks/<id>.map.json (made by
 // tools/tracks/map3d.py from OpenStreetMap); pts = the circuit file's points [x, z, height] in metres.
 // trackMap(canvas, id, pts) resolves to false when there is no map file (the card then keeps its outline).
+// o.lap: the lap drawn this many times wider (for small pictures). With o.still it draws once at the canvas's own pixel size, seen from the angle o.still, and frees the drawing context
+// (tools/tracks/stills.mjs saves those pictures for every circuit card).
 // It stops and frees its drawing context once the canvas leaves the page.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -24,7 +26,7 @@ function band(p, w, y, closed) {
 }
 const flatOf = (list, y) => { const gs = []; for (const a of list) { const g = new THREE.ShapeGeometry(shape(pairs(a))); g.rotateX(-Math.PI / 2); g.translate(0, y, 0); gs.push(g); } return gs.length ? mergeGeometries(gs) : null; };
 
-export async function trackMap(canvas, id, pts) {
+export async function trackMap(canvas, id, pts, o = {}) {
   const m = await fetch(`/tracks/${id}.map.json`).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!m || !canvas.isConnected) return false;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
@@ -42,16 +44,16 @@ export async function trackMap(canvas, id, pts) {
   for (const a of m.b) { const g = new THREE.ExtrudeGeometry(shape(pairs(a.slice(1))), { depth: a[0], bevelEnabled: false }); g.rotateX(-Math.PI / 2); blocks.push(g.toNonIndexed ? g : g); }
   if (blocks.length) add(mergeGeometries(blocks.map(g => { g.deleteAttribute('uv'); return g; })), new THREE.MeshLambertMaterial({ color: 0xdde2e8 }));
   // the lap: a wide soft red glow, a brighter red band and a white core, drawn on top of the streets
-  const lap = pts.map(p => [p[0], p[1]]);
-  add(band(lap, 70 * k, 2, true), new THREE.MeshBasicMaterial({ color: 0xff1e2d, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), 1);
-  add(band(lap, 32 * k, 2.2, true), new THREE.MeshBasicMaterial({ color: 0xff2a36, transparent: true, opacity: 0.85, depthWrite: false }), 2);
-  add(band(lap, 13 * k, 2.4, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), 3); // see-through like the red under it, or three.js would draw it first
+  const lap = pts.map(p => [p[0], p[1]]), L = k * (o.lap || 1);
+  add(band(lap, 70 * L, 2, true), new THREE.MeshBasicMaterial({ color: 0xff1e2d, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), 1);
+  add(band(lap, 32 * L, 2.2, true), new THREE.MeshBasicMaterial({ color: 0xff2a36, transparent: true, opacity: 0.85, depthWrite: false }), 2);
+  add(band(lap, 13 * L, 2.4, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), 3); // see-through like the red under it, or three.js would draw it first
   const s0 = lap[0], s1 = lap[3], ang = Math.atan2(s1[1] - s0[1], s1[0] - s0[0]); // the start line, across the lap
   const start = new THREE.Mesh(new THREE.PlaneGeometry(10 * k, 50 * k).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })); start.position.set(s0[0], 2.6, s0[1]); start.rotation.y = -ang; start.renderOrder = 4; world.add(start); geos.push(start.geometry);
   scene.add(new THREE.HemisphereLight(0xcfd8e6, 0x1a1d24, 1.5));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, 2, 0.8); scene.add(sun);
   const cam = new THREE.PerspectiveCamera(32, 1, size * 0.05, size * 6);
-  let R; try { R = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch { return false; }
+  let R; try { R = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: o.still != null }); } catch { return false; }
   R.outputColorSpace = THREE.SRGBColorSpace;
   // The camera's distance, worked out for the card's shape so the whole lap stays inside it at every angle it turns through:
   // the lap is drawn at 16 angles, and the distance scaled until its farthest point is FIT of the way to the edge.
@@ -68,6 +70,11 @@ export async function trackMap(canvas, id, pts) {
     }
     fits.set(key, d); return d;
   };
+  if (o.still != null) {
+    cam.aspect = canvas.width / canvas.height; const d = fitDist(cam.aspect); cam.position.set(0, d * 0.7, d * 0.72); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
+    turn.rotation.y = o.still; R.setSize(canvas.width, canvas.height, false); R.render(scene, cam);
+    const url = canvas.toDataURL('image/png'); R.dispose(); R.forceContextLoss(); for (const g of geos) g.dispose(); return url;
+  }
   let yaw = 0.4, last = 0;
   const frame = t => {
     if (!canvas.isConnected) { R.dispose(); R.forceContextLoss(); for (const g of geos) g.dispose(); return; }
