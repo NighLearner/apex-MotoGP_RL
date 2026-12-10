@@ -5,7 +5,7 @@
 //   node tools/checks/keys-map-check.mjs [folder for pictures]        needs the dev server (BASE, default http://localhost:5402/)
 import { spawn } from 'node:child_process';
 import { writeFileSync, rmSync } from 'node:fs';
-const PORT = 9671, PROF = '/tmp/browser-gp-keysmap-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5402/';
+const PORT = 9747, PROF = '/tmp/browser-gp-keysmap-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5402/';
 if (!/^http:\/\/(localhost|127\.0\.0\.1)/.test(BASE)) { console.log('local servers only: this check drives and stores settings'); process.exit(2); }
 rmSync(PROF, { recursive: true, force: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -23,8 +23,8 @@ const shot = async name => { if (!OUT) return; await sleep(700); const r = await
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
 
 // a real key from the keyboard, as the browser hands it to the page
-const KEY = { KeyJ: ['j', 74], KeyK: ['k', 75], KeyW: ['w', 87], KeyA: ['a', 65], KeyP: ['p', 80], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], Escape: ['Escape', 27] };
-const keyEvent = (type, code) => { const [key, vk] = KEY[code]; return cmd('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, ...(type === 'keyDown' && key.length === 1 ? { text: key } : {}) }); };
+const KEY = { KeyJ: ['j', 74], KeyK: ['k', 75], KeyW: ['w', 87], KeyA: ['a', 65], KeyP: ['p', 80], Space: [' ', 32], Enter: ['Enter', 13], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], Escape: ['Escape', 27] };
+const keyEvent = (type, code) => { const [key, vk] = KEY[code]; return cmd('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, ...(type === 'keyDown' && (key.length === 1 || key === 'Enter') ? { text: key === 'Enter' ? '\r' : key } : {}) }); };
 const tap = async code => { await keyEvent('keyDown', code); await keyEvent('keyUp', code); await sleep(80); };
 const slot = (a, k) => `#keyRows [data-a=${a}][data-k="${k}"]`;
 const slotText = (a, k) => ev(`document.querySelector('${slot(a, k)}').textContent`);
@@ -69,17 +69,26 @@ await ev(`document.querySelector('${slot('accel', 0)}').click(); 1`); await tap(
 await ev(`document.querySelector('${slot('accel', 1)}').click(); 1`); await tap('KeyK');
 check('throttle is J and K', (await slotText('accel', 0)) === 'J' && (await slotText('accel', 1)) === 'K', [await slotText('accel', 0), await slotText('accel', 1)]);
 check('releasing the new key did not start waiting again', !/Press a key/.test(await ev(`document.getElementById('keyRows').textContent`) || ''), 0);
+// with the keyboard alone: Enter on a key, then the new key. Camera's second key set to Space, which brakes when no action has it
+await ev(`document.querySelector('${slot('camera', 1)}').focus(); 1`); await tap('Enter');
+check('Enter on a key waits for the new one', /Press a key/.test(await slotText('camera', 1) || ''), await slotText('camera', 1));
+await tap('Space');
+check('Space set as the second camera key, and its release did not start waiting again', (await slotText('camera', 1)) === 'Space' && !/Press a key/.test(await ev(`document.getElementById('keyRows').textContent`) || ''), await slotText('camera', 1));
 check('no errors so far', errs.length === 0, errs);
+// a keyboard that is not a US one: the browser says the key where W sits prints Z, and A's prints Q (French)
+await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(navigator, 'keyboard', { value: { getLayoutMap: () => Promise.resolve(new Map([['KeyW', 'z'], ['KeyA', 'q'], ['KeyQ', 'a'], ['KeyZ', 'w']])) } });` });
 
 // a reload keeps it
 await cmd('Page.navigate', { url: URL });
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load again');
 await openKeys();
 check('after a reload throttle is still J and K', (await slotText('accel', 0)) === 'J' && (await slotText('accel', 1)) === 'K', [await slotText('accel', 0), await slotText('accel', 1)]);
+check('a French keyboard: steer left shows ← and Q', (await slotText('left', 1)) === 'Q', await slotText('left', 1));
 await tap('Escape'); await tap('Escape');
 check('Esc goes back to More settings, then Settings', await ev(`__apx.state === 'settings'`), await ev('__apx.state'));
 const list = await ev(`document.getElementById('keyList').innerText.replace(/\\s+/g, ' ')`);
 check('the Settings key list shows J for throttle', /J or K Throttle/.test(list || ''), list);
+check('and the keyboard\'s own letters for steering (Q D)', /← → or Q D Steer/.test(list || ''), list);
 
 // a lesson drive: the first lesson names J, and J drives the car while ↑ and W do not
 await ev(`document.querySelector('#worldCards [data-go=lessons]').click(); 1`);
@@ -97,6 +106,10 @@ await hold('KeyW', 120); const vW = await kmh();
 check('↑ and W no longer drive the car', vUp - v0 < 3 && vW - v0 < 3, { v0, vUp, vW });
 await hold('KeyJ', 150); const vJ = await kmh();
 check('J drives the car', vJ - vW > 30, { vW, vJ });
+// a second with no key down only coasts (about 15 km/h lost at 100); braking would stop the car
+const cam0 = await ev(`localStorage.getItem('apex.set.camera')`);
+await hold('Space', 60); const vSp = await kmh();
+check('Space now changes the camera and no longer brakes', await ev(`localStorage.getItem('apex.set.camera')`) !== cam0 && vSp > vJ * 0.6, { cam0, cam1: await ev(`localStorage.getItem('apex.set.camera')`), vJ, vSp });
 await shot('keys-lesson-drive');
 check('no errors', errs.length === 0, errs);
 
