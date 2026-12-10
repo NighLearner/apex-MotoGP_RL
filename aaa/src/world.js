@@ -14,7 +14,7 @@ const TL = new THREE.TextureLoader(), texCache = new Map();
 // a file missing from this list still loads, only without being counted.
 // Light first. The six big ground pictures and the sky arrive at half size (1.6 + 0.9 MB in place of 6.5 + 3.5 MB), so
 // the first drive starts sooner. The full ones are fetched behind the game (fetchFull) and put in place at a moment
-// when nothing is moving (sharpen). ?fullfirst = the full ones from the start, as it was.
+// when nothing is moving (sharpen). ?fullfirst = the full ones from the start, as it was; ?halfonly = the full ones are never fetched (main.js).
 const BIG = ['asphalt_track', 'sparse_grass'].flatMap(n => ['arm', 'diff', 'nor'].map(k => `${n}_${k}.webp`)), half = f => f.replace('.webp', '_1k.webp');
 let full = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fullfirst');
 export const WORLD_FILES = [full ? '/assets/sky/sky_2k.hdr' : '/assets/sky/sky_1k.hdr', '/assets/trees.webp', '/assets/tex/metal_plate_rough.webp', ...BIG.map(f => '/assets/tex/' + (full ? f : half(f)))];

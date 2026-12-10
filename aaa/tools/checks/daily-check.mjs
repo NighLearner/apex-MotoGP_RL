@@ -97,12 +97,12 @@ check('and stands among the circuit cards for the day (the ten, the test circuit
 await p.shot('3b-other-day');
 p.close();
 
-// ── what a phone gets ──
+// ── the made-for-a-laptop screen ── (since 9 Dec 2026 a phone plays the game and gets the menu's card; this screen is what ?nophone gives)
 const ph = await page(true);
-await ph.go(BASE + '?mute&nostats');
+await ph.go(BASE + '?mute&nostats&nophone');
 await ph.until(`document.getElementById('bootDaily') && !document.getElementById('bootDaily').classList.contains('hidden')`, 60, 'the phone\'s card');
 const pc = q => ph.ev(`(() => { const e = document.querySelector('#bootDaily ${q}'); return e ? e.textContent : null; })()`);
-check('a phone gets the card under the send-the-link button: the circuit, the clock and the day\'s fastest', await pc('.dName b') === circuit.name && /^\d\d:\d\d:\d\d$/.test(await pc('.dClock')) && await pc('.dRows .me i') === String(me.place) && await pc('.dRows .me b') === fmt(fast), [await pc('.dName b'), await pc('.dRows .me i'), await pc('.dRows .me b')]);
+check('the made-for-a-laptop screen has the card under the send-the-link button: the circuit, the clock and the day\'s fastest', await pc('.dName b') === circuit.name && /^\d\d:\d\d:\d\d$/.test(await pc('.dClock')) && await pc('.dRows .me i') === String(me.place) && await pc('.dRows .me b') === fmt(fast), [await pc('.dName b'), await pc('.dRows .me i'), await pc('.dRows .me b')]);
 check('as a link to the day\'s whole board', /\/leaderboard\?c=today$/.test(await ph.ev(`document.getElementById('bootDaily').href`)), await ph.ev(`document.getElementById('bootDaily').href`));
 const fit = await ph.ev(`(() => { const r = document.getElementById('bootDaily').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), innerWidth, Math.round(r.bottom), innerHeight]; })()`);
 check('and it fits the phone\'s screen', fit[0] >= 0 && fit[1] <= fit[2] && fit[3] <= fit[4], fit);

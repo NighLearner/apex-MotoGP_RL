@@ -23,7 +23,7 @@ await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, devi
 await cmd('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('apex.set.rivals', '0'); } catch {}" });
 const BOX = `(() => { const c = [...document.getElementById('secs').children].map(e => ({ t: e.textContent, c: e.className })); return { cells: c, gap: document.getElementById('lapGap').textContent, gapC: document.getElementById('lapGap').className, opt: document.getElementById('optT').textContent === '–' ? null : document.getElementById('optT').textContent, best: document.getElementById('bestT').textContent, last: document.getElementById('lastT').textContent, lap: __apx.lapClock, s: Math.round(__apx.car.s) }; })()`;
 async function open() {
-  await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nolineup&nopodium&nodaily&light&circuit=oval&autolaps' });
+  await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nolineup&nopodium&nodaily&halfonly&circuit=oval&autolaps' });
   for (let i = 0; i < 900 && !(await ev("!!(window.__apx && window.__apx.state === 'title')")); i++) await sleep(200);
   await ev("document.getElementById('titleGo').click(); 1"); await sleep(400);
   await ev("__apx.renderer.setAnimationLoop(null); __apx.startGrid(); __apx.auto(true); 1");

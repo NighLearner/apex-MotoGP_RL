@@ -11,7 +11,7 @@
 //   COVER=1           the nothing-on-or-over-the-road test (the car itself shows up as one item where it stands)
 //   PROBE=1           set the car down 6 m beyond the left edge at 760 m and say what its wheels are on
 //   CAR=mclaren       the player's car (ferrari by default)
-//   SHARP=1           swap the half-size ground pictures and sky for the full ones before the pictures (Q='&light' keeps the half-size ones, Q='&fullfirst' loads the full ones from the start)
+//   SHARP=1           swap the half-size ground pictures and sky for the full ones before the pictures (Q='&halfonly' keeps the half-size ones, Q='&fullfirst' loads the full ones from the start)
 //   BASE=https://f1.honkpop.com/   another copy of the game (the address always carries nostats; nothing is sent or saved)
 //   CARV='3.2,2.6,1.3;...'  pictures of the car standing on the grid: the camera that many metres ahead of it, to its left and up
 // Prints what one frame costs at the end: draw calls, triangles, milliseconds.

@@ -1682,7 +1682,7 @@ function drawSectors() {
   }
   const g = $('lapGap'), show = v.gap != null && v.counts && Math.abs(v.best - best) < 0.002;
   g.textContent = show ? (v.gap < 0 ? '-' : '+') + Math.abs(v.gap).toFixed(2) : ''; g.className = v.gap < 0 ? 'down' : 'up';
-  const o = v.optimal == null ? '–' : fmtLap(v.optimal); if ($('optT').textContent !== o) $('optT').textContent = o;
+  const o = v.optimal == null || (best && v.optimal > best + 0.0005) ? '–' : fmtLap(v.optimal); // an optimal lap slower than the best lap on show (a best from before sectors were kept) says nothing if ($('optT').textContent !== o) $('optT').textContent = o;
 }
 function hud(now) {
   const car = S.car, sp = Math.hypot(car.vx, car.vy);
@@ -2015,7 +2015,7 @@ await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get(
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
 // The full-size ground pictures and sky come behind the game (src/world.js); a phone keeps the half-size ones.
-if (!PHONE && !Q.has('light')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.skyFile)).then(ok => { fullHere = ok; }), 3000);
+if (!PHONE && !Q.has('halfonly')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.skyFile)).then(ok => { fullHere = ok; }), 3000);
 show('title'); loader.hold(); prefsSync();
 stat('loaded', { time: Math.round(performance.now()) / 1000 });
 presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined }));
