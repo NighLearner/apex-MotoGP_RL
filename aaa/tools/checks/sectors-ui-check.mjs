@@ -35,7 +35,7 @@ await open();
 let b = await ev(BOX);
 check('before the first lap: three empty cells, no gap, no optimal lap yet', b.cells.map(c => c.t).join() === 'S1,S2,S3' && b.gap === '' && b.opt === null, b);
 b = await until(x => x.cells[0].c === 'live', 30);
-check('the lap begins: the first cell runs', b.cells[0].c === 'live' && /^\d+\.\d$/.test(b.cells[0].t), b);
+check('the lap begins: the first cell runs', b.cells[0].c === 'live' && /^S1 \d+\.\d$/.test(b.cells[0].t), b);
 b = await until(x => x.cells[1].c === 'live', 40);
 check('a third round: the first cell holds its time, the second runs', time(b.cells[0].t) && b.cells[1].c === 'live' && b.cells[2].t === 'S3', b); await shot('1-first-lap');
 b = await until(x => x.last !== '–', 60);

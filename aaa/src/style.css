@@ -287,26 +287,29 @@ tr.top td{color:var(--purple)}
 #resultsList button{width:auto}
 
 /* driving HUD, laid out as the official game has it: positions top left, position and lap time top right, gear and speed bottom centre */
-#lap{position:absolute;right:38px;top:30px;width:250px;background:rgba(8,9,13,.78);border-bottom:2px solid var(--red);text-shadow:none}
-#lapTop{display:flex;align-items:center;padding:10px 12px 9px}
-#lapT{font-size:25px;line-height:26px;font-weight:800;font-stretch:104%;letter-spacing:-.01em;margin-left:10px}
-#posT{font-size:15px;line-height:22px;font-weight:900;font-style:italic;font-stretch:118%;padding:0 7px 0 5px;background:var(--ink);color:#0a0b12}
-#lapGap{font-style:normal;font-size:13.5px;line-height:20px;font-weight:800;padding:0 7px;margin-left:auto;color:#0a0b12;border-radius:2px}#lapGap:empty{display:none}#lapGap:empty+#lapT{margin-left:auto}
+#lap{position:absolute;right:38px;top:30px;width:312px;background:rgba(9,10,15,.9);text-shadow:none;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+#lapTop{display:flex;align-items:center;gap:10px;padding:11px 14px 10px}
+#lapT{font-size:31px;line-height:30px;font-weight:700;font-stretch:112%;letter-spacing:.01em;color:var(--ink)}
+#lap.off #lapT{color:var(--yellow)}
+#posT{font-family:var(--mono);font-size:13px;line-height:24px;font-weight:700;padding:0 8px;background:var(--red);color:#fff;white-space:nowrap}
+#lapSide{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#lapSide em,#lapRefs em{font-family:var(--mono);font-style:normal;font-size:10px;line-height:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(244,243,239,.5)}
+#lapGap{font-family:var(--mono);font-style:normal;font-size:13px;line-height:18px;font-weight:700;padding:0 6px;color:#0a0b12}#lapGap:empty{display:none}
 #lapGap.down{background:var(--green)}#lapGap.up{background:var(--yellow)}
 #hud .racing{display:none}#hud.race .racing{display:block}
-#secs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:0 12px 10px}
-#secs i{position:relative;overflow:hidden;font-style:normal;height:25px;line-height:27px;text-align:center;font-size:12.5px;font-weight:700;color:rgba(244,243,239,.4);background:rgba(255,255,255,.06);border-radius:2px;transition:background .25s}
-#secs i::before{content:'';position:absolute;left:0;top:0;height:3px;width:100%;background:rgba(255,255,255,.16)}
-#secs i.purple{color:#fff;background:rgba(180,85,255,.3)}#secs i.purple::before{background:var(--purple)}
-#secs i.green{color:#fff;background:rgba(49,214,123,.26)}#secs i.green::before{background:var(--green)}
-#secs i.yellow{color:#fff;background:rgba(255,211,56,.22)}#secs i.yellow::before{background:var(--yellow)}
-#secs i.done{color:var(--ink)}#secs i.done::before{background:rgba(255,255,255,.5)}
-#secs i.live{color:var(--ink);background:rgba(255,255,255,.1)}#secs i.live::after{content:'';position:absolute;left:0;top:0;height:3px;width:var(--p,0%);background:var(--ink)}
+#lapRefs{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid rgba(255,255,255,.1)}
+#lapRefs span{display:flex;align-items:baseline;justify-content:space-between;padding:7px 14px 6px;border-bottom:1px solid rgba(255,255,255,.1)}
+#lapRefs span:nth-child(odd){border-right:1px solid rgba(255,255,255,.1)}
+#lapRefs b{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--ink)}#lapRefs #bestT{color:var(--purple)}
+#secs{display:grid;grid-template-columns:repeat(3,1fr)}
+#secs i{position:relative;overflow:hidden;font-family:var(--mono);font-style:normal;height:27px;line-height:27px;text-align:center;font-size:12px;font-weight:600;color:rgba(244,243,239,.4);border-right:1px solid rgba(255,255,255,.1)}#secs i:last-child{border-right:0}
+#secs i::before{content:'';position:absolute;left:0;bottom:0;height:3px;width:100%;background:transparent}
+#secs i.purple{color:var(--purple)}#secs i.purple::before{background:var(--purple)}
+#secs i.green{color:var(--green)}#secs i.green::before{background:var(--green)}
+#secs i.yellow{color:var(--yellow)}#secs i.yellow::before{background:var(--yellow)}
+#secs i.done{color:var(--ink)}#secs i.done::before{background:rgba(255,255,255,.4)}
+#secs i.live{color:var(--ink);background:rgba(255,255,255,.07)}#secs i.live::before{width:var(--p,0%);background:var(--ink)}
 #secs i.old{opacity:.45}
-#lapRefs{display:grid;grid-template-columns:repeat(3,1fr);padding:7px 12px 8px;border-top:1px solid rgba(255,255,255,.09)}
-#lapRefs span{display:block}#lapRefs span:nth-child(2){text-align:center}#lapRefs span:last-child{text-align:right}
-#lapRefs em{display:block;font-style:normal;font-size:10.5px;line-height:13px;color:var(--dim)}
-#lapRefs b{display:block;font-size:13.5px;line-height:17px;font-weight:700}
 #fps{position:absolute;right:38px;top:158px;font-size:14px;font-weight:700;text-align:right}
 #padView{position:absolute;right:calc(50% + 176px);bottom:22px;width:150px;height:100px;overflow:visible}
 #padView .body{fill:rgba(8,9,13,.72);stroke:rgba(255,255,255,.55);stroke-width:1.4}
@@ -352,16 +355,18 @@ tr.top td{color:var(--purple)}
 #towerRows img{height:15px;width:20px;object-fit:contain}
 #towerRows b{font-weight:500;text-transform:uppercase;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #towerRows span{position:absolute;left:100%;top:1px;bottom:1px;margin-left:3px;display:flex;align-items:center;width:78px;padding:0 9px;box-sizing:border-box;justify-content:flex-end;background:rgba(8,9,13,.72);font-size:13px}
-#dial{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:300px;text-align:center}
-#revs{height:7px;background:rgba(255,255,255,.2);overflow:hidden;border-radius:2px;transform:skewX(-18deg)}
-#revs i{display:block;height:100%;width:0;background:#6bff5c}
-#revs.hot i{background:var(--red)}
-#dialRow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;margin-top:4px}
-#gear{font-size:58px;font-weight:900;font-stretch:110%;line-height:1}
-#rpm,#speed{display:flex;flex-direction:column;line-height:1.05}
-#rpm{text-align:right;align-items:flex-end}#speed{text-align:left;align-items:flex-start}
-#rpm b,#speed b{font-size:21px;font-weight:700}
-#rpm span,#speed span{font-size:10.5px;letter-spacing:.06em;color:var(--dim)}
+#dial{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:400px;text-shadow:none;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+#revs{height:9px;margin:0 14px 5px;overflow:hidden;transform:skewX(-18deg);background:repeating-linear-gradient(90deg,rgba(255,255,255,.2) 0 22px,transparent 22px 26px)}
+#revs i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#6bff5c 0 22px,transparent 22px 26px)}
+#revs.hot i{background:repeating-linear-gradient(90deg,var(--red) 0 22px,transparent 22px 26px)}
+#dialRow{display:grid;grid-template-columns:1fr 92px 1fr;align-items:stretch;height:74px;background:rgba(9,10,15,.9);transform:skewX(-10deg)}
+#dialRow>*{transform:skewX(10deg)}
+#gearBox{transform:none!important;background:var(--red);margin:-10px 0 0;display:flex;align-items:center;justify-content:center}
+#gear{transform:skewX(10deg);font-size:70px;font-weight:900;font-style:italic;font-stretch:112%;line-height:1;color:#fff}
+#rpm,#speed{display:flex;flex-direction:column;justify-content:center;line-height:1.05;padding:0 20px}
+#speed{text-align:right;align-items:flex-end}#rpm{text-align:left;align-items:flex-start}
+#speed b{font-size:38px;font-weight:700;font-stretch:108%}#rpm b{font-family:var(--mono);font-size:20px;font-weight:600}
+#rpm span,#speed span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:rgba(244,243,239,.5)}
 
 /* settings as tiles, as the official game lays them out: a tall Start tile, then rows of option tiles */
 #s-setup h2{position:absolute;left:5vw;top:8vh}
@@ -739,8 +744,8 @@ html.phone #gl{touch-action:none}
 html.phone #coachSkip{pointer-events:auto;text-decoration:underline;padding:6px 0}
 /* the race screen: the map moves out from under the left thumb to below the lap box, and the dials shrink a little */
 html.phone #mini{left:auto;right:38px;top:132px;bottom:auto;width:150px}html.phone #mini.zoom{width:170px}
-html.phone #lap{top:16px;width:232px}html.phone #lapTop{padding:6px 12px 6px}html.phone #lapT{font-size:23px}html.phone #secs{padding-bottom:7px}html.phone #secs i{height:22px;line-height:24px}html.phone #lapRefs{padding:4px 12px 5px}html.phone #tower{top:16px}
-html.phone #dial{bottom:14px;width:250px}html.phone #gear{font-size:46px}
+html.phone #lap{top:16px;width:236px}html.phone #lapTop{padding:6px 10px 5px}html.phone #lapT{font-size:23px;line-height:24px}html.phone #lapSide em{display:none}html.phone #lapRefs span{padding:3px 10px 3px}html.phone #lapRefs b{font-size:11.5px}html.phone #lapRefs em{font-size:8.5px;letter-spacing:.08em}html.phone #secs i{height:20px;line-height:20px;font-size:11px}
+html.phone #dial{bottom:12px;width:300px}html.phone #dialRow{height:56px;grid-template-columns:1fr 70px 1fr}html.phone #gear{font-size:52px}html.phone #speed b{font-size:29px}html.phone #rpm b{font-size:16px}
 html.phone #towTag{bottom:108px}
 /* menus on a phone: the Back button takes the top left corner, so each screen's red label starts to its right; a screen
    taller than the phone scrolls; whatever a finger presses is at least about 40 px tall on the phone itself */

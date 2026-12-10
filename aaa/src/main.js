@@ -1676,7 +1676,7 @@ let hudT = 0, towerT = 0;
 function drawSectors() {
   const v = S.sectors.view(), el = $('secs').children;
   for (let i = 0; i < 3; i++) {
-    const s = v.sectors[i], e = el[i], cls = s.live ? 'live' : (s.time == null ? '' : s.state === 'none' ? 'done' : s.state) + (s.old ? ' old' : ''), txt = s.live ? Math.max(0, v.running).toFixed(1) : s.time == null ? 'S' + (i + 1) : fmtSector(s.time);
+    const s = v.sectors[i], e = el[i], cls = s.live ? 'live' : (s.time == null ? '' : s.state === 'none' ? 'done' : s.state) + (s.old ? ' old' : ''), txt = s.live ? 'S' + (i + 1) + ' ' + Math.max(0, v.running).toFixed(1) : s.time == null ? 'S' + (i + 1) : fmtSector(s.time);
     if (e.className !== cls) e.className = cls; if (e.textContent !== txt) e.textContent = txt;
     if (s.live) { const a = i ? S.sectors.lines[i - 1] : 0, b = i < 2 ? S.sectors.lines[i] : S.T.len; e.style.setProperty('--p', (clamp((S.car.s - a) / (b - a), 0, 1) * 100).toFixed(1) + '%'); } // the bar along the top of the sector being driven fills as the car goes through it
   }
@@ -1685,6 +1685,8 @@ function drawSectors() {
   // an optimal lap slower than the best lap on show (a best from before sectors were kept) says nothing
   const o = v.optimal == null || (best && v.optimal > best + 0.0005) ? '–' : fmtLap(v.optimal);
   if ($('optT').textContent !== o) $('optT').textContent = o;
+  const p = show && v.predicted != null ? fmtLap(v.predicted).slice(0, -1) : '–'; if ($('predT').textContent !== p) $('predT').textContent = p; // the lap this one is heading for: the best lap and the gap so far
+  $('lap').classList.toggle('off', v.on && !v.counts);
 }
 function hud(now) {
   const car = S.car, sp = Math.hypot(car.vx, car.vy);
