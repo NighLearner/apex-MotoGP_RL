@@ -4,6 +4,7 @@
 // Board = one Durable Object holding every handle and lap in its own small database.
 // Room  = one Durable Object per four-letter room code, alive while anyone is in the room.
 // Stats = anonymous play counts and the private admin page (worker/stats.js).
+// Shared race replays (server/replays.mjs) are files in the R2 bucket REPLAYS; Board only counts the day's uploads.
 import { DurableObject } from 'cloudflare:workers';
 import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
@@ -11,6 +12,7 @@ import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mj
 import { Stats, intake, admin, FULL, full } from './stats.js';
 import { BUILD } from './build.js';
 import { LIST_FOR, listOrder, cleanPaints } from '../server/open.mjs';
+import { MAX_BYTES, CODE_RE, DAY_CAP, SENDER_CAP, checkReplay, readCapped, capOf, utcDay, newCode as newReplayCode } from '../server/replays.mjs';
 export { Stats };
 export { Room } from './room.js'; // a multiplayer room: its own file
 
@@ -40,6 +42,8 @@ export class Board extends DurableObject {
     // today's track (server/daily.mjs): a driver's best lap of each day
     this.sql.exec('CREATE TABLE IF NOT EXISTS daily (day INTEGER NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (day, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS daily_time ON daily (day, time)');
+    // shared replays uploaded per UTC day and sender (a hash of the address), for the day's limits (replayUpload)
+    this.sql.exec('CREATE TABLE IF NOT EXISTS replay_uploads (day INTEGER NOT NULL, sender TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, sender))');
     const id = env.GOOGLE_CLIENT_ID || '', keysUrl = env.GOOGLE_KEYS_URL; // GOOGLE_KEYS_URL: tests only, a stand-in for Google's keys
     this.google = id ? { clientId: id, check: makeGoogleCheck(id, keysUrl ? async () => (await (await fetch(keysUrl)).json()).keys : undefined) } : null;
   }
@@ -68,6 +72,15 @@ export class Board extends DurableObject {
   }
   unseed() { const n = this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed = 1').one().n; this.sql.exec('DELETE FROM laps WHERE seed = 1'); return { removed: n }; }
   madeUp(id) { return this.sql.exec('SELECT 1 FROM laps WHERE id = ? AND seed = 1 LIMIT 1', id).toArray().length > 0; } // is that handle a made-up driver's?
+  // One more shared replay from this sender today, if the day's limits allow: true, or false when over a limit.
+  replayUpload(day, sender, dayCap, senderCap) {
+    this.sql.exec('DELETE FROM replay_uploads WHERE day < ?', day - 1);
+    const total = this.sql.exec('SELECT COALESCE(SUM(n), 0) AS n FROM replay_uploads WHERE day = ?', day).one().n;
+    const mine = (this.sql.exec('SELECT n FROM replay_uploads WHERE day = ? AND sender = ?', day, sender).toArray()[0] || { n: 0 }).n;
+    if (total >= dayCap || mine >= senderCap) return false;
+    this.sql.exec('INSERT INTO replay_uploads (day, sender, n) VALUES (?, ?, 1) ON CONFLICT (day, sender) DO UPDATE SET n = n + 1', day, sender);
+    return true;
+  }
   tooMany(ip) { const now = Date.now(), list = (this.recent.get(ip) || []).filter(t => now - t < 60000); list.push(now); this.recent.set(ip, list); if (this.recent.size > 5000) this.recent.clear(); return list.length > WRITES_A_MINUTE; }
 
   // an open room says how it stands now (row), or that it is no longer open or has no players (row = null)
@@ -182,6 +195,27 @@ export class Board extends DurableObject {
 }
 
 
+// Shared replays (server/replays.mjs): GET reads the file from R2 and never wakes the Board; POST checks the file, asks
+// the Board to count it against the day's limits, then keeps it in R2.
+async function replay(req, env, url) {
+  const p = url.pathname.slice('/api/replay'.length);
+  if (req.method === 'GET' && p.startsWith('/')) {
+    const code = p.slice(1); if (!CODE_RE.test(code)) return json(404, { error: 'No such replay.' });
+    const obj = await env.REPLAYS.get(code + '.bgpr'); if (!obj) return json(404, { error: 'No such replay.' });
+    return new Response(obj.body, { status: 200, headers: { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
+  }
+  if (req.method !== 'POST' || p !== '') return json(404, { error: 'Not found' });
+  if (+req.headers.get('content-length') > MAX_BYTES) return json(413, { error: 'That replay is too big.' });
+  const bytes = req.body ? await readCapped(req.body, MAX_BYTES) : new Uint8Array(0); if (!bytes) return json(413, { error: 'That replay is too big.' });
+  const ok = await checkReplay(bytes); if (!ok.ok) return json(400, { error: ok.error });
+  const sender = await hash('replay:' + (req.headers.get('cf-connecting-ip') || ''));
+  const allowed = await env.BOARD.get(env.BOARD.idFromName('board')).replayUpload(utcDay(), sender, capOf(env.REPLAY_DAY_CAP, DAY_CAP), capOf(env.REPLAY_SENDER_CAP, SENDER_CAP));
+  if (!allowed) return json(429, { error: 'Too many replays shared today. Try again tomorrow.' });
+  const code = newReplayCode(); // 36^10 codes: one drawn twice is not worth a check
+  await env.REPLAYS.put(code + '.bgpr', bytes, { httpMetadata: { contentType: 'application/octet-stream' } });
+  return json(201, { code });
+}
+
 // Safari plays a film only from a server that can send a named part of the file, and the static files cannot (they
 // answer with the whole file). So a request for a part of something in /media is cut here.
 async function part(req, env) {
@@ -224,6 +258,7 @@ async function route(req, env, ctx) {
       }
       return new Response('No room could be made.', { status: 503 });
     }
+    if (url.pathname === '/api/replay' || url.pathname.startsWith('/api/replay/')) return replay(req, env, url);
     if (url.pathname.startsWith('/api/')) return env.BOARD.get(env.BOARD.idFromName('board')).fetch(req);
     if (url.pathname === '/__perf') return new Response(null, { status: 404 }); // frame-time reports are kept only when the game runs from a computer; the game stops sending after this answer
     return env.ASSETS.fetch(req);

@@ -33,6 +33,7 @@ import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
 import { makeTouch } from './touch.js';
+import { makeTape, packToFit, unpackTape, poseAt, shapeOf, HZ as TAPE_HZ } from './replay.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
@@ -253,9 +254,9 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'lineup', 'news', 'world'];
+const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'lineup', 'news', 'world', 'replay'];
 let state = 'boot';
-const HINTS = { news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
+const HINTS = { replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
 const ROOM = ['menu', 'settings', 'more', 'account', 'news'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
@@ -275,7 +276,7 @@ function show(name) {
   $('lights').classList.toggle('hidden', name !== 'grid'); $('mpWarm').classList.toggle('hidden', !(mp && mp.racing && mp.warm && (name === 'drive' || name === 'pause')));
   if (touch) { touch.show(name === 'drive' || name === 'grid'); $('touch').classList.toggle('noreset', !!(mp && mp.racing && mp.reset === false)); const el = $('s-' + name); $('phoneBack').classList.toggle('hidden', !(name === 'team' || (el && el.dataset.back))); }
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
-  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
+  $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' || name === 'replay' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
   drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); }
   const el = $('s-' + name), first = el && ((name === 'menu' && el.querySelector('[data-go=single]')) || el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
@@ -778,7 +779,7 @@ function finishSpot() {
 }
 function endAfter() { endPodium(); after = null; if (view) view.root.visible = true; $('hud').classList.remove('after', 'moment'); $('watchBar').classList.remove('on'); $('raceClock').classList.add('hidden'); }
 const resultFocus = () => { const b = [...$('resultsList').children].find(q => !q.classList.contains('hidden')); if (b) b.focus(); }; // the keyboard starts on the result's own buttons, not on Save lap above them
-const toResults = () => { audio.quiet(); drawResults(); askSave(); show('results'); resultFocus(); };
+const toResults = () => { if (!(mp && mp.racing && !mp.over)) tapeOn = false; audio.quiet(); drawResults(); askSave(); show('results'); resultFocus(); };
 // A player with no handle and a clean lap here is asked, on the result, to put a name on it: one field, one button, and
 // where the lap would stand on the circuit's leaderboard once that has been fetched. saved = what the result shows after
 // the name is claimed, until the next race: the place, and the handle's code (the server gives it once).
@@ -874,11 +875,11 @@ function drawResults() {
     : first.finish && (e.bot || !online) ? '+' + (Math.max(0, raceT - first.finish) + (raceLaps() * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3) : 'Did not finish';
   $('resultsTable').innerHTML = '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Time</th></tr>' + st.map((e, k) =>
     `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${who(e)}${e.me ? ' (you)' : ''}</td><td>${e.team.name}</td><td>${cell(e, k)}</td></tr>`).join('') + '</table>';
-  const shown = { watch: live && !!after, room: online, again: !online || mp.host === mp.id, menu: !online }; // in a room Race again is the host's: it restarts the race for everyone
+  const shown = { watch: live && !!after, replay: !live && !!tape && tape.n > TAPE_HZ * 5, room: online, again: !online || mp.host === mp.id, menu: !online }; // in a room Race again is the host's: it restarts the race for everyone
   for (const b of $('resultsList').children) b.classList.toggle('hidden', !shown[b.dataset.result]);
   clockText();
 }
-$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'again') { if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'restart' })); else startIntro(); } else if (b.dataset.result === 'watch') { show('drive'); last = performance.now(); } else if (b.dataset.result === 'room') mpToRoom(); else { toGrid(); show('menu'); } };
+$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'again') { if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'restart' })); else startIntro(); } else if (b.dataset.result === 'watch') { show('drive'); last = performance.now(); } else if (b.dataset.result === 'replay') { ownTape().then(tp => { if (tp) { endPodium(); startReplay(tp); } }); } else if (b.dataset.result === 'room') mpToRoom(); else { toGrid(); show('menu'); } };
 
 // ── multiplayer (server/rooms.mjs): a room of up to 8, every player driving their own car in their own browser ──
 // mp = the room this player is in: { ws, id, room, host, players, circuit, laps, offset (the server's clock minus this one's),
@@ -1579,6 +1580,7 @@ function startGrid() {
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
   lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   S.sectors.reset(); drawSectors();
+  if (race) tapeBegin(); else tape = null;
   rec.begin({ circuit: S.c.id, len: +S.T.len.toFixed(1), car: carId, drive: driveNow(), laps: raceLaps(), contact: opts.contact, room: online, level: S.rivals ? aiLevel() : '', pace: S.rivals ? S.rivals.level : 0, pro: !!(S.rivals && S.rivals.pro), help: S.rivals && S.rivals.pro && S.rivals.pro.help || null,
     ai: S.rivals ? S.rivals.list.map(r => ({ id: r.id, name: r.name || (r.team && r.team.driver), slot: r.slot, pace: +r.pace.toFixed(4), pro: !!r.pro })) : [] });
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–';
@@ -1789,6 +1791,7 @@ $('readyList').onclick = async e => {
 // e = the keyboard event (absent for a controller).
 function key(code, e) {
   inputAt = performance.now(); if (mp && mp.idle) mpHere();
+  if (state === 'replay') { rpKey(code, e); return; }
   if (after && state === 'drive') { // out of the race: Enter skips the finish shot or opens the result, left and right change the car being watched
     if (code === 'Escape') { audio.quiet(); pausedFrom = state; show('pause'); }
     else if (code === 'Enter' || code === 'Space') { e && e.preventDefault(); if (after.why === 'finish' && after.t < MOMENT) after.t = MOMENT; else if (mp && mp.racing) toResults(); }
@@ -1883,7 +1886,7 @@ function drawHints(text) {
     const word = document.createElement('span'); word.textContent = w.join(' '); it.append(word); el.append(it);
   }
 }
-const PAD_HINTS = { news: 'Ⓑ back', ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
+const PAD_HINTS = { replay: 'Ⓐ play · ◀ ▶ 5 s · ▲ ▼ car · Ⓑ back', news: 'Ⓑ back', ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
   drawHints((on ? PAD_HINTS : HINTS)[state] || ''); $('titleGo').textContent = PHONE ? 'Tap to start' : on ? 'Press Ⓐ to start' : 'Press Enter to start';
@@ -1990,6 +1993,7 @@ function frame(now) {
     if (podium && podium.set.done) toResults();
     return;
   }
+  if (state === 'replay' && play) { replayFrame(dt); composer.render(dt); return; }
   const T = S.T; let car = S.car;
   if (state === 'intro') {
     seqT += dt; const k = Math.floor(seqT / SHOT_T);
@@ -2011,6 +2015,7 @@ function frame(now) {
     view.update(car, T, dt); towShow(car, dt); drawGhost(); S.lineView.update(S.car, opts.line && !after);
     if (S.rivals) for (const r of S.rivals.list) r.view.update(between(r.car, acc / H, r.R), T, dt);
     if (mp && mp.racing) mpFrame(now, dt);
+    tapeStep(dt);
     if (after) car = afterFrame(car, T, dt);
     else if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     if (!after || (after.why === 'finish' && after.t < MOMENT)) audio.update(S.car, dt);
@@ -2031,6 +2036,180 @@ function radioWatch(now) {
   wasOff = car.off;
   if (key) { const r = audio.radio(key, key === 'hit'); if (r) { $('radio').textContent = '“' + r.text + '”'; $('radio').classList.add('on'); capT = now + r.seconds * 1000 + 600; } }
   if (capT && now > capT) { $('radio').classList.remove('on'); capT = 0; }
+}
+
+// ── replays (replay.js) ──
+// Every race is kept as a tape while it is driven: where each car was, 20 times a second, from the grid to the end. From
+// the result the race can be watched again with any camera, and shared: the tape is sent to the server and comes back as
+// a short link that opens it in the game. Nothing is sent unless the player presses Share.
+let tape = null, tapeT = 0, tapeNext = 0, tapeOn = false, play = null;
+const tapeWho = e => cleanChat(cleanName(e)) || '';
+function tapeBegin() {
+  const L = [{ me: true, team: carId, paint: paintOf(carId), name: tapeWho(mp && mp.racing ? myRoomName() : account.me ? account.me.handle : ''), get: () => ({ car: S.car, dist: raceDistance(S.T, race.crossings, S.car.s), gone: false }) }];
+  if (S.rivals) for (const r of S.rivals.list) L.push({ team: r.id, bot: true, name: tapeWho(r.name || ''), get: () => ({ car: r.car, dist: raceDistance(S.T, r.crossings, r.car.s), gone: false }) });
+  if (mp && mp.racing) for (const r of mp.remotes.values()) L.push({ team: r.team.id, bot: r.bot, paint: r.bot ? '' : (mp.players.find(p => p.id === r.id) || {}).paint || '', name: tapeWho(r.name), key: r.id, get: () => ({ car: r.car, dist: raceDistance(S.T, r.crossings, r.s), gone: !!r.out || !r.last }) });
+  tape = makeTape({ circuit: S.c.id, shape: shapeOf(S.c.def.pts), name: S.c.name || S.c.id, laps: raceLaps(), at: Date.now(), cars: L.map(e => ({ team: e.team, name: e.name, paint: e.paint || '', me: !!e.me, bot: !!e.bot })) });
+  tape.src = L; tapeT = tapeNext = 0; tapeOn = true;
+}
+// one frame of a race: a sample every twentieth of a second of race time (the grid included)
+function tapeStep(dt) {
+  if (!tape || !tapeOn) return; tapeT += dt;
+  while (tapeT >= tapeNext) {
+    const lag = tapeT - tapeNext; tapeNext += 1 / TAPE_HZ; // the sample's moment has just passed: each car is put back to where it was then
+    tape.add(tape.src.map(e => { const o = e.get(), c = o.car, sh = Math.sin(c.h), ch = Math.cos(c.h), vy = c.vy || 0; return { x: c.x - (sh * c.vx + ch * vy) * lag, y: c.y, z: c.z - (ch * c.vx - sh * vy) * lag, h: c.h - (c.r || 0) * lag, roll: c.roll, pitch: c.pitch, delta: c.delta, v: c.vx, dist: o.dist - c.vx * lag, rpm: c.rpm || 0, thr: c.thr || 0, gear: c.gear || 0, brake: (c.brk || 0) > 0.05 || (c.ax || 0) < -6, hidden: o.gone }; }));
+    if (tapeT > 7200) { tapeOn = false; break; } // two hours: enough
+  }
+}
+// the race's results, written into the tape's header when it is packed
+function tapeResults() {
+  const lights = lightsOutAt;
+  return tape.src.map(e => {
+    let fin = 0; if (e.me) fin = race && race.finish; else if (e.key !== undefined) fin = mp && mp.finish.get(e.key); else { const r = S.rivals && S.rivals.list.find(q => q.id === e.team); fin = r && r.finish; }
+    return fin ? +(fin + lights).toFixed(3) : 0;
+  });
+}
+
+// Watching a tape. t: seconds from its start. Cars are drawn by the race's own car models when the replay is of the race
+// just driven, and by models loaded for it when it came from a link.
+const RP_SPEEDS = [0.25, 0.5, 1, 2, 4];
+async function startReplay(tp, from) {
+  if (busy) return;
+  const own = tp.own, h = tp.head, cars = [], extra = [], used = new Set();
+  busy = true;
+  try {
+    for (let k = 0; k < h.cars.length; k++) {
+      const c = h.cars[k]; let v = null;
+      if (own) v = own[k] || null;
+      if (!v) { v = used.has(c.team) ? await loadCar(c.team) : await getCar(c.team); if (used.has(c.team)) extra.push(v); used.add(c.team); }
+      const p = readPaint(c.paint); if (p && v !== view) { paintCar(v.body, c.team, p); v.rpPaint = c.team; }
+      const q = Object.create(S.car); Object.assign(q, { roll: 0, pitch: 0, vx: 0, vy: 0, ax: 0, ay: 0, delta: 0, wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0], slipF: 0, slipR: 0, shiftT: 0, off: false, kerb: false, idx: -1 });
+      S.world.scene.add(v.root); cars.push({ v, q, name: c.name || teamOf(c.team).driver || teamOf(c.team).name, team: teamOf(c.team), me: c.me, pose: {} });
+    }
+  } finally { busy = false; }
+  ghostView.root.visible = false; S.lineView.update(S.car, false);
+  const me = Math.max(0, h.cars.findIndex(c => c.me));
+  play = { tp, cars, extra, t: from ?? Math.max(0, (+h.lights || 0) - 3), len: (tp.n - 1) / tp.hz, speed: 1, on: true, k: me, cam: 'tv', spot: null, snap: true, from: state };
+  $('rpCircuit').textContent = (h.name || '') + (h.laps ? ' · ' + h.laps + ' laps' : '');
+  show('replay'); rpDraw(); stat('replay', { why: own ? 'watch' : 'link', circuit: h.circuit });
+}
+function endReplay() {
+  const p = play; if (!p) return; play = null; audio.quiet();
+  for (const c of p.cars) { if (c.v.rpPaint) { paintCar(c.v.body, c.v.rpPaint, null); c.v.rpPaint = null; } if (!p.tp.own) c.v.root.removeFromParent(); }
+  for (const v of p.extra) { v.root.removeFromParent(); v.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  if (view) { view.root.visible = true; if (!view.root.parent) S.world.scene.add(view.root); }
+  for (const c of p.cars) c.v.root.visible = true;
+  if (p.tp.own && p.from === 'results') { view.update(S.car, S.T, 0); if (S.rivals) for (const r of S.rivals.list) r.view.update(r.car, S.T, 0); toResults(); }
+  else { toGrid(); show('menu'); }
+}
+const rpCams = () => { const c = play.cars[play.k]; return [{ id: 'tv', name: 'TV' }, ...driveCams(c.v.info)]; };
+function replayFrame(dt) {
+  const p = play, T = S.T; if (p.on) p.t = Math.min(p.len, p.t + dt * p.speed); if (p.t >= p.len) p.on = false;
+  const step = p.on ? dt * p.speed : 0;
+  for (let k = 0; k < p.cars.length; k++) {
+    const c = p.cars[k], o = poseAt(p.tp, k, p.t, c.pose), q = c.q;
+    q.x = o.x; q.y = o.y; q.z = o.z; q.h = o.h; q.roll = o.roll; q.pitch = o.pitch; q.delta = o.delta; q.vx = o.v; q.rpm = o.rpm; q.thr = o.thr; q.gear = o.gear; q.ax = o.brake ? -10 : 0;
+    const turn = q.vx * step / 0.358; for (let i = 0; i < 4; i++) q.wrot[i] += turn; q.wsteer[0] = q.wsteer[1] = q.delta;
+    c.v.root.visible = !o.hidden; c.v.update(q, T, p.on ? dt : 0);
+  }
+  const c = p.cars[p.k], q = c.q; locate(T, q.x, q.z, q.idx, q);
+  if (p.cam === 'tv') {
+    const ahead = s => { let d = s - q.s; if (d < -T.len / 2) d += T.len; if (d > T.len / 2) d -= T.len; return d; };
+    if (!p.spot || ahead(p.spot.s) < -35 || ahead(p.spot.s) > 260) { p.spot = spotAhead(q.idx, 120 + Math.random() * 80); p.snap = true; }
+    cams.tv(p.spot, q, dt, p.snap);
+  } else { const cam = rpCams().find(x => x.id === p.cam) || rpCams()[1]; cams.drive(cam, q, T, c.v, dt, p.snap); }
+  p.snap = false;
+  c.v.driver?.showHelmet(p.cam !== 'cockpit');
+  if (p.on && p.speed === 1) audio.update(q, dt); else audio.quiet();
+  S.world.follow(q.x, q.y, q.z);
+  rpDraw();
+}
+// where a trackside camera stands, metres up the road from sample i, on the side with more room, inside the barrier
+function spotAhead(i0, metres) {
+  const T = S.T, i = (i0 + Math.round(metres / T.ds)) % T.N, side = !T.runL || T.runL[i] >= T.runR[i] ? 1 : -1, run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
+  return { x: T.x[i] + T.nx[i] * off, y: T.y[i] + 4.2, z: T.z[i] + T.nz[i] * off, s: i * T.ds };
+}
+const fmtClock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+let rpTowerAt = 0;
+function rpDraw() {
+  const p = play; if (!p) return; const h = p.tp.head, c = p.cars[p.k], len = S.T.len;
+  $('rpPlay').textContent = p.on ? 'Pause' : p.t >= p.len ? 'Again' : 'Play';
+  if (document.activeElement !== $('rpSeek')) $('rpSeek').value = Math.round(p.t / Math.max(0.001, p.len) * 1000);
+  $('rpTime').textContent = fmtClock(p.t) + ' / ' + fmtClock(p.len);
+  $('rpSpeed').textContent = (p.speed < 1 ? p.speed : p.speed + '') + '×';
+  $('rpCam').textContent = p.cam === 'tv' ? 'TV' : CAM_NAMES[p.cam] || p.cam;
+  $('rpWho').textContent = c.name; $('rpWho').style.borderColor = c.team.colour;
+  const now = performance.now(); if (now - rpTowerAt < 250) return; rpTowerAt = now;
+  const order = p.cars.map((x, k) => ({ x, k, d: x.pose.dist || 0 })).filter(e => !e.x.pose.hidden).sort((a, b) => b.d - a.d);
+  const lap = clamp(Math.floor(order.length ? order[0].d / len : 0) + 1, 1, h.laps || 1);
+  $('rpLap').textContent = 'Lap ' + lap + (h.laps ? ' / ' + h.laps : '');
+  const ol = $('rpTower'); ol.textContent = '';
+  for (const e of order) { const li = document.createElement('li'), u = document.createElement('u'), b = document.createElement('b'); u.style.background = e.x.team.colour; b.textContent = e.x.name; li.append(u, b); if (e.k === p.k) li.className = 'me'; li.onclick = () => { p.k = e.k; p.snap = true; p.spot = null; }; ol.append(li); }
+}
+function rpSeek(t) { const p = play; p.t = clamp(t, 0, p.len); p.snap = true; p.spot = null; if (p.t < p.len) p.on = p.on || false; rpDraw(); }
+function rpKey(code, e) {
+  const p = play; if (!p) return;
+  if (code === 'Space' || code === 'Enter') { e && e.preventDefault(); if (document.activeElement && document.activeElement.closest('#rpBar') && code === 'Enter') return; rpToggle(); }
+  else if (code === 'ArrowLeft' || code === 'ArrowRight') rpSeek(p.t + (code === 'ArrowLeft' ? -5 : 5));
+  else if (code === 'ArrowUp' || code === 'ArrowDown') rpCar(code === 'ArrowUp' ? -1 : 1);
+  else if (code === 'KeyC') rpCamStep();
+  else if (code === 'KeyM') toggleSound();
+  else if (code === 'Escape') endReplay();
+}
+function rpToggle() { audio.start(); audio.setOn(soundOn); const p = play; if (p.t >= p.len) { p.t = 0; p.snap = true; p.spot = null; } p.on = !p.on; rpDraw(); }
+function rpCar(d) { const p = play, ord = p.cars.map((x, k) => ({ k, d: x.pose.dist || 0, hid: x.pose.hidden })).filter(e => !e.hid).sort((a, b) => b.d - a.d), i = ord.findIndex(e => e.k === p.k); p.k = ord[(Math.max(0, i) + d + ord.length) % ord.length].k; p.snap = true; p.spot = null; rpDraw(); }
+function rpCamStep() { const p = play, L = rpCams(), i = L.findIndex(c => c.id === p.cam); p.cam = L[(i + 1) % L.length].id; p.snap = true; p.spot = null; rpDraw(); }
+$('rpPlay').onclick = rpToggle; $('rpBack').onclick = () => rpSeek(play.t - 10); $('rpFwd').onclick = () => rpSeek(play.t + 10);
+$('rpSeek').oninput = e => rpSeek(e.target.value / 1000 * play.len);
+$('rpSpeed').onclick = () => { const p = play, i = RP_SPEEDS.indexOf(p.speed); p.speed = RP_SPEEDS[(i + 1) % RP_SPEEDS.length]; rpDraw(); };
+$('rpCam').onclick = rpCamStep; $('rpPrev').onclick = () => rpCar(-1); $('rpNext').onclick = () => rpCar(1);
+$('rpExit').onclick = endReplay;
+// Share: the tape goes to the server once, and the link it gives is kept for this tape
+async function shareReplay(tp) {
+  const box = $('rpLink'), msg = $('rpMsg'); box.classList.remove('hidden'); msg.textContent = 'Uploading the replay…'; $('rpUrl').value = '';
+  try {
+    if (!tp.code) {
+      const file = tp.file;
+      const r = await fetch('/api/replay', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+      const d = await r.json().catch(() => ({})); if (!r.ok || !d.code) throw new Error(d.error || 'The replay could not be saved. Try again later.');
+      tp.code = d.code; stat('replay', { why: 'share', circuit: tp.head.circuit });
+    }
+    const url = location.origin + '/?replay=' + tp.code; $('rpUrl').value = url; msg.textContent = 'Anyone with this link can watch this race.';
+    try { await navigator.clipboard.writeText(url); msg.textContent = 'Link copied. Anyone with it can watch this race.'; } catch { /* the field holds it to copy by hand */ }
+  } catch (e) { msg.textContent = e.message; }
+}
+$('rpShare').onclick = () => { if (play) shareReplay(play.tp); };
+$('rpCopy').onclick = async () => { const u = $('rpUrl'); u.select(); try { await navigator.clipboard.writeText(u.value); $('rpMsg').textContent = 'Link copied.'; } catch { document.execCommand && document.execCommand('copy'); } };
+// the race just driven, as a tape to watch: the recording itself, read through the same packing a shared one goes through
+async function ownTape() {
+  if (!tape || !tape.n) return null;
+  if (tape.watch && tape.watch.n === tape.n) return tape.watch;
+  const results = tapeResults(), file = await packToFit(tape, { results, lights: +lightsOutAt.toFixed(3) }), tp = await unpackTape(file);
+  tp.own = tape.src.map(e => e.me ? view : e.key !== undefined ? (mp && mp.remotes.get(e.key) || {}).view : (S.rivals && S.rivals.list.find(r => r.id === e.team) || {}).view);
+  tp.rec = tape; tp.file = file; tp.head.results = results; tape.watch = tp; return tp;
+}
+// A tape from a link: every name, team, paint and number in it is checked before anything uses it.
+function cleanTape(tp) {
+  const h = tp.head; if (!h || typeof h.circuit !== 'string' || !Array.isArray(h.cars)) throw new Error('not a replay');
+  h.cars = h.cars.slice(0, 24).map(c => ({ team: TEAMS.includes(c && c.team) ? c.team : 'ferrari', name: tapeWho(c && c.name), paint: cleanPaint(c && c.paint) || '', me: !!(c && c.me), bot: !!(c && c.bot) }));
+  h.laps = clamp(h.laps | 0, 0, 99); h.name = cleanChat(String(h.name || '').replace(/[^A-Za-z0-9 .'-]/g, '').slice(0, 40));
+  if (!(tp.hz > 0 && tp.hz <= 20)) throw new Error('not a replay');
+  for (const car of tp.data) for (const col of car) for (let i = 0; i < col.length; i++) if (!Number.isFinite(col[i]) || Math.abs(col[i]) > 1e7) col[i] = 0;
+  return tp;
+}
+async function openReplayLink(code) {
+  loader.open('Replay', 'Fetching the race');
+  try {
+    const r = await fetch('/api/replay/' + code); if (!r.ok) throw new Error(r.status === 404 ? 'This replay is no longer here. Replays are kept for 30 days.' : 'The replay could not be fetched.');
+    const tp = cleanTape(await unpackTape(new Uint8Array(await r.arrayBuffer())));
+    const c = everyCircuit.find(x => x.id === tp.head.circuit) || circuits.find(x => x.id === tp.head.circuit); if (!c) throw new Error('This replay is of a circuit that is not in the game.');
+    loader.close();
+    if (S.c !== c) { if (!circuits.includes(c)) circuits.push(c); await circuitDef(c); await swapCircuit(c); }
+    if (shapeOf(S.c.def.pts) !== tp.head.shape) throw new Error('This circuit has been changed since the race was driven, so the replay no longer fits it.');
+    const teamsNeeded = [...new Set(tp.head.cars.map(c => c.team))].filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb');
+    if (teamsNeeded.length) { loader.open('Replay', 'Bringing the cars'); try { await loader.download(teamsNeeded); } finally { loader.close(); } }
+    view.root.visible = false; if (S.rivals) for (const r of S.rivals.list) r.view.root.visible = false;
+    tp.code = code; await startReplay(tp);
+  } catch (e) { loader.close(); show('title'); $('replayNote').textContent = e.message || 'This replay could not be opened.'; $('replayNote').classList.remove('hidden'); }
 }
 
 // ── start-up ──
@@ -2067,6 +2246,8 @@ if (!PHONE && !Q.has('halfonly')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.sk
 show('title'); loader.hold(); prefsSync();
 stat('loaded', { time: Math.round(performance.now()) / 1000 });
 presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined }));
+// opened from a replay link (/?replay=abcdefghij): the race, played in the game
+{ const code = (Q.get('replay') || '').toLowerCase(); if (/^[a-z0-9]{10}$/.test(code)) { history.replaceState(null, '', location.pathname); openReplayLink(code); } }
 // opened from an invite link (/?room=ABCD): straight into that room
 { const code = (Q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }
@@ -2075,6 +2256,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 window.__apx = { get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
+  get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, // replays: the one being watched, the race being recorded and its clock
   get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
   // at up to five places across the road:

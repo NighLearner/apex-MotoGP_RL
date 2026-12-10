@@ -8,8 +8,8 @@ import ADMIN_HTML from './admin.html';
 const ONLINE_MS = 250000;     // pages check in every 2 minutes
 const ROOM_QUIET_MS = 6 * 3600000; // a live room with no news for this long is taken as gone
 const MAX_BODY = 1024;
-const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave'];
-const SCREENS = ['boot', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'grid', 'drive', 'pause', 'results'];
+const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave', 'replay'];
+const SCREENS = ['boot', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'grid', 'drive', 'pause', 'results', 'replay'];
 const DEVICES = ['phone', 'tablet', 'desktop'], MODES = ['solo', 'ai', 'room'], CTLS = ['keys', 'pad', 'touch'];
 const SLUG = /^[a-z0-9-]{2,24}$/;
 

@@ -54,6 +54,20 @@
 <section id="s-title" class="screen">
   <h1 class="mark big">Browser<br>GP</h1>
   <button id="titleGo" class="prompt">Press Enter to start</button>
+  <p id="replayNote" class="hidden"></p>
+</section>
+
+<section id="s-replay" class="screen">
+  <div id="rpTop"><b>Replay</b><span id="rpCircuit"></span><span id="rpLap"></span></div>
+  <ol id="rpTower"></ol>
+  <div id="rpBar">
+    <span id="rpWho"></span>
+    <button id="rpPrev" aria-label="Car ahead">▲</button><button id="rpNext" aria-label="Car behind">▼</button>
+    <button id="rpBack" aria-label="Back 10 seconds">−10</button><button id="rpPlay">Pause</button><button id="rpFwd" aria-label="Forward 10 seconds">+10</button>
+    <input id="rpSeek" type="range" min="0" max="1000" value="0" aria-label="Time in the race"><span id="rpTime"></span>
+    <button id="rpSpeed">1×</button><button id="rpCam">TV</button><button id="rpShare" class="go">Share</button><button id="rpExit">Exit</button>
+  </div>
+  <div id="rpLink" class="hidden"><input id="rpUrl" readonly aria-label="Link to this replay"><button id="rpCopy">Copy</button><p id="rpMsg"></p></div>
 </section>
 
 <section id="s-menu" class="screen">
@@ -373,6 +387,7 @@
     </div>
     <nav class="list tight" id="resultsList">
       <button data-result="watch" class="hidden"><b>Watch the race</b><span>Follow the cars still racing</span></button>
+      <button data-result="replay" class="hidden"><b>Watch replay</b><span>Any car, any camera. Share it with a link</span></button>
       <button data-result="again"><b>Race again</b></button>
       <button data-result="room"><b>Back to the room</b></button>
       <button data-result="menu"><b>Back to main menu</b></button>

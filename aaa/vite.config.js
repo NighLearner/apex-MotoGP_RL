@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import { makeBoard } from './server/board.mjs';
 import { makeGoogleCheck } from './server/google.mjs';
 import { makeRooms } from './server/rooms.mjs';
+import { makeReplays } from './server/replays-local.mjs';
 
 // The game reports its frame times here every few seconds, from whichever machine is playing, and they are appended to
 // tools/perf/perf.log (one line of JSON each). This works on `vite` and `vite preview`; on a plain web host the address
@@ -53,6 +54,11 @@ const sizes = () => ({
 const googleId = () => { if (process.env.GOOGLE_CLIENT_ID) return process.env.GOOGLE_CLIENT_ID; try { return JSON.parse(fs.readFileSync('tools/server-data/config.json', 'utf8')).googleClientId || ''; } catch { return ''; } };
 const board = () => { const id = googleId(), api = makeBoard('tools/server-data/board.json', id ? { clientId: id, check: makeGoogleCheck(id) } : null); return { name: 'apex-board', configureServer(s) { s.middlewares.use('/api', api); }, configurePreviewServer(s) { s.middlewares.use('/api', api); } }; };
 
+// Shared race replays (server/replays.mjs), kept in tools/server-data/replays/ on this machine. REPLAY_DAY_CAP and
+// REPLAY_SENDER_CAP in the environment lower the day's limits for tests.
+const replays = () => { const api = makeReplays('tools/server-data/replays', { day: process.env.REPLAY_DAY_CAP, sender: process.env.REPLAY_SENDER_CAP });
+  return { name: 'apex-replays', configureServer(s) { s.middlewares.use('/api/replay', api); }, configurePreviewServer(s) { s.middlewares.use('/api/replay', api); } }; };
+
 // Multiplayer rooms (server/rooms.mjs), on the same server at /mp.
 const rooms = () => { const attach = makeRooms(), list = (req, res) => { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify({ rooms: attach.list() })); };
   return { name: 'apex-rooms', configureServer(s) { attach(s.httpServer); s.middlewares.use('/api/rooms', list); }, configurePreviewServer(s) { attach(s.httpServer); s.middlewares.use('/api/rooms', list); } }; };
@@ -63,4 +69,4 @@ const rooms = () => { const attach = makeRooms(), list = (req, res) => { res.set
 const BUILD = new Date().toISOString().slice(0, 19) + 'Z', building = process.argv.includes('build');
 const stamp = () => ({ name: 'apex-build', apply: 'build', buildStart() { fs.writeFileSync('worker/build.js', `// written by every build (vite.config.js): the version of the game's files this server goes out with\nexport const BUILD = '${BUILD}';\n`); } });
 
-export default defineConfig({ define: { __BUILD__: JSON.stringify(building ? BUILD : 'dev') }, server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [perfLog(), sizes(), stamp(), rooms(), board()] });
+export default defineConfig({ define: { __BUILD__: JSON.stringify(building ? BUILD : 'dev') }, server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [perfLog(), sizes(), stamp(), rooms(), replays(), board()] });

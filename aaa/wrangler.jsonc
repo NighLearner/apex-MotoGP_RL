@@ -11,6 +11,9 @@
   "routes": [{ "pattern": "f1.honkpop.com", "custom_domain": true }],
   "workers_dev": false,
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "BOARD", "class_name": "Board" }, { "name": "STATS", "class_name": "Stats" }] },
+  // Shared race replays (POST/GET /api/replay, worker/index.js). The bucket must exist before a deploy:
+  //   npx wrangler@4 r2 bucket create browser-gp-replays
+  "r2_buckets": [{ "binding": "REPLAYS", "bucket_name": "browser-gp-replays" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Board"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }],
   // The admin page (/admin) opens with the secret ADMIN_KEY: npx wrangler@4 secret put ADMIN_KEY (the key is kept in ADMIN_KEY.txt, not in git).
   // The Google client ID is public (it is in the page of any site that uses Google sign-in); there is no secret here.

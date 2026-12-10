@@ -922,3 +922,33 @@ html.phone #menuDaily{bottom:2.5vh;width:31vw;grid-template-columns:9vw 1fr}html
 html.phone #menuAgain{bottom:2.5vh;left:38vw}
 html.phone #menuHub{min-height:52px;padding:0 14px}
 html.phone #worldChip{display:none}
+/* race replays */
+#rpTop{position:absolute;left:38px;top:30px;display:flex;align-items:stretch;font-weight:800;font-stretch:112%;text-transform:uppercase;font-size:14px}
+#rpTop b{padding:7px 12px;background:var(--red);color:#fff;letter-spacing:.08em}
+#rpTop span{padding:7px 12px;background:rgba(14,14,20,.82)}
+#rpTop span:empty{display:none}
+#rpTower{position:absolute;left:38px;top:76px;width:232px;margin:0;padding:0;list-style:none;counter-reset:rp;background:rgba(14,14,20,.82);font-size:13px}
+#rpTower li{display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;cursor:pointer;counter-increment:rp}
+#rpTower li::before{content:counter(rp);width:18px;font-family:var(--mono);font-weight:700;color:var(--dim)}
+#rpTower li u{width:4px;height:15px}
+#rpTower li b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rpTower li.me{background:rgba(255,255,255,.14)}
+#rpBar{position:absolute;left:50%;bottom:9vh;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:8px 10px;background:rgba(14,14,20,.86);border-radius:10px;width:min(1080px,92vw);box-sizing:border-box}
+#rpBar button{height:36px;min-width:42px;padding:0 12px;border:0;border-radius:6px;background:rgba(255,255,255,.1);color:var(--ink);font:inherit;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
+#rpBar button:hover,#rpBar button:focus-visible{background:rgba(255,255,255,.24);outline:0}
+#rpBar button.go{background:var(--red);color:#fff}
+#rpPlay{min-width:76px!important}
+#rpWho{max-width:150px;padding:0 8px;border-left:4px solid;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rpSeek{flex:1;min-width:80px;accent-color:var(--red)}
+#rpTime{font-family:var(--mono);font-size:13px;white-space:nowrap;color:var(--dim)}
+#rpLink{position:absolute;left:50%;bottom:calc(9vh + 64px);transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:rgba(14,14,20,.92);border-radius:10px;width:min(620px,92vw);box-sizing:border-box}
+#rpUrl{flex:1;height:34px;padding:0 10px;border:1px solid rgba(255,255,255,.25);border-radius:6px;background:rgba(0,0,0,.3);color:var(--ink);font:inherit;font-size:14px}
+#rpCopy{height:34px;padding:0 14px;border:0;border-radius:6px;background:var(--red);color:#fff;font:inherit;font-weight:800}
+#rpMsg{flex-basis:100%;margin:0;font-size:13px;color:var(--dim)}
+#replayNote{position:absolute;left:50%;bottom:22vh;transform:translateX(-50%);max-width:560px;margin:0;padding:10px 16px;background:rgba(14,14,20,.88);border-left:4px solid var(--yellow);font-size:15px}
+html.phone #rpTower{display:none}
+html.phone #rpTop{left:16px;top:14px}
+html.phone #rpBar{bottom:14px;gap:4px;padding:6px}
+html.phone #rpBar button{height:40px;min-width:40px;padding:0 9px}
+html.phone #rpWho,html.phone #rpTime{display:none}
+#s-replay{--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
