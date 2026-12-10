@@ -753,7 +753,8 @@ html:not(.phone) #mpTop{margin-top:-2.6vh}
 #menuList .main button{padding:.55vh .9vw .7vh;margin-left:-.9vw;font-size:clamp(18px,2.2vw,34px);font-weight:800;font-stretch:104%;letter-spacing:0;line-height:1.08}
 #menuList .rest{margin-top:1.6vh;padding-top:1.9vh;border-top:1px solid rgba(244,243,239,.34);min-width:17vw;gap:.1vh}
 #menuList .rest button{padding:.55vh .9vw .6vh;margin-left:-.9vw;font-size:clamp(11px,1.16vw,18px);font-weight:800;font-stretch:100%;color:rgba(244,243,239,.92)}
-#menuList button:focus,#menuList button:hover{border-color:#fff;background:rgba(255,255,255,.2);color:#fff}
+#menuList button{color:rgba(240,240,238,.92);text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 14px rgba(0,0,0,.35);transition:background .16s cubic-bezier(.2,.8,.2,1),border-color .16s,color .16s}
+#menuList button:focus,#menuList button:hover{border-color:rgba(236,236,234,.88);background:rgba(200,200,205,.3);color:#fff;box-shadow:0 2px 14px rgba(0,0,0,.3)}
 #menuHelp{margin:2.6vh 0 0;width:26vw;min-height:3.2em;font-size:clamp(11px,1.02vw,15px);line-height:1.35;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.7)}
 #menuWho{left:auto;right:5.2vw;top:2.6vh;width:max-content;gap:.8vw;padding:.7vh 1vw .7vh .9vw;background:rgba(14,16,19,.82);border:0;border-radius:.5vw}
 #menuWho img{height:3.2vh}#menuWho b{font-size:clamp(11px,1.05vw,16px)}#menuWho em{font-size:clamp(9px,.85vw,13px)}
@@ -794,7 +795,7 @@ html:not(.phone) #menuList button{border-radius:.7vw;margin-left:-.86vw}
 html:not(.phone) #menuList .main button{height:4.86vh;padding:0 .86vw;font-size:1.875vw;font-weight:800;font-stretch:104%;line-height:1}
 html:not(.phone) #menuList .rest{margin-top:1.6vh;padding-top:1.75vh;min-width:14.4vw;border-top-color:rgba(244,243,239,.26)}
 html:not(.phone) #menuList .rest button{height:3.8vh;padding:0 .86vw;font-size:1.09vw;line-height:1}
-html:not(.phone) #menuList button:focus,html:not(.phone) #menuList button:hover{border-color:#fff;background:rgba(20,20,24,.42)}
+html:not(.phone) #menuList button:focus,html:not(.phone) #menuList button:hover{border-color:rgba(236,236,234,.88);background:rgba(200,200,205,.3)}
 html:not(.phone) #menuHelp{position:absolute;left:5.16vw;top:65.2vh;margin:0;width:25.8vw;min-height:0;font-size:1.02vw;line-height:1.1}
 html:not(.phone) #menuDaily{left:5.16vw;top:76.8vh;bottom:auto;width:34.4vw;height:16.7vh}
 html:not(.phone) #menuDaily svg{min-height:0}

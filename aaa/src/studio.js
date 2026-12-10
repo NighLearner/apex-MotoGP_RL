@@ -12,7 +12,7 @@ const MENU = [9, 1.5, 8, -2.4, 0.95, -0.6], MENU_WORD = -1; // the main menu's c
 // stands on the picture's floor and over the shadow in it.
 const GARAGE = [-1.5, 1.5, 8.9, 0.25, 0.5, 0], GARAGE_FOV = 38, GARAGE_H = -0.593, GARAGE_W = 2.4, GARAGE_AT = 0.08; // camera (x, y, z), the point it looks at, degrees top to bottom, the car's heading, the picture's width over its height, and which part of the picture a narrower window shows (0 = its left end, so the car stands right of the middle, clear of the menu; 0.5 = its middle)
 const GARAGE_ON = !new URLSearchParams(location.search).has('teamroom');
-const NIGHT = new URLSearchParams(location.search).has('night'); // the garage after dark (tools/garage/garage.py MOOD=night), on trial
+const NIGHT = !new URLSearchParams(location.search).has('day'); // the garage after dark (tools/garage/garage.py MOOD=night); ?day = the daylight garage
 
 export function makeStudio() {
   const scene = new THREE.Scene(), t = { time: 0 };
