@@ -4,7 +4,7 @@
 //   /leaderboard?c=today            today's track (server/daily.mjs): the laps set today, with the time left on it
 //   /leaderboard?c=week             this week's points from the daily tracks
 // A visitor who has a name in this browser sees their own row marked when the link names nobody.
-import { FEATURED, outline, trackPic, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
+import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
 import { account } from './account.js';
 import { busy, boardsOff } from './busy.js';
 
@@ -67,8 +67,6 @@ async function start() {
     a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); open(c, true); };
     nav.append(a);
     if (c.id === 'week') a.querySelector('path').setAttribute('d', 'M9 24V14h7v10zM19.5 24V6h7v18zM30 24V10h7v14z'); // three steps of a podium
-    else if (c.id === 'today') get('/api/daily').then(d => trackPic(a.querySelector('svg'), d.circuit)).catch(() => { /* the outline stays */ });
-    else trackPic(a.querySelector('svg'), c.id);
     if (c.id !== 'week') (c.id === 'today' ? get('/api/daily').then(d => get('/circuits/' + d.circuit + '.json')) : get('/circuits/' + (c.file || c.id + '.json'))).then(d => a.querySelector('path').setAttribute('d', outline(d.pts, 46, 30, 3))).catch(() => { /* the row keeps its name without an outline */ });
   }
   get('/api/boards').then(r => { for (const a of nav.children) { if (a.dataset.c === 'today' || a.dataset.c === 'week') continue; const n = (r.boards[a.dataset.c] || {}).of || 0; a.querySelector('em').textContent = n ? n + (n === 1 ? ' driver' : ' drivers') : ''; } }).catch(() => { /* no counts */ });
