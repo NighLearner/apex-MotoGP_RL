@@ -5,7 +5,7 @@
 //   node tools/checks/keys-map-check.mjs [folder for pictures]        needs the dev server (BASE, default http://localhost:5402/)
 import { spawn } from 'node:child_process';
 import { writeFileSync, rmSync } from 'node:fs';
-const PORT = 9747, PROF = '/tmp/browser-gp-keysmap-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5402/';
+const PORT = 9747, PROF = '/tmp/browser-gp-keysmap-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
 if (!/^http:\/\/(localhost|127\.0\.0\.1)/.test(BASE)) { console.log('local servers only: this check drives and stores settings'); process.exit(2); }
 rmSync(PROF, { recursive: true, force: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));

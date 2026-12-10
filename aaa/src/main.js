@@ -1881,7 +1881,7 @@ addEventListener('keydown', e => {
   if (capture) { e.preventDefault(); if (!e.repeat) takeKey(e); return; }
   if (e.target.tagName === 'INPUT') { // typing: only Enter, Esc and up/down are the game's
     usePad(false);
-    if (e.code === 'Enter') { e.preventDefault(); const b = e.target.parentElement.querySelector('button'); if (b) b.click(); else key('ArrowDown', e); } // a field with no button of its own (the name): Enter moves on else if (e.code === 'Escape' || e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); key(e.code, e); }
+    if (e.code === 'Enter') { e.preventDefault(); const b = e.target.parentElement.querySelector('button'); if (b) b.click(); else key('ArrowDown', e); } else if (e.code === 'Escape' || e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); key(e.code, e); } // a field with no button of its own (the name): Enter moves on
     return;
   }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
