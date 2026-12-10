@@ -1,0 +1,94 @@
+// Is anything on screen cut off? Opens every menu screen (and the race screen and pause menu) at several window sizes and
+// lists each piece of text, picture or button that is cut: running past the window's edge, hidden past the edge of a box
+// that does not scroll, or text cut short inside its own box (… or clipped). A box that scrolls is fine; what is inside it
+// is judged against the box. Pictures of every screen with a cut go to the folder given.
+//   node tools/checks/cut-check.mjs [picture folder] [screen,screen] [size,size]       dev server on 5391 (or BASE)
+//   sizes as 1280x720; default: the usual laptop and desktop sizes, small to large
+import { spawn } from 'node:child_process';
+import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
+const PORT = 9665, PROF = '/tmp/browser-gp-cut-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
+const SCREENS = (process.argv[3] || 'menu,world,news,settings,more,keys,single,setup,team,board,multi,hub,account,drive,pause').split(',');
+const SIZES = (process.argv[4] || '1024x640,1280x720,1366x768,1440x900,1536x864,1920x1080,2560x1440,1100x1000').split(',').map(s => s.split('x').map(Number));
+if (OUT) mkdirSync(OUT, { recursive: true });
+rmSync(PROF, { recursive: true, force: true });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROF}`, '--use-angle=metal', '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
+process.on('exit', () => chrome.kill());
+await sleep(2500);
+let t; for (let i = 0; i < 60 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json(); } catch { await sleep(500); } }
+const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
+let id = 0; const waiting = new Map(), errs = [];
+ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
+const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { errs.push(expr.slice(0, 60) + ' -> ' + (r.result.exceptionDetails.exception?.description || '')); return null; } return r.result?.result?.value; };
+const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error('timed out waiting for ' + what + ' | ' + errs.slice(0, 3).join(' | ') + ' | state ' + await ev('window.__apx && __apx.state')); };
+await cmd('Runtime.enable'); await cmd('Page.enable');
+const size = async (w, h) => { await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await ev(`dispatchEvent(new Event('resize')); 1`); };
+
+// In the page: every cut piece on the screen that is showing. Leaves = elements with text of their own, pictures, inputs and buttons.
+const FIND = `(() => {
+  const W = innerWidth, H = innerHeight, out = [], seen = new Set();
+  const roots = [...document.querySelectorAll('.screen.on')]; const hud = document.getElementById('hud'); if (hud && hud.checkVisibility && hud.checkVisibility()) roots.push(hud);
+  const shown = el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
+  const label = el => { const parts = []; for (let e = el; e && parts.length < 3; e = e.parentElement) { parts.unshift(e.id ? '#' + e.id : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '')); if (e.id) break; } return parts.join(' > '); };
+  const text = el => (el.innerText || el.value || el.getAttribute('alt') || el.tagName).trim().replace(/\\s+/g, ' ').slice(0, 40);
+  const ownText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+  const add = (el, why) => { const k = label(el) + '|' + why; if (seen.has(k)) return; seen.add(k); out.push({ what: label(el), why, text: text(el) }); };
+  for (const root of roots) for (const el of root.querySelectorAll('*')) {
+    if (!shown(el)) continue;
+    const cs = getComputedStyle(el), leaf = ownText(el) || /^(IMG|SVG|CANVAS|INPUT|BUTTON|VIDEO)$/.test(el.tagName), r = el.getBoundingClientRect();
+    if (!leaf && !/(auto|scroll)/.test(cs.overflowY + cs.overflowX)) continue;
+    // cut by its own box: text longer than the box it sits in, and that box hides the rest
+    if (ownText(el) && /(hidden|clip)/.test(cs.overflowX + cs.overflowY) && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) add(el, 'text cut inside its own box');
+    if (ownText(el) && cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) add(el, 'text shortened with …');
+    // cut by a box round it (one that does not scroll), or by the window
+    // a box that scrolls (a list, the strip of circuit cards) is fine; a whole screen that scrolls is not: past the window is cut
+    let clip = null, scroller = null;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const ps = getComputedStyle(p), ox = ps.overflowX + ' ' + ps.overflowY; if (/(auto|scroll)/.test(ox) && !p.classList.contains('screen')) { scroller = p; break; } if (!clip && /(hidden|clip)/.test(ox)) clip = p; }
+    const edge = (b, who) => { const over = Math.max(r.right - b.right, b.left - r.left, r.bottom - b.bottom, b.top - r.top); if (over > 2) add(el, who + ' by ' + Math.round(over) + ' px'); };
+    if (clip) edge(clip.getBoundingClientRect(), 'cut by the edge of ' + label(clip));
+    const box = scroller, scrolls = !!scroller;
+    if (!scrolls) edge({ left: 0, top: 0, right: W, bottom: H }, 'past the edge of the window');
+    else { const b = box.getBoundingClientRect(); if (b.right > W + 2 || b.bottom > H + 2 || b.left < -2 || b.top < -2) add(box, 'a scrolling box past the edge of the window'); }
+  }
+  // one thing on top of another: text over text, or text over a picture or icon (each pair once)
+  const leaves = [];
+  for (const root of roots) for (const el of root.querySelectorAll('*')) { if (!shown(el)) continue; const txt = ownText(el), pic = /^(IMG|svg|SVG|CANVAS)$/.test(el.tagName); if (!txt && !pic) continue; if (el.closest('[data-deco]')) continue; /* data-deco: drawn behind on purpose (a big faint number, an outline) */ if (el.closest('[aria-hidden=true]') && !pic) continue; leaves.push({ el, txt, r: el.getBoundingClientRect() }); }
+  const hidden = el => { for (let p = el.parentElement; p; p = p.parentElement) { const ps = getComputedStyle(p); if (/(auto|scroll)/.test(ps.overflowX + ps.overflowY) && !p.classList.contains('screen')) return p; } return null; };
+  for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) {
+    const a = leaves[i], b = leaves[j]; if (!a.txt && !b.txt) continue; if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+    const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+    if (w > 4 && h > 4) { const sa = hidden(a.el), sb = hidden(b.el); if (sa && sa !== sb) continue; if (sb && sa !== sb) continue; add(a.el, 'on top of ' + label(b.el) + ' "' + text(b.el) + '"'); }
+  }
+  return out;
+})()`;
+
+const open = async name => {
+  if (name === 'drive' || name === 'pause') {
+    if (await ev(`__apx.state`) !== 'drive' && await ev(`__apx.state`) !== 'pause') { await ev(`__apx.open('single'); 1`); await sleep(400); await ev(`document.getElementById('pickGo').click(); 1`); await sleep(400); await ev(`document.getElementById('startRace').click(); 1`); await until(`__apx.state === 'intro' || __apx.state === 'lineup' || __apx.state === 'grid' || __apx.state === 'drive'`, 60, 'the race'); for (let i = 0; i < 6 && await ev(`__apx.state`) !== 'drive'; i++) { await ev(`__apx.press('Enter'); 1`); await sleep(1500); } await until(`__apx.state === 'drive'`, 60, 'driving'); await sleep(1500); }
+    if (name === 'pause' && await ev(`__apx.state`) === 'drive') await ev(`__apx.press('Escape'); 1`);
+    if (name === 'drive' && await ev(`__apx.state`) === 'pause') await ev(`__apx.press('Escape'); 1`);
+    await sleep(500); return;
+  }
+  if (['drive', 'pause', 'grid'].includes(await ev(`__apx.state`))) { await ev(`__apx.show('menu'); 1`); await sleep(300); }
+  await ev(`__apx.open(${JSON.stringify(name)}); 1`); await sleep(1500);
+};
+
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor' });
+await until(`window.__apx && __apx.state === 'title'`, 180, 'the title');
+await ev(`__apx.show('menu'); 1`); await sleep(1500);
+const found = new Map(); let shots = 0;
+for (const name of SCREENS) {
+  try { await open(name); } catch (e) { console.log('could not open ' + name + ': ' + e.message); continue; }
+  for (const [w, h] of SIZES) {
+    await size(w, h); await sleep(700);
+    if (process.env.CANARY) await ev(`(() => { const d = document.createElement('b'); d.textContent = 'CANARY LABEL THAT IS FAR TOO LONG'; d.style.cssText = 'display:block;width:40px;overflow:hidden;white-space:nowrap'; document.querySelector('.screen.on').append(d); return 1; })()`); // CANARY=1: one cut label put in on purpose, to prove the check still finds cuts
+    const cuts = await ev(FIND); if (!Array.isArray(cuts)) { console.log('the check itself failed on ' + name + ': ' + errs.slice(-1)[0]); process.exit(2); }
+    for (const c of cuts) { const k = name + '|' + c.what + '|' + c.why.replace(/ by \d+ px$/, ''); const f = found.get(k) || { name, ...c, sizes: [] }; f.sizes.push(w + 'x' + h); found.set(k, f); }
+    if ((cuts.length || process.env.ALL) && OUT) { const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 70 }); writeFileSync(`${OUT}/${name}-${w}x${h}.jpg`, Buffer.from(r.result.data, 'base64')); shots++; }
+  }
+}
+const all = [...found.values()];
+for (const name of SCREENS) { const list = all.filter(f => f.name === name); console.log(`\n${name}: ${list.length ? list.length + ' cut' : 'nothing cut'}`); for (const f of list) console.log(`  ${f.what}  "${f.text}"  ${f.why}  at ${f.sizes.length === SIZES.length ? 'every size' : f.sizes.join(' ')}`); }
+console.log(`\n${all.length} cut pieces${OUT ? ', ' + shots + ' pictures in ' + OUT : ''}; page errors: ${errs.length}`); if (errs.length) console.log(errs.slice(0, 5).join('\n'));
+process.exit(all.length ? 1 : 0);

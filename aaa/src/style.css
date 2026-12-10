@@ -196,6 +196,7 @@ tr.top td{color:var(--purple)}
 .panel.center.on{display:grid}
 .panel.center h2{text-align:left}
 .panel.center .list{width:min(380px,80vw)}
+@media (max-width:1300px){#s-pause.on{padding-left:290px}} /* a narrow window: the menu sits clear of the place tower on the left */
 
 #hints{position:fixed;right:4vw;bottom:3.4vh;padding:8px 16px;background:rgba(14,14,20,.8);border-radius:9px;font-size:14px;color:var(--ink);pointer-events:none}
 #hints:empty{display:none}
@@ -402,13 +403,14 @@ tr.top td{color:var(--purple)}
 #setupWrap{position:absolute;left:5vw;right:5vw;top:19vh}
 #setupGrid{display:flex;gap:10px;align-items:stretch}
 #setupTiles{flex:1;grid-auto-columns:minmax(0,1fr)} /* four columns of three, sharing the room beside the Start tile */
-@media (max-width:1150px),(max-height:780px){#setupTiles .tile{padding:11px 13px}#setupTiles .tile p{display:none}} /* a small window: the tiles keep their names and values, and drop the line of help */
+@media (max-width:1150px),(max-height:780px){#setupTiles .tile{padding:11px 13px}} /* a small window: the tiles keep their names and values, and drop the line of help */
 .tiles{display:grid;grid-template-rows:repeat(3,minmax(15vh,1fr));grid-auto-flow:column;grid-auto-columns:minmax(200px,22.5vw);gap:10px}
 .tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:15px 18px;background:rgba(17,16,24,.84);border:2px solid transparent;border-radius:5px;text-align:left;overflow:hidden;transition:background .1s,border-color .1s}
 .tile b{padding-bottom:5px;border-bottom:2px solid transparent;font-size:clamp(14px,1.3vw,19px);font-weight:800;font-stretch:114%;text-transform:uppercase;line-height:1.1}
 .tile em{font-style:normal;font-size:14px;font-weight:600;color:var(--dim)}
 .tile p{margin:2px 0 0;max-width:25ch;font-size:13px;line-height:1.35;visibility:hidden}
 .tile svg{position:absolute;right:14px;bottom:12px;width:42px;height:42px;opacity:.2}
+.tile:not(.start)>b,.tile:not(.start)>em{max-width:calc(100% - 50px);box-sizing:border-box} /* the icon in the corner keeps its own room */
 .tile:focus,.tile:hover:not([disabled]){border-color:var(--ink);background:rgba(66,68,78,.86)}
 .tile:focus b,.tile:hover:not([disabled]) b{border-bottom-color:var(--hot)}
 .tile:focus p,.tile:hover p{visibility:visible}
@@ -433,11 +435,13 @@ tr.top td{color:var(--purple)}
 .kRow button.wait{border-color:var(--hot);background:rgba(255,42,109,.18);color:var(--ink);font-weight:700}
 #keysNote{min-height:1.3em;margin:12px 0 0;font-size:15px;font-weight:700;color:var(--yellow)}
 #keysNav{margin-top:1.6vh}
-.tiles.two{grid-template-rows:repeat(2,minmax(10vh,1fr));grid-auto-columns:minmax(0,1fr);width:min(900px,88vw);flex:0 0 auto;margin-bottom:3vh} /* Settings: four columns of two */
-@media (max-width:1150px),(max-height:780px){.tiles.two .tile{padding:11px 13px}.tiles.two .tile p{display:none}}
+.tiles.two{grid-template-rows:repeat(2,minmax(10vh,auto));grid-auto-columns:minmax(0,1fr);width:min(900px,88vw);flex:0 1 auto;margin-bottom:0} /* Settings: four columns of two */
+.tiles.two .tile p,#setupTiles .tile p{display:none}
+.tileHelp{min-height:2.7em;margin:10px 0 2vh;max-width:70ch;font-size:14px;line-height:1.35;color:var(--dim)}
+@media (max-width:1150px),(max-height:780px){.tiles.two .tile{padding:11px 13px}}
 /* Settings: beside the tiles, what each driving level does, with the level in use marked */
-#setRow{position:relative}
-#levelInfo{position:absolute;left:calc(min(900px,88vw) + 16px);top:0;width:284px;padding:13px 14px 12px;box-sizing:border-box;background:rgba(12,12,18,.88);border-radius:8px;font-size:12.5px;line-height:1.3}
+#setRow{display:flex;gap:16px;align-items:flex-start;width:min(1200px,100%)}#setRow>div{flex:1 1 auto;min-width:0;max-width:900px}#setRow .tiles.two{width:100%}
+#levelInfo{flex:0 0 284px;padding:13px 14px 12px;box-sizing:border-box;background:rgba(12,12,18,.88);border-radius:8px;font-size:12.5px;line-height:1.3}
 #levelInfo h4{margin:0 0 8px;font-size:13px;font-weight:800;font-stretch:112%;text-transform:uppercase}
 #levelInfo table{width:100%;border-collapse:collapse}
 #levelInfo th{width:58px;padding:4px 2px 5px;font-size:11.5px;font-weight:800;font-stretch:90%;text-align:center;color:var(--dim)}#levelInfo th:first-child{width:auto}
@@ -447,9 +451,10 @@ tr.top td{color:var(--purple)}
 #levelInfo[data-level=beginner] [data-l=beginner],#levelInfo[data-level=standard] [data-l=standard],#levelInfo[data-level=pro] [data-l=pro]{background:rgba(232,17,45,.24)}
 #levelInfo[data-level=beginner] th[data-l=beginner],#levelInfo[data-level=standard] th[data-l=standard],#levelInfo[data-level=pro] th[data-l=pro]{color:var(--ink)}
 #levelInfo p{margin:9px 0 0;font-size:12px;color:var(--dim)}
-@media (max-width:1255px){#levelInfo{display:none}}
+@media (max-width:1000px){#levelInfo{display:none}}
 h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-transform:uppercase}
-#s-settings .keys{margin-top:1.4vh;width:min(560px,60vw)}
+#s-settings .keys{margin-top:1.4vh;width:auto}
+#keyCols{display:grid;grid-template-columns:repeat(2,minmax(0,560px));gap:0 4vw;width:max-content;max-width:100%;padding:4px 22px 14px;margin-left:-22px;background:rgba(10,11,18,.78);border-radius:8px}#keyCols h3.sub{margin-top:1vh}
 .wide .cols{grid-template-columns:minmax(230px,22vw) minmax(320px,34vw)}
 /* Leaderboards: the circuits down the left (outline, name, drivers on its board), the chosen circuit's board beside them (board.css) */
 #shade.board{background:radial-gradient(ellipse 60% 70% at 88% 55%,rgba(150,8,30,.38),transparent 70%),rgba(10,11,18,.94)}
@@ -494,6 +499,7 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #recLaps td:nth-child(3){color:var(--dim);text-align:right;white-space:nowrap}
 #recLaps td[colspan]{color:var(--dim)}
 #accNav{margin-top:2.6vh;width:min(380px,80vw)}
+@media (max-height:700px){#s-account .lead{margin-bottom:1.6vh}#s-account label{margin-top:1.2vh}#rec{margin-top:1.2vh}#recBig{padding:1vh 0}#recBig dd{font-size:34px}#recSmall{padding:.8vh 0}}
 #s-account label{display:block;margin:2.2vh 0 6px;font-size:14px;color:var(--dim)}
 .field{display:flex;gap:10px;width:min(520px,80vw)}
 .field input{flex:1;min-width:0;padding:12px 14px;background:rgba(14,14,20,.82);border:2px solid rgba(255,255,255,.22);border-radius:9px;color:var(--ink);font:inherit;font-size:18px;font-weight:700}
@@ -545,6 +551,11 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #proLaps td:nth-child(3){color:var(--dim);text-align:right;white-space:nowrap}#proLaps td[colspan]{color:var(--dim)}
 #proNav{margin-top:2.6vh;width:min(380px,80vw)}
 html.phone #hubList{max-height:56vh}html.phone #hubList button{grid-template-columns:36px 26px minmax(0,1fr) 70px 54px}html.phone #hubList .wn,html.phone #hubList .pd{display:none}
+
+/* while something loads: a turning ring and what is coming */
+.loadRing{display:flex;align-items:center;gap:12px;padding:18px 12px;font-size:14px;color:var(--dim)}
+.loadRing i{flex:0 0 auto;width:20px;height:20px;border:2.5px solid rgba(255,255,255,.18);border-top-color:var(--ink);border-radius:50%;animation:loadTurn .8s linear infinite}
+@keyframes loadTurn{to{transform:rotate(360deg)}}
 
 /* multiplayer room */
 #s-multi .lead{margin:0 0 2.4vh;max-width:46ch;font-size:17px;line-height:1.45}
@@ -626,6 +637,7 @@ html.phone #hubList{max-height:56vh}html.phone #hubList button{grid-template-col
 .step i{display:grid;place-items:center;width:30px;height:30px;border:2px solid rgba(255,255,255,.3);border-radius:8px;font-style:normal;font-size:20px;font-weight:800;line-height:1;cursor:pointer}
 .step i:hover{border-color:var(--ink);background:rgba(255,255,255,.18)}
 .tile .step{position:absolute;right:12px;top:12px}
+@media (max-width:1150px),(max-height:780px){.tile:has(.step) svg{display:none}} /* a small tile: the plus and minus take the corner */
 button[disabled] .step{display:none}
 
 /* multiplayer. Before a room: Quick race, the ways to a room of your own, and the list of open rooms. In a room: the

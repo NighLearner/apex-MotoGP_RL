@@ -164,7 +164,7 @@
     <div id="mpFind">
       <div id="mpLeft">
         <div id="mpQuick" class="mpP">
-          <svg id="mpQuickMap" viewBox="0 0 150 110" aria-hidden="true"><path/></svg>
+          <svg id="mpQuickMap" data-deco viewBox="0 0 150 110" aria-hidden="true"><path/></svg>
           <small>Quick race</small><h3 id="mpQuickName"></h3><p id="mpQuickSub"></p><div id="mpQuickDots" class="dots"></div>
           <button id="mpQuickGo" class="primary">Race now</button>
           <p class="dim">Puts you in the fullest room that is waiting. If none is, you get your own and others can drop in.</p>
@@ -256,7 +256,7 @@
 <section id="s-settings" class="screen panel" data-back="menu">
   <h2>Settings</h2>
   <div id="setRow">
-    <nav id="settingsTiles" class="tiles two"></nav>
+    <div><nav id="settingsTiles" class="tiles two"></nav></div>
     <aside id="levelInfo" aria-label="What each driving level does">
       <h4>What each level does</h4>
       <table>
@@ -269,14 +269,17 @@
       <p>Beginner keeps you on the road. Standard brakes for you only at the last moment. Pro is all yours.</p>
     </aside>
   </div>
+  <div id="keyCols"><div>
   <h3 class="sub">Keyboard</h3>
   <dl class="keys" id="keyList"></dl>
+  </div><div>
   <h3 class="sub">Controller</h3>
   <dl class="keys">
     <dt>Right trigger</dt><dd>Throttle</dd><dt>Left trigger</dt><dd>Brake, and reverse when stopped</dd><dt>Left stick</dt><dd>Steer</dd>
     <dt>Back / Share</dt><dd>Back on track (the lap will not count)</dd><dt>Y / Triangle</dt><dd>Next camera</dd><dt>Start / Options</dt><dd>Pause</dd>
     <dt>In menus</dt><dd>D-pad or left stick to move, A / Cross to select, B / Circle to go back</dd>
   </dl>
+  </div></div>
 </section>
 
 <section id="s-world" class="screen" data-back="menu">

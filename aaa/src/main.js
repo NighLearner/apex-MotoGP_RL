@@ -25,7 +25,7 @@ import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
 import { record } from './record.js';
 import { makeTow } from './tow.js';
-import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
+import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine, fitText } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device } from './stats.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
@@ -263,7 +263,12 @@ const HINTS = { hub: 'Type to find a player · ↑ ↓ choose · Enter open · E
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
 const ROOM = ['menu', 'settings', 'more', 'keys', 'account', 'news', 'hub', 'profile'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
+// names in cards and lists that would not fit: drawn smaller instead of cut short (fitText); run whenever a screen or its contents change, and on a resize
+const FIT_SEL = '.cstrip button > b, .cstrip button > span, #boardCircuits b, #boardCircuits span, .pod .card b, #hubList .nm, #menuDaily .dName b, #menuDaily td';
+const fitScreen = () => requestAnimationFrame(() => { const on = document.querySelector('.screen.on'); if (on) fitText(on, FIT_SEL); });
+addEventListener('resize', fitScreen);
 function show(name) {
+  fitScreen();
   if (capture) endCapture('');
   if (name !== 'title') loader.end();
   if (name !== 'drive') sharpNow();
@@ -412,6 +417,8 @@ function drawRecord() {
 // The Player hub: every player with a handle, by level (server/players.mjs), found by part of a handle; any row opens
 // that player's profile, and the player's own row (or Your profile) opens the Player screen with the handle and code.
 let hubSeq = 0, hubTimer = 0;
+// what a box shows while its contents are on their way: a turning ring and a line saying what is coming
+const waitHtml = text => `<div class="loadRing" role="status"><i></i><span>${text}</span></div>`;
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function openHub() {
   $('s-account').dataset.back = 'hub'; $('hubMe').textContent = account.me ? 'Your profile' : 'Choose a handle';
@@ -419,8 +426,9 @@ function openHub() {
 }
 async function drawHub() {
   const seq = ++hubSeq, q = $('hubFind').value.trim(), list = $('hubList');
+  if (!list.querySelector('button[data-h]')) list.innerHTML = waitHtml('Loading players'); else setTimeout(() => { if (seq === hubSeq && list.dataset.seq !== String(seq)) list.innerHTML = waitHtml('Finding players'); }, 300);
   let d; try { d = await account.players(q); } catch (e) { if (seq === hubSeq) { list.innerHTML = `<p class="empty">${esc(e.message)}</p>`; $('hubOf').textContent = ''; } return; }
-  if (seq !== hubSeq) return;
+  if (seq !== hubSeq) return; list.dataset.seq = seq;
   const mine = account.me && account.me.handle.toLowerCase(), row = p => { const t = p.team ? teamOf(p.team) : {}, me = p.handle.toLowerCase() === mine;
     return `<button role="listitem" data-h="${esc(p.handle)}" class="${me ? 'me' : ''}" style="--c:${t.colour || 'transparent'}"><span class="pl">${p.place}</span>${p.team ? `<img src="/teams/${esc(p.team)}.png" alt="">` : '<span></span>'}<span class="nm">${esc(p.handle)}${me ? ' (you)' : ''}</span><span class="lv">Level ${p.level}</span><span class="n">${p.races}</span><span class="n wn">${p.wins}</span><span class="n pd">${p.podiums}</span></button>`; };
   const head = '<button class="head" tabindex="-1" aria-hidden="true"><span class="pl">#</span><span></span><span>Player</span><span>Level</span><span class="n">Races</span><span class="n wn">Wins</span><span class="n pd">Podiums</span></button>';
@@ -428,15 +436,16 @@ async function drawHub() {
   list.innerHTML = d.players.length ? head + pin + d.players.map(row).join('') : `<p class="empty">${q ? 'No player has a handle like that.' : 'No players yet.'}</p>`;
   $('hubOf').textContent = q ? `${d.found} of ${d.of} players` : `${d.of} ${d.of === 1 ? 'player' : 'players'}` + (d.me ? `. You are ${placeName(d.me.place - 1)}.` : '');
   for (const b of list.querySelectorAll('button[data-h]')) b.onclick = () => openProfile(b.dataset.h);
+  fitScreen();
 }
 $('hubFind').oninput = () => { clearTimeout(hubTimer); hubTimer = setTimeout(drawHub, 250); };
 $('hubFind').onkeydown = e => { if (e.code === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); const b = $('hubList').querySelector('button[data-h]'); if (b) b.focus(); } };
 $('hubMe').onclick = () => openAccount(undefined, 'hub');
 async function openProfile(handle) {
   if (account.me && handle.toLowerCase() === account.me.handle.toLowerCase()) return openAccount(undefined, 'hub');
-  $('proName').textContent = handle; $('proTeam').textContent = ''; $('proBig').innerHTML = $('proSmall').innerHTML = $('proLapRows').innerHTML = ''; $('proLevel').classList.add('hidden'); $('proLogo').removeAttribute('src');
+  $('proName').textContent = handle; $('proTeam').textContent = ''; $('proBig').innerHTML = waitHtml('Loading ' + esc(handle) + '\'s profile'); $('proSmall').innerHTML = $('proLapRows').innerHTML = ''; $('proLevel').classList.add('hidden'); $('proLogo').removeAttribute('src');
   show('profile'); $('proBack').focus();
-  let p; try { p = await account.player(handle); } catch (e) { $('proTeam').textContent = e.message; return; }
+  let p; try { p = await account.player(handle); } catch (e) { $('proTeam').textContent = e.message; $('proBig').innerHTML = ''; return; }
   if (state !== 'profile' || $('proName').textContent !== handle) return;
   const t = p.team ? teamOf(p.team) : null, cell = (v, label) => `<div><dt>${label}</dt><dd>${v}</dd></div>`, L = levelOf({ races: p.races, wins: p.wins, podiums: p.podiums, laps: p.laps, m: p.km * 1000 });
   $('proName').textContent = p.handle; if (p.team) $('proLogo').src = '/teams/' + p.team + '.png';
@@ -675,6 +684,10 @@ const TILES = {
 const STEPPER = '<span class="step"><i data-step="-1" aria-label="One less">−</i><i data-step="1" aria-label="One more">+</i></span>'; // minus and plus on a tile whose value is a number
 function drawTiles(holder, ids) {
   holder.innerHTML = ids.map(id => { const t = TILES[id]; return `<button class="tile" data-tile="${id}"${t.locked ? ' disabled' : ''}><b>${t.name}</b><em></em>${t.step ? STEPPER : ''}<p>${t.help}</p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id]}</svg></button>`; }).join('');
+  // one help line under the tiles for the tile pointed at, in place of a hidden line in every tile (that one took room and made every tile as tall as the longest help)
+  let help = holder.nextElementSibling; if (!help || !help.classList.contains('tileHelp')) { help = document.createElement('p'); help.className = 'tileHelp'; holder.after(help); }
+  const say = e => { const b = e.target.closest('.tile[data-tile]'); if (b && holder.contains(b)) help.textContent = TILES[b.dataset.tile].help; };
+  holder.addEventListener('focusin', say); holder.addEventListener('mouseover', say);
   holder.onclick = e => { const b = e.target.closest('.tile'), st = e.target.closest('[data-step]'); if (!b || b.disabled) return; if (st) TILES[b.dataset.tile].step(+st.dataset.step); else TILES[b.dataset.tile].go(); optText(); };
 }
 // write every tile's current value (and the Start tile's line) again
@@ -715,6 +728,7 @@ function circuitCards(holder, chosen, onLook, onPress) {
     c.id === chosen && b.classList.add('sel'); holder.append(b);
     circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 120, 50, 5))).catch(() => { /* the card keeps its name without an outline */ });
   }
+  fitScreen();
 }
 function openSingle(keep) {
   pick = keep || S.c; circuitCards($('circuitList'), pick.id, pickCircuit, (c, b) => { pickCircuit(c, b); $('toSetup').focus(); });
@@ -1150,17 +1164,17 @@ function mpStrip(host) {
   [...h.children].forEach((b, i) => { const on = circuits[i].id === mp.circuit; if (on && !b.classList.contains('sel')) requestAnimationFrame(() => cardInView(b)); b.classList.toggle('sel', on); b.disabled = !host || !mp.lobby; }); // a newly chosen circuit is brought into view for everyone in the room
 }
 // Before a room: Quick race and the list of open rooms. The list is asked for every few seconds while this screen is up.
-let mpRows = [], mpRowsDrawn = '';
+let mpRows = [], mpRowsDrawn = '', mpKnown = false; // mpKnown: the rooms list has come back (or failed) at least once
 const circuitOf = id => circuits.find(x => x.id === id) || everyCircuit.find(x => x.id === id) || null;
 const quickCircuit = () => { const c = dailyCircuit(); return c ? c.id : 'monza'; }; // a room that Quick race opens runs today's track
 const seatDots = (seats, n = MP_SEATS) => Array.from({ length: n }, (_, i) => { const t = seats[i] && teamOf(seats[i]); return t ? `<i style="background:${t.colour};border-color:${t.colour}"></i>` : '<i></i>'; }).join('');
 const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
 const waiting = () => mpRows.filter(r => r.state === 'lobby' && r.players < MP_SEATS);
 onBusy(() => { if (!mp) $('mpMsg').textContent = roomsOff(); }); // the server is full for the day (busy.js)
-async function mpPoll(now) { if (state !== 'multi' || mp || serverFull()) return; try { const r = await account.rooms(now === true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } if (state === 'multi' && !mp) drawFind(); }
+async function mpPoll(now) { if (state !== 'multi' || mp || serverFull()) return; try { const r = await account.rooms(now === true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true; if (state === 'multi' && !mp) drawFind(); }
 setInterval(mpPoll, 8000);
 function drawFind() {
-  const best = waiting()[0], id = best ? best.circuit : quickCircuit(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id]);
+  const best = waiting()[0], id = best ? best.circuit : quickCircuit(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id, mpKnown]);
   if (key === mpRowsDrawn) return; mpRowsDrawn = key;
   $('mpQuickName').textContent = name; $('mpQuickName').classList.toggle('long', name.length > 9);
   $('mpQuickSub').textContent = best ? `${lapsText(best.laps)} · ${best.seats.length} drivers on the grid` : `${lapsText(3)} · ${DAILY && daily.circuit === id ? "today's track" : 'a new room'}`;
@@ -1169,6 +1183,7 @@ function drawFind() {
   const at = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.mpR') : null, atCode = at ? at.dataset.code : '', wait = mpRows.filter(r => r.state === 'lobby').length, race = mpRows.length - wait;
   $('mpListN').innerHTML = mpRows.length ? `<b>${wait} waiting</b>${race ? ' · ' + race + ' racing' : ''}` : '';
   const h = $('mpRooms'); h.innerHTML = '';
+  if (!mpKnown) { h.innerHTML = waitHtml('Looking for open rooms'); return; }
   if (!mpRows.length) { h.innerHTML = '<p>No room is waiting right now. Press Race now and yours opens here for others to join.</p>'; return; }
   for (const r of mpRows) {
     const rc = circuitOf(r.circuit), busy = r.state !== 'lobby', full = r.players >= MP_SEATS, b = document.createElement('button'); b.className = 'mpR'; b.dataset.code = r.code; b.disabled = busy || full;
@@ -1181,7 +1196,7 @@ function drawFind() {
 // Quick race: the fullest open room that is waiting; if it has just filled or started, the next one; with none, a new open room
 async function mpQuickRace() {
   if (mp) return; $('mpMsg').textContent = 'Finding a race';
-  try { const r = await account.rooms(true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ }
+  try { const r = await account.rooms(true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true;
   const codes = waiting().map(r => r.code), go = () => { if (mp) return; const code = codes.shift(); if (code) mpConnect(code, 'quick', { fail: go }); else mpConnect('', 'quick', { open: true, circuit: quickCircuit() }); };
   go();
 }
@@ -1532,7 +1547,7 @@ function openBoard(c, back) {
 }
 async function drawBoard(c) {
   boardFor = c; const me = account.me, box = $('boardTable'), own = bestLap(c.id);
-  $('boardTitle').textContent = c.fullName || c.name || c.id; $('boardSub').textContent = 'Loading the leaderboard'; $('boardFoot').innerHTML = ''; $('boardLink').classList.toggle('hidden', !c.countryCode); $('boardLink').textContent = 'Copy link';
+  $('boardTitle').textContent = c.fullName || c.name || c.id; $('boardSub').textContent = 'Loading the leaderboard'; $('boardFoot').innerHTML = ''; $('boardLink').classList.toggle('hidden', !c.countryCode); $('boardLink').textContent = 'Copy link'; box.innerHTML = waitHtml('Loading the leaderboard');
   let data = null; try { data = await account.board(c.id); } catch { data = null; }
   if (boardFor !== c) return; // the player has moved to another circuit meanwhile
   if (!data) { // the shared leaderboard cannot be reached: this browser's own laps, in the same form
@@ -1545,7 +1560,7 @@ async function drawBoard(c) {
   const at = rows.findIndex(l => l.mark), extra = at < 0 && data.me ? { ...data.me, you: true } : null;
   const room = cleanName(settings.get('name', '')).replace(/ /g, '_');
   const save = ask ? `<div class="save"><p class="note">Your best lap here, ${fmtLap(own)}, is not saved. Put a name on it and it goes on this board.</p><div class="field"><input id="boardName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your name, 3 to 16 letters, digits or _" aria-label="Your name on the leaderboard" value="${room.length >= 3 ? room : ''}"><button id="boardGo" class="primary">Save lap</button></div><p id="boardMsg" class="note" role="status"></p></div>` : '';
-  $('boardSub').textContent = boardSub(data.of); box.innerHTML = save + boardHtml({ rows, extra, teams });
+  $('boardSub').textContent = boardSub(data.of); box.innerHTML = save + boardHtml({ rows, extra, teams }); fitScreen();
   // under the board: what the player needs for the next place, or how to get on it
   $('boardFoot').innerHTML = at >= 0 ? (shown ? 'Not saved yet. ' : `You are ${placeName(at)} of ${data.of}. `) + nextLine(at + 1, rows[at].time, rows[at - 1])
     : extra ? `You are ${placeName(extra.place - 1)} of ${data.of}. ` + nextLine(extra.place, extra.time, data.ahead)
@@ -2424,7 +2439,8 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
   if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
-window.__apx = { get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
+window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => show('news'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
+  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock

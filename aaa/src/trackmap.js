@@ -53,6 +53,21 @@ export async function trackMap(canvas, id, pts) {
   const cam = new THREE.PerspectiveCamera(32, 1, size * 0.05, size * 6);
   let R; try { R = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch { return false; }
   R.outputColorSpace = THREE.SRGBColorSpace;
+  // The camera's distance, worked out for the card's shape so the whole lap stays inside it at every angle it turns through:
+  // the lap is drawn at 16 angles, and the distance scaled until its farthest point is FIT of the way to the edge.
+  const FIT = 0.84, fits = new Map(), v = new THREE.Vector3(), fitPts = pts.filter((_, i) => i % Math.max(1, Math.floor(pts.length / 240)) === 0);
+  const fitDist = aspect => {
+    const key = aspect.toFixed(2); if (fits.has(key)) return fits.get(key);
+    let d = size * 1.4;
+    for (let it = 0; it < 4; it++) {
+      cam.aspect = aspect; cam.position.set(0, d * 0.7, d * 0.72); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      let most = 0;
+      for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, c = Math.cos(a), sn = Math.sin(a);
+        for (const p of fitPts) { const x = p[0] - cx, z = p[1] - cz; v.set(x * c + z * sn, p[2] || 0, -x * sn + z * c).project(cam); most = Math.max(most, Math.abs(v.x), Math.abs(v.y)); } }
+      d *= Math.max(0.5, Math.min(2, most / FIT));
+    }
+    fits.set(key, d); return d;
+  };
   let yaw = 0.4, last = 0;
   const frame = t => {
     if (!canvas.isConnected) { R.dispose(); R.forceContextLoss(); for (const g of geos) g.dispose(); return; }
@@ -60,7 +75,7 @@ export async function trackMap(canvas, id, pts) {
     const dt = last ? Math.min(0.1, (t - last) / 1000) : 0; last = t; yaw += dt * 2 * Math.PI / 90;
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     const dpr = Math.min(2, devicePixelRatio || 1); if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { R.setPixelRatio(dpr); R.setSize(w, h, false); }
-    cam.aspect = w / h; const d = size * 1.95 / Math.min(1, cam.aspect); cam.position.set(0, d * 0.7, d * 0.72); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
+    cam.aspect = w / h; const d = fitDist(cam.aspect); cam.position.set(0, d * 0.7, d * 0.72); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
     turn.rotation.y = yaw; R.render(scene, cam);
   };
   requestAnimationFrame(frame);

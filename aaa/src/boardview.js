@@ -33,9 +33,9 @@ export function boardHtml({ rows, extra, teams }) {
   const T = id => teams.find(t => t.id === id), first = rows[0].time, gap = l => '+' + (l.time - first).toFixed(3);
   const who = l => l.handle + (l.you ? ' <span>(you)</span>' : ''), cls = l => (l.mark ? ' me' : '') + (l.unsaved ? ' unsaved' : '');
   const card = (l, i) => {
-    if (!l) return `<div class="card open"><i>${i + 1}</i><b>Open</b><small>Nobody holds ${placeName(i)} place yet</small></div>`;
+    if (!l) return `<div class="card open"><i data-deco>${i + 1}</i><b>Open</b><small>Nobody holds ${placeName(i)} place yet</small></div>`;
     const t = T(l.team), tail = [i ? gap(l) : '', t ? t.name : l.team ? teamWord(l.team) : '', l.unsaved ? '' : ago(l.at)].filter(Boolean).join(', ');
-    return `<div class="card${cls(l)}" style="--c:${t ? t.colour : '#8a8d99'}"><i>${i + 1}</i>${t ? `<img src="/teams/${t.id}.png" alt="">` : ''}<b>${who(l)}</b><p class="t">${fmtLap(l.time)}</p><small>${tail}</small></div>`;
+    return `<div class="card${cls(l)}" style="--c:${t ? t.colour : '#8a8d99'}"><i data-deco>${i + 1}</i>${t ? `<img src="/teams/${t.id}.png" alt="">` : ''}<b>${who(l)}</b><p class="t">${fmtLap(l.time)}</p><small>${tail}</small></div>`;
   };
   const row = (l, place) => {
     const t = T(l.team);
@@ -52,4 +52,12 @@ export function nextLine(place, time, ahead) {
   if (!ahead) return '';
   const d = time - ahead.time;
   return d < 0.0005 ? `Same time as the lap in <b>${placeName(place - 2)}</b> place` : `<b>${d.toFixed(3)} s</b> to take ${placeName(place - 2)} place`;
+}
+
+// Text that does not fit its box is drawn smaller until it does (down to min px), instead of being cut short with "…".
+export function fitText(scope, sel, min = 9) {
+  for (const el of scope.querySelectorAll(sel)) {
+    el.style.fontSize = ''; if (!el.clientWidth || el.scrollWidth <= el.clientWidth + 1) continue;
+    let f = parseFloat(getComputedStyle(el).fontSize); while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= 0.5; el.style.fontSize = f + 'px'; }
+  }
 }
