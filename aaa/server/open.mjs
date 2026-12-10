@@ -25,11 +25,12 @@ export const cleanPaints = s => {
 // A race nobody is driving is closed, because every car report that passes through a room costs money. After IDLE.race
 // with nothing done in it (IDLE.after once the race is over), the room asks every player 'idle'; a browser whose player
 // has touched it lately (or whose car is moving) answers 'here' by itself and the room stays. With no answer in IDLE_WARN
-// the room says goodbye and closes. A lobby is left alone: nothing passes through it, and on Cloudflare it sleeps for free.
-export const IDLE = { race: 10 * 60000, after: 6 * 60000 }, IDLE_WARN = 60000;
+// the room says goodbye and closes. A lobby gets the same after IDLE.lobby: it costs nothing while it sleeps, but a tab
+// left open in a lobby kept its room on the open-rooms list for hours, for players who were long gone.
+export const IDLE = { race: 10 * 60000, after: 6 * 60000, lobby: 15 * 60000 }, IDLE_WARN = 60000;
 export const IDLE_BYE = 'This room was closed because nobody was active in it.';
 export const QUIET = new Set(['ping', 'pose', 'bots', 'sig', 'ready', 'finish', 'retire']); // messages that do not show a player is there
-export const idleFor = R => (R.state !== 'race' ? 0 : R.over ? IDLE.after : IDLE.race);
+export const idleFor = R => (R.state !== 'race' ? IDLE.lobby : R.over ? IDLE.after : IDLE.race);
 export const QUICK = ['Ready', 'Good luck', 'Starting soon', 'Wait for me', 'Good race', 'One more?'];
 // How hard a private room's AI cars drive: the host chooses (the levels of the game's "Opponents' level").
 export const AI_LEVELS = ['easy', 'normal', 'hard', 'pro'], AI_LEVEL = 'normal';
@@ -41,7 +42,7 @@ export const AI_LEVELS = ['easy', 'normal', 'hard', 'pro'], AI_LEVEL = 'normal';
 // A race begins with a warm-up: every player's game loads the circuit and says when it is ready. With wait 'auto' the
 // warm-up ends when every player still connected is ready, or after WARM_MS at the latest; with 'host' it ends only
 // when the host says go (the host may say go in 'auto' too). The lights go out LEAD_MS after the warm-up ends.
-export const DRIVES = ['free', 'beginner', 'standard', 'pro'], WAITS = ['auto', 'host'], WARM_MS = 30000, LEAD_MS = 7000;
+export const DRIVES = ['free', 'beginner', 'standard', 'pro'], WAITS = ['auto', 'host'], WARM_MS = 30000, LEAD_MS = 12000; // 12 s: the starting grid cards (about 6 s), then the grid and the lights (6 s)
 
 // Rude words (English, and Hindi written in English letters): whole words only, any letter case.
 const RUDE = new RegExp('\\b(?:' + ('fuck fucks fucked fucker fuckers fucking fuckin fck fuk motherfucker motherfuckers mofo stfu shit shits shitty bullshit bitch bitches asshole assholes arsehole bastard bastards dick dicks dickhead cock cocks cunt cunts pussy slut sluts whore whores wanker twat prick porn boobs tits rape rapist kys ' +

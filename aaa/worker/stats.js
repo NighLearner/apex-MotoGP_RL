@@ -52,7 +52,7 @@ export async function intake(req, env, ctx, kind) {
   }
   const type = pick(b.type, EVENTS); if (!type) return done(400);
   const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
-  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : null;
+  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : null;
   const row = [Date.now(), type, vid, sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
     roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)];
   // A visit's report is waited for: it is the first thing a visitor's page asks of the server, so on a day when the
@@ -182,6 +182,7 @@ export class Stats extends DurableObject {
         MIN(CASE WHEN type = 'lap' AND n = 1 THEN time END) best, AVG(CASE WHEN type = 'lap' AND n = 1 THEN time END) avg, SUM(type = 'finish') finishes
         FROM events WHERE ts >= ? AND circuit IS NOT NULL AND type IN ('drive', 'lap', 'finish') GROUP BY circuit ORDER BY drives DESC, laps DESC`, since),
       teams: by('team', "AND type = 'drive'", 11), cams: by('cam', "AND type = 'drive'"), ctls: by('ctl', "AND type = 'drive'"),
+      reloads: this.all(`SELECT device k, COUNT(*) n, COUNT(DISTINCT vid) v FROM events WHERE ts >= ? AND type = 'visit' AND why = 'again' GROUP BY device ORDER BY n DESC`, since), // pages the browser reloaded while the game was loading (src/stats.js)
       devices: by('device'), countries: by('country', '', 10), refs: by('ref', "AND type = 'visit'", 8),
       modes: this.all(`SELECT mode k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'drive' AND mode IS NOT NULL GROUP BY mode ORDER BY n DESC`, since),
       // b = the hour or day number in the viewer's time zone

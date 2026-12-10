@@ -79,11 +79,16 @@ check('the scripted player is told where the car is (others see it driving)', bo
 await A.ev(`__apx.key('ArrowUp', false); __apx.S.tc.place(__apx.car.s, 3); 1`); await sleep(300); await A.ev(`__apx.press('KeyR'); 1`); await sleep(300);
 check('Back on the road works in the warm-up', Math.abs(await A.ev(`__apx.car.d`)) < 0.6, await A.ev(`__apx.car.d`));
 const t0 = Date.now(); bob.send({ t: 'ready' });
-await A.until(`!__apx.warm && __apx.state === 'grid'`, 10, 'the grid');
-check('when Bob is in, the car is put on the grid for the lights', Date.now() - t0 < 3000 && await A.ev(`Math.hypot(__apx.car.vx, __apx.car.vy) < 1`), Date.now() - t0);
+await A.until(`!__apx.warm && __apx.state === 'lineup'`, 10, 'the starting grid cards');
+check('when Bob is in, the starting grid cards show, the car on the grid behind them', Date.now() - t0 < 3000 && await A.ev(`Math.hypot(__apx.car.vx, __apx.car.vy) < 1`), Date.now() - t0);
+await sleep(700); await A.shot('2-room-cards');
+check('the cards name the room\'s drivers: Bob among them', /Bob|BOB/.test(await A.ev(`document.getElementById('luSlots').textContent + document.getElementById('s-lineup').textContent`)) || await A.ev(`__apx.state !== 'lineup'`), await A.ev(`document.getElementById('luSlots').textContent`));
+await A.until(`__apx.state === 'grid'`, 10, 'the grid');
+const tg = Date.now() - t0;
+check('the grid takes over about 6 s before the lights', tg > 4000 && tg < 7500, tg);
 check('the panel is gone and the tower is back', !(await shown(A, 'mpWarm')) && await shown(A, 'tower'));
 await A.until(`__apx.state === 'drive' && !__apx.warm`, 15, 'the lights');
-check('the lights go out about 7 s after everyone is in', Date.now() - t0 > 5500 && Date.now() - t0 < 9500, Date.now() - t0);
+check('the lights go out about 12 s after everyone is in', Date.now() - t0 > 10500 && Date.now() - t0 < 14500, Date.now() - t0);
 check('the race is on', await A.ev(`!!__apx.race && !__apx.warm`));
 
 // the same race again, and this time Bob never loads: the race starts by itself after 30 s
@@ -93,7 +98,7 @@ await sleep(12000);
 check('12 s on, still waiting for Bob', await A.ev(`__apx.warm`) && /0:1\d$/.test(await txt(A, 'mpWarmT')), await txt(A, 'mpWarmT'));
 await A.until(`!__apx.warm`, 25, 'the 30 s to run out');
 check('after 30 s the race starts without him', Date.now() - t1 > 28000 && Date.now() - t1 < 33000, Date.now() - t1);
-await A.until(`__apx.state === 'drive' && !__apx.warm`, 15, 'the lights');
+await A.until(`__apx.state === 'drive' && !__apx.warm`, 20, 'the lights');
 
 // ── 2. two real copies; the host decides, and sets the rules ──
 bob.send({ t: 'leave' }); bob.ws.close();
@@ -118,7 +123,7 @@ check('the guest reads that the host starts the race, and has no button', /start
 check('both are listed as in', (await rows(A)).every(r => / in$/.test(r)) && (await rows(B)).length === 2, await rows(A));
 await A.shot('3-warm-host'); await B.shot('3-warm-guest');
 await A.ev(`document.getElementById('mpWarmGo').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); 1`);
-await Promise.all([A.until(`__apx.state === 'drive' && !__apx.warm`, 15, 'the lights'), B.until(`__apx.state === 'drive' && !__apx.warm`, 15, 'the lights')]);
+await Promise.all([A.until(`__apx.state === 'drive' && !__apx.warm`, 22, 'the lights'), B.until(`__apx.state === 'drive' && !__apx.warm`, 22, 'the lights')]);
 check('Start now: both are in the race', await A.ev(`!!__apx.race`) && await B.ev(`!!__apx.race`));
 check('everyone drives at the level the host set', await A.ev(`__apx.driveNow`) === 'pro' && await B.ev(`__apx.driveNow`) === 'pro', [await A.ev(`__apx.driveNow`), await B.ev(`__apx.driveNow`)]);
 await B.ev(`__apx.S.tc.place(__apx.car.s + 60, 3); 1`); await sleep(400); await B.ev(`__apx.press('KeyR'); 1`); await sleep(300);

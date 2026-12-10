@@ -133,6 +133,9 @@ const loader = (() => {
   // it cannot be played the still stands in.
   shot.addEventListener('error', () => { if (filmOver) return; box.classList.remove('shot'); snd.classList.add('hidden'); box.classList.add('still'); box.style.backgroundImage = 'url(/media/boot.jpg)'; }, { once: true });
   shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {});
+  // while the trailer has not started, or has stopped to wait for more of itself: say so, beside the sound button
+  const filmWait = $('bootWait'), waitOn = on => filmWait.classList.toggle('hidden', !on || filmOver || !box.classList.contains('shot'));
+  waitOn(true); shot.addEventListener('waiting', () => waitOn(true)); shot.addEventListener('playing', () => waitOn(false)); shot.addEventListener('error', () => waitOn(false));
   const sound = on => { shot.muted = !on; snd.textContent = on ? 'Turn sound off' : 'Turn sound on'; };
   snd.onclick = () => { sound(shot.muted); shot.play().catch(() => { sound(false); shot.play().catch(() => {}); }); snd.blur(); }; // a browser that will not play it with sound: without, rather than stopped
   // Downloads the given files, moving the bar by the bytes that have really arrived out of the real total
@@ -170,7 +173,7 @@ const loader = (() => {
     // the first load is over: the film plays on behind the title screen
     hold() { if (box.classList.contains('shot')) box.classList.add('held'); else { filmOver = true; this.close(); } },
     // the player has gone in: the film is over, and later loading screens are plain
-    end() { if (filmOver) return; filmOver = true; box.classList.remove('on', 'shot', 'held'); snd.classList.add('hidden'); shot.pause(); shot.removeAttribute('src'); shot.load(); },
+    end() { if (filmOver) return; filmOver = true; box.classList.remove('on', 'shot', 'held'); snd.classList.add('hidden'); $('bootWait').classList.add('hidden'); shot.pause(); shot.removeAttribute('src'); shot.load(); },
     // wait for every file, hand the textures and programs to the graphics card, and draw once, so nothing pops in later
     async settle() {
       if (files) await new Promise(r => waiting.push(r));
@@ -287,6 +290,7 @@ function show(name) {
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' || name === 'replay' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
+  fullShow(name);
   drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); }
   const el = $('s-' + name), first = el && ((name === 'menu' && el.querySelector('[data-go=single]')) || el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
@@ -458,6 +462,13 @@ async function openProfile(handle) {
 }
 $('proBack').onclick = () => { show('hub'); drawHub(); };
 
+// A small button in the corner for the whole screen (and back), on the title, the menus and the pause screen; never
+// while driving. Browsers that cannot do it (an iPhone) do not get it.
+const FULL_OFF = ['drive', 'grid', 'intro', 'lineup', 'podium', 'replay'];
+function fullShow(name = state) { $('fullBtn').classList.toggle('hidden', !document.fullscreenEnabled || FULL_OFF.includes(name)); $('fullBtn').classList.toggle('on', !!document.fullscreenElement); $('fullBtn').title = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; }
+$('fullBtn').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); $('fullBtn').blur(); };
+document.addEventListener('fullscreenchange', () => fullShow());
+fullShow('boot');
 // Friends (server/friends.mjs). A player with a handle asks the server for news: every fr.poll ms (20 s) while they
 // have friends or requests and are on a menu screen or in a room's lobby, every 50 s while racing (so friends see them
 // racing), every 10 s on the Player hub, once on each visit otherwise; never while the tab is out of view.
@@ -1444,11 +1455,14 @@ async function mpStart(d) {
       S.world.scene.add(view.root); view.update(car, S.T, 0);
       m.remotes.set(p.id, { id: p.id, name: p.name || '', team, view, car, dot, bot: !!p.bot, via: p.bot ? m.driver : p.id, last: null, af: 0, vy: 0, ex: 0, ey: 0, ez: 0, eh: 0, solid: null, s: g.s, crossings: 0 });
     }
+    // the starting grid cards, in the room's grid order: each player under their name, the AI cars as their team's driver
+    m.order = d.grid.map(id => id === m.id ? { me: true, team: teamOf(carId) } : id > 100 ? { team: teamOf(botTeams[botIds.indexOf(id)]) } : (p => p ? { name: p.name || '', team: teamOf(p.team) } : null)(m.players.find(p => p.id === id))).filter(Boolean);
+    m.lineupOk = false; if (!Q.has('nolineup')) { const want = m.order; preloadLineup(want.map(e => e.team.id)).then(() => { if (m.order === want) m.lineupOk = true; }).catch(() => {}); if (!lineupSet && !lineupWait) lineupWait = makeLineup(S.world.scene.environment).then(s => { lineupSet = s; }).catch(() => {}); }
     applyDrive(); toGrid(); await loader.settle();
   } finally { busy = false; loader.close(); }
   if (mp !== m || !m.racing) return;
   if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'ready' })); // this browser has the circuit and the cars: the room counts who is in
-  audio.start(); audio.setOn(soundOn); if (m.warm) startWarm(); else startGrid();
+  audio.start(); audio.setOn(soundOn); if (m.warm) startWarm(); else mpCards(m);
 }
 // A room's warm-up. Once the host has called the race, each player drives round freely as soon as their game has loaded,
 // until everyone is in (or 30 s have gone, or the host says go: the room decides, see server/rooms.mjs). No lights, no
@@ -1464,7 +1478,15 @@ function mpGo(m, d) {
   if (mp !== m || !m.racing || !Number.isFinite(d.at) || (!m.warm && d.at === m.startAt)) return;
   m.warm = false; m.startAt = d.at; m.startLocal = performance.now() + (d.at - (clock() + m.offset)); drawWarm();
   if (busy) return; // still loading: mpStart goes straight to the grid when it is done
-  for (const k in keys) keys[k] = false; if (touch) touch.release(); toGrid(); startGrid();
+  for (const k in keys) keys[k] = false; if (touch) touch.release(); toGrid(); mpCards(m);
+}
+// The starting grid cards before a room's lights, as in a race against the AI, when there is time for them: the room
+// gives LEAD_MS (12 s) from the end of the warm-up to the lights, the grid needs 6.4 s of it, the cards share the rest
+// (2 s a pair at most, 0.9 at least) and give way to the grid on time even if some pairs are left.
+function mpCards(m) {
+  const left = (m.startLocal - performance.now()) / 1000 - 6.4, pairs = Math.ceil((m.order || []).length / 2);
+  if (!lineupSet || !m.lineupOk || tut || pairs < 1 || left < 1.8) return startGrid();
+  startLineup(m.order, Math.min(3, Math.max(0.9, left / pairs)), m.startLocal - 6400);
 }
 function mpGoNow() { if (mp && mp.warm && mp.host === mp.id && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'go' })); }
 function drawWarm() {
@@ -1707,11 +1729,11 @@ const PAIR_T = 2;
 let lineupSet = null, lineupWait = null, lineupFor = null, lineup = null; // the room, once it has loaded; the field whose suits have all arrived; and the showing in progress: { order, k (pair), t (seconds into it) }
 const gridOrder = () => [...S.rivals.list].sort((a, b) => a.slot - b.slot).map(r => ({ team: r.team })).concat({ me: true, team: teamOf(carId) }); // the player starts last
 const code3 = e => who(e).normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
-function startLineup() {
-  const order = gridOrder(), c = S.c; lineup = { order, k: -1, t: 0 };
-  $('luPlace').textContent = (c.fullName || c.name) + ', ' + lapsText(raceLaps());
+function startLineup(order = gridOrder(), pairT = PAIR_T, until = 0) { // until: in a room, the moment (performance.now) the grid must take over
+  const c = S.c; lineup = { order, k: -1, t: 0, pairT, until };
+  $('luPlace').textContent = (c.fullName || c.name) + ', ' + lapsText(mp && mp.racing ? mp.laps : raceLaps());
   $('luSlots').innerHTML = order.map((e, i) => `<li${e.me ? ' class="me"' : ''} style="top:${(i / order.length * 100).toFixed(2)}%"><i>${i + 1}</i><b>${e.me ? 'You' : ''}</b></li>`).join('');
-  scenePass.scene = lineupSet.scene; lens.uniforms.amt.value = 0; show('lineup'); lineupPair(0);
+  scenePass.scene = lineupSet.scene; lens.uniforms.amt.value = 0; $('luFade').style.opacity = '1'; show('lineup'); lineupPair(0);
 }
 function lineupPair(k) {
   const L = lineup, pair = [L.order[2 * k], L.order[2 * k + 1]]; L.k = k; L.t = 0; lineupSet.show(pair[0].team, pair[1] && pair[1].team);
@@ -2184,10 +2206,13 @@ function frame(now) {
   if (globe && scenePass.scene === globe.scene) { globe.frame(camera, dt); composer.render(dt); return; }
   if (ROOM.includes(state) && inRoom()) { studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, null, true); composer.render(dt); return; }
   if (state === 'lineup' && lineup) {
-    const L = lineup; L.t += dt;
-    if (L.t >= PAIR_T) { if (2 * (L.k + 1) >= L.order.length) { startGrid(); return; } lineupPair(L.k + 1); }
-    lineupSet.frame(camera, dt, L.t / PAIR_T); $('luFade').style.opacity = Math.max(0, 1 - L.t / 0.18, (L.t - PAIR_T + 0.14) / 0.14).toFixed(3); // a blink of dark between pairs
-    composer.render(dt); return;
+    const L = lineup, T = L.pairT; L.t += dt;
+    if (L.until && performance.now() >= L.until) startGrid(); // a room's lights do not wait
+    else if (L.t >= T) { if (2 * (L.k + 1) < L.order.length) lineupPair(L.k + 1); else if (!L.until) startGrid(); else L.t = T - 0.15; } // a room's last pair stays up until the grid's time
+    if (state === 'lineup') { // after the last pair the grid is drawn this same frame, so the race display never shows over a driver card
+      lineupSet.frame(camera, dt, L.t / T); $('luFade').style.opacity = Math.max(0, 1 - L.t / 0.18, (L.t - T + 0.14) / 0.14).toFixed(3); // a blink of dark between pairs
+      composer.render(dt); return;
+    }
   }
   if (state === 'team') {
     // a car still on its way: how much has arrived, as a number, a bar, and the glowing shape filling up from tail to nose
@@ -2206,8 +2231,10 @@ function frame(now) {
   const T = S.T; let car = S.car;
   if (state === 'intro') {
     seqT += dt; const k = Math.floor(seqT / SHOT_T);
-    if (k >= SHOTS.length) { if (lineupSet && S.rivals && lineupFor === S.rivals && !mp && !tut && !Q.has('nolineup')) startLineup(); else startGrid(); return; } // on a slow line, with a suit still on its way: straight to the lights
-    cams.flyover(T, SHOTS[k], (seqT - k * SHOT_T) / SHOT_T);
+    if (k >= SHOTS.length) { // on a slow line, with a suit still on its way: straight to the lights
+      if (lineupSet && S.rivals && lineupFor === S.rivals && !mp && !tut && !Q.has('nolineup')) { startLineup(); lineupSet.frame(camera, 0, 0); composer.render(dt); return; }
+      startGrid(); // and the grid is drawn this same frame
+    } else cams.flyover(T, SHOTS[k], (seqT - k * SHOT_T) / SHOT_T);
   }
   // A room's race carries on behind the result, the pause menu and the settings for a player who is out of it: the cars
   // being watched keep moving, and the host's browser keeps driving the AI cars.
@@ -2262,7 +2289,7 @@ function tapeBegin() {
 }
 // one frame of a race: a sample every twentieth of a second of race time (the grid included)
 function tapeStep(dt) {
-  if (!tape || !tapeOn) return; tapeT += dt;
+  if (!tape || !tapeOn || !race) return; tapeT += dt; // no race yet (a room's warm-up or its restart): nothing to record
   while (tapeT >= tapeNext) {
     const lag = tapeT - tapeNext; tapeNext += 1 / TAPE_HZ; // the sample's moment has just passed: each car is put back to where it was then
     tape.add(tape.src.map(e => { const o = e.get(), c = o.car, sh = Math.sin(c.h), ch = Math.cos(c.h), vy = c.vy || 0; return { x: c.x - (sh * c.vx + ch * vy) * lag, y: c.y, z: c.z - (ch * c.vx - sh * vy) * lag, h: c.h - (c.r || 0) * lag, roll: c.roll, pitch: c.pitch, delta: c.delta, v: c.vx, dist: o.dist - c.vx * lag, rpm: c.rpm || 0, thr: c.thr || 0, gear: c.gear || 0, brake: (c.brk || 0) > 0.05 || (c.ax || 0) < -6, hidden: o.gone }; }));
@@ -2521,16 +2548,18 @@ if (device === 'phone' && !PHONE) {
 }
 loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
-await loader.download(['/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
-await Promise.all([loadCars(carId), loadCircuitList(), loadTeams()]);
+await loader.download([...(Q.has('teamroom') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
+studio = makeStudio();
+await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
 await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
 // The full-size ground pictures and sky come behind the game (src/world.js); a phone keeps the half-size ones.
 if (!PHONE && !Q.has('halfonly')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.skyFile)).then(ok => { fullHere = ok; }), 3000);
+{ const dc = dailyCircuit(); if (dc && !mp) await Promise.race([Promise.all([circuitDef(dc), daily.load()]).catch(() => {}), new Promise(r => setTimeout(r, 2500))]); menuDaily(); } // the Today's track card built behind the title, so it is whole when the menu opens
 show('title'); loader.hold(); prefsSync();
-stat('loaded', { time: Math.round(performance.now()) / 1000 });
+stat('loaded', { time: Math.round(performance.now()) / 1000 }); try { sessionStorage.removeItem('apex.booting'); } catch { /* no session storage */ }
 presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined }));
 // opened from a replay link (/?replay=abcdefghij): the race, played in the game
 { const code = (Q.get('replay') || '').toLowerCase(); if (/^[a-z0-9]{10}$/.test(code)) { history.replaceState(null, '', location.pathname); openReplayLink(code); } }

@@ -30,7 +30,7 @@ const types = p => p.got.map(m => m.t), noGo = ps => ps.every(p => !p.seen('go')
 // ── the host's rules for the race ──
 const a = await player(W, 'Ann').ready, b = await player(W, 'Bob', a.room).ready, c = await player(W, 'Cy', a.room).ready, all = [a, b, c]; await sleep(300);
 check('a new room: any driving level, back on the road allowed, contact on, the race starts by itself', all.every(p => rules(p.hello) === 'free,true,true,auto'), all.map(p => rules(p.hello)));
-check('the choices are the ones in open.mjs', DRIVES.join() === 'free,beginner,standard,pro' && WAITS.join() === 'auto,host' && WARM_MS === 30000 && LEAD_MS === 7000, [DRIVES, WAITS, WARM_MS, LEAD_MS]);
+check('the choices are the ones in open.mjs', DRIVES.join() === 'free,beginner,standard,pro' && WAITS.join() === 'auto,host' && WARM_MS === 30000 && LEAD_MS === 12000, [DRIVES, WAITS, WARM_MS, LEAD_MS]);
 for (const d of ['beginner', 'standard', 'pro', 'free']) { a.send({ t: 'setup', drive: d }); await sleep(200); check('the host sets the driving level to ' + d + ': everyone is told', all.every(p => rules(p.last) === d + ',true,true,auto'), all.map(p => rules(p.last))); }
 a.send({ t: 'setup', reset: false }); await sleep(200);
 check('the host takes away "back on the road"', all.every(p => rules(p.last) === 'free,false,true,auto'), all.map(p => rules(p.last)));
@@ -64,7 +64,7 @@ b.send({ t: 'ready' }); await sleep(250);
 check('two are ready: the room still waits for the third', all.every(p => p.seen('ready').length === 2 && ids(p.seen('ready')[1]) === [a.id, b.id].join()) && noGo(all), all.map(types));
 t0 = Date.now(); c.send({ t: 'ready' }); await sleep(300);
 const g1 = b.seen('go')[0];
-check('the last one is ready: the warm-up ends for everyone, the lights about 7 s ahead', !!g1 && all.every(p => p.seen('go').length === 1 && p.seen('go')[0].at === g1.at) && near(g1.at, t0 + LEAD_MS) && ids(a.seen('ready')[2]) === [a.id, b.id, c.id].join(), [g1 && g1.at - t0, all.map(types)]);
+check('the last one is ready: the warm-up ends for everyone, the lights about 12 s ahead', !!g1 && all.every(p => p.seen('go').length === 1 && p.seen('go')[0].at === g1.at) && near(g1.at, t0 + LEAD_MS) && ids(a.seen('ready')[2]) === [a.id, b.id, c.id].join(), [g1 && g1.at - t0, all.map(types)]);
 a.send({ t: 'go' }); c.send({ t: 'ready' }); await sleep(300);
 check('once it has ended, another "go" or "ready" does not end it again', all.every(p => p.seen('go').length === 1), all.map(p => p.seen('go').length));
 b.send({ t: 'finish', time: 90.5 }); c.send({ t: 'retire' }); await sleep(300);
@@ -80,7 +80,7 @@ check('who was ready for the last race is forgotten', all.every(p => p.seen('rea
 b.send({ t: 'go' }); await sleep(250);
 check('a guest cannot say go', noGo(all), all.map(types));
 t0 = Date.now(); a.send({ t: 'go' }); await sleep(300);
-check('the host says go before everyone is ready: the warm-up ends, the lights about 7 s ahead', all.every(p => p.seen('go').length === 1) && near(a.seen('go')[0].at, t0 + LEAD_MS), all.map(types));
+check('the host says go before everyone is ready: the warm-up ends, the lights about 12 s ahead', all.every(p => p.seen('go').length === 1) && near(a.seen('go')[0].at, t0 + LEAD_MS), all.map(types));
 c.send({ t: 'finish', time: 80.25 }); await sleep(250);
 check('the player who had retired is racing again: his finish counts', all.every(p => p.seen('finish').some(m => m.id === c.id && m.time === 80.25) && !p.seen('over').length), all.map(types));
 

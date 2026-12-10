@@ -31,5 +31,8 @@ export function presence(where) {
 if (!off) {
   let ref = ''; try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname) ref = h; } catch { /* no referrer */ }
   // the first report goes by fetch, to see whether this server keeps counts at all
-  fetch('/t', { method: 'POST', body: JSON.stringify({ vid, sid, device, type: 'visit', n: fresh, ref: ref || undefined }), keepalive: true }).then(r => { if (r.status === 404 || r.status === 405) dead = true; }).catch(() => { dead = true; });
+  // a tab that starts loading again within 90 s of a load that never finished: the browser threw the page away and
+  // reloaded it (an iPhone does this when a page takes too much memory). Marked, to see on which devices it happens.
+  let again; try { const was = +sessionStorage.getItem('apex.booting') || 0; again = was && Date.now() - was < 90000 ? 'again' : undefined; sessionStorage.setItem('apex.booting', Date.now()); } catch { /* no session storage */ }
+  fetch('/t', { method: 'POST', body: JSON.stringify({ vid, sid, device, type: 'visit', n: fresh, ref: ref || undefined, why: again }), keepalive: true }).then(r => { if (r.status === 404 || r.status === 405) dead = true; }).catch(() => { dead = true; });
 }

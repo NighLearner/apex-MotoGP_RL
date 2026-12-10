@@ -38,7 +38,7 @@ check('start: a warm-up for all three, on the grid drawn', st.warm === true && s
 a.send({ t: 'ready' }); b2.send({ t: 'ready' }); await sleep(800);
 check('two of three ready: no go', !c.seen('go').length && c.last('ready').ids?.length === 2, c.seen('ready'));
 const go = (await c.wait('go', 1, 33000))[0];
-check('the warm-up ends by itself 30 s after the start', !!go && Math.abs(go.at - 7000 - st.by) < 1500 && Math.abs(go.rx - st.rx - 30000) < 2500, go && [go.at - st.by, go.rx - st.rx]);
+check('the warm-up ends by itself 30 s after the start', !!go && Math.abs(go.at - 12000 - st.by) < 1500 && Math.abs(go.rx - st.rx - 30000) < 2500, go && [go.at - st.by, go.rx - st.rx]);
 
 // mid-race: a drop and a return get the race back; the 45 s clock ends the race by itself
 c.ws.close(); await sleep(500);

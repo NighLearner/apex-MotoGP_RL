@@ -27,7 +27,13 @@ export function makeStudio() {
   const rim = new THREE.PointLight(0xffffff, 26, 24); rim.position.set(-3, 3.4, -4.5); scene.add(rim); // light off the coloured wall onto the car's far side
   const part = { win: 0, cam: null }; let plate = null, inGarage = false, roomBg = null, roomFog = null, nightEnv = null, roomEnv = null; // the garage picture: null = not asked for, false = on its way
   const sunIn = new THREE.DirectionalLight(0xfff4e0, 0); sunIn.position.set(2.5, 5, -9); scene.add(sunIn); // daylight through the garage door, behind the car
-  const loadPlate = () => { if (plate !== null || !GARAGE_ON) return; plate = false; if (NIGHT) new HDRLoader().load('/menu/garage-night.hdr', tx => { tx.mapping = THREE.EquirectangularReflectionMapping; nightEnv = tx; if (inGarage) scene.environment = tx; }); new THREE.TextureLoader().load(NIGHT ? '/menu/garage-night.webp' : '/menu/garage.webp', tx => { tx.colorSpace = THREE.SRGBColorSpace; plate = tx; }, undefined, () => { /* no picture: the room stays */ }); };
+  let plateAsked = null; // the garage picture (and its night light) asked for: done when both have arrived or failed
+  const loadPlate = () => {
+    if (plateAsked || !GARAGE_ON) return plateAsked || Promise.resolve(); plate = false;
+    const night = NIGHT ? new Promise(done => new HDRLoader().load('/menu/garage-night.hdr', tx => { tx.mapping = THREE.EquirectangularReflectionMapping; nightEnv = tx; if (inGarage) scene.environment = tx; done(); }, undefined, done)) : null;
+    const pic = new Promise(done => new THREE.TextureLoader().load(NIGHT ? '/menu/garage-night.webp' : '/menu/garage.webp', tx => { tx.colorSpace = THREE.SRGBColorSpace; plate = tx; done(); }, undefined, done)); // no picture: the room stays
+    return (plateAsked = Promise.all([night, pic]));
+  };
   const wholeView = () => { if (!part.win) return; part.win = 0; part.cam.clearViewOffset(); part.cam.aspect = innerWidth / innerHeight; part.cam.updateProjectionMatrix(); }; // the camera back to the whole window
   const garage = on => { // swap the room for the garage picture, or back
     if (on === inGarage) return; inGarage = on;
@@ -148,6 +154,8 @@ export function makeStudio() {
 
   return {
     scene,
+    // ask for the garage picture ahead, so the menu never shows the plain room while it is on its way
+    prepare: loadPlate,
     // put a loaded car (carview.js) in the room, in the given team's colours
     show(view, team, env, menu) {
       if (stand === view) dropStand();                                                      // came back to the car that was standing in: it is simply shown
