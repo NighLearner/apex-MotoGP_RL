@@ -355,6 +355,28 @@ tr.top td{color:var(--purple)}
 #towerRows img{height:15px;width:20px;object-fit:contain}
 #towerRows b{font-weight:500;text-transform:uppercase;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #towerRows span{position:absolute;left:100%;top:1px;bottom:1px;margin-left:3px;display:flex;align-items:center;width:78px;padding:0 9px;box-sizing:border-box;justify-content:flex-end;background:rgba(8,9,13,.72);font-size:13px}
+/* the race screen's look, second pass (10 Dec 2026): near-black hard-edged panels, small spaced labels in a fixed-width face, hairlines between rows */
+#hud{--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--pane:rgba(9,10,15,.9);--line:rgba(255,255,255,.1)}
+#tower{width:232px;background:var(--pane)}
+#tower header{align-items:center;gap:10px;padding:0 12px 0 0;background:none;height:30px}
+#tower header i{order:-1;align-self:stretch;display:flex;align-items:center;padding:0 11px;background:var(--red);color:#fff;font-family:var(--mono);font-size:11.5px;font-weight:700;font-stretch:100%;letter-spacing:.14em}
+#tower header b{font-size:13px;font-stretch:118%;letter-spacing:0;color:rgba(244,243,239,.75)}
+#towerLap{padding:6px 12px 5px;background:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);text-align:left;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(244,243,239,.5)}
+#towerLap b{font-size:13px;letter-spacing:.04em}
+#towerRows{background:none}
+#towerRows li{height:27px;border-bottom:1px solid var(--line);grid-template-columns:18px 20px 1fr}
+#towerRows li.me{background:rgba(255,255,255,.1);box-shadow:inset 3px 0 0 var(--red)}
+#towerRows i{font-family:var(--mono);font-size:12px}
+#towerRows b{font-weight:600;font-size:13px}
+#towerRows span{top:0;bottom:0;margin-left:2px;width:74px;background:var(--pane);font-family:var(--mono);font-size:12px;border-bottom:1px solid var(--line)}
+#towerNet{margin:0;background:none;font-family:var(--mono);font-size:11px}
+#autoTag,#backTag,#towTag,#camName{padding:0 12px 0 10px;height:26px;line-height:26px;background:var(--pane);font-family:var(--mono);font-size:11.5px;font-weight:700;font-stretch:100%;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+#autoTag,#backTag{border-left-width:5px}#towTag{border-left:5px solid #8fd8ff;bottom:128px}
+#lapToast{padding:12px 22px 12px;background:var(--pane);border-left-width:5px}
+#lapToast b{font-size:46px;font-style:normal;font-weight:700;font-stretch:112%}
+#lapToast span{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:rgba(244,243,239,.6)}
+#tags i{padding:2px 7px 2px 6px;background:var(--pane);font-family:var(--mono);font-size:11px;letter-spacing:.02em}
+#prox span{background:var(--pane);font-family:var(--mono);font-size:11.5px}
 #dial{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:400px;text-shadow:none;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 #revs{height:9px;margin:0 14px 5px;overflow:hidden;transform:skewX(-18deg);background:repeating-linear-gradient(90deg,rgba(255,255,255,.2) 0 22px,transparent 22px 26px)}
 #revs i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#6bff5c 0 22px,transparent 22px 26px)}
@@ -744,7 +766,7 @@ html.phone #gl{touch-action:none}
 html.phone #coachSkip{pointer-events:auto;text-decoration:underline;padding:6px 0}
 /* the race screen: the map moves out from under the left thumb to below the lap box, and the dials shrink a little */
 html.phone #mini{left:auto;right:38px;top:132px;bottom:auto;width:150px}html.phone #mini.zoom{width:170px}
-html.phone #lap{top:16px;width:236px}html.phone #lapTop{padding:6px 10px 5px}html.phone #lapT{font-size:23px;line-height:24px}html.phone #lapSide em{display:none}html.phone #lapRefs span{padding:3px 10px 3px}html.phone #lapRefs b{font-size:11.5px}html.phone #lapRefs em{font-size:8.5px;letter-spacing:.08em}html.phone #secs i{height:20px;line-height:20px;font-size:11px}
+html.phone #lap{top:16px;width:236px}html.phone #lapTop{padding:6px 10px 5px}html.phone #lapT{font-size:23px;line-height:24px}html.phone #lapSide em{display:none}html.phone #lapRefs span{padding:3px 10px 3px}html.phone #lapRefs b{font-size:11.5px}html.phone #lapRefs em{font-size:8.5px;letter-spacing:.08em}html.phone #secs i{height:20px;line-height:20px;font-size:11px}html.phone #tower{top:16px;width:214px}html.phone #towerRows li{height:24px}html.phone #tower header{height:26px}
 html.phone #dial{bottom:12px;width:300px}html.phone #dialRow{height:56px;grid-template-columns:1fr 70px 1fr}html.phone #gear{font-size:52px}html.phone #speed b{font-size:29px}html.phone #rpm b{font-size:16px}
 html.phone #towTag{bottom:108px}
 /* menus on a phone: the Back button takes the top left corner, so each screen's red label starts to its right; a screen
