@@ -269,9 +269,8 @@ const HINTS = { hub: 'Type to find a player · ↑ ↓ choose · Enter open · E
 const ROOM = ['menu', 'settings', 'more', 'keys', 'account', 'news', 'hub', 'profile'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
 // The title and the menus over still pictures (landing.js) in place of the 3D garage: nothing is drawn behind them.
-// A player whose car wears their own paint keeps the 3D garage, which can show it.
 const STILL = Q.has('still'), land = makeLanding($('landing'));
-const landSync = () => land.set(STILL && !paints.has(carId) && (state === 'title' || (ROOM.includes(state) && inRoom())), carId);
+const landSync = () => land.set(STILL && (state === 'title' || (ROOM.includes(state) && inRoom())));
 // names in cards and lists that would not fit: drawn smaller instead of cut short (fitText); run whenever a screen or its contents change, and on a resize
 const FIT_SEL = '.cstrip button > b, .cstrip button > span, #boardCircuits b, #boardCircuits span, .pod .card b, #hubList .nm, #menuDaily .dName b, #menuDaily td';
 const fitScreen = () => requestAnimationFrame(() => { const on = document.querySelector('.screen.on'); if (on) fitText(on, FIT_SEL); });
