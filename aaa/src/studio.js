@@ -190,7 +190,7 @@ export function makeStudio() {
       if (g) { // the picture fills the height; a window narrower than the picture shows its middle
         camera.position.set(GARAGE[0], GARAGE[1], GARAGE[2]); camera.lookAt(GARAGE[3], GARAGE[4], GARAGE[5]);
         const win = Math.min(GARAGE_W, innerWidth / innerHeight), k = win / GARAGE_W, x0 = (1 - k) * GARAGE_AT; plate.repeat.set(k, 1); plate.offset.set(x0, 0);
-        if (part.win !== win) { part.win = win; part.cam = camera; camera.aspect = GARAGE_W; camera.setViewOffset(GARAGE_W * 1000, 1000, x0 * GARAGE_W * 1000, 0, win * 1000, 1000); } // the camera sees the whole picture's width; the window shows the same part of it as of the picture
+        if (part.win !== win || camera.aspect !== GARAGE_W) { part.win = win; part.cam = camera; camera.aspect = GARAGE_W; camera.setViewOffset(GARAGE_W * 1000, 1000, x0 * GARAGE_W * 1000, 0, win * 1000, 1000); } // the camera sees the whole picture's width; the window shows the same part of it as of the picture
       } else if (menu) { const k = Math.max(1, 1.78 / camera.aspect); camera.position.set(MENU[3] + (MENU[0] - MENU[3]) * k, MENU[4] + (MENU[1] - MENU[4]) * k, MENU[5] + (MENU[2] - MENU[5]) * k); camera.lookAt(MENU[3], MENU[4], MENU[5]); } // a narrower window stands further back along the same line
       else { camera.position.set(-0.05, 1.2, 9.9 * wide); camera.lookAt(-0.55, 1.02, 0); } // the car sits right of the middle and low, clear of the words top left
       const fov = g ? GARAGE_FOV : 28; if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
