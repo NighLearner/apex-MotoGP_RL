@@ -25,12 +25,12 @@ if not os.path.exists(raw) or os.path.getsize(raw) < 1000:
     );out geom;'''
     servers = ['https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter']
     first = sum(map(ord, cid)) % 3  # circuits fetched side by side start on different servers
-    for k in range(8):
+    for k in range(12):
         try:
             req = urllib.request.Request(servers[(first + k) % len(servers)], data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'circuit-fetch/1.0'})
             body = urllib.request.urlopen(req, timeout=330).read(); json.loads(body); open(raw, 'wb').write(body); break
         except Exception as e:
-            print('retry after', e); time.sleep(5 + 3 * k)
+            print('retry after', e); time.sleep(10 + 6 * k)
 els = json.load(open(raw))['elements']
 def rings(e):  # the outer outline(s) of a way or a relation
     if e['type'] == 'way': return [[to_game(p['lon'], p['lat']) for p in e.get('geometry', [])]]
