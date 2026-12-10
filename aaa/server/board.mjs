@@ -78,7 +78,7 @@ export function makeBoard(file, google) {
         const placeIn = (all, t) => all.filter(l => l.time < t).length + 1, laps = [], day = dayNow(), today = dayLaps(day);
         for (const c in db.laps) for (const l of Object.values(db.laps[c])) laps.push({ circuit: c, handle: l.handle, time: l.time, at: l.at, place: placeIn(Object.values(db.laps[c]), l.time) });
         const newest = (a, n) => a.sort((x, y) => (y.at > x.at) - (y.at < x.at)).slice(0, n);
-        return send(res, 200, { items: feedItems({ laps: newest(laps, 12), daily: newest(today.map(l => ({ ...l, circuit: trackOf(day), place: placeIn(today, l.time) })), 6), users: newest(Object.values(db.users).map(u => ({ handle: u.handle, at: u.at })), 6) }, null, Date.now()) });
+        return send(res, 200, { now: Date.now(), items: feedItems({ laps: newest(laps, 12), daily: newest(today.map(l => ({ ...l, circuit: trackOf(day), place: placeIn(today, l.time) })), 6), users: newest(Object.values(db.users).map(u => ({ handle: u.handle, at: u.at })), 6) }, null, Date.now()) });
       }
       if (req.method === 'GET' && url.pathname === '/boards') {
         const boards = {}; for (const c in db.laps) { const all = board(c); if (all.length) boards[c] = { of: all.length, best: all[0].time, by: all[0].handle }; }

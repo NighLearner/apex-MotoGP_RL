@@ -250,9 +250,9 @@ export class Board extends DurableObject {
 // GET /api/feed, the main menu's news ticker: kept FEED_MS at each Cloudflare site, so the two stores are asked about
 // once per site in that time however many players are watching
 async function feed(req, env, ctx) {
-  const key = new Request(new URL('/api/feed', req.url)), hit = await caches.default.match(key); if (hit) return hit;
+  const key = new Request(new URL('/api/feed?b=' + Math.floor(Date.now() / FEED_MS), req.url)), hit = await caches.default.match(key); if (hit) return hit;
   const [board, stats] = await Promise.all([env.BOARD.get(env.BOARD.idFromName('board')).feedRows(), statsOf(env).ticker().catch(() => null)]);
-  const res = new Response(JSON.stringify({ items: feedItems(board, stats, Date.now()) }), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${FEED_MS / 1000}` } });
+  const res = new Response(JSON.stringify({ now: Date.now(), items: feedItems(board, stats, Date.now()) }), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${FEED_MS / 1000}` } });
   ctx.waitUntil(caches.default.put(key, res.clone())); return res;
 }
 

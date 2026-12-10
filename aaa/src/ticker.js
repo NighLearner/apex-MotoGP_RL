@@ -15,25 +15,28 @@ export function makeTicker(el, row, { nameOf, lap }) {
       : x.k === 'join' ? `A driver from ${esc(where(x.cc))} just opened the game` : x.k === 'race' ? `A room race at ${c} just finished` : '';
     return text && `<span>${text}<i>${when(x.at, now)}</i></span>`;
   };
-  let timer = 0, on = false, next = null, shown = '';
-  const draw = html => {
-    shown = html; row.innerHTML = html + html; // twice, so the line loops without a gap
+  // items = the last answer; skew = server clock minus this device's, so ages never depend on the device's clock
+  let timer = 0, on = false, back = false, items = [], skew = 0, shown = '';
+  const html = () => items.map(x => say(x, Date.now() + skew)).filter(Boolean).join('');
+  const draw = h => {
+    shown = h; row.innerHTML = h + h; // twice, so the line loops without a gap
     row.style.animation = 'none'; void row.offsetWidth;
     row.style.animation = `tick ${Math.max(20, row.scrollWidth / 2 / SPEED)}s linear infinite`;
   };
-  row.addEventListener('animationiteration', () => { if (next !== null && next !== shown) draw(next); next = null; });
+  row.addEventListener('animationiteration', () => { const h = html(); if (h !== shown) draw(h); });
   const ask = async () => {
     try {
       const r = await fetch('/api/feed'); if (!r.ok) throw 0;
-      const now = Date.now(), html = (await r.json()).items.map(x => say(x, now)).filter(Boolean).join('');
-      if (!on) return;
-      el.classList.toggle('hidden', !html);
-      if (!shown) draw(html); else next = html;
+      const d = await r.json(); if (!on) return;
+      items = d.items || []; skew = d.now ? d.now - Date.now() : 0;
+      const h = html(); el.classList.toggle('hidden', !h);
+      if (!shown || back) draw(h); // first answer after coming back to the menu: show it at once, not after a pass
+      back = false;
     } catch { if (!shown) el.classList.add('hidden'); }
     if (on) timer = setTimeout(ask, POLL);
   };
   return {
-    start() { if (on) return; on = true; ask(); },
+    start() { if (on) return; on = back = true; ask(); },
     stop() { on = false; clearTimeout(timer); },
   };
 }
