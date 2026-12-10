@@ -11,6 +11,7 @@ import { paintCar, PAINT_ZONES } from './paint.js';
 import { loadTorcs } from './torcsCar.js';
 import { makeCameras, driveCams, CAM_NAMES } from './cameras.js';
 import { FinishPass } from './finish.js';
+import { levelOf } from './level.js';
 import { makeGhost, topLaps, addLap, bestLap, fmtLap, settings, MIN_LAP } from './laps.js';
 import { raceLine, makeLineView } from './raceline.js';
 import * as audio from './audio.js';
@@ -252,9 +253,9 @@ function mapPath(T, w, h, pad) {
 // ── screens ──
 const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'lineup'];
 let state = 'boot';
-const HINTS = { ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
+const HINTS = { news: 'Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
-const ROOM = ['menu', 'settings', 'more', 'account'];
+const ROOM = ['menu', 'settings', 'more', 'account', 'news'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
 function show(name) {
   if (name !== 'title') loader.end();
@@ -297,7 +298,8 @@ function moveFocus(dx, dy) {
 const DISCORD = 'https://discord.gg/GGP3eyQqHW';
 function openDiscord(say) { let w = null; try { w = window.open(DISCORD, '_blank', 'noopener'); } catch { /* blocked */ } if (!w && say) say.textContent = 'Open ' + DISCORD.replace('https://', '') + ' in a new tab.'; }
 // main menu
-$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') openSingle(); else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'discord') openDiscord($('menuHelp')); };
+$('newsBack').onclick = () => show('menu');
+$('menuList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go; if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') show('news'); else if (go === 'discord') openDiscord($('menuHelp')); };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
 for (const b of document.querySelectorAll('#menuList button, #menuAgain, #menuDaily')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your clean laps go on the leaderboards under this name.` : 'Choose a handle and your clean laps go on the leaderboards.') : b.dataset.help || ''; };
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
@@ -359,7 +361,7 @@ function menuRoom() {
 // the menu's player bar (team and handle, top right) and its Race again card
 function menuPlayer() {
   const t = teamOf(carId), c = S.c, best = bestLap(c.id), again = $('menuAgain'), on = !mp && (!!best || settings.get('raced', false)); // not while in a room
-  $('menuWhoLogo').src = '/teams/' + carId + '.png'; $('menuPlayer').textContent = account.me ? account.me.handle : 'No handle yet'; $('menuWhoTeam').textContent = t.name;
+  $('menuWhoLogo').src = '/teams/' + carId + '.png'; $('menuPlayer').textContent = account.me ? account.me.handle : 'No handle yet'; $('menuWhoTeam').textContent = t.name; $('menuDev').textContent = PHONE ? 'Touch' : pad.used ? 'Controller' : 'Keyboard'; $('menuDev').className = PHONE ? 'dTouch' : pad.used ? 'dPad' : 'dKeys'; { const L = levelOf(record.all); $('menuLvlN').textContent = L.level; $('menuPts').textContent = L.points.toLocaleString('en') + ' pts'; $('menuLvlBar').style.width = Math.round(100 * L.into / L.need) + '%'; $('menuLvl').title = `Level ${L.level}: ${L.into} of ${L.need} points to the next level`; }
   again.classList.toggle('hidden', !on); if (!on) return;
   again.style.setProperty('--c', t.colour); $('againName').textContent = c.name || c.id;
   $('againFacts').textContent = (opts.rivals ? `${lapsText(opts.laps)} against ${opts.rivals === 1 ? 'one car' : opts.rivals + ' cars'}` : 'Alone against the clock') + (best ? `, your best ${fmtLap(best)}` : '');
@@ -1841,7 +1843,7 @@ function padNow() {
   const trig = (k, axis, btn) => { const v = p.axes[axis]; if (v < -0.8) pad.rest[k] = true; return pad.rest[k] ? padBtn(v > 0, (v + 1) / 2) : padBtn(b(btn)); };
   return { buttons: [padBtn(b(0)), padBtn(b(1)), padBtn(b(3)), padBtn(b(4)), padBtn(b(6)), padBtn(b(7)), trig(0, 4, 8), trig(1, 3, 9), padBtn(b(10)), padBtn(b(11)), padBtn(b(13)), padBtn(b(14)), at(7, 0, 1), at(3, 4, 5), at(5, 6, 7), at(1, 2, 3)], axes: [p.axes[0], p.axes[1], p.axes[2], p.axes[5]] };
 }
-const PAD_HINTS = { ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
+const PAD_HINTS = { news: 'Ⓑ back', ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
   $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = PHONE ? 'Tap to start' : on ? 'Press Ⓐ to start' : 'Press Enter to start';

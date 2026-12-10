@@ -16,3 +16,4 @@ tools/server-data/
 .dev.vars
 ADMIN_KEY.txt
 worker/build.js
+tools/garage/props/

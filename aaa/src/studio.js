@@ -6,6 +6,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const WALL_W = 44, WALL_H = 14, WALL_Z = -6.5;
 const MENU = [9, 1.5, 8, -2.4, 0.95, -0.6], MENU_WORD = -1; // the main menu's camera: where it stands (x, y, z) and the point it looks at; and where along the wall the team's name then goes (off the wall: today's track card stands where the name would be)
 
+// The main menu's pit garage: a still picture of the garage (rendered by tools/garage/garage.py) drawn behind the real
+// car. The camera, its angle of view and the car's heading are the ones that picture was rendered with, so the car
+// stands on the picture's floor and over the shadow in it.
+const GARAGE = [-1.5, 1.5, 8.9, 0.25, 0.5, 0], GARAGE_FOV = 38, GARAGE_H = -0.593, GARAGE_W = 2.4, GARAGE_AT = 0.08; // camera (x, y, z), the point it looks at, degrees top to bottom, the car's heading, the picture's width over its height, and which part of the picture a narrower window shows (0 = its left end, so the car stands right of the middle, clear of the menu; 0.5 = its middle)
+const GARAGE_ON = !new URLSearchParams(location.search).has('teamroom');
+
 export function makeStudio() {
   const scene = new THREE.Scene(), t = { time: 0 };
   const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(2048 * WALL_H / WALL_W);
@@ -17,6 +23,15 @@ export function makeStudio() {
   const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(3.5, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -4.5, right: 4.5, top: 4, bottom: -4, near: 1, far: 30 }); key.shadow.bias = -0.0004; scene.add(key);
   const rim = new THREE.PointLight(0xffffff, 26, 24); rim.position.set(-3, 3.4, -4.5); scene.add(rim); // light off the coloured wall onto the car's far side
+  const part = { win: 0, cam: null }; let plate = null, inGarage = false, roomBg = null, roomFog = null; // the garage picture: null = not asked for, false = on its way
+  const sunIn = new THREE.DirectionalLight(0xfff4e0, 0); sunIn.position.set(2.5, 5, -9); scene.add(sunIn); // daylight through the garage door, behind the car
+  const loadPlate = () => { if (plate !== null || !GARAGE_ON) return; plate = false; new THREE.TextureLoader().load('/menu/garage.webp', tx => { tx.colorSpace = THREE.SRGBColorSpace; plate = tx; }, undefined, () => { /* no picture: the room stays */ }); };
+  const wholeView = () => { if (!part.win) return; part.win = 0; part.cam.clearViewOffset(); part.cam.aspect = innerWidth / innerHeight; part.cam.updateProjectionMatrix(); }; // the camera back to the whole window
+  const garage = on => { // swap the room for the garage picture, or back
+    if (on === inGarage) return; inGarage = on;
+    if (on) { roomBg = scene.background; roomFog = scene.fog; scene.background = plate; scene.fog = null; scene.backgroundIntensity = 1.25; } else { scene.background = roomBg; scene.fog = roomFog; scene.backgroundIntensity = 1; }
+    wall.visible = floor.visible = !on; if (man.root) man.root.visible = !on; key.intensity = on ? 1.1 : 3.2; key.castShadow = !on; rim.intensity = on ? 0 : 26; sunIn.intensity = on ? 2.2 : 0; scene.environmentIntensity = on ? 0.55 : 0.7;
+  };
   // The team's driver, standing behind the nose of his car: one rigged figure (public/driver/driver.glb, playing its
   // Formal stance) that wears a different suit-and-helmet picture for each team (public/driver/skins/<team>.webp).
   const man = { root: null, mesh: null, mixer: null, team: '', skins: new Map(), ghost: null, wipe: 1, bones: [], yaw: 0, pitch: 0, until: 0, step: 0, react: 0, tgt: new THREE.Vector3(0.6, 0.9, 0) };
@@ -132,7 +147,7 @@ export function makeStudio() {
       if (stand === view) dropStand();                                                      // came back to the car that was standing in: it is simply shown
       else if (!stand && car && car !== view) { stand = car; glowOn(stand); }               // the car on show becomes the shape the new one is drawn in over
       if (car && car !== view && car !== stand) { cut(car, false); if (car.root.parent === scene) scene.remove(car.root); } // a car that was itself still being drawn in
-      car = view; scene.add(view.root); scene.environment = env; scene.environmentIntensity = 0.7; paint(team, menu ? MENU_WORD : 0.5); man.react = t.time + 2.4;
+      if (inGarage) garage(false); car = view; scene.add(view.root); scene.environment = env; scene.environmentIntensity = 0.7; paint(team, menu ? MENU_WORD : 0.5); man.react = t.time + 2.4; if (menu) loadPlate();
       if (stand) { wipe = 0; cut(view, true); behind.constant = X0; ahead.constant = -X0; glow.uniforms.uF.value = X0; glow.uniforms.uB.value = 1; glow.uniforms.uP.value = 1; manDraw(); } else { whole(); manWhole(); }
     },
     // the given team's car is not loaded yet: the car on show becomes the glowing shape, in that team's colours
@@ -142,7 +157,7 @@ export function makeStudio() {
       whole(); manWait(); glow.uniforms.uP.value = 0; paint(team); man.react = t.time + 60; // watches the shape until the car arrives
     },
     // leaving the screen: every car back to its own paint, whole
-    leave() { dropStand(); if (car) cut(car, false); whole(); manWhole(); },
+    leave() { wholeView(); if (inGarage) garage(false); dropStand(); if (car) cut(car, false); whole(); manWhole(); },
     // base = the game car's state, used for everything but where the car is and which way it faces
     // arrived = how much of the awaited car's file is here, 0..1 (null when nothing is awaited)
     // menu = the main menu's view: from ahead of the nose, with car and driver in the right-hand part of the picture
@@ -165,14 +180,20 @@ export function makeStudio() {
         if (wipe >= 1) { dropStand(); whole(); }
       } else glow.uniforms.uP.value += ((arrived == null ? 1 : arrived) - glow.uniforms.uP.value) * Math.min(1, dt * 10);
       c.x = 0; c.z = 0; c.y = base.y - groundY; c.pitch = c.roll = 0; c.delta = 0; c.ay = c.ax = c.vx = 0;
+      const g = !!(menu && plate); garage(g); if (!g) wholeView(); if (g && man.root) man.root.visible = false;
       c.h = Math.PI / 2 + Math.sin(t.time * 0.32) * 0.2; // nose to the right, turning slowly a little each way
+      if (g) c.h = GARAGE_H;
       c.wsteer = [0, 0, 0, 0]; c.wz = [0, 0, 0, 0];
       if (car) car.update(c, null, dt);
       if (stand && stand !== car) stand.update(c, null, dt);
       const wide = camera.aspect < 1.5 ? 1.5 / camera.aspect : 1; // a narrow window stands further back
-      if (menu) { const k = Math.max(1, 1.78 / camera.aspect); camera.position.set(MENU[3] + (MENU[0] - MENU[3]) * k, MENU[4] + (MENU[1] - MENU[4]) * k, MENU[5] + (MENU[2] - MENU[5]) * k); camera.lookAt(MENU[3], MENU[4], MENU[5]); } // a narrower window stands further back along the same line
+      if (g) { // the picture fills the height; a window narrower than the picture shows its middle
+        camera.position.set(GARAGE[0], GARAGE[1], GARAGE[2]); camera.lookAt(GARAGE[3], GARAGE[4], GARAGE[5]);
+        const win = Math.min(GARAGE_W, innerWidth / innerHeight), k = win / GARAGE_W, x0 = (1 - k) * GARAGE_AT; plate.repeat.set(k, 1); plate.offset.set(x0, 0);
+        if (part.win !== win) { part.win = win; part.cam = camera; camera.aspect = GARAGE_W; camera.setViewOffset(GARAGE_W * 1000, 1000, x0 * GARAGE_W * 1000, 0, win * 1000, 1000); } // the camera sees the whole picture's width; the window shows the same part of it as of the picture
+      } else if (menu) { const k = Math.max(1, 1.78 / camera.aspect); camera.position.set(MENU[3] + (MENU[0] - MENU[3]) * k, MENU[4] + (MENU[1] - MENU[4]) * k, MENU[5] + (MENU[2] - MENU[5]) * k); camera.lookAt(MENU[3], MENU[4], MENU[5]); } // a narrower window stands further back along the same line
       else { camera.position.set(-0.05, 1.2, 9.9 * wide); camera.lookAt(-0.55, 1.02, 0); } // the car sits right of the middle and low, clear of the words top left
-      if (Math.abs(camera.fov - 28) > 0.01) { camera.fov = 28; camera.updateProjectionMatrix(); }
+      const fov = g ? GARAGE_FOV : 28; if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     }
   };
 }

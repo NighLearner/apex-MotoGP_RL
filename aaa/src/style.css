@@ -742,6 +742,49 @@ html:not(.phone) #mpTop{margin-top:-2.6vh}
 #mpWarmHint{margin:3px 0 0;font-size:11.5px;line-height:1.35;color:rgba(244,243,239,.66)}
 #mpWarmList li{color:rgba(244,243,239,.72)}
 
+/* the main menu, laid out like the F1 game's: logo top left, the modes down the left, a card bottom left, the
+   player's bar top right, and the garage with the car as the picture */
+:root{--yl:#ffd400}
+#shade.menu{background:linear-gradient(90deg,rgba(6,7,9,.86),rgba(6,7,9,.62) 24%,rgba(6,7,9,0) 50%),linear-gradient(to top,rgba(6,7,9,.6),rgba(6,7,9,0) 20%),linear-gradient(to bottom,rgba(6,7,9,.5),rgba(6,7,9,0) 16%)}
+#s-menu{padding:9vh 5.2vw 0}
+#s-menu .mark.small{margin:0 0 4.6vh;font-size:clamp(22px,2.7vw,42px);letter-spacing:-.01em}
+#s-menu .mark.small b{color:var(--yl)}
+#menuList div{gap:.2vh}
+#menuList button{border:2px solid transparent;border-radius:.75vw;font-style:normal}
+#menuList .main button{padding:.55vh .9vw .7vh;margin-left:-.9vw;font-size:clamp(18px,2.2vw,34px);font-weight:800;font-stretch:104%;letter-spacing:0;line-height:1.08}
+#menuList .rest{margin-top:1.6vh;padding-top:1.9vh;border-top:1px solid rgba(244,243,239,.34);min-width:17vw;gap:.1vh}
+#menuList .rest button{padding:.55vh .9vw .6vh;margin-left:-.9vw;font-size:clamp(11px,1.16vw,18px);font-weight:800;font-stretch:100%;color:rgba(244,243,239,.92)}
+#menuList button:focus,#menuList button:hover{border-color:#fff;background:rgba(255,255,255,.2);color:#fff}
+#menuHelp{margin:2.6vh 0 0;width:26vw;min-height:3.2em;font-size:clamp(11px,1.02vw,15px);line-height:1.35;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+#menuWho{left:auto;right:5.2vw;top:2.6vh;width:max-content;gap:.8vw;padding:.7vh 1vw .7vh .9vw;background:rgba(14,16,19,.82);border:0;border-radius:.5vw}
+#menuWho img{height:3.2vh}#menuWho b{font-size:clamp(11px,1.05vw,16px)}#menuWho em{font-size:clamp(9px,.85vw,13px)}
+#menuDev{display:flex;align-items:center;gap:.6vw;margin-left:.5vw;padding-left:.9vw;border-left:1px solid rgba(255,255,255,.28);font-size:clamp(9px,.8vw,12px);font-weight:700;font-style:normal;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.82)}
+#menuDev::after{content:"";flex:none;width:2.3vw;height:1.55vw;background:#fff;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+#menuDev.dPad{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 32'%3E%3Cpath fill-rule='evenodd' d='M14 5h20c5 0 9 5 11 14 1 6-3 10-7 7l-5-6H15l-5 6c-4 3-8-1-7-7C5 10 9 5 14 5zm-1 5v3h-3v3h3v3h3v-3h3v-3h-3v-3zm20 0a2 2 0 100 4 2 2 0 000-4zm4 4.500a2 2 0 100 4 2 2 0 000-4z'/%3E%3C/svg%3E")}#menuDev.dKeys{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 32'%3E%3Cpath fill-rule='evenodd' d='M4 5h40a3 3 0 013 3v16a3 3 0 01-3 3H4a3 3 0 01-3-3V8a3 3 0 013-3zm3 5v4h4v-4zm7 0v4h4v-4zm7 0v4h4v-4zm7 0v4h4v-4zm7 0v4h4v-4zM7 16v4h4v-4zm7 0v4h4v-4zm7 0v4h4v-4zm7 0v4h4v-4zm7 0v4h4v-4zM13 22v3h22v-3z'/%3E%3C/svg%3E")}#menuDev.dTouch{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 32'%3E%3Cpath fill-rule='evenodd' d='M6 4h36a3 3 0 013 3v18a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3zm1 3v18h34V7zm17 5a4 4 0 110 8 4 4 0 010-8z'/%3E%3C/svg%3E")}
+#menuLvl{order:-1;display:flex;flex-direction:row;align-items:center;gap:.7vw;margin-right:.4vw;padding-right:1vw;border-right:1px solid rgba(255,255,255,.28)}
+#menuLvl>b{display:grid;place-items:center;width:2.5vw;height:2.5vw;min-width:26px;min-height:26px;background:var(--yl);color:#101114;font-size:clamp(12px,1.15vw,18px);font-weight:900;font-style:italic;clip-path:polygon(50% 0,100% 28%,100% 72%,50% 100%,0 72%,0 28%)}
+#menuLvl>span{display:flex;flex-direction:column;gap:.5vh;min-width:6.4vw}
+#menuLvl em{font-style:normal;font-size:clamp(10px,.9vw,13px);font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+#menuLvl i{display:block;height:.55vh;min-height:4px;background:rgba(255,255,255,.2);border-radius:9px;overflow:hidden}#menuLvl u{display:block;height:100%;background:var(--yl)}
+#menuDaily{left:5.2vw;right:auto;top:auto;bottom:6.2vh;width:34vw;display:grid;grid-template-columns:13vw 1fr;grid-template-rows:auto auto 1fr;column-gap:1.1vw;padding:0 1vw 0 0;background:rgba(14,16,19,.9);border:2px solid transparent;border-left:0;border-radius:.5vw;overflow:hidden}
+#menuDaily:focus,#menuDaily:hover{border-color:#fff;background:rgba(14,16,19,.97)}
+#menuDaily .dName,#menuDaily .dName>span{display:contents}
+#menuDaily svg{grid-column:1;grid-row:1/4;width:100%;height:100%;min-height:15.5vh;padding:1.2vh .8vw;box-sizing:border-box;background:linear-gradient(135deg,#2b2f36,#16181c)}
+#menuDaily path{stroke:#fff;stroke-width:2.6}
+#menuDaily .dTop{grid-column:2;grid-row:1;margin-top:1.2vh;font-size:clamp(9px,.8vw,12px)}
+#menuDaily .dTop i{padding:.25vh .6vw;background:var(--yl);border-radius:3px;font-weight:800;text-transform:uppercase;color:#101114}
+#menuDaily .dName b{grid-column:2;grid-row:2;margin-top:.7vh;font-size:clamp(13px,1.35vw,21px);font-weight:800;text-transform:uppercase}
+#menuDaily .dName em{display:none}
+#menuDaily .dRows{grid-column:2;grid-row:3;align-content:start;gap:0;margin:.5vh 0 1.1vh;font-size:clamp(9px,.86vw,13px)}
+#menuDaily .dRows>span{grid-template-columns:1.4em minmax(0,1fr) auto;padding:1px 4px}
+#menuDaily .dGo,#menuDaily .dNote{display:none}
+#menuAgain{position:absolute;left:41vw;bottom:6.2vh;margin:0;width:19vw;gap:.8vw;padding:.6vw .9vw .6vw .6vw;background:rgba(14,16,19,.86);border:2px solid transparent;border-left:3px solid var(--yl);border-radius:.5vw}
+#menuAgain:focus,#menuAgain:hover{border-color:#fff;background:rgba(14,16,19,.97)}
+#menuAgain svg{width:4.4vw;height:3vw}#menuAgain i{font-size:clamp(9px,.8vw,12px);color:var(--yl)}#menuAgain b{font-size:clamp(12px,1.1vw,17px)}#menuAgain em{font-size:clamp(9px,.82vw,12px)}
+#s-menu.on~#hints{right:5.2vw;bottom:3vh}
+#newsList{display:grid;grid-template-columns:auto minmax(0,560px);gap:1.6vh 22px;margin:0 0 3vh;max-height:62vh;overflow:auto}
+#newsList dt{font-size:13px;font-weight:700;line-height:1.5;color:var(--yl);white-space:nowrap}#newsList dd{margin:0;font-size:15px;line-height:1.45;color:var(--dim)}
+#newsList dd b{display:block;font-size:17px;font-weight:800;font-style:italic;text-transform:uppercase;color:var(--ink)}
 /* ── a phone, held sideways (html.phone: main.js lays the page out 1040 wide and the browser scales it to fit) ── */
 html.phone,html.phone body{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
 html.phone input{-webkit-user-select:text;user-select:text}
@@ -815,3 +858,10 @@ html.phone #touch,html.phone #touch *,html.phone #hud,html.phone #hud *{-webkit-
 
 /* a room race whose host has switched Back on the road off: the phone's button for it is dimmed */
 html.phone #touch.noreset #tReset{opacity:.28}
+/* the main menu on a phone: the small items in one row, a shorter track card */
+html.phone #s-menu{padding-top:5vh}html.phone #s-menu .mark.small{margin-bottom:1.5vh}
+html.phone #menuList .main button{padding:11px 14px 12px}
+html.phone #menuList .rest{flex-direction:row;gap:2px;margin-top:4px;padding-top:4px;min-width:0}
+html.phone #menuList .rest button{padding:17px 9px 18px;font-size:13px;margin-left:0}html.phone #menuList .rest button:first-child{margin-left:-9px}
+html.phone #menuDaily{bottom:2.5vh;width:31vw;grid-template-columns:9vw 1fr}html.phone #menuDaily .dRows{display:none}html.phone #menuDaily svg{min-height:0;height:62px}html.phone #menuDaily .dName b{margin-bottom:8px}
+html.phone #menuAgain{bottom:2.5vh;left:38vw}
