@@ -287,12 +287,26 @@ tr.top td{color:var(--purple)}
 #resultsList button{width:auto}
 
 /* driving HUD, laid out as the official game has it: positions top left, position and lap time top right, gear and speed bottom centre */
-#lap{position:absolute;right:38px;top:30px;width:230px;background:rgba(8,9,13,.78);border-bottom:2px solid var(--red);text-shadow:none}
-#lapTop{display:flex;justify-content:space-between;align-items:baseline;padding:9px 12px 8px}
-#lapTop b{font-size:19px;font-weight:700;font-stretch:96%}
+#lap{position:absolute;right:38px;top:30px;width:250px;background:rgba(8,9,13,.78);border-bottom:2px solid var(--red);text-shadow:none}
+#lapTop{display:flex;align-items:center;padding:10px 12px 9px}
+#lapT{font-size:25px;line-height:26px;font-weight:800;font-stretch:104%;letter-spacing:-.01em;margin-left:10px}
+#posT{font-size:15px;line-height:22px;font-weight:900;font-style:italic;font-stretch:118%;padding:0 7px 0 5px;background:var(--ink);color:#0a0b12}
+#lapGap{font-style:normal;font-size:13.5px;line-height:20px;font-weight:800;padding:0 7px;margin-left:auto;color:#0a0b12;border-radius:2px}#lapGap:empty{display:none}#lapGap:empty+#lapT{margin-left:auto}
+#lapGap.down{background:var(--green)}#lapGap.up{background:var(--yellow)}
 #hud .racing{display:none}#hud.race .racing{display:block}
-#lap .row{display:flex;justify-content:space-between;padding:4px 12px;font-size:14px;border-top:1px solid rgba(255,255,255,.08)}
-#lap .row span{color:var(--dim)}#lap .row b{font-weight:600}
+#secs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:0 12px 10px}
+#secs i{position:relative;overflow:hidden;font-style:normal;height:25px;line-height:27px;text-align:center;font-size:12.5px;font-weight:700;color:rgba(244,243,239,.4);background:rgba(255,255,255,.06);border-radius:2px;transition:background .25s}
+#secs i::before{content:'';position:absolute;left:0;top:0;height:3px;width:100%;background:rgba(255,255,255,.16)}
+#secs i.purple{color:#fff;background:rgba(180,85,255,.3)}#secs i.purple::before{background:var(--purple)}
+#secs i.green{color:#fff;background:rgba(49,214,123,.26)}#secs i.green::before{background:var(--green)}
+#secs i.yellow{color:#fff;background:rgba(255,211,56,.22)}#secs i.yellow::before{background:var(--yellow)}
+#secs i.done{color:var(--ink)}#secs i.done::before{background:rgba(255,255,255,.5)}
+#secs i.live{color:var(--ink);background:rgba(255,255,255,.1)}#secs i.live::after{content:'';position:absolute;left:0;top:0;height:3px;width:var(--p,0%);background:var(--ink)}
+#secs i.old{opacity:.45}
+#lapRefs{display:grid;grid-template-columns:repeat(3,1fr);padding:7px 12px 8px;border-top:1px solid rgba(255,255,255,.09)}
+#lapRefs span{display:block}#lapRefs span:nth-child(2){text-align:center}#lapRefs span:last-child{text-align:right}
+#lapRefs em{display:block;font-style:normal;font-size:10.5px;line-height:13px;color:var(--dim)}
+#lapRefs b{display:block;font-size:13.5px;line-height:17px;font-weight:700}
 #fps{position:absolute;right:38px;top:158px;font-size:14px;font-weight:700;text-align:right}
 #padView{position:absolute;right:calc(50% + 176px);bottom:22px;width:150px;height:100px;overflow:visible}
 #padView .body{fill:rgba(8,9,13,.72);stroke:rgba(255,255,255,.55);stroke-width:1.4}
@@ -725,7 +739,7 @@ html.phone #gl{touch-action:none}
 html.phone #coachSkip{pointer-events:auto;text-decoration:underline;padding:6px 0}
 /* the race screen: the map moves out from under the left thumb to below the lap box, and the dials shrink a little */
 html.phone #mini{left:auto;right:38px;top:132px;bottom:auto;width:150px}html.phone #mini.zoom{width:170px}
-html.phone #lap{top:16px}html.phone #tower{top:16px}
+html.phone #lap{top:16px;width:232px}html.phone #lapTop{padding:6px 12px 6px}html.phone #lapT{font-size:23px}html.phone #secs{padding-bottom:7px}html.phone #secs i{height:22px;line-height:24px}html.phone #lapRefs{padding:4px 12px 5px}html.phone #tower{top:16px}
 html.phone #dial{bottom:14px;width:250px}html.phone #gear{font-size:46px}
 html.phone #towTag{bottom:108px}
 /* menus on a phone: the Back button takes the top left corner, so each screen's red label starts to its right; a screen

@@ -5,6 +5,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { HARBOR, buildTrack, fitRunoff, gridSlot, locate, planSides } from './track.js';
 import { CAR } from './car.js';
 import { buildWorld, WORLD_FILES, fetchFull, sharpen } from './world.js';
+import { makeSectors, fmtSector } from './sectors.js';
 import { loadCar, carRenderer } from './carview.js';
 import { paintCar, PAINT_ZONES } from './paint.js';
 import { loadTorcs } from './torcsCar.js';
@@ -199,6 +200,7 @@ let S = null, view = null, ghostView = null, busy = false;
 // The full-size pictures, once they have arrived, go in when nothing on screen is moving: a new circuit, the grid, a menu.
 let fullHere = false;
 function sharpNow() { if (fullHere) { fullHere = false; sharpen(S && S.world.scene); } }
+const SEC_STORE = { get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) }; // sector bests, kept in the browser (src/sectors.js)
 async function openSession(c) {
   sharpNow();
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
@@ -207,7 +209,7 @@ async function openSession(c) {
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
-  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), map: mapPath(T, 200, 160, 12) }; applySens(); applyDrive();
+  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), sectors: makeSectors({ length: T.len, circuit: c.id, store: SEC_STORE }), map: mapPath(T, 200, 160, 12) }; applySens(); applyDrive();
   c.lengthKm = c.lengthKm || T.len / 1000;
   toGrid(); $('miniPath').setAttribute('d', S.map.d); $('miniEdge').setAttribute('d', S.map.d); setMap();
 }
@@ -1060,7 +1062,7 @@ function mpRetire() {
   show('drive'); last = performance.now();
 }
 function mpClear() { if (!mp) return; for (const r of mp.remotes.values()) { r.view.root.visible = true; r.view.root.removeFromParent(); r.dot.remove(); } mp.remotes.clear(); }
-function mpGone(msg) { mpAway(false); mpClear(); dropRivals(); mp = null; applyDrive(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); mpPoll(); }
+function mpGone(msg) { mpAway(false); mpClear(); dropRivals(); mp = null; applyDrive(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); mpPoll(true); }
 function mpLeave() { const m = mp; if (!m) return; m.left = true; if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'leave' })); m.ws.close(); mpEnd(m, ''); } // 'leave': the room frees the seat at once
 addEventListener('pagehide', () => { if (mp && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'leave' })); });
 function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; m.warm = false; applyDrive(); mpClear(); dropRivals(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
@@ -1088,7 +1090,7 @@ const seatDots = (seats, n = MP_SEATS) => Array.from({ length: n }, (_, i) => { 
 const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
 const waiting = () => mpRows.filter(r => r.state === 'lobby' && r.players < MP_SEATS);
 onBusy(() => { if (!mp) $('mpMsg').textContent = roomsOff(); }); // the server is full for the day (busy.js)
-async function mpPoll() { if (state !== 'multi' || mp || serverFull()) return; try { const r = await account.rooms(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } if (state === 'multi' && !mp) drawFind(); }
+async function mpPoll(now) { if (state !== 'multi' || mp || serverFull()) return; try { const r = await account.rooms(now === true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } if (state === 'multi' && !mp) drawFind(); }
 setInterval(mpPoll, 8000);
 function drawFind() {
   const best = waiting()[0], id = best ? best.circuit : quickCircuit(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id]);
@@ -1112,7 +1114,7 @@ function drawFind() {
 // Quick race: the fullest open room that is waiting; if it has just filled or started, the next one; with none, a new open room
 async function mpQuickRace() {
   if (mp) return; $('mpMsg').textContent = 'Finding a race';
-  try { const r = await account.rooms(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ }
+  try { const r = await account.rooms(true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ }
   const codes = waiting().map(r => r.code), go = () => { if (mp) return; const code = codes.shift(); if (code) mpConnect(code, 'quick', { fail: go }); else mpConnect('', 'quick', { open: true, circuit: quickCircuit() }); };
   go();
 }
@@ -1272,6 +1274,7 @@ async function mpStart(d) {
 function startWarm() {
   saved = null; endAfter(); linkWake(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden');
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); raceT = 0; lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; camSnap = true;
+  S.sectors.reset(); drawSectors();
   $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; show('drive'); drawWarm();
 }
 // The room has set the moment the lights go out: everyone to their place on the grid.
@@ -1549,6 +1552,7 @@ function startGrid() {
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
   lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
+  S.sectors.reset(); drawSectors();
   rec.begin({ circuit: S.c.id, len: +S.T.len.toFixed(1), car: carId, drive: driveNow(), laps: raceLaps(), contact: opts.contact, room: online, level: S.rivals ? aiLevel() : '', pace: S.rivals ? S.rivals.level : 0, pro: !!(S.rivals && S.rivals.pro), help: S.rivals && S.rivals.pro && S.rivals.pro.help || null,
     ai: S.rivals ? S.rivals.list.map(r => ({ id: r.id, name: r.name || (r.team && r.team.driver), slot: r.slot, pace: +r.pace.toFixed(4), pro: !!r.pro })) : [] });
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–';
@@ -1570,6 +1574,7 @@ let stuckT = 0, lostT = 0, backT = 0; // Beginner level: how long the car has be
 const drove = { m: 0, s: 0 };
 function bankDrive() { if (drove.s >= 1) { record.add(drove); drove.m = drove.s = 0; } }
 addEventListener('pagehide', bankDrive);
+const AUTO_LAPS = Q.has('autolaps') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // for checks on this computer only: laps driven by auto drive count
 let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, lapQ = 0, best = 0, lastLap = 0, camSnap = true, toastT = 0, toastNo = 0;
 function input() {
   if (after) { if (S.rivals) S.rivals.guest = null; tin.help = null; return S.tc.autoInput(S.line.v, tin, after.t < 2 ? 0.8 : 0.55, S.line, null); } // the slow-down lap drives itself
@@ -1643,14 +1648,15 @@ function simStep(dt) {
     lostT = car.grassWheels === 4 ? lostT + dt : 0; stuckT = slow && trying && raceT > 4 ? stuckT + dt : 0;
     if (stuckT > 3 || lostT > 6) { rec.mark('back', { t: +raceT.toFixed(3), why: stuckT > 3 ? 'stuck' : 'off the road' }); stuckT = lostT = 0; S.tc.place(S.car.s, 0); if (lapStart >= 0) lapValid = false; backNote('Back on the road'); }
   }
-  if ((car.grassWheels === 4 || auto) && lapValid && lapStart >= 0) lapValid = false; // all four wheels off the road: this lap is not kept (nothing on screen says so: Gourav asked for the message to go)
+  if ((car.grassWheels === 4 || (auto && !AUTO_LAPS)) && lapValid && lapStart >= 0) lapValid = false; // all four wheels off the road: this lap is not kept (nothing on screen says so: Gourav asked for the message to go)
   if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
+  S.sectors.update(car.s, raceT, lapValid);
   // A crossing of the line ends a lap only if the car has been round it: through each quarter of the lap in turn since the
   // last crossing that counted (lapQ). Without that, backing over the line and coming forward again was a lap of half a second.
   const q = Math.min(3, Math.floor(4 * car.s / T.len)); if (q === lapQ + 1) lapQ = q;
   if (!warm && car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0 && (lapStart < 0 || lapQ === 3)) {
-    if (lapStart >= 0) lapDone(raceT - lapStart);
-    lapStart = raceT; lapValid = true; lapQ = 0; S.ghost.begin();
+    if (lapStart >= 0) { S.sectors.finish(raceT, lapValid); lapDone(raceT - lapStart); }
+    lapStart = raceT; lapValid = true; lapQ = 0; S.ghost.begin(); S.sectors.start(raceT);
     if (race && ++race.crossings === raceLaps() + 1) finishRace();
   }
 }
@@ -1663,6 +1669,21 @@ function drawGhost() {
   const m = S.map.at(gp.x, gp.z); $('miniGhost').setAttribute('cx', m[0]); $('miniGhost').setAttribute('cy', m[1]);
 }
 let hudT = 0, towerT = 0;
+// The three sector cells, the gap to the best lap and the optimal lap, in the lap box (sums: src/sectors.js). A cell is
+// purple for the best that sector has ever been, green for better than the best lap's, yellow for slower; a lap that will
+// not count shows no colours and no gap. The gap is shown only when the lap it is measured against is the best lap on
+// show (a best lap from before sectors were kept has no times round the lap to measure against).
+function drawSectors() {
+  const v = S.sectors.view(), el = $('secs').children;
+  for (let i = 0; i < 3; i++) {
+    const s = v.sectors[i], e = el[i], cls = s.live ? 'live' : (s.time == null ? '' : s.state === 'none' ? 'done' : s.state) + (s.old ? ' old' : ''), txt = s.live ? Math.max(0, v.running).toFixed(1) : s.time == null ? 'S' + (i + 1) : fmtSector(s.time);
+    if (e.className !== cls) e.className = cls; if (e.textContent !== txt) e.textContent = txt;
+    if (s.live) { const a = i ? S.sectors.lines[i - 1] : 0, b = i < 2 ? S.sectors.lines[i] : S.T.len; e.style.setProperty('--p', (clamp((S.car.s - a) / (b - a), 0, 1) * 100).toFixed(1) + '%'); } // the bar along the top of the sector being driven fills as the car goes through it
+  }
+  const g = $('lapGap'), show = v.gap != null && v.counts && Math.abs(v.best - best) < 0.002;
+  g.textContent = show ? (v.gap < 0 ? '-' : '+') + Math.abs(v.gap).toFixed(2) : ''; g.className = v.gap < 0 ? 'down' : 'up';
+  const o = v.optimal == null ? '–' : fmtLap(v.optimal); if ($('optT').textContent !== o) $('optT').textContent = o;
+}
 function hud(now) {
   const car = S.car, sp = Math.hypot(car.vx, car.vy);
   $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = Math.round((car.rpmReal || 0) / 10) * 10;
@@ -1674,7 +1695,7 @@ function hud(now) {
   if (race && now - towerT > 200) { towerT = now; drawTower(); if (mp && mp.racing) clockText(); }
   $('gear').textContent = car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear;
   view.screen({ gear: $('gear').textContent, kmh: Math.round(sp * 3.6), lap: race ? Math.min(raceLaps(), Math.max(1, race.crossings)) + '/' + raceLaps() : '', revs: clamp((car.rpm - 4000) / 8500, 0, 1) });
-  if (lapStart >= 0) $('lapT').textContent = fmtLap(raceT - lapStart);
+  if (lapStart >= 0) { $('lapT').textContent = fmtLap(raceT - lapStart); drawSectors(); }
   if (toastT && now > toastT) { $('lapToast').className = ''; toastT = 0; }
   if (backT && raceT > backT) { $('backTag').classList.add('hidden'); backT = 0; }
   if (mp && mp.warm && now - warmT > 250) { warmT = now; drawWarm(); }
