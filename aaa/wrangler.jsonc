@@ -18,5 +18,20 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Board"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }],
   // The admin page (/admin) opens with the secret ADMIN_KEY: npx wrangler@4 secret put ADMIN_KEY (the key is kept in ADMIN_KEY.txt, not in git).
   // The Google client ID is public (it is in the page of any site that uses Google sign-in); there is no secret here.
-  "vars": { "GOOGLE_CLIENT_ID": "768231098999-aav89pdgncebm011g9esql8me50fvfs7.apps.googleusercontent.com" }
+  "vars": { "GOOGLE_CLIENT_ID": "768231098999-aav89pdgncebm011g9esql8me50fvfs7.apps.googleusercontent.com" },
+  // The test copy: a separate Worker with its own rooms, leaderboards, counts and replays, at apex-gp-staging.<account>.workers.dev.
+  // Every change goes here first for Gourav to try; the real site only after his OK:
+  //   npm run build && npx wrangler@4 deploy --env staging
+  "env": {
+    "staging": {
+      "name": "apex-gp-staging",
+      "routes": [],
+      "workers_dev": true,
+      "preview_urls": false,
+      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "BOARD", "class_name": "Board" }, { "name": "STATS", "class_name": "Stats" }] },
+      "r2_buckets": [{ "binding": "REPLAYS", "bucket_name": "browser-gp-replays-staging" }],
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Board"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }],
+      "vars": { "GOOGLE_CLIENT_ID": "768231098999-aav89pdgncebm011g9esql8me50fvfs7.apps.googleusercontent.com", "TEST_COPY": "1" }
+    }
+  }
 }

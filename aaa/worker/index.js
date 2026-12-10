@@ -279,9 +279,17 @@ export default {
     try { res = await route(req, env, ctx); }
     catch (e) { console.error('route', e); if (FULL.test(String(e && e.message))) return full(); return new Response(null, { status: 500, headers: { 'x-bgp': '1' } }); }
     if (res.status === 101 || res.webSocket) return res;
-    const out = new Response(res.body, res); if (!out.headers.has('x-bgp')) out.headers.set('x-bgp', '1'); out.headers.set('x-bgp-v', BUILD); return out;
+    const out = new Response(res.body, res); if (!out.headers.has('x-bgp')) out.headers.set('x-bgp', '1'); out.headers.set('x-bgp-v', BUILD);
+    return env.TEST_COPY ? testCopy(out) : out;
   }
 };
+// The test copy (wrangler.jsonc env staging): kept out of search engines, and every page says it is the test copy.
+const BADGE = '<div style="position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:99999;pointer-events:none;font:700 11px/1 system-ui,sans-serif;letter-spacing:.08em;color:#111;background:#ffd400;padding:4px 9px;border-radius:3px">TEST COPY</div>';
+function testCopy(res) {
+  res.headers.set('x-robots-tag', 'noindex, nofollow');
+  if (!(res.headers.get('content-type') || '').includes('text/html')) return res;
+  return new HTMLRewriter().on('body', { element(e) { e.append(BADGE, { html: true }); } }).transform(res);
+}
 async function route(req, env, ctx) {
   {
     const url = new URL(req.url);
