@@ -28,11 +28,12 @@ export async function trackMap(canvas, id, pts) {
   const m = await fetch(`/tracks/${id}.map.json`).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!m || !canvas.isConnected) return false;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
-  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, size = Math.max(x1 - x0, z1 - z0), k = size / 2000; // k: lines drawn wider on bigger circuits, so they read at card size
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, size = Math.max(x1 - x0, z1 - z0), k = Math.max(size, 1700) / 2000; // k: lines drawn wider on bigger circuits, so they read at card size
   const scene = new THREE.Scene(), world = new THREE.Group(); world.position.set(-cx, 0, -cz); const turn = new THREE.Group(); turn.add(world); scene.add(turn);
   scene.background = new THREE.Color(BG); scene.fog = new THREE.Fog(BG, size * 1.6, size * 2.7);
   const geos = [], add = (g, mat, order = 0) => { if (!g) return; geos.push(g); const o = new THREE.Mesh(g, mat); o.renderOrder = order; world.add(o); };
   add(new THREE.PlaneGeometry(size * 6, size * 6).rotateX(-Math.PI / 2).translate(cx, 0, cz), new THREE.MeshBasicMaterial({ color: 0x10141a }));
+  const grid = new THREE.GridHelper(size * 6, 36, 0x6a2430, 0x4a1a22); grid.position.set(cx, 0.15, cz); world.add(grid); geos.push(grid.geometry); // faint red lines across the ground, as on the F1 game's map
   add(flatOf(m.g, 0.3), new THREE.MeshBasicMaterial({ color: 0x15211b }));
   add(flatOf(m.w, 0.5), new THREE.MeshBasicMaterial({ color: 0x0a1626 }));
   const roads = m.r.map(a => band(pairs(a.slice(1)), Math.max(a[0], 5) * 1.4 * k, 0.8, false)).concat(m.c.map(a => band(pairs(a), 6 * k, 0.8, false)));
