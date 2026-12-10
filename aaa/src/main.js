@@ -1682,7 +1682,9 @@ function drawSectors() {
   }
   const g = $('lapGap'), show = v.gap != null && v.counts && Math.abs(v.best - best) < 0.002;
   g.textContent = show ? (v.gap < 0 ? '-' : '+') + Math.abs(v.gap).toFixed(2) : ''; g.className = v.gap < 0 ? 'down' : 'up';
-  const o = v.optimal == null || (best && v.optimal > best + 0.0005) ? '–' : fmtLap(v.optimal); // an optimal lap slower than the best lap on show (a best from before sectors were kept) says nothing if ($('optT').textContent !== o) $('optT').textContent = o;
+  // an optimal lap slower than the best lap on show (a best from before sectors were kept) says nothing
+  const o = v.optimal == null || (best && v.optimal > best + 0.0005) ? '–' : fmtLap(v.optimal);
+  if ($('optT').textContent !== o) $('optT').textContent = o;
 }
 function hud(now) {
   const car = S.car, sp = Math.hypot(car.vx, car.vy);
