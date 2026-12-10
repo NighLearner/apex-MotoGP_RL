@@ -952,3 +952,24 @@ html.phone #rpBar{bottom:14px;gap:4px;padding:6px}
 html.phone #rpBar button{height:40px;min-width:40px;padding:0 9px}
 html.phone #rpWho,html.phone #rpTime{display:none}
 #s-replay{--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+#rpRec{display:none;flex:1;align-items:center;gap:10px;min-width:0}
+#rpRec i{width:10px;height:10px;border-radius:50%;background:var(--red);animation:rpBlink 1s steps(2) infinite}
+@keyframes rpBlink{50%{opacity:.25}}
+#rpRec b{font-family:var(--mono);font-size:13px;min-width:54px}
+#rpRec em{flex:1;height:4px;background:rgba(255,255,255,.16);border-radius:2px;overflow:hidden}
+#rpRec u{display:block;height:100%;width:0;background:var(--red)}
+#rpRec button{background:var(--red);color:#fff}
+#s-replay.rec #rpRec{display:flex}
+#s-replay.rec :is(#rpBack,#rpPlay,#rpFwd,#rpSeek,#rpTime,#rpSpeed,#rpClip,#rpPhoto,#rpShare,#rpLink){display:none}
+#rpNote{position:absolute;left:50%;bottom:calc(9vh + 60px);transform:translateX(-50%);margin:0;padding:8px 14px;background:rgba(14,14,20,.9);border-left:4px solid var(--green);font-size:14px;white-space:nowrap}
+#rpPhotoBox{display:none;position:absolute;left:50%;bottom:4vh;transform:translateX(-50%);align-items:center;gap:8px;padding:6px 8px 6px 14px;background:rgba(14,14,20,.62);border-radius:10px;font-size:13px;color:var(--dim)}
+#rpPhotoBox button{height:32px;padding:0 12px;border:0;border-radius:6px;background:rgba(255,255,255,.12);color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+#rpPhotoBox #rpPhotoSave{background:var(--red);color:#fff}
+#s-replay.photo{cursor:grab}#s-replay.photo:active{cursor:grabbing}
+#s-replay.photo :is(#rpTop,#rpTower,#rpBar,#rpLink,#rpNote){display:none}
+#s-replay.photo #rpPhotoBox{display:flex}
+#s-replay.photo~#hints,#s-replay.rec~#hints{display:none}
+html.phone #rpBar{flex-wrap:wrap;justify-content:center}
+html.phone #rpSeek{flex-basis:100%;order:-1}
+html.phone #rpNote{bottom:120px;white-space:normal;max-width:90vw}
+html.phone #rpPhotoBox{bottom:10px}

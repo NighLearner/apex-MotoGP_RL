@@ -65,8 +65,12 @@
     <button id="rpPrev" aria-label="Car ahead">▲</button><button id="rpNext" aria-label="Car behind">▼</button>
     <button id="rpBack" aria-label="Back 10 seconds">−10</button><button id="rpPlay">Pause</button><button id="rpFwd" aria-label="Forward 10 seconds">+10</button>
     <input id="rpSeek" type="range" min="0" max="1000" value="0" aria-label="Time in the race"><span id="rpTime"></span>
-    <button id="rpSpeed">1×</button><button id="rpCam">TV</button><button id="rpShare" class="go">Share</button><button id="rpExit">Exit</button>
+    <button id="rpSpeed">1×</button><button id="rpCam">TV</button>
+    <span id="rpRec" role="status"><i></i><b id="rpRecT">0.0 s</b><em><u id="rpRecBar"></u></em><button id="rpStop">Stop</button></span>
+    <button id="rpClip" aria-label="Save up to 30 seconds as a video file">Save clip</button><button id="rpPhoto">Photo</button><button id="rpShare" class="go">Share</button><button id="rpExit">Exit</button>
   </div>
+  <p id="rpNote" class="hidden" role="status"></p>
+  <div id="rpPhotoBox"><span id="rpPhotoMsg"></span><button id="rpPhotoSave">Save photo</button><button id="rpPhotoBack">Back</button></div>
   <div id="rpLink" class="hidden"><input id="rpUrl" readonly aria-label="Link to this replay"><button id="rpCopy">Copy</button><p id="rpMsg"></p></div>
 </section>
 
