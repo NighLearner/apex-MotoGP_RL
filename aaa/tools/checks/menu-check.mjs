@@ -64,9 +64,11 @@ await press('Escape'); await until(`__apx.state === 'settings'`, 5, 'Settings ag
 check('back to Settings: the room still', await inRoom(), 0);
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 check('back on the menu: the room again', await inRoom(), 0);
-await ev(`document.querySelector('[data-go=account]').click(); 1`); await until(`__apx.state === 'account'`, 5, 'Player');
+await ev(`document.querySelector('[data-go=hub]').click(); 1`); await until(`__apx.state === 'hub'`, 5, 'the Player hub'); await ev(`document.getElementById('hubMe').click(); 1`); await until(`__apx.state === 'account'`, 5, 'Player');
 check('Player from the menu: the room stays behind it', await inRoom() && await shade() === 'menu', await shade());
 await shot('player-room');
+await press('Escape'); await until(`__apx.state === 'hub'`, 5, 'the Player hub');
+check('the Player hub: the room still', await inRoom(), 0);
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 await ev(`document.querySelector('#menuList [data-go=world]').click(); 1`); await until(`__apx.state === 'world'`, 5, 'GP World');
 check('GP World: the globe behind it, the player strip top right, the first card has the keyboard', await ev(`__apx.globeOn`) && await ev(`!!document.querySelector('#s-world #menuWho')`) && await focus() === 'trial', await focus());

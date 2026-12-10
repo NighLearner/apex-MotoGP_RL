@@ -41,6 +41,9 @@ export const account = {
   board(circuit) { const a = this.me; return kept('board?circuit=' + encodeURIComponent(circuit) + (a ? '&handle=' + encodeURIComponent(a.handle) : '')); },
   // how many laps each circuit's board holds, its fastest and whose it is: { boards: { monza: { of, best, by } } }
   boards: () => kept('boards'),
+  // the Player hub (server/players.mjs): every player with a handle by level, with q a part of a handle to look for; one player's profile
+  players(q) { const a = this.me; return kept('players?q=' + encodeURIComponent(q || '') + (a ? '&handle=' + encodeURIComponent(a.handle) : '')); },
+  player: handle => kept('player?handle=' + encodeURIComponent(handle)),
   // the open multiplayer rooms (server/open.mjs): { rooms: [{ code, circuit, laps, state, host, players, seats: [team], of }] }
   rooms: () => call('rooms'),
   // today's track (server/daily.mjs): { day, circuit, ends, now, laps, of }, and me and ahead for a player with a handle

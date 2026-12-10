@@ -8,6 +8,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
+import { playerRow, listPlayers } from '../server/players.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
 import { Stats, intake, admin, FULL, full } from './stats.js';
 import { BUILD } from './build.js';
@@ -37,6 +38,7 @@ export class Board extends DurableObject {
     try { this.sql.exec('ALTER TABLE users ADD COLUMN record TEXT'); } catch { /* the column is there already */ }
     this.sql.exec('CREATE TABLE IF NOT EXISTS laps (circuit TEXT NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (circuit, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS laps_time ON laps (circuit, time)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS laps_id ON laps (id, at)'); // a player's laps, newest first (the Player hub)
     this.sql.exec('CREATE TABLE IF NOT EXISTS open_rooms (code TEXT PRIMARY KEY, at INTEGER NOT NULL, row TEXT NOT NULL)'); // the list of open rooms: each room tells it of every change and every 25 s (Room.pub)
     try { this.sql.exec('ALTER TABLE laps ADD COLUMN seed INTEGER'); } catch { /* the column is there already */ } // 1 = a made-up driver's lap (seedLaps)
     // today's track (server/daily.mjs): a driver's best lap of each day
@@ -123,6 +125,16 @@ export class Board extends DurableObject {
         const out = { from, day, rows: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase(), k = h ? all.findIndex(r => r.handle.toLowerCase() === h) : -1;
         if (k >= 0) out.me = { place: k + 1, ...all[k] };
         return json(200, out);
+      }
+      if (req.method === 'GET' && path === '/players') { // the Player hub: every handle by level (server/players.mjs)
+        const rows = this.sql.exec('SELECT handle, record, at, (SELECT team FROM laps WHERE laps.id = users.id ORDER BY at DESC LIMIT 1) AS team FROM users').toArray().map(r => playerRow(r.handle, r.record, r.team, r.at));
+        return json(200, listPlayers(rows, url.searchParams.get('q'), url.searchParams.get('handle')));
+      }
+      if (req.method === 'GET' && path === '/player') { // one player's profile: the record and the best lap and place on every circuit
+        const id = String(url.searchParams.get('handle') || '').toLowerCase(), u = HANDLE.test(id) ? this.sql.exec('SELECT handle, record, at FROM users WHERE id = ?', id).toArray()[0] : null; if (!u) return json(404, { error: 'No such player' });
+        const laps = this.sql.exec('SELECT l.circuit, l.time, l.team, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit AND x.time < l.time) + 1 AS place, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit) AS "of" FROM laps l WHERE l.id = ? ORDER BY place', id).toArray();
+        const team = this.sql.exec('SELECT team FROM laps WHERE id = ? ORDER BY at DESC LIMIT 1', id).toArray()[0];
+        return json(200, { ...playerRow(u.handle, u.record, team && team.team, u.at), best: laps });
       }
       if (req.method === 'GET' && path === '/config') return json(200, { google: this.google ? this.google.clientId : '' });
       if (req.method !== 'POST') return json(404, { error: 'Not found' });

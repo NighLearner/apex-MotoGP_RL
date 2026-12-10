@@ -256,12 +256,12 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'keys', 'lineup', 'news', 'world', 'replay'];
+const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'keys', 'lineup', 'news', 'world', 'replay', 'hub', 'profile'];
 let state = 'boot';
 let capture = null, capUp = ''; // capture: the place waiting for a key ({ id, k }); capUp: the key just taken, whose release must not press the button again
-const HINTS = { replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', keys: '↑ ↓ ← → choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
+const HINTS = { hub: 'Type to find a player · ↑ ↓ choose · Enter open · Esc back', profile: 'Esc back', replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', keys: '↑ ↓ ← → choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
-const ROOM = ['menu', 'settings', 'more', 'keys', 'account', 'news'];
+const ROOM = ['menu', 'settings', 'more', 'keys', 'account', 'news', 'hub', 'profile'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
 function show(name) {
   if (capture) endCapture('');
@@ -312,7 +312,7 @@ $('newsBack').onclick = () => show('world');
 function goTo(b, say) {
   const go = b.dataset.go;
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
-  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') show('news'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
+  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') show('news'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
 $('menuHub').onclick = () => goTo($('menuHub'), $('menuHelp'));
@@ -322,7 +322,7 @@ for (const b of document.querySelectorAll('#worldCards button')) b.onmouseenter 
   const all = [...b.parentElement.children], i = all.indexOf(b); $('worldBar').style.setProperty('--at', i / all.length); $('worldBar').style.setProperty('--of', 1 / all.length);
 };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
-for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuAgain, #menuDaily')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your clean laps go on the leaderboards under this name.` : 'Choose a handle and your clean laps go on the leaderboards.') : b.dataset.help || ''; };
+for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuAgain, #menuDaily')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' || b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
 // and race settings as they stand. Shown once the player has started a race or set a lap.
 $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
@@ -388,7 +388,8 @@ function menuPlayer() {
   $('againFacts').textContent = (opts.rivals ? `${lapsText(opts.laps)} against ${opts.rivals === 1 ? 'one car' : opts.rivals + ' cars'}` : 'Alone against the clock') + (best ? `, your best ${fmtLap(best)}` : '');
   circuitDef(c).then(() => again.querySelector('path').setAttribute('d', outline(c.def.pts, 96, 64, 4))).catch(() => { /* the card keeps its name without an outline */ });
 }
-function openAccount(code) {
+function openAccount(code, from) {
+  if (from) $('s-account').dataset.back = from;
   const me = account.me; $('accOut').classList.toggle('hidden', !!me); $('accIn').classList.toggle('hidden', !me); $('accNav').classList.toggle('hidden', !me); $('handleMsg').textContent = $('linkMsg').textContent = '';
   if (me) { gCred = null; $('accName').textContent = me.handle; $('codeBox').classList.toggle('hidden', !code); $('accCode').textContent = code || ''; }
   $('codeRow').classList.toggle('hidden', !!gCred); googleButtons();
@@ -408,6 +409,46 @@ function drawRecord() {
   $('recLaps').classList.toggle('hidden', !me);
   $('recLapRows').innerHTML = laps.length ? laps.map(l => `<tr><td>${l.c.name || l.c.id}</td><td>${fmtLap(l.time)}</td><td>${placeName(l.place - 1)} of ${l.of}</td></tr>`).join('') : `<tr><td colspan="3">${x ? 'No lap on a leaderboard yet. A clean lap of any circuit goes on its board.' : 'Fetching your laps'}</td></tr>`;
 }
+// The Player hub: every player with a handle, by level (server/players.mjs), found by part of a handle; any row opens
+// that player's profile, and the player's own row (or Your profile) opens the Player screen with the handle and code.
+let hubSeq = 0, hubTimer = 0;
+const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function openHub() {
+  $('s-account').dataset.back = 'hub'; $('hubMe').textContent = account.me ? 'Your profile' : 'Choose a handle';
+  show('hub'); drawHub(); $('hubFind').focus();
+}
+async function drawHub() {
+  const seq = ++hubSeq, q = $('hubFind').value.trim(), list = $('hubList');
+  let d; try { d = await account.players(q); } catch (e) { if (seq === hubSeq) { list.innerHTML = `<p class="empty">${esc(e.message)}</p>`; $('hubOf').textContent = ''; } return; }
+  if (seq !== hubSeq) return;
+  const mine = account.me && account.me.handle.toLowerCase(), row = p => { const t = p.team ? teamOf(p.team) : {}, me = p.handle.toLowerCase() === mine;
+    return `<button role="listitem" data-h="${esc(p.handle)}" class="${me ? 'me' : ''}" style="--c:${t.colour || 'transparent'}"><span class="pl">${p.place}</span>${p.team ? `<img src="/teams/${esc(p.team)}.png" alt="">` : '<span></span>'}<span class="nm">${esc(p.handle)}${me ? ' (you)' : ''}</span><span class="lv">Level ${p.level}</span><span class="n">${p.races}</span><span class="n wn">${p.wins}</span><span class="n pd">${p.podiums}</span></button>`; };
+  const head = '<button class="head" tabindex="-1" aria-hidden="true"><span class="pl">#</span><span></span><span>Player</span><span>Level</span><span class="n">Races</span><span class="n wn">Wins</span><span class="n pd">Podiums</span></button>';
+  const pin = d.me && !d.players.some(p => p.handle.toLowerCase() === mine) && !q ? row(d.me) : '';
+  list.innerHTML = d.players.length ? head + pin + d.players.map(row).join('') : `<p class="empty">${q ? 'No player has a handle like that.' : 'No players yet.'}</p>`;
+  $('hubOf').textContent = q ? `${d.found} of ${d.of} players` : `${d.of} ${d.of === 1 ? 'player' : 'players'}` + (d.me ? `. You are ${placeName(d.me.place - 1)}.` : '');
+  for (const b of list.querySelectorAll('button[data-h]')) b.onclick = () => openProfile(b.dataset.h);
+}
+$('hubFind').oninput = () => { clearTimeout(hubTimer); hubTimer = setTimeout(drawHub, 250); };
+$('hubFind').onkeydown = e => { if (e.code === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); const b = $('hubList').querySelector('button[data-h]'); if (b) b.focus(); } };
+$('hubMe').onclick = () => openAccount(undefined, 'hub');
+async function openProfile(handle) {
+  if (account.me && handle.toLowerCase() === account.me.handle.toLowerCase()) return openAccount(undefined, 'hub');
+  $('proName').textContent = handle; $('proTeam').textContent = ''; $('proBig').innerHTML = $('proSmall').innerHTML = $('proLapRows').innerHTML = ''; $('proLevel').classList.add('hidden'); $('proLogo').removeAttribute('src');
+  show('profile'); $('proBack').focus();
+  let p; try { p = await account.player(handle); } catch (e) { $('proTeam').textContent = e.message; return; }
+  if (state !== 'profile' || $('proName').textContent !== handle) return;
+  const t = p.team ? teamOf(p.team) : null, cell = (v, label) => `<div><dt>${label}</dt><dd>${v}</dd></div>`, L = levelOf({ races: p.races, wins: p.wins, podiums: p.podiums, laps: p.laps, m: p.km * 1000 });
+  $('proName').textContent = p.handle; if (p.team) $('proLogo').src = '/teams/' + p.team + '.png';
+  $('proTeam').textContent = (p.team && t ? t.name + ', ' : '') + 'racing since ' + new Date(p.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  $('proLevel').classList.remove('hidden'); $('proLv').textContent = 'Level ' + p.level; $('proBar').style.width = Math.round(100 * L.into / L.need) + '%'; $('proPts').textContent = p.points.toLocaleString('en') + ' points';
+  $('proBig').innerHTML = cell(p.races, p.races === 1 ? 'Race finished' : 'Races finished') + cell(p.wins, p.wins === 1 ? 'Win' : 'Wins') + cell(p.podiums, p.podiums === 1 ? 'Podium' : 'Podiums') + cell(p.laps, p.laps === 1 ? 'Lap' : 'Laps');
+  $('proSmall').innerHTML = cell(p.km.toLocaleString('en') + ' km', 'Driven') + cell(p.best.length, p.best.length === 1 ? 'Circuit on a board' : 'Circuits on a board');
+  const laps = p.best.map(l => ({ ...l, c: circuits.find(c => c.id === l.circuit) })).filter(l => l.c);
+  $('proLapRows').innerHTML = laps.length ? laps.map(l => `<tr><td>${esc(l.c.name || l.c.id)}</td><td>${fmtLap(l.time)}</td><td>${placeName(l.place - 1)} of ${l.of}</td></tr>`).join('') : '<tr><td colspan="3">No lap on a leaderboard yet.</td></tr>';
+}
+$('proBack').onclick = () => { show('hub'); drawHub(); };
+
 // Sign in with Google (server/google.mjs), offered only when the server has a Google client ID.
 // gCred = Google has confirmed the player, who has no handle yet and is now choosing one.
 let gCred = null, gReady = null;
@@ -440,7 +481,7 @@ $('handleGo').onclick = async () => {
   catch (e) { if (gCred && /Google/.test(e.message)) { gCred = null; openAccount(); } $('handleMsg').textContent = e.message; } // Google's confirmation lasts an hour: after that, press its button again
 };
 $('codeGo').onclick = async () => { try { await account.signIn($('handleIn').value.trim(), $('codeIn').value.trim()); sendOldLaps(); prefsSync(); openAccount(); } catch (e) { $('handleMsg').textContent = e.message; } };
-$('accDone').onclick = () => show('menu');
+$('accDone').onclick = () => show($('s-account').dataset.back || 'menu');
 $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccount(); };
 
 // single player: circuit and options
@@ -1939,7 +1980,7 @@ function drawHints(text) {
     const word = document.createElement('span'); word.textContent = w.join(' '); it.append(word); el.append(it);
   }
 }
-const PAD_HINTS = { replay: 'Ⓐ play · ◀ ▶ 5 s · ▲ ▼ car · Ⓑ back', news: 'Ⓑ back', ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', keys: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
+const PAD_HINTS = { hub: 'Ⓐ open · Ⓑ back', profile: 'Ⓑ back', replay: 'Ⓐ play · ◀ ▶ 5 s · ▲ ▼ car · Ⓑ back', news: 'Ⓑ back', ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', keys: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
   drawHints((on ? PAD_HINTS : HINTS)[state] || ''); $('titleGo').textContent = PHONE ? 'Tap to start' : on ? 'Press Ⓐ to start' : 'Press Enter to start';

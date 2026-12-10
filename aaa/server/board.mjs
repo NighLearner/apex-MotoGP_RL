@@ -36,6 +36,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { addRecord } from './record.mjs';
+import { playerRow, listPlayers } from './players.mjs';
 import { cleanPaints } from './open.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from './daily.mjs';
 
@@ -84,6 +85,13 @@ export function makeBoard(file, google) {
         const all = standings(rows), out = { from, day, rows: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase(), k = h ? all.findIndex(r => r.handle.toLowerCase() === h) : -1;
         if (k >= 0) out.me = { place: k + 1, ...all[k] };
         return send(res, 200, out);
+      }
+      if (req.method === 'GET' && (url.pathname === '/players' || url.pathname === '/player')) { // the Player hub: every handle by level, or one player's profile
+        const teamOf = id => { let t = '', at = ''; for (const c in db.laps) { const l = db.laps[c][id]; if (l && l.at > at) { at = l.at; t = l.team; } } return t; };
+        if (url.pathname === '/players') return send(res, 200, listPlayers(Object.entries(db.users).map(([id, u]) => playerRow(u.handle, u.record, teamOf(id), u.at)), url.searchParams.get('q'), url.searchParams.get('handle')));
+        const id = String(url.searchParams.get('handle') || '').toLowerCase(), u = HANDLE.test(id) && db.users[id]; if (!u) return send(res, 404, { error: 'No such player' });
+        const laps = []; for (const c in db.laps) { const mine = db.laps[c][id]; if (mine) { const all = Object.values(db.laps[c]); laps.push({ circuit: c, time: mine.time, team: mine.team, place: all.filter(l => l.time < mine.time).length + 1, of: all.length }); } }
+        return send(res, 200, { ...playerRow(u.handle, u.record, teamOf(id), u.at), best: laps.sort((a, b) => a.place - b.place) });
       }
       if (req.method === 'GET' && url.pathname === '/config') return send(res, 200, { google: google ? google.clientId : '' });
       if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });

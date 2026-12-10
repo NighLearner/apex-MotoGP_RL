@@ -97,7 +97,7 @@
     <svg viewBox="0 0 96 64" aria-hidden="true"><path/></svg>
     <span><i>Race again</i><b id="againName"></b><em id="againFacts"></em></span>
   </button>
-  <div id="menuWho"><button id="menuHub" data-go="account" data-help="Your handle, your record and your best laps.">Player hub</button><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span><i id="menuDev"></i><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span></div>
+  <div id="menuWho"><button id="menuHub" data-go="hub" data-help="Every player in the game by level. Your own profile, handle and best laps.">Player hub</button><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span><i id="menuDev"></i><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span></div>
   <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest of the day score points for the week."></button>
 </section>
 
@@ -234,6 +234,23 @@
     <div id="recLaps"><h3 class="sub">Best laps</h3><table><tbody id="recLapRows"></tbody></table></div>
   </div>
   <nav class="list tight" id="accNav"><button id="accDone"><b>Done</b></button><button id="accLeave"><b>Sign out on this device</b></button></nav>
+</section>
+
+<section id="s-hub" class="screen panel" data-back="menu">
+  <h2>Player hub</h2>
+  <div id="hubTop"><div class="field"><input id="hubFind" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Find a player"></div><button id="hubMe" class="primary">Your profile</button></div>
+  <p id="hubOf" class="note"></p>
+  <div id="hubList" role="list"></div>
+</section>
+
+<section id="s-profile" class="screen panel" data-back="hub">
+  <h2>Player</h2>
+  <div id="proHead"><img id="proLogo" alt=""><div><b id="proName"></b><p id="proTeam"></p></div></div>
+  <div id="proLevel"><span id="proLv"></span><i><s id="proBar"></s></i><span id="proPts"></span></div>
+  <dl id="proBig"></dl>
+  <dl id="proSmall"></dl>
+  <div id="proLaps"><h3 class="sub">Best laps</h3><table><tbody id="proLapRows"></tbody></table></div>
+  <nav class="list tight" id="proNav"><button id="proBack"><b>Back to all players</b></button></nav>
 </section>
 
 <section id="s-settings" class="screen panel" data-back="menu">
