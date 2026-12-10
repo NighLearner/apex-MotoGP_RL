@@ -252,10 +252,7 @@
     </aside>
   </div>
   <h3 class="sub">Keyboard</h3>
-  <dl class="keys">
-    <dt>W or ↑</dt><dd>Throttle</dd><dt>S or ↓</dt><dd>Brake, and reverse when stopped</dd><dt>A D or ← →</dt><dd>Steer</dd>
-    <dt>R</dt><dd>Back on track (the lap will not count)</dd><dt>C</dt><dd>Next camera</dd><dt>Esc</dt><dd>Pause</dd>
-  </dl>
+  <dl class="keys" id="keyList"></dl>
   <h3 class="sub">Controller</h3>
   <dl class="keys">
     <dt>Right trigger</dt><dd>Throttle</dd><dt>Left trigger</dt><dd>Brake, and reverse when stopped</dd><dt>Left stick</dt><dd>Steer</dd>
@@ -293,6 +290,15 @@
 <section id="s-more" class="screen panel" data-back="settings">
   <h2>More settings</h2>
   <nav id="moreTiles" class="tiles two"></nav>
+</section>
+
+<section id="s-keys" class="screen panel" data-back="more">
+  <h2>Keys</h2>
+  <p class="note" id="keysHelp">Pick a key and press the new one. Each action has a main key and a second one.</p>
+  <div id="keyRows"></div>
+  <p id="keysNote" aria-live="polite"></p>
+  <p class="note">Esc pauses, and the arrow keys and Enter work the menus. These stay as they are.</p>
+  <div class="list tight" id="keysNav"><button id="keysDefault"><b>Back to default keys</b></button></div>
 </section>
 
 <section id="s-intro" class="screen">

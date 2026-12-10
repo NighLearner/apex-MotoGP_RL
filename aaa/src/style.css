@@ -422,6 +422,17 @@ tr.top td{color:var(--purple)}
 .scrollbar{margin-top:16px;height:2px;background:rgba(255,255,255,.14)}
 .scrollbar i{display:block;width:100%;height:100%;background:rgba(255,255,255,.75)}
 #s-settings{overflow-y:auto}
+/* Keys: two columns of actions, each with its main and second key */
+#s-keys{overflow-y:auto}#s-keys>.note:first-of-type{margin:0}
+#keyRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(5,auto);grid-auto-flow:column;gap:6px 26px;width:min(900px,88vw);margin-top:2.2vh}
+.kRow{display:grid;grid-template-columns:1fr 104px 104px;align-items:center;gap:6px;padding:5px 6px 5px 14px;background:rgba(17,16,24,.84);border-radius:5px}
+.kRow span{font-size:14px;font-weight:700}
+.kRow button{height:38px;border:2px solid transparent;border-radius:5px;background:rgba(255,255,255,.07);text-align:center;font-size:13px;color:var(--dim);transition:background .1s,border-color .1s}
+.kRow button kbd{display:inline-block;min-width:1.2em;font:700 15px/1 var(--wide);color:var(--ink)}
+.kRow button:focus,.kRow button:hover{border-color:var(--ink);background:rgba(66,68,78,.86);color:var(--ink)}
+.kRow button.wait{border-color:var(--hot);background:rgba(255,42,109,.18);color:var(--ink);font-weight:700}
+#keysNote{min-height:1.3em;margin:12px 0 0;font-size:15px;font-weight:700;color:var(--yellow)}
+#keysNav{margin-top:1.6vh}
 .tiles.two{grid-template-rows:repeat(2,minmax(10vh,1fr));grid-auto-columns:minmax(0,1fr);width:min(900px,88vw);flex:0 0 auto;margin-bottom:3vh} /* Settings: four columns of two */
 @media (max-width:1150px),(max-height:780px){.tiles.two .tile{padding:11px 13px}.tiles.two .tile p{display:none}}
 /* Settings: beside the tiles, what each driving level does, with the level in use marked */
@@ -973,3 +984,4 @@ html.phone #rpBar{flex-wrap:wrap;justify-content:center}
 html.phone #rpSeek{flex-basis:100%;order:-1}
 html.phone #rpNote{bottom:120px;white-space:normal;max-width:90vw}
 html.phone #rpPhotoBox{bottom:10px}
+html.phone #keyRows{width:100%;gap:5px 18px;margin-top:10px}html.phone .kRow button{height:40px}html.phone #s-keys>.note:first-of-type{display:none}

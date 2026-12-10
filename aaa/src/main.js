@@ -33,6 +33,7 @@ import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
 import { makeTouch } from './touch.js';
+import { ACTIONS, keysOf, setKey, resetKeys, isDefault, inside, label, caps, keyText, readLayout, kept, keptWhy } from './keymap.js';
 import { makeTape, packToFit, unpackTape, poseAt, shapeOf, HZ as TAPE_HZ } from './replay.js';
 import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
 
@@ -104,12 +105,12 @@ let SIZES = null; const sizes = () => SIZES || (SIZES = fetch('/sizes.json').the
 // ── loading screen: real progress of the files, then the graphics card is given everything before the picture is shown ──
 const TIPS = [
   'The driving line turns red where you are too fast for the corner ahead. Brake until it is green again.',
-  'Press C to change camera. There are eight, from the cockpit to the far chase view.',
+  () => `Press ${keyText('camera')} to change camera. There are eight, from the cockpit to the far chase view.`,
   'A lap counts only if at least one wheel stays on the track all the way round.',
   'Brake in a straight line, then turn. Braking and turning together makes the car slide.',
   'Press P and the car drives itself. Press P again to take over.',
   'On grass the tyres have about a third of their grip. Ease off and steer back gently.',
-  'Press R to put the car back on the track. That lap will not count.'
+  () => `Press ${keyText('reset')} to put the car back on the track. That lap will not count.`
 ];
 const loader = (() => {
   const LM = THREE.DefaultLoadingManager, waiting = [], box = $('s-boot'), shot = $('bootShot'), snd = $('bootSound'); let filmOver = false, files = false, shown = 0, tip = Math.floor(Math.random() * TIPS.length);
@@ -162,7 +163,7 @@ const loader = (() => {
     // big = the large name on the screen, sub = the line under it
     open(big, sub = '') {
       shown = 0; $('bootBar').style.transition = 'none'; set(2, 'Starting'); void $('bootBar').offsetWidth; $('bootBar').style.transition = '';
-      $('bootBig').textContent = big; $('bootTitle').textContent = sub; $('bootTip').textContent = TIPS[tip++ % TIPS.length];
+      $('bootBig').textContent = big; $('bootTitle').textContent = sub; { const t = TIPS[tip++ % TIPS.length]; $('bootTip').textContent = typeof t === 'function' ? t() : t; }
       box.classList.add('on'); if (box.classList.contains('shot')) shot.play().catch(() => {});
     },
     close() { box.classList.remove('on'); shot.pause(); },
@@ -255,19 +256,21 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'lineup', 'news', 'world', 'replay'];
+const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'keys', 'lineup', 'news', 'world', 'replay'];
 let state = 'boot';
-const HINTS = { replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
+let capture = null, capUp = ''; // capture: the place waiting for a key ({ id, k }); capUp: the key just taken, whose release must not press the button again
+const HINTS = { replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', keys: '↑ ↓ ← → choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
-const ROOM = ['menu', 'settings', 'more', 'account', 'news'];
+const ROOM = ['menu', 'settings', 'more', 'keys', 'account', 'news'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
 function show(name) {
+  if (capture) endCapture('');
   if (name !== 'title') loader.end();
   if (name !== 'drive') sharpNow();
   if (name !== state && !(ROOM.includes(state) && ROOM.includes(name))) leaveTeam(); // Settings from the pause menu, and Player from the leaderboard, never entered the room: the track stays behind them
   if (state === 'lineup' && name !== 'lineup') lineupOff();
   if (name === 'single' || name === 'world') globeOn(name); else globeOff();
-  if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
+  if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more' && name !== 'keys') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
   state = name; busyQuiet(name === 'drive' || name === 'grid' || name === 'lineup' || name === 'intro' || name === 'podium');
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   if (state === 'drive' && name !== 'drive') bankDrive();
@@ -606,6 +609,7 @@ const ICON = { // drawn on a 24 x 24 grid
   tags: '<path d="M4 5h16v9H13l-1 3-1-3H4z"/><path d="M8 9.500h8"/>',
   padView: '<path d="M7 7h10c3 0 4.500 2 5 5l.800 4.500c.400 2.500-2 3.500-3.600 1.600L17 16H7l-2.200 2.100C3.200 20 .800 19 1.200 16.500L2 12c.500-3 2-5 5-5z"/><path d="M7 10.500v3M5.500 12h3"/><circle cx="16.500" cy="12" r="1"/>',
   keySens: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/>',
+  keys: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6 10h3M11 10h2M15 10h3M6 14h3M11 14h7"/>',
   stickSens: '<circle cx="12" cy="6" r="3"/><path d="M12 9v7M5 20a7 4 0 0 1 14 0z"/>'
 };
 const TILES = {
@@ -619,11 +623,12 @@ const TILES = {
   tags: { name: 'Names over cars', value: () => opts.tags ? 'On' : 'Off', help: 'Each other car\'s driver and distance on a small tag over it, and an arrow for a car close behind or beside you.', go: () => flip('tags') },
   padView: { name: 'Controller on screen', value: () => opts.padView ? 'On' : 'Off', help: 'A small picture of your controller in the race that lights up as you press it. For recording a video.', go: () => flip('padView') },
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
-  camera: { name: 'Camera', value: () => CAMS[camIdx].name, help: 'Where you watch from. C changes it while driving.', go: () => nextCamera() },
-  map: { name: 'Track map', value: () => MAPS[mapKind], help: 'The mini-map shows the road close round your car; the full map shows the whole lap. N changes it while driving.', go: () => nextMap() },
+  camera: { name: 'Camera', value: () => CAMS[camIdx].name, get help() { return `Where you watch from. ${keyText('camera')} changes it while driving.`; }, go: () => nextCamera() },
+  map: { name: 'Track map', value: () => MAPS[mapKind], get help() { return `The mini-map shows the road close round your car; the full map shows the whole lap. ${keyText('map')} changes it while driving.`; }, go: () => nextMap() },
   sound: { name: 'Sound', value: () => soundOn ? 'On' : 'Off', help: 'Engine sound and the start beeps.', go: () => toggleSound() },
   keySens: { name: 'Keyboard steering', value: () => KEY_SENS[opts.keySens][0], help: 'How quickly the car turns harder while you hold a steering key. Slower is calmer; faster reacts sooner.', go: () => setSens('keySens') },
   stickSens: { name: 'Stick steering', value: () => STICK_SENS[opts.stickSens][0], help: 'How much the car turns for a small push of the stick. Gentle is steadier on the straights; sharp turns in sooner.', go: () => setSens('stickSens') },
+  keys: { name: 'Keys', value: () => isDefault() ? 'Default keys' : 'Your own keys', help: 'Choose your own keys for driving: throttle, brake, steering, camera and more.', go: () => openKeys() },
   contact: { name: 'Contact between cars', value: () => opts.contact ? 'On' : 'Off', help: 'On: cars bump and push each other. Off: they pass through each other. There is no damage either way.', go: () => flip('contact') }
 };
 const STEPPER = '<span class="step"><i data-step="-1" aria-label="One less">−</i><i data-step="1" aria-label="One more">+</i></span>'; // minus and plus on a tile whose value is a number
@@ -633,13 +638,14 @@ function drawTiles(holder, ids) {
 }
 // write every tile's current value (and the Start tile's line) again
 const optText = () => {
-  for (const b of document.querySelectorAll('.tile[data-tile]')) b.querySelector('em').textContent = TILES[b.dataset.tile].value();
+  for (const b of document.querySelectorAll('.tile[data-tile]')) { const t = TILES[b.dataset.tile]; b.querySelector('em').textContent = t.value(); b.querySelector('p').textContent = t.help; } // two tiles' help names a key the player may have changed
+  keyList();
   $('levelInfo').dataset.level = opts.drive; // Settings: the level in use is the marked column
   $('startSub').textContent = opts.rivals ? `Race · ${lapsText(opts.laps)} · ${opts.rivals === 1 ? 'one on one' : opts.rivals + ' opponents'} · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['drive', 'team', 'rivals', 'level', 'laps']);
 drawTiles($('settingsTiles'), ['drive', 'camera', 'line', 'map', 'sound', 'more']);
-drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost', 'tags', 'padView']);
+drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost', 'tags', 'padView', 'keys']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -1072,7 +1078,7 @@ function mpOver(m, d) {
   m.over = true; m.dnf = new Set(Array.isArray(d.dnf) ? d.dnf : []); view.root.visible = true;
   if (!after) { for (const k in keys) keys[k] = false; after = { why: 'dnf', t: MOMENT, spot: null, rest: [], watch: null, snap: true }; }
   if (after.why === 'finish' && after.t < MOMENT && state === 'drive') return;
-  if (['drive', 'grid', 'results', 'pause', 'settings', 'more'].includes(state)) { after.podium = true; startPodium(); }
+  if (['drive', 'grid', 'results', 'pause', 'settings', 'more', 'keys'].includes(state)) { after.podium = true; startPodium(); }
 }
 // Retire from a room's race and watch the others. The car leaves the track for everyone.
 function mpRetire() {
@@ -1741,11 +1747,11 @@ function hud(now) {
 // card offers an easy first race. Enter skips the lessons; "How to drive" on the main menu runs them again.
 // p(car, lesson, seconds since the last frame) returns how much to add to the lesson's bar (0..1 fills it).
 const LESSONS = [
-  { name: 'Accelerate', keys: 'Hold <kbd>↑</kbd> or <kbd>W</kbd>.', pad: 'Hold the right trigger.', touch: 'Hold <kbd>Go</kbd> under your right thumb.', more: 'Keep it down along the straights.', p: c => c.vx * 3.6 >= 100 ? 1 : 0, show: c => clamp(c.vx * 3.6 / 100, 0, 1) },
-  { name: 'Steer', keys: 'Turn with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>.', pad: 'Turn with the left stick.', touch: 'Turn with the two arrows under your left thumb.', more: 'Follow the line painted on the road.', p: (c, L, dt) => tin.left || tin.right || Math.abs(tin.steer || 0) > 0.2 ? dt / 0.8 : 0 },
-  { name: 'Brake', keys: 'Slow down with <kbd>↓</kbd> or <kbd>S</kbd>.', pad: 'Slow down with the left trigger.', touch: 'Slow down with <kbd>Brake</kbd>.', more: 'Where the line turns red you are too fast for the corner. At the Beginner and Standard levels the car also brakes for you.', p: (c, L, dt) => c.brk > 0.2 && c.vx > 10 ? dt / 0.8 : 0 },
-  { name: 'Back on the road', keys: 'Spun or stuck? Press <kbd>R</kbd>.', pad: 'Spun or stuck? Press Back.', touch: 'Spun or stuck? Tap the round arrow at the top.', more: 'It puts the car back on the road.', p: (c, L, dt) => tut.keys.KeyR ? 1 : dt / 9 },
-  { name: 'Camera', keys: 'Press <kbd>C</kbd> for another view.', pad: 'Press Y for another view.', touch: 'Tap the camera at the top for another view.', more: PHONE ? '' : 'N changes the map in the corner.', p: (c, L, dt) => tut.keys.KeyC ? 1 : dt / 9 }
+  { name: 'Accelerate', get keys() { return `Hold ${caps('accel')}.`; }, pad: 'Hold the right trigger.', touch: 'Hold <kbd>Go</kbd> under your right thumb.', more: 'Keep it down along the straights.', p: c => c.vx * 3.6 >= 100 ? 1 : 0, show: c => clamp(c.vx * 3.6 / 100, 0, 1) },
+  { name: 'Steer', get keys() { return `Turn with ${caps('left', 'right')}.`; }, pad: 'Turn with the left stick.', touch: 'Turn with the two arrows under your left thumb.', more: 'Follow the line painted on the road.', p: (c, L, dt) => tin.left || tin.right || Math.abs(tin.steer || 0) > 0.2 ? dt / 0.8 : 0 },
+  { name: 'Brake', get keys() { return `Slow down with ${caps('brake')}.`; }, pad: 'Slow down with the left trigger.', touch: 'Slow down with <kbd>Brake</kbd>.', more: 'Where the line turns red you are too fast for the corner. At the Beginner and Standard levels the car also brakes for you.', p: (c, L, dt) => c.brk > 0.2 && c.vx > 10 ? dt / 0.8 : 0 },
+  { name: 'Back on the road', get keys() { return `Spun or stuck? Press ${caps('reset')}.`; }, pad: 'Spun or stuck? Press Back.', touch: 'Spun or stuck? Tap the round arrow at the top.', more: 'It puts the car back on the road.', p: (c, L, dt) => tut.keys.KeyR ? 1 : dt / 9 },
+  { name: 'Camera', get keys() { return `Press ${caps('camera')} for another view.`; }, pad: 'Press Y for another view.', touch: 'Tap the camera at the top for another view.', get more() { return PHONE ? '' : keyText('map') + ' changes the map in the corner.'; }, p: (c, L, dt) => tut.keys.KeyC ? 1 : dt / 9 }
 ];
 let tut = null;
 function startLessons() {
@@ -1787,11 +1793,50 @@ $('readyList').onclick = async e => {
   } else if (a === 'setup') openSingle(); else show('menu');
 };
 
+// ── the player's own keys (keymap.js) ──
+// The Keys screen: one row per action, its main and second key. Pick a key, then press the new one; Esc cancels.
+function html(t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function drawKeys() {
+  $('keyRows').innerHTML = ACTIONS.map(([id, name]) => `<div class="kRow"><span>${name}</span>` + [0, 1].map(k => {
+    const c = keysOf(id)[k], on = capture && capture.id === id && capture.k === k;
+    return `<button data-a="${id}" data-k="${k}"${on ? ' class="wait"' : c ? '' : ' class="none"'} aria-label="${name}, ${k ? 'second' : 'main'} key">${on ? 'Press a key' : c ? `<kbd>${html(label(c))}</kbd>` : 'None'}</button>`;
+  }).join('') + '</div>').join('');
+  $('keysDefault').disabled = isDefault();
+}
+const slotButton = (id, k) => $('keyRows').querySelector(`[data-a="${id}"][data-k="${k}"]`);
+function openKeys() { capture = null; $('keysNote').textContent = ''; drawKeys(); show('keys'); }
+function startCapture(id, k) {
+  capture = { id, k }; drawKeys(); slotButton(id, k).focus();
+  $('keysNote').textContent = PHONE ? 'Press the new key. Tap it again to cancel.' : 'Press the new key. Esc cancels.';
+}
+function endCapture(line) {
+  const c = capture; capture = null; drawKeys(); $('keysNote').textContent = line; optText();
+  if (c && state === 'keys') slotButton(c.id, c.k).focus();
+}
+function takeKey(e) {
+  const code = e.code;
+  if (code === 'Escape') return endCapture('');
+  if (e.ctrlKey || e.metaKey || (e.altKey && !/^Alt/.test(code))) { $('keysNote').textContent = 'Press the key on its own, without Ctrl, Alt or Cmd.'; return; }
+  if (kept(code)) { $('keysNote').textContent = keptWhy(code) + '. Press another key, or Esc to cancel.'; return; }
+  capUp = code; endCapture(setKey(capture.id, capture.k, code));
+}
+$('keyRows').onclick = e => { const b = e.target.closest('button[data-a]'); if (!b) return; const id = b.dataset.a, k = +b.dataset.k; if (capture && capture.id === id && capture.k === k) endCapture(''); else startCapture(id, k); };
+$('keysDefault').onclick = () => { resetKeys(); capture = null; drawKeys(); optText(); $('keysNote').textContent = 'Every key is back to the default.'; slotButton('accel', 0).focus(); };
+// Settings: the keyboard's keys as they are now
+function keyList() {
+  const row = (k, d) => `<dt>${html(k)}</dt><dd>${d}</dd>`;
+  $('keyList').innerHTML = row(keyText('accel'), 'Throttle') + row(keyText('brake'), 'Brake, and reverse when stopped') + row(keyText('left', 'right'), 'Steer')
+    + row(keyText('reset'), 'Back on track (the lap will not count)') + row(keyText('camera'), 'Next camera') + row('Esc', 'Pause');
+}
+keyList();
+readLayout(() => { optText(); if (state === 'keys') drawKeys(); if (tut) coachText(); }); // the letters printed on the player's own keyboard
+
 // ── keys ──
 // One place for every key, whether it came from the keyboard or from a controller button standing in for it.
 // e = the keyboard event (absent for a controller).
 function key(code, e) {
   inputAt = performance.now(); if (mp && mp.idle) mpHere();
+  if (capture) { if (code === 'Escape') endCapture(''); return; } // a controller's B while the Keys screen waits for a key
   if (state === 'replay') { rpKey(code, e); return; }
   if (after && state === 'drive') { // out of the race: Enter skips the finish shot or opens the result, left and right change the car being watched
     if (code === 'Escape') { audio.quiet(); pausedFrom = state; show('pause'); }
@@ -1833,6 +1878,7 @@ function key(code, e) {
   else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = state === 'settings' ? settingsBack : $('s-' + state).dataset.back; if (state === 'board' && back === 'single') openSingle(pick); else if (back) show(back); } }
 }
 addEventListener('keydown', e => {
+  if (capture) { e.preventDefault(); if (!e.repeat) takeKey(e); return; }
   if (e.target.tagName === 'INPUT') { // typing: only Enter, Esc and up/down are the game's
     usePad(false);
     if (e.code === 'Enter') { e.preventDefault(); const b = e.target.parentElement.querySelector('button'); if (b) b.click(); else key('ArrowDown', e); } // a field with no button of its own (the name): Enter moves on else if (e.code === 'Escape' || e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); key(e.code, e); }
@@ -1840,7 +1886,13 @@ addEventListener('keydown', e => {
   }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat && (state === 'drive' || state === 'grid')) return;
-  usePad(false); key(e.code, e);
+  usePad(false); let code = e.code;
+  // driving: the player's key stands for the default key of its place (keymap.js); out of the race only sound and map follow it
+  if (state === 'drive' || state === 'grid') {
+    const c = inside(code);
+    if (after) { if (c === 'KeyM' || c === 'KeyN') code = c; } else { if (c !== code) e.preventDefault(); if (!c) return; code = c; }
+  }
+  key(code, e);
 });
 
 // ── controller ──
@@ -1887,7 +1939,7 @@ function drawHints(text) {
     const word = document.createElement('span'); word.textContent = w.join(' '); it.append(word); el.append(it);
   }
 }
-const PAD_HINTS = { replay: 'Ⓐ play · ◀ ▶ 5 s · ▲ ▼ car · Ⓑ back', news: 'Ⓑ back', ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
+const PAD_HINTS = { replay: 'Ⓐ play · ◀ ▶ 5 s · ▲ ▼ car · Ⓑ back', news: 'Ⓑ back', ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', keys: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
   drawHints((on ? PAD_HINTS : HINTS)[state] || ''); $('titleGo').textContent = PHONE ? 'Tap to start' : on ? 'Press Ⓐ to start' : 'Press Enter to start';
@@ -1908,8 +1960,8 @@ function pollPad(now) {
   for (let i = 0; i < p.buttons.length; i++) pad.was[i] = down(i);
 }
 addEventListener('gamepadconnected', () => usePad(true));
-addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('keyup', e => { if (e.code === capUp) { e.preventDefault(); capUp = ''; } const c = inside(e.code); if (c) keys[c] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (capture) endCapture(''); });
 let pausedFrom = 'drive';
 const resume = () => { show(pausedFrom); last = performance.now(); };
 $('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'settings') openSettings('pause'); else if (a === 'retire') mpRetire(); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); else if (mp.host === mp.id) mp.ws.send(JSON.stringify({ t: 'restart' })); } else if (mp && mp.racing) mpLeave(); else { toGrid(); show('menu'); } };
@@ -2003,7 +2055,7 @@ function frame(now) {
   }
   // A room's race carries on behind the result, the pause menu and the settings for a player who is out of it: the cars
   // being watched keep moving, and the host's browser keeps driving the AI cars.
-  const behind = !!after && !!mp && mp.racing && !mp.over && (state === 'results' || state === 'pause' || state === 'settings' || state === 'more');
+  const behind = !!after && !!mp && mp.racing && !mp.over && (state === 'results' || state === 'pause' || state === 'settings' || state === 'more' || state === 'keys');
   if (state === 'grid' || state === 'drive' || behind) {
     if (state === 'grid') {
       seqT += dt; if (mp && mp.racing) seqT = lightsOutAt - (mp.startLocal - now) / 1000; // online: counted down to the moment the room set

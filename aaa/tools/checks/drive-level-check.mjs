@@ -32,7 +32,7 @@ check('the keyboard list is six lines', await ev(`document.querySelectorAll('#s-
 await shot('settings-new');
 await ev(`document.querySelector('#settingsTiles [data-tile=more]').click(); 1`); await sleep(300);
 const M = await tiles('moreTiles');
-check('More settings holds the six lesser ones', await ev(`__apx.state === 'more'`) && (M || []).length === 6 && /Keyboard steering/.test(M[0]) && /Stick steering/.test(M[1]) && /Contact/.test(M[2]) && /Ghost/.test(M[3]) && /Names over cars/.test(M[4]) && /Controller on screen/.test(M[5]), M);
+check('More settings holds the seven lesser ones', await ev(`__apx.state === 'more'`) && (M || []).length === 7 && /Keyboard steering/.test(M[0]) && /Stick steering/.test(M[1]) && /Contact/.test(M[2]) && /Ghost/.test(M[3]) && /Names over cars/.test(M[4]) && /Controller on screen/.test(M[5]) && /Keys/.test(M[6]), M);
 await shot('more-settings');
 await ev(`__apx.press('Escape'); 1`); await sleep(200);
 check('Esc goes back from More settings to Settings', await ev(`__apx.state === 'settings'`), await ev('__apx.state'));
