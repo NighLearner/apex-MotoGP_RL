@@ -27,7 +27,8 @@ import { record } from './record.js';
 import { makeTow } from './tow.js';
 import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine, fitText } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
-import { stat, presence, device } from './stats.js';
+import { stat, presence, device, onlineNow } from './stats.js';
+import { liveScreen, drawScreen } from './buildings.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
 import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
@@ -920,6 +921,23 @@ function standings() {
 const raceLaps = () => mp && mp.racing ? mp.laps : opts.laps;
 const who = e => (e.me ? (mp && mp.racing ? myRoomName() : account.me ? account.me.handle : e.team.driver || e.team.name) : e.name || e.team.driver || e.team.name); // the player's own row carries the handle; another player's, their name
 // The tower top left, as in the official game: the two cars ahead, the player, the two behind, with each one's gap to the player.
+// The big screens beside the track (buildings.js), redrawn four times a second while the player is on the track: the
+// race's order and gaps (as the tower reckons them) and the lap, or, driving alone, the lap clock and the player's times.
+let screenAt = 0;
+function drawLiveScreen(now) {
+  const t = liveScreen.tex; if (!t || !S || now - screenAt < 250) return; screenAt = now;
+  const d = { online: onlineNow.n || 0 }, laps = raceLaps();
+  if (race) {
+    const st = standings(), lead = st[0];
+    d.rows = st.slice(0, 6).map((e, k) => ({ pos: k + 1, code: code3(e), colour: e.team.colour, me: !!e.me, gap: e.out ? 'OUT' : k === 0 ? (e.finish ? 'FINISH' : 'LEADER') : e.finish && lead.finish ? '+' + (e.finish - lead.finish).toFixed(3) : lead.dist - e.dist > S.T.len ? '+' + Math.floor((lead.dist - e.dist) / S.T.len) + ' LAP' : '+' + (Math.max(0, lead.dist - e.dist) / 55).toFixed(3) }));
+    if (race.finish || (lead && lead.finish)) Object.assign(d, { label: 'FINISH', value: 'FLAG', sub: S.c.name.toUpperCase() });
+    else Object.assign(d, { label: 'LAP', value: clamp(race.crossings, 1, laps) + ' / ' + laps, sub: S.c.name.toUpperCase() });
+  } else {
+    d.rows = [['BEST', $('bestT').textContent], ['LAST', $('lastT').textContent], ['OPTIMAL', $('optT').textContent]].filter(r => r[1] && r[1] !== '–').map(([k, v], i) => ({ pos: '', code: k, gap: v.replace(/^0:/, ''), colour: i ? '#9fb0c8' : '#b04cff' }));
+    Object.assign(d, { label: 'LAP TIME', value: $('lapT').textContent, sub: S.c.name.toUpperCase() });
+  }
+  drawScreen(t.image.getContext('2d'), t.image.width, t.image.height, d); t.needsUpdate = true;
+}
 function drawTower() {
   const st = standings(), me = st.findIndex(e => e.me), n = st.length, from = clamp(me - 2, 0, Math.max(0, n - 5));
   $('posT').textContent = `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(race.crossings, 1, raceLaps())}</b> / ${raceLaps()}`;
@@ -1910,6 +1928,7 @@ function hud(now) {
   if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
   if (race && now - towerT > 200) { towerT = now; drawTower(); if (mp && mp.racing) clockText(); }
+  drawLiveScreen(now);
   $('gear').textContent = car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear;
   view.screen({ gear: $('gear').textContent, kmh: Math.round(sp * 3.6), lap: race ? Math.min(raceLaps(), Math.max(1, race.crossings)) + '/' + raceLaps() : '', revs: clamp((car.rpm - 4000) / 8500, 0, 1) });
   if (lapStart >= 0) { $('lapT').textContent = fmtLap(raceT - lapStart); drawSectors(); }
@@ -2569,7 +2588,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => show('news'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
-  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
+  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock

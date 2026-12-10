@@ -34,15 +34,27 @@ function facade(canvasTex, f) {
   return new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1, vertexColors: true });
 }
 const banner = (canvasTex, s) => canvasTex(1024, 128, (x, w, h) => { x.fillStyle = s.bg; x.fillRect(0, 0, w, h); for (const px of [w * 0.25, w * 0.75]) boardWords(x, s, px, h / 2, 92, w * 0.44); });
-// what a big screen shows: the race's own timing page
-const screenTex = canvasTex => canvasTex(512, 288, (x, w, h) => {
+// what a big screen shows, live (main.js redraws it a few times a second): in a race the order, each car's gap to the
+// leader and the lap; driving alone the lap clock and the player's times; and how many players have the game open.
+// d = { rows: [{ pos, code, colour, gap, me }], label, value, sub, online }
+export const liveScreen = { tex: null };
+export function drawScreen(x, w, h, d = {}) {
   const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0b1020'); g.addColorStop(1, '#1b2740'); x.fillStyle = g; x.fillRect(0, 0, w, h);
-  x.fillStyle = '#c1121f'; x.fillRect(0, 0, w, 44); x.fillStyle = '#fff'; x.font = 'italic 800 30px Helvetica, Arial, sans-serif'; x.textBaseline = 'middle'; x.fillText('BROWSER GP', 16, 24); x.textAlign = 'right'; x.fillText('LIVE', w - 16, 24); x.textAlign = 'left';
-  const cols = ['#e8002d', '#ff8000', '#27f4d2', '#3671c6', '#229971', '#00a1e8'], names = ['HAM', 'NOR', 'RUS', 'VER', 'ALO', 'GAS'];
+  x.fillStyle = '#c1121f'; x.fillRect(0, 0, w, 44); x.fillStyle = '#fff'; x.font = 'italic 800 30px Helvetica, Arial, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText('BROWSER GP', 16, 24);
+  x.textAlign = 'right'; x.fillText('LIVE', w - 16, 24); x.fillStyle = '#fff'; x.beginPath(); x.arc(w - 92, 24, 7, 0, 7); x.fill(); x.textAlign = 'left';
   x.font = '700 24px Helvetica, Arial, sans-serif';
-  names.forEach((n, k) => { const y = 66 + k * 36; x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(14, y - 14, 220, 30); x.fillStyle = '#fff'; x.fillText(String(k + 1), 22, y + 2); x.fillStyle = cols[k]; x.fillRect(52, y - 12, 6, 26); x.fillStyle = '#fff'; x.fillText(n, 68, y + 2); x.fillStyle = '#9fb0c8'; x.fillText(k ? '+' + (k * 0.7 + rnd(k)).toFixed(3) : 'LEADER', 128, y + 2); });
-  x.fillStyle = 'rgba(255,255,255,0.1)'; x.fillRect(256, 60, 240, 212); x.fillStyle = '#fff'; x.font = 'italic 800 64px Helvetica, Arial, sans-serif'; x.fillText('LAP', 276, 118); x.fillStyle = '#ffd21a'; x.fillText('1 / 3', 276, 196);
-});
+  (d.rows || []).slice(0, 6).forEach((r, k) => {
+    const y = 66 + k * 36; x.fillStyle = r.me ? 'rgba(255,210,26,0.28)' : 'rgba(255,255,255,0.08)'; x.fillRect(14, y - 14, 226, 30);
+    x.fillStyle = '#fff'; x.fillText(String(r.pos), 22, y + 2); x.fillStyle = r.colour || '#888'; x.fillRect(52, y - 12, 6, 26);
+    x.fillStyle = '#fff'; x.fillText(r.code, 66, y + 2); x.fillStyle = r.me ? '#ffd21a' : '#9fb0c8'; x.font = '700 21px Helvetica, Arial, sans-serif'; x.fillText(r.gap, 128, y + 2); x.font = '700 24px Helvetica, Arial, sans-serif';
+  });
+  x.fillStyle = 'rgba(255,255,255,0.1)'; x.fillRect(256, 60, 240, 212);
+  x.fillStyle = '#fff'; x.font = 'italic 800 ' + (d.label && d.label.length > 5 ? 34 : 50) + 'px Helvetica, Arial, sans-serif'; x.fillText(d.label || 'BROWSER', 274, 104);
+  x.fillStyle = '#ffd21a'; x.font = 'italic 800 ' + (String(d.value || '').length > 6 ? 46 : 60) + 'px Helvetica, Arial, sans-serif'; x.fillText(d.value || 'GP', 274, 166);
+  x.fillStyle = '#c6d2e4'; x.font = '700 20px Helvetica, Arial, sans-serif'; if (d.sub) x.fillText(d.sub, 274, 212);
+  if (d.online) { x.fillStyle = '#2fd16b'; x.beginPath(); x.arc(282, 248, 6, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillText(d.online + ' ONLINE NOW', 296, 249); }
+}
+const screenTex = canvasTex => (liveScreen.tex = canvasTex(512, 288, (x, w, h) => drawScreen(x, w, h)));
 
 // opts: W, run(s, j), hasWall(s, j), canvasTex, groundAt(x, z), free(x, z, j, s, own, gap), inPit(x, z, gap),
 // stands = the grandstands [{ x, z, r, j, s, L }]. Returns the ground taken, as circles [{ x, z, r }], for the trees to keep off.

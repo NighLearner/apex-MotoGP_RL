@@ -47,8 +47,8 @@ export async function intake(req, env, ctx, kind) {
   if (!b || typeof b !== 'object') return done(400);
   const vid = id(b.vid), sid = id(b.sid); if (!vid || !sid) return done(400);
   if (kind === 'hb') { // the answer says whether an update has been announced (x-bgp-soon: seconds until it; src/busy.js)
-    let soon = 0; try { soon = await statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) }); } catch (e) { console.error('hb', e); }
-    return new Response(null, { status: 204, headers: soon > 0 ? { 'x-bgp-soon': String(soon) } : {} });
+    let soon = 0, on = 0; try { ({ soon, on } = await statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) })); } catch (e) { console.error('hb', e); }
+    return new Response(null, { status: 204, headers: { ...(soon > 0 ? { 'x-bgp-soon': String(soon) } : {}), ...(on > 0 ? { 'x-bgp-on': String(on) } : {}) } });
   }
   const type = pick(b.type, EVENTS); if (!type) return done(400);
   const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
@@ -128,7 +128,11 @@ export class Stats extends DurableObject {
   all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
 
   event(row) { this.sql.exec(`INSERT INTO events (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...row); }
-  hb(p) { if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: Date.now() }); return Math.max(0, Math.round((this.soon - Date.now()) / 1000)); } // answers with the seconds until an announced update, or 0
+  hb(p) { // answers with the seconds until an announced update (0 = none) and how many players have the game open
+    const now = Date.now(); if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });
+    const vids = new Set(); for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) vids.add(q.vid);
+    return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), on: vids.size };
+  }
   setSoon(minutes) { this.soon = minutes > 0 ? Date.now() + minutes * 60000 : 0; this.sql.exec("INSERT INTO notes (k, v) VALUES ('soon', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", this.soon); return { soon: this.soon, minutes }; }
 
   // called by a Room each time it changes: kind = open, join, leave, setup, start, lobby or close; s = the room afterwards
