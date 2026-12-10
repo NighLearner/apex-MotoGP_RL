@@ -127,6 +127,11 @@ export class Stats extends DurableObject {
   }
   all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
 
+  ticker() { // the news ticker's anonymous part (server/feed.mjs): arrivals by country and finished room races
+    const since = Date.now() - 3600e3;
+    return { visits: this.all("SELECT ts, country FROM events WHERE type = 'visit' AND ts > ? AND country IS NOT NULL ORDER BY id DESC LIMIT 60", since),
+      races: this.all("SELECT ts, circuit FROM events WHERE type = 'finish' AND mode = 'room' AND n = 1 AND ts > ? ORDER BY id DESC LIMIT 4", since) };
+  }
   event(row) { this.sql.exec(`INSERT INTO events (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...row); }
   hb(p) { // answers with the seconds until an announced update (0 = none) and how many players have the game open
     const now = Date.now(); if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });

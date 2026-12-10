@@ -11,8 +11,9 @@ import { addRecord } from '../server/record.mjs';
 import { playerRow, listPlayers } from '../server/players.mjs';
 import { friends, invite } from '../server/friends.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
-import { Stats, intake, admin, FULL, full } from './stats.js';
+import { Stats, intake, admin, FULL, full, statsOf } from './stats.js';
 import { BUILD } from './build.js';
+import { feedItems, FEED_MS } from '../server/feed.mjs';
 import { LIST_FOR, listOrder, cleanPaints } from '../server/open.mjs';
 import { MAX_BYTES, CODE_RE, DAY_CAP, SENDER_CAP, checkReplay, readCapped, capOf, utcDay, newCode as newReplayCode } from '../server/replays.mjs';
 export { Stats };
@@ -76,6 +77,15 @@ export class Board extends DurableObject {
   // a new key for a user: what the browser holds from now on to prove the handle is its own
   async key(u) { const key = newKey(), keys = [...u.keys, await hash(key)].slice(-MAX_KEYS); this.sql.exec('UPDATE users SET keys = ? WHERE id = ?', JSON.stringify(keys), u.id); return key; }
   // for the admin page: how many handles and leaderboard laps there are
+  // the news ticker's part from the boards (server/feed.mjs): the newest real laps, today's-track laps and new handles
+  feedRows() {
+    const place = (t, c, time) => this.sql.exec(`SELECT COUNT(*) n FROM ${t} WHERE ${t === 'laps' ? 'circuit' : 'day'} = ? AND time < ?`, c, time).one().n + 1, day = dayNow();
+    return {
+      laps: this.sql.exec('SELECT circuit, handle, time, at FROM laps WHERE seed IS NULL ORDER BY at DESC LIMIT 12').toArray().map(l => ({ ...l, place: place('laps', l.circuit, l.time) })),
+      daily: this.sql.exec('SELECT handle, time, at FROM daily WHERE day = ? ORDER BY at DESC LIMIT 6', day).toArray().map(l => ({ ...l, circuit: trackOf(day), place: place('daily', day, l.time) })),
+      users: this.sql.exec('SELECT handle, at FROM users ORDER BY at DESC LIMIT 6').toArray(),
+    };
+  }
   counts() {
     // real players' laps only; made_up = the laps of made-up drivers (seedLaps), counted apart so the admin page never takes them for players
     return { ...this.sql.exec('SELECT COUNT(*) handles, COUNT(google) google FROM users').one(), laps: this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed IS NULL').one().n, made_up: this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed = 1').one().n,
@@ -237,6 +247,15 @@ export class Board extends DurableObject {
 }
 
 
+// GET /api/feed, the main menu's news ticker: kept FEED_MS at each Cloudflare site, so the two stores are asked about
+// once per site in that time however many players are watching
+async function feed(req, env, ctx) {
+  const key = new Request(new URL('/api/feed', req.url)), hit = await caches.default.match(key); if (hit) return hit;
+  const [board, stats] = await Promise.all([env.BOARD.get(env.BOARD.idFromName('board')).feedRows(), statsOf(env).ticker().catch(() => null)]);
+  const res = new Response(JSON.stringify({ items: feedItems(board, stats, Date.now()) }), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${FEED_MS / 1000}` } });
+  ctx.waitUntil(caches.default.put(key, res.clone())); return res;
+}
+
 // Shared replays (server/replays.mjs): GET reads the file from R2 and never wakes the Board; POST checks the file, asks
 // the Board to count it against the day's limits, then keeps it in R2.
 async function replay(req, env, url) {
@@ -310,6 +329,7 @@ async function route(req, env, ctx) {
       return new Response('No room could be made.', { status: 503 });
     }
     if (url.pathname === '/api/replay' || url.pathname.startsWith('/api/replay/')) return replay(req, env, url);
+    if (url.pathname === '/api/feed') return feed(req, env, ctx);
     if (url.pathname.startsWith('/api/')) return env.BOARD.get(env.BOARD.idFromName('board')).fetch(req);
     if (url.pathname === '/__perf') return new Response(null, { status: 404 }); // frame-time reports are kept only when the game runs from a computer; the game stops sending after this answer
     return env.ASSETS.fetch(req);

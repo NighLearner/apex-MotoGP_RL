@@ -11,6 +11,7 @@
 //   GET  /api/board?circuit=monza[&handle=name]         -> { laps: [{ handle, team, time, at }], of } the fastest 50; with a handle
 //                                                          also me: { place, handle, team, time, at } (that handle's lap, wherever it
 //                                                          stands) and ahead: { handle, time } (the lap one place better), when there are such
+//   GET  /api/feed                                      -> { items: [...] } the main menu's news ticker, newest first (server/feed.mjs)
 //   GET  /api/boards                                    -> { boards: { monza: { of, best, by }, ... } } how many laps each board holds, its fastest and whose it is
 //   GET  /api/daily[?handle=name]                       -> { day, circuit, ends, now, laps, of } today's track (server/daily.mjs):
 //                                                          its circuit, when it gives way to the next (ends, ms) and the
@@ -39,6 +40,7 @@ import { addRecord } from './record.mjs';
 import { playerRow, listPlayers } from './players.mjs';
 import { friends, invite } from './friends.mjs';
 import { cleanPaints } from './open.mjs';
+import { feedItems } from './feed.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from './daily.mjs';
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
@@ -71,6 +73,12 @@ export function makeBoard(file, google) {
         const all = board(c), out = { laps: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase();
         const k = h ? all.findIndex(l => l.handle.toLowerCase() === h) : -1; if (k >= 0) { out.me = { place: k + 1, ...all[k] }; if (k > 0) out.ahead = { handle: all[k - 1].handle, time: all[k - 1].time }; }
         return send(res, 200, out);
+      }
+      if (req.method === 'GET' && url.pathname === '/feed') { // the main menu's news ticker (server/feed.mjs); no play counts here, so no anonymous part
+        const placeIn = (all, t) => all.filter(l => l.time < t).length + 1, laps = [], day = dayNow(), today = dayLaps(day);
+        for (const c in db.laps) for (const l of Object.values(db.laps[c])) laps.push({ circuit: c, handle: l.handle, time: l.time, at: l.at, place: placeIn(Object.values(db.laps[c]), l.time) });
+        const newest = (a, n) => a.sort((x, y) => (y.at > x.at) - (y.at < x.at)).slice(0, n);
+        return send(res, 200, { items: feedItems({ laps: newest(laps, 12), daily: newest(today.map(l => ({ ...l, circuit: trackOf(day), place: placeIn(today, l.time) })), 6), users: newest(Object.values(db.users).map(u => ({ handle: u.handle, at: u.at })), 6) }, null, Date.now()) });
       }
       if (req.method === 'GET' && url.pathname === '/boards') {
         const boards = {}; for (const c in db.laps) { const all = board(c); if (all.length) boards[c] = { of: all.length, best: all[0].time, by: all[0].handle }; }

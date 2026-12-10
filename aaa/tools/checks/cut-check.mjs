@@ -36,6 +36,7 @@ const FIND = `(() => {
   const add = (el, why) => { const k = label(el) + '|' + why; if (seen.has(k)) return; seen.add(k); out.push({ what: label(el), why, text: text(el) }); };
   for (const root of roots) for (const el of root.querySelectorAll('*')) {
     if (!shown(el)) continue;
+    if (el.closest('[data-marquee]')) continue; // a line that runs past the edge on purpose (the main menu's news ticker)
     const cs = getComputedStyle(el), leaf = ownText(el) || /^(IMG|SVG|CANVAS|INPUT|BUTTON|VIDEO)$/.test(el.tagName), r = el.getBoundingClientRect();
     if (!leaf && !/(auto|scroll)/.test(cs.overflowY + cs.overflowX)) continue;
     // cut by its own box: text longer than the box it sits in, and that box hides the rest

@@ -1064,3 +1064,18 @@ html.phone #keyRows{width:100%;gap:5px 18px;margin-top:10px}html.phone .kRow but
 /* circuit pictures (the 3D map as a still, boardview.js trackPic) in place of the outlines */
 .tPic{display:block;object-fit:cover;border-radius:4px;background:#0b0e13}.tPic[hidden]{display:none}.tPic:not([hidden])+svg{display:none!important}
 .tPic:has(+#circuitMap){width:100%;aspect-ratio:12/5;max-height:17vh;object-fit:contain;margin-bottom:6px}html.phone .tPic:has(+#circuitMap){display:none}
+/* the news ticker along the bottom of the main menu (src/ticker.js) */
+#ticker{position:absolute;left:0;right:0;bottom:0;height:max(26px,3.7vh);display:flex;align-items:stretch;background:rgba(10,11,14,.88);border-top:1px solid rgba(255,255,255,.12);font-size:clamp(11px,.95vw,15px);overflow:hidden}
+#ticker>b{display:flex;align-items:center;gap:.5em;padding:0 1.1vw 0 5.2vw;background:var(--red);color:#fff;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.06em;clip-path:polygon(0 0,100% 0,calc(100% - .9em) 100%,0 100%);padding-right:1.6vw;z-index:1}
+#ticker>b::before{content:"";width:.55em;height:.55em;border-radius:50%;background:#fff;animation:tickDot 1.2s ease-in-out infinite}
+#ticker>div{flex:1;overflow:hidden;display:flex;align-items:center;-webkit-mask:linear-gradient(90deg,transparent,#000 3vw,#000 calc(100% - 3vw),transparent);mask:linear-gradient(90deg,transparent,#000 3vw,#000 calc(100% - 3vw),transparent)}
+#tickerRow{margin:0;display:flex;white-space:nowrap;will-change:transform}
+#tickerRow span{display:inline-flex;align-items:baseline;gap:.45em;padding:0 1.4vw;color:rgba(255,255,255,.86)}
+#tickerRow span::after{content:"";align-self:center;width:.35em;height:.35em;margin-left:1.4vw;background:var(--yl);transform:rotate(45deg)}
+#tickerRow b{color:#fff;font-weight:800}#tickerRow em{font-style:normal;font-weight:800;color:var(--yl);font-variant-numeric:tabular-nums}#tickerRow i{font-style:normal;font-size:.85em;color:rgba(255,255,255,.5)}
+@keyframes tick{to{transform:translateX(-50%)}}
+@keyframes tickDot{50%{opacity:.25}}
+#s-menu:has(#ticker:not(.hidden)) #menuDaily{bottom:calc(6.2vh + max(26px,3.7vh))}
+body:has(#s-menu.on #ticker:not(.hidden)) #hints{bottom:calc(1.6vh + max(26px,3.7vh))}
+@media (prefers-reduced-motion:reduce){#tickerRow{animation-duration:0s!important}}
+html.phone #ticker{display:none}
