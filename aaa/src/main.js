@@ -1564,7 +1564,7 @@ let globe = null, globeFov = 0;
 function globeOn(name) {
   if (!globe) { globe = makeGlobe(); globe.places((everyCircuit || []).filter(c => c.startLonLat).map(c => ({ id: c.id, lon: c.startLonLat[0], lat: c.startLonLat[1] }))); }
   if (scenePass.scene !== globe.scene) { globeFov = camera.fov; scenePass.scene = globe.scene; lens.uniforms.amt.value = 0; }
-  if (name === 'world') globe.aim(daily.circuit, { dist: 4.4, x: 0.42, y: 0.18 }); else globe.aim(pick && pick.id, { dist: 4.9, x: 0.34, y: 0.06 });
+  if (name === 'world') globe.aim(daily.circuit, { dist: 2.4, x: 0, y: -0.12 }); else globe.aim(pick && pick.id, { dist: 4.9, x: 0.34, y: 0.06 });
 }
 function globeOff() { if (!globe || scenePass.scene !== globe.scene) return; scenePass.scene = S.world.scene; camera.fov = globeFov; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 function lineupOff() { lineup = null; if (lineupSet && scenePass.scene === lineupSet.scene) scenePass.scene = S.world.scene; }
