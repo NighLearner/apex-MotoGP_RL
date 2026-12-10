@@ -199,6 +199,13 @@ tr.top td{color:var(--purple)}
 
 #hints{position:fixed;right:4vw;bottom:3.4vh;padding:8px 16px;background:rgba(14,14,20,.8);border-radius:9px;font-size:14px;color:var(--ink);pointer-events:none}
 #hints:empty{display:none}
+#hints{display:flex;align-items:center;gap:1.5em;font-weight:600}
+#hints i{display:flex;align-items:center;gap:.45em;font-style:normal;white-space:nowrap}
+#hints span{display:inline-block}#hints span::first-letter{text-transform:uppercase}
+#hints kbd{display:inline-flex;align-items:center;justify-content:center;min-width:1.85em;height:1.85em;padding:0 .5em;box-sizing:border-box;border:1.5px solid rgba(255,255,255,.55);border-radius:.4em;background:rgba(255,255,255,.12);font:700 .74em/1 var(--wide);letter-spacing:.04em;text-transform:uppercase;text-shadow:none;color:#fff}
+#hints kbd.arrows{letter-spacing:.12em;font-size:.82em}
+#hints kbd.pad{width:1.85em;min-width:0;padding:0;border:0;border-radius:50%;font-size:.8em;font-weight:800}
+#hints kbd.pa{background:#3f9e45}#hints kbd.pb{background:#d23a2e}#hints kbd.px{background:#2f6fd0}#hints kbd.py{background:#e3a915;color:#111}
 
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.6)}
 #bestT{color:var(--purple)}
@@ -771,6 +778,7 @@ html:not(.phone) #mpTop{margin-top:-2.6vh}
 #menuDaily .dName,#menuDaily .dName>span{display:contents}
 #menuDaily svg{grid-column:1;grid-row:1/4;width:100%;height:100%;min-height:15.5vh;padding:1.2vh .8vw;box-sizing:border-box;background:linear-gradient(135deg,#2b2f36,#16181c)}
 #menuDaily path{stroke:#fff;stroke-width:2.6}
+#menuDaily canvas.dModel{grid-column:1;grid-row:1/4;width:100%;height:100%;display:block;background:radial-gradient(110% 90% at 50% 45%,#30353d,#121418)}#menuDaily.model svg{display:none}
 #menuDaily .dTop{grid-column:2;grid-row:1;margin-top:1.2vh;font-size:clamp(9px,.8vw,12px)}
 #menuDaily .dTop i{padding:.25vh .6vw;background:var(--yl);border-radius:3px;font-weight:800;text-transform:uppercase;color:#101114}
 #menuDaily .dName b{grid-column:2;grid-row:2;margin-top:.7vh;font-size:clamp(13px,1.35vw,21px);font-weight:800;text-transform:uppercase}

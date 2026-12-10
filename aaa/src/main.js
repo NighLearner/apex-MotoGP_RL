@@ -1,3 +1,4 @@
+import { trackMap } from './trackmap.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -276,7 +277,7 @@ function show(name) {
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
-  $('hints').textContent = (pad.used ? PAD_HINTS : HINTS)[name] || ''; if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); }
+  drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); }
   const el = $('s-' + name), first = el && ((name === 'menu' && el.querySelector('[data-go=single]')) || el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
 // Bring a circuit card into view in its strip. On a phone only the strip moves, sideways: the screen itself may scroll there, and must not jump.
@@ -339,7 +340,7 @@ function menuDaily() {
   const draw = () => {
     if (dailyFor !== c.id) return;
     const html = dailyCard(c, c.def ? outline(c.def.pts, 150, 96, 5) : '', daily.board, { go: 'Race today\'s track', note: 'The ten fastest score points for the week.' + (!account.me && daily.best ? ' Choose a name under Player to put your lap on the board.' : '') });
-    if (html.replace(/dClock">[^<]*/, '') !== dailyDrawn) { dailyDrawn = html.replace(/dClock">[^<]*/, ''); el.innerHTML = html; }
+    if (html.replace(/dClock">[^<]*/, '') !== dailyDrawn) { dailyDrawn = html.replace(/dClock">[^<]*/, ''); el.innerHTML = html; if (!PHONE && c.def) { const cv = document.createElement('canvas'), svg = el.querySelector('svg'); cv.className = 'dModel'; svg.after(cv); trackMap(cv, c.id, c.def.pts).then(ok => { if (ok) el.classList.add('model'); else cv.remove(); }); } } // the circuit's 3D map, like the F1 game's before a race; the outline until it is ready
   };
   draw(); circuitDef(c).then(draw).catch(() => { /* the card keeps its name without an outline */ }); daily.load().then(draw);
 }
@@ -1866,10 +1867,26 @@ function padNow() {
   const trig = (k, axis, btn) => { const v = p.axes[axis]; if (v < -0.8) pad.rest[k] = true; return pad.rest[k] ? padBtn(v > 0, (v + 1) / 2) : padBtn(b(btn)); };
   return { buttons: [padBtn(b(0)), padBtn(b(1)), padBtn(b(3)), padBtn(b(4)), padBtn(b(6)), padBtn(b(7)), trig(0, 4, 8), trig(1, 3, 9), padBtn(b(10)), padBtn(b(11)), padBtn(b(13)), padBtn(b(14)), at(7, 0, 1), at(3, 4, 5), at(5, 6, 7), at(1, 2, 3)], axes: [p.axes[0], p.axes[1], p.axes[2], p.axes[5]] };
 }
+// A hint string ('↑ ↓ choose · Enter select') drawn as key caps or pad buttons, each with its word, the way the F1 game shows them
+const CAP = /^(Enter|Esc|[↑↓←→◀▶▲▼]|[ⒶⒷⓍⓎ])$/, ARROW = /^[↑↓←→◀▶▲▼]$/, PADKEY = { 'Ⓐ': 'a', 'Ⓑ': 'b', 'Ⓧ': 'x', 'Ⓨ': 'y' };
+function drawHints(text) {
+  const el = $('hints'); el.textContent = '';
+  for (const part of text ? text.split(' · ') : []) {
+    const w = part.split(' '), it = document.createElement('i');
+    while (w.length > 1 && CAP.test(w[0])) {
+      const k = w.shift(), cap = document.createElement('kbd');
+      if (PADKEY[k]) { cap.className = 'pad p' + PADKEY[k]; cap.textContent = PADKEY[k].toUpperCase(); }
+      else if (ARROW.test(k)) { let a = k; while (w.length > 1 && ARROW.test(w[0])) a += w.shift(); cap.textContent = a; cap.className = 'arrows'; }
+      else cap.textContent = k;
+      it.append(cap, ' ');
+    }
+    const word = document.createElement('span'); word.textContent = w.join(' '); it.append(word); el.append(it);
+  }
+}
 const PAD_HINTS = { news: 'Ⓑ back', ready: 'Ⓐ select', title: '', menu: 'Ⓐ select', single: 'Ⓐ select · Ⓑ back', setup: 'Ⓐ change · Ⓑ back', team: '◀ ▶ choose team · ▲ paint · Ⓐ select · Ⓑ back', board: 'Ⓑ back', settings: 'Ⓐ change · Ⓑ back', more: 'Ⓐ change · Ⓑ back', pause: 'Ⓐ select · Ⓑ resume', results: 'Ⓐ select', podium: 'Ⓐ skip', lineup: 'Ⓐ skip' };
 function usePad(on) {
   if (pad.used === on) return; pad.used = on;
-  $('hints').textContent = (on ? PAD_HINTS : HINTS)[state] || ''; $('titleGo').textContent = PHONE ? 'Tap to start' : on ? 'Press Ⓐ to start' : 'Press Enter to start';
+  drawHints((on ? PAD_HINTS : HINTS)[state] || ''); $('titleGo').textContent = PHONE ? 'Tap to start' : on ? 'Press Ⓐ to start' : 'Press Enter to start';
 }
 function pollPad(now) {
   const p = padNow(); if (!p) return;
@@ -1976,7 +1993,8 @@ function frame(now) {
   const T = S.T; let car = S.car;
   if (state === 'intro') {
     seqT += dt; const k = Math.floor(seqT / SHOT_T);
-    if (k >= SHOTS.length) { if (lineupSet && S.rivals && lineupFor === S.rivals && !mp && !tut && !Q.has('nolineup')) startLineup(); else startGrid(); return; } // on a slow line, with a suit still on its way: straight to the lights else cams.flyover(T, SHOTS[k], (seqT - k * SHOT_T) / SHOT_T);
+    if (k >= SHOTS.length) { if (lineupSet && S.rivals && lineupFor === S.rivals && !mp && !tut && !Q.has('nolineup')) startLineup(); else startGrid(); return; } // on a slow line, with a suit still on its way: straight to the lights
+    cams.flyover(T, SHOTS[k], (seqT - k * SHOT_T) / SHOT_T);
   }
   // A room's race carries on behind the result, the pause menu and the settings for a player who is out of it: the cars
   // being watched keep moving, and the host's browser keeps driving the AI cars.
