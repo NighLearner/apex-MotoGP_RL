@@ -56,6 +56,6 @@ check('Continue leads to the race settings for that circuit', /Monza/.test(await
 await press('Escape'); await sleep(300); await press('Escape'); await sleep(300);
 check('Esc twice goes back through the circuit screen to the main menu', await ev('__apx.state') === 'menu', await ev('__apx.state'));
 await ev(`document.querySelector('[data-go=board]').click(); 1`); await until(`__apx.state === 'board'`, 8, 'the leaderboard'); await press('Escape'); await sleep(300);
-check('the leaderboard opened from the main menu still goes back to the main menu', await ev('__apx.state') === 'menu', await ev('__apx.state'));
+check('the leaderboard opened from GP World goes back to GP World', await ev('__apx.state') === 'world', await ev('__apx.state'));
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

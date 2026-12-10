@@ -13,6 +13,10 @@
    "firstGrandPrix": 1950,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    9.280787,
+    45.616316
+   ],
    "file": "monza.json"
   },
   {
@@ -28,6 +32,10 @@
    "firstGrandPrix": 1950,
    "elevationChangeM": 104.9,
    "heights": "real",
+   "startLonLat": [
+    5.965983,
+    50.443148
+   ],
    "file": "spa.json"
   },
   {
@@ -43,6 +51,10 @@
    "firstGrandPrix": 1950,
    "elevationChangeM": 12.5,
    "heights": "real",
+   "startLonLat": [
+    -1.023323,
+    52.068393
+   ],
    "file": "silverstone.json"
   },
   {
@@ -58,6 +70,10 @@
    "firstGrandPrix": 1950,
    "elevationChangeM": 41,
    "heights": "real",
+   "startLonLat": [
+    7.421241,
+    43.735188
+   ],
    "file": "monaco.json"
   },
   {
@@ -73,6 +89,10 @@
    "firstGrandPrix": 1987,
    "elevationChangeM": 42.9,
    "heights": "real",
+   "startLonLat": [
+    136.538802,
+    34.844826
+   ],
    "file": "suzuka.json"
   },
   {
@@ -88,6 +108,10 @@
    "firstGrandPrix": 1973,
    "elevationChangeM": 42.7,
    "heights": "real",
+   "startLonLat": [
+    -46.700022,
+    -23.703597
+   ],
    "file": "interlagos.json"
   },
   {
@@ -103,6 +127,10 @@
    "firstGrandPrix": 2012,
    "elevationChangeM": 29,
    "heights": "real",
+   "startLonLat": [
+    -97.642159,
+    30.133475
+   ],
    "file": "cota.json"
   },
   {
@@ -118,6 +146,10 @@
    "firstGrandPrix": 1952,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    4.540954,
+    52.389111
+   ],
    "file": "zandvoort.json"
   },
   {
@@ -133,6 +165,10 @@
    "firstGrandPrix": 1980,
    "elevationChangeM": 35.2,
    "heights": "real",
+   "startLonLat": [
+    11.719304,
+    44.344023
+   ],
    "file": "imola.json"
   },
   {
@@ -148,6 +184,10 @@
    "firstGrandPrix": 1970,
    "elevationChangeM": 60.3,
    "heights": "real",
+   "startLonLat": [
+    14.7664,
+    47.220236
+   ],
    "file": "redbullring.json"
   },
   {
@@ -163,6 +203,10 @@
    "firstGrandPrix": 2004,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    50.510407,
+    26.030515
+   ],
    "file": "bahrain.json"
   },
   {
@@ -178,6 +222,10 @@
    "firstGrandPrix": 2009,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    54.604239,
+    24.469808
+   ],
    "file": "yasmarina.json"
   },
   {
@@ -193,6 +241,10 @@
    "firstGrandPrix": 1986,
    "elevationChangeM": 35.4,
    "heights": "real",
+   "startLonLat": [
+    19.248711,
+    47.578712
+   ],
    "file": "hungaroring.json"
   },
   {
@@ -208,6 +260,10 @@
    "firstGrandPrix": 1991,
    "elevationChangeM": 31.9,
    "heights": "real",
+   "startLonLat": [
+    2.261848,
+    41.570776
+   ],
    "file": "catalunya.json"
   },
   {
@@ -223,6 +279,10 @@
    "firstGrandPrix": 1978,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    -73.522668,
+    45.499938
+   ],
    "file": "montreal.json"
   },
   {
@@ -238,6 +298,10 @@
    "firstGrandPrix": 1963,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    -99.094784,
+    19.406269
+   ],
    "file": "mexico.json"
   },
   {
@@ -253,6 +317,10 @@
    "firstGrandPrix": 2004,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    121.222484,
+    31.337696
+   ],
    "file": "shanghai.json"
   },
   {
@@ -268,6 +336,10 @@
    "firstGrandPrix": 2016,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    49.851964,
+    40.37228
+   ],
    "file": "baku.json"
   },
   {
@@ -283,6 +355,10 @@
    "firstGrandPrix": 2021,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    39.105231,
+    21.630639
+   ],
    "file": "jeddah.json"
   },
   {
@@ -298,6 +374,10 @@
    "firstGrandPrix": 2022,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    -80.238563,
+    25.959729
+   ],
    "file": "miami.json"
   },
   {
@@ -313,6 +393,10 @@
    "firstGrandPrix": 2021,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    51.450942,
+    25.487077
+   ],
    "file": "lusail.json"
   },
   {
@@ -328,6 +412,10 @@
    "firstGrandPrix": 2026,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    -3.614169,
+    40.465542
+   ],
    "file": "madrid.json"
   },
   {
@@ -343,6 +431,10 @@
    "firstGrandPrix": 1999,
    "elevationChangeM": 0,
    "heights": "flat",
+   "startLonLat": [
+    101.73803,
+    2.760736
+   ],
    "file": "sepang.json"
   },
   {

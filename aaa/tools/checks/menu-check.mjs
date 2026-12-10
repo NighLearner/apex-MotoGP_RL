@@ -1,6 +1,6 @@
 // The main menu, in a hidden copy of the game, laid out like F1 25's: four big items, a line, five small ones (the last is Settings);
 // one description for the item that has the keyboard; the Player hub and the player's team and handle top right; today's track
-// card bottom left; the player's car in the garage behind it. GP World holds the cards (time trial, leaderboards, lessons, what's
+// card bottom left; the player's car in the garage behind it. GP World and the circuit picker have the globe behind them; GP World holds the cards (time trial, leaderboards, lessons, what's
 // new, Discord). Settings, More settings, Player and GP World keep the garage behind them; Settings from the pause menu keeps the track.
 //   node tools/checks/menu-check.mjs [folder for pictures]        needs the dev server on port 5391 (or BASE=...)
 // It claims no handle and sends no laps, so it is safe against the live site.
@@ -69,7 +69,7 @@ check('Player from the menu: the room stays behind it', await inRoom() && await 
 await shot('player-room');
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 await ev(`document.querySelector('#menuList [data-go=world]').click(); 1`); await until(`__apx.state === 'world'`, 5, 'GP World');
-check('GP World: the garage behind it, the player strip top right, the first card has the keyboard', await inRoom() && await ev(`!!document.querySelector('#s-world #menuWho')`) && await focus() === 'trial', await focus());
+check('GP World: the globe behind it, the player strip top right, the first card has the keyboard', await ev(`__apx.globeOn`) && await ev(`!!document.querySelector('#s-world #menuWho')`) && await focus() === 'trial', await focus());
 await press('ArrowRight');
 check('right: Leaderboards, and the heading follows', await focus() === 'board' && await ev(`document.getElementById('worldTitle').textContent`) === 'Leaderboards', await focus());
 await shot('world');
@@ -87,7 +87,7 @@ check('up from the card goes back to Settings', await focus() === 'settings', aw
 
 // driving alone, so that the card's race starts without ten more cars being loaded
 await ev(`document.querySelector('#menuList [data-go=single]').click(); 1`); await until(`__apx.state === 'single'`, 5, 'the circuit screen');
-check('the circuit screen: the track is back, with the car on it', !(await inRoom()) && await carOff() < 0.5, await carOff());
+check('the circuit screen: the globe behind it', !(await inRoom()) && await ev(`__apx.globeOn`), await ev(`__apx.globeOn`));
 await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.state === 'setup'`, 10, 'race settings');
 await ev(`document.querySelector('[data-tile=rivals]').click(); 1`);
 check('opponents switched off for the test', await ev(`localStorage.getItem('apex.set.rivals')`) === '0', await ev(`localStorage.getItem('apex.set.rivals')`));

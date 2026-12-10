@@ -16,7 +16,6 @@ button:focus{outline:none}
   radial-gradient(ellipse 90% 60% at 80% 45%,rgba(190,10,35,.3),transparent 72%),
   linear-gradient(96deg,rgba(6,6,10,.97) 0,rgba(6,6,10,.93) 36%,rgba(6,6,10,.5) 66%,rgba(6,6,10,.3) 100%)}
 #shade.pick{background:
-  radial-gradient(ellipse 70% 5% at 72% 34%,rgba(232,17,45,.34),transparent 70%),
   linear-gradient(to right,rgba(6,6,10,.95) 0,rgba(6,6,10,.8) 27%,rgba(6,6,10,.16) 52%,rgba(6,6,10,.1) 100%),
   linear-gradient(to top,rgba(6,6,10,.96) 0,rgba(6,6,10,.72) 22%,rgba(6,6,10,0) 40%),
   linear-gradient(to bottom,rgba(6,6,10,.6),rgba(6,6,10,0) 34%)}
@@ -813,7 +812,7 @@ html:not(.phone) #s-menu.on~#hints{right:5.86vw;bottom:2.4vh;padding:0;backgroun
 #menuList button.soon.nudge{animation:nudge .32s}
 @keyframes nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
 /* GP World: F1 25's mode screen (a chip, a heading and its words over a dark band, a row of big cards along the bottom, a line that shows where in the row you are). Measured at 1280 x 720. */
-#s-world::before{content:"";position:absolute;inset:0;background:rgba(6,7,9,.66);pointer-events:none}
+#s-world::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,7,9,.7) 0,rgba(6,7,9,.25) 45%,rgba(6,7,9,0) 70%),linear-gradient(0deg,rgba(6,7,9,.75) 0,rgba(6,7,9,0) 45%);pointer-events:none}
 #worldChip{position:absolute;left:5.16vw;top:12.2vh;padding:.45vh .8vw;background:var(--yl);border-radius:3px;font-size:clamp(10px,1vw,15px);font-weight:800;font-style:normal;letter-spacing:.02em;text-transform:uppercase;color:#101114}
 #worldHead{position:absolute;left:0;top:18.5vh;width:55vw;height:20.1vh;box-sizing:border-box;padding:2.2vh 0 0 5.16vw;background:linear-gradient(90deg,rgba(10,11,14,.82) 0,rgba(10,11,14,.6) 60%,rgba(10,11,14,0) 100%);border-top:1px solid rgba(255,255,255,.1);border-bottom:1px solid rgba(255,255,255,.1)}
 #worldHead h2{position:static;margin:0;padding:0;background:none;color:#fff;transform:none;font-size:2.05vw;font-weight:800;font-style:normal;font-stretch:104%;line-height:1;text-transform:uppercase}
