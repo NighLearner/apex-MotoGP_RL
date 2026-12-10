@@ -7,8 +7,9 @@
   "observability": { "enabled": true },
   // /media goes through the Worker so that a part of the loading screen's film can be asked for (worker/index.js, part).
   // The film's still picture does not: it is then served even on a day when the Worker's allowance is used up.
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/media/*", "!/media/boot.jpg"] },
-  "routes": [{ "pattern": "f1.honkpop.com", "custom_domain": true }],
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/media/*", "!/media/boot.jpg", "/", "/index.html", "/leaderboard", "/leaderboard.html", "/privacy", "/privacy.html"] },
+  // browsergp.com is the game's address since 10 Dec 2026; f1.honkpop.com and www forward there (worker/index.js, moved)
+  "routes": [{ "pattern": "browsergp.com", "custom_domain": true }, { "pattern": "www.browsergp.com", "custom_domain": true }, { "pattern": "f1.honkpop.com", "custom_domain": true }],
   "workers_dev": false,
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "BOARD", "class_name": "Board" }, { "name": "STATS", "class_name": "Stats" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Board"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }],
