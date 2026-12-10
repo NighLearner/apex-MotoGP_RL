@@ -6,7 +6,9 @@
 import json, subprocess, tempfile, cv2, numpy as np
 SRC, OUT = 'tools/menu/hero/', 'public/menu/'
 # far to near; depth = how far the layer moves with the pointer, as a share of the frame's width
-LAYERS = [('track', 0.004), ('garage', 0.010), ('tools', 0.016), ('tyres', 0.016), ('car', 0.020)]
+# Everything standing on the garage floor moves with the garage (moving them apart made the car float); only the track,
+# far behind the door, moves differently.
+LAYERS = [('track', -0.006), ('garage', 0.004), ('tools', 0.004), ('tyres', 0.004), ('car', 0.004)]
 DOOR_PAD = 90 # the track is only seen through the doorway: keep this much around it, for the movement
 out = []
 for name, depth in LAYERS:
