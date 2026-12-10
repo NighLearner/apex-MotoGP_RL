@@ -243,6 +243,7 @@ export default {
 async function route(req, env, ctx) {
   {
     const url = new URL(req.url);
+    const moved = movedFrom(req, url); if (moved) return moved;
     if (url.pathname.startsWith('/media/') && req.headers.has('range')) return part(req, env);
     if (url.pathname === '/t' || url.pathname === '/hb') return intake(req, env, ctx, url.pathname.slice(1));
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(req, env, url);
@@ -264,3 +265,25 @@ async function route(req, env, ctx) {
     return env.ASSETS.fetch(req);
   }
 };
+
+// The game's address is browsergp.com. www forwards there. On f1.honkpop.com a visit to one of the pages gets a short page
+// that hands the player's saved things (name and its code, laps, settings) to the new address after # (public/move.js);
+// everything else there (rooms, leaderboards, counts, files) is still served, so a page opened before the move keeps working.
+const HOME = 'browsergp.com', PAGES = new Set(['/', '/index.html', '/leaderboard', '/leaderboard.html', '/privacy', '/privacy.html']);
+function movedFrom(req, url) {
+  if (url.hostname === 'www.' + HOME) return Response.redirect('https://' + HOME + url.pathname + url.search, 301);
+  if (url.hostname !== 'f1.honkpop.com') return null;
+  if ((url.pathname === '/admin' || url.pathname.startsWith('/admin/')) && req.method === 'GET' && !req.headers.has('authorization')) return Response.redirect('https://' + HOME + url.pathname + url.search, 301);
+  if (req.method !== 'GET' || !PAGES.has(url.pathname)) return null;
+  const to = JSON.stringify('https://' + HOME + url.pathname + url.search);
+  return new Response(MOVE_PAGE.replace('__TO__', to), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+}
+const MOVE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Browser GP has moved</title>
+<style>body{margin:0;height:100vh;display:grid;place-items:center;background:#0a0b12;color:#f4f3ef;font:600 18px system-ui,sans-serif}a{color:#ff2a6d}</style></head>
+<body><p>Browser GP is now at <a id="go" href="https://browsergp.com/">browsergp.com</a></p>
+<script>(() => { const to = __TO__; let tail = '';
+  try { const all = {}; let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^(apex|apx)\\./.test(k)) { all[k] = localStorage.getItem(k); n += k.length + all[k].length; } }
+    if (n > 200000) for (const k in all) if (k.startsWith('apex.ghost.')) delete all[k];
+    if (Object.keys(all).length) { const b = new TextEncoder().encode(JSON.stringify(all)); let s = ''; for (const x of b) s += String.fromCharCode(x); tail = '#move=' + btoa(s).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, ''); } } catch {}
+  const a = document.getElementById('go'); if (a) a.href = to; location.replace(to + tail); })();</script>
+<noscript><meta http-equiv="refresh" content="0; url=https://browsergp.com/"></noscript></body></html>`;

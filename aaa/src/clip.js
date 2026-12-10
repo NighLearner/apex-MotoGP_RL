@@ -6,7 +6,7 @@
 export const CLIP_MAX = 30, CLIP_FPS = 60;
 
 export function drawMark(ctx, w, h) {
-  const s = Math.max(11, Math.round(h * 0.024)), pad = Math.round(s * 1.1), dot = ' · f1.honkpop.com';
+  const s = Math.max(11, Math.round(h * 0.024)), pad = Math.round(s * 1.1), dot = ' · browsergp.com';
   ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = s * 0.4;
   ctx.font = `600 ${s}px Archivo, system-ui, sans-serif`; const w2 = ctx.measureText(dot).width;
   ctx.font = `800 ${s}px Archivo, system-ui, sans-serif`; const w1 = ctx.measureText('Browser GP').width;
