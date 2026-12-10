@@ -37,6 +37,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { addRecord } from './record.mjs';
 import { playerRow, listPlayers } from './players.mjs';
+import { friends, invite } from './friends.mjs';
 import { cleanPaints } from './open.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from './daily.mjs';
 
@@ -95,6 +96,20 @@ export function makeBoard(file, google) {
       }
       if (req.method === 'GET' && url.pathname === '/config') return send(res, 200, { google: google ? google.clientId : '' });
       if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
+      if (url.pathname === '/friends' || url.pathname === '/invite') { // friends and invites (server/friends.mjs); the same as worker/index.js
+        const b = await body(req), name = String(b.handle || '').trim(), id = name.toLowerCase(), u = HANDLE.test(name) ? db.users[id] : null;
+        if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });
+        if ((url.pathname === '/invite' || b.add !== undefined || b.remove !== undefined) && tooMany(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
+        db.friends = db.friends || {}; db.invites = db.invites || {};
+        const F = db.friends, I = db.invites, teamOf = who => { let t = '', at = ''; for (const c in db.laps) { const l = db.laps[c][who]; if (l && l.at > at) { at = l.at; t = l.team; } } return t; };
+        const store = {
+          user: who => db.users[who] || null, added: who => Object.keys(F[who] || {}), addedMe: who => Object.keys(F).filter(a => F[a][who]),
+          add: (a, x, at) => { (F[a] = F[a] || {})[x] = F[a][x] || at; }, remove: (a, x) => { if (F[a]) delete F[a][x]; if (F[x]) delete F[x][a]; },
+          seen: (who, ms, w) => { db.users[who].seen = ms; db.users[who].where = w; }, invites: who => Object.entries(I[who] || {}).map(([from, v]) => ({ from, ...v })),
+          invite: (to, from, room, circuit, at) => { (I[to] = I[to] || {})[from] = { room, circuit, at }; }, drop: (to, from) => { if (I[to]) delete I[to][from]; }, team: teamOf
+        };
+        const [status, out] = (url.pathname === '/friends' ? friends : invite)(store, id, b, Date.now()); save(); return send(res, status, out);
+      }
       if (tooMany(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
       const b = await body(req);
       if (url.pathname === '/google') {

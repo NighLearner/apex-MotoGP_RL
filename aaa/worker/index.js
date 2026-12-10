@@ -9,6 +9,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
 import { playerRow, listPlayers } from '../server/players.mjs';
+import { friends, invite } from '../server/friends.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
 import { Stats, intake, admin, FULL, full } from './stats.js';
 import { BUILD } from './build.js';
@@ -38,7 +39,13 @@ export class Board extends DurableObject {
     try { this.sql.exec('ALTER TABLE users ADD COLUMN record TEXT'); } catch { /* the column is there already */ }
     this.sql.exec('CREATE TABLE IF NOT EXISTS laps (circuit TEXT NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (circuit, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS laps_time ON laps (circuit, time)');
-    this.sql.exec('CREATE INDEX IF NOT EXISTS laps_id ON laps (id, at)'); // a player's laps, newest first (the Player hub)
+    this.sql.exec('CREATE INDEX IF NOT EXISTS laps_id ON laps (id, at)');
+    // friends (server/friends.mjs): a added b; two rows, one each way, make friends. place = where the player last said they were (seen, ms)
+    this.sql.exec('CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (a, b))');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS friends_b ON friends (b)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS invites (to_id TEXT NOT NULL, from_id TEXT NOT NULL, room TEXT NOT NULL, circuit TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (to_id, from_id))');
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN seen INTEGER'); } catch { /* the column is there already */ }
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN place TEXT'); } catch { /* the column is there already */ } // a player's laps, newest first (the Player hub)
     this.sql.exec('CREATE TABLE IF NOT EXISTS open_rooms (code TEXT PRIMARY KEY, at INTEGER NOT NULL, row TEXT NOT NULL)'); // the list of open rooms: each room tells it of every change and every 25 s (Room.pub)
     try { this.sql.exec('ALTER TABLE laps ADD COLUMN seed INTEGER'); } catch { /* the column is there already */ } // 1 = a made-up driver's lap (seedLaps)
     // today's track (server/daily.mjs): a driver's best lap of each day
@@ -48,6 +55,22 @@ export class Board extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS replay_uploads (day INTEGER NOT NULL, sender TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, sender))');
     const id = env.GOOGLE_CLIENT_ID || '', keysUrl = env.GOOGLE_KEYS_URL; // GOOGLE_KEYS_URL: tests only, a stand-in for Google's keys
     this.google = id ? { clientId: id, check: makeGoogleCheck(id, keysUrl ? async () => (await (await fetch(keysUrl)).json()).keys : undefined) } : null;
+  }
+  // the store server/friends.mjs works on
+  friendStore() {
+    const q = (sql, ...a) => this.sql.exec(sql, ...a).toArray();
+    return {
+      user: id => { const r = q('SELECT handle, record, at, seen, place FROM users WHERE id = ?', id)[0]; return r ? { ...r, where: r.place ? JSON.parse(r.place) : null } : null; },
+      added: id => q('SELECT b FROM friends WHERE a = ?', id).map(r => r.b),
+      addedMe: id => q('SELECT a FROM friends WHERE b = ?', id).map(r => r.a),
+      add: (a, b, at) => this.sql.exec('INSERT OR IGNORE INTO friends (a, b, at) VALUES (?, ?, ?)', a, b, at),
+      remove: (a, b) => this.sql.exec('DELETE FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)', a, b, b, a),
+      seen: (id, ms, w) => this.sql.exec('UPDATE users SET seen = ?, place = ? WHERE id = ?', ms, JSON.stringify(w), id),
+      invites: id => q('SELECT from_id AS "from", room, circuit, at FROM invites WHERE to_id = ?', id),
+      invite: (to, from, room, circuit, at) => this.sql.exec('INSERT OR REPLACE INTO invites (to_id, from_id, room, circuit, at) VALUES (?, ?, ?, ?, ?)', to, from, room, circuit, at),
+      drop: (to, from) => this.sql.exec('DELETE FROM invites WHERE to_id = ? AND from_id = ?', to, from),
+      team: id => { const r = q('SELECT team FROM laps WHERE id = ? ORDER BY at DESC LIMIT 1', id)[0]; return r ? r.team : ''; }
+    };
   }
   user(id) { const r = this.sql.exec('SELECT * FROM users WHERE id = ?', id).toArray()[0]; return r ? { ...r, keys: JSON.parse(r.keys) } : null; }
   // a new key for a user: what the browser holds from now on to prove the handle is its own
@@ -138,6 +161,13 @@ export class Board extends DurableObject {
       }
       if (req.method === 'GET' && path === '/config') return json(200, { google: this.google ? this.google.clientId : '' });
       if (req.method !== 'POST') return json(404, { error: 'Not found' });
+      if (path === '/friends' || path === '/invite') { // friends and invites (server/friends.mjs); asking for news is not counted against the address's writes, adding, removing and inviting are
+        const text = await req.text(); if (text.length > 2000) return json(400, { error: 'That request could not be read.' });
+        const b = JSON.parse(text || '{}'), name = String(b.handle || '').trim(), id = name.toLowerCase(), u = HANDLE.test(name) ? this.user(id) : null;
+        if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
+        if ((path === '/invite' || b.add !== undefined || b.remove !== undefined) && this.tooMany(ip)) return json(429, { error: 'Too many tries. Wait a minute.' });
+        const [status, out] = (path === '/friends' ? friends : invite)(this.friendStore(), id, b, Date.now()); return json(status, out);
+      }
       if (this.tooMany(ip)) return json(429, { error: 'Too many tries. Wait a minute.' });
       const text = await req.text(); if (text.length > 4000) return json(400, { error: 'That request could not be read.' }); // a Google sign-in note is about 1,200 characters
       const b = JSON.parse(text || '{}'), now = new Date().toISOString();

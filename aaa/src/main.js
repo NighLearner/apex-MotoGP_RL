@@ -422,7 +422,7 @@ const waitHtml = text => `<div class="loadRing" role="status"><i></i><span>${tex
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function openHub() {
   $('s-account').dataset.back = 'hub'; $('hubMe').textContent = account.me ? 'Your profile' : 'Choose a handle';
-  show('hub'); drawHub(); $('hubFind').focus();
+  show('hub'); hubTab(fr.requests.length ? 'fr' : 'all'); frAsk(); // the Friends tab shows how many requests wait; the hub opens on it when news already said so
 }
 async function drawHub() {
   const seq = ++hubSeq, q = $('hubFind').value.trim(), list = $('hubList');
@@ -444,7 +444,7 @@ $('hubMe').onclick = () => openAccount(undefined, 'hub');
 async function openProfile(handle) {
   if (account.me && handle.toLowerCase() === account.me.handle.toLowerCase()) return openAccount(undefined, 'hub');
   $('proName').textContent = handle; $('proTeam').textContent = ''; $('proBig').innerHTML = waitHtml('Loading ' + esc(handle) + '\'s profile'); $('proSmall').innerHTML = $('proLapRows').innerHTML = ''; $('proLevel').classList.add('hidden'); $('proLogo').removeAttribute('src');
-  show('profile'); $('proBack').focus();
+  show('profile'); proFriendBtn(); $('proBack').focus();
   let p; try { p = await account.player(handle); } catch (e) { $('proTeam').textContent = e.message; $('proBig').innerHTML = ''; return; }
   if (state !== 'profile' || $('proName').textContent !== handle) return;
   const t = p.team ? teamOf(p.team) : null, cell = (v, label) => `<div><dt>${label}</dt><dd>${v}</dd></div>`, L = levelOf({ races: p.races, wins: p.wins, podiums: p.podiums, laps: p.laps, m: p.km * 1000 });
@@ -457,6 +457,105 @@ async function openProfile(handle) {
   $('proLapRows').innerHTML = laps.length ? laps.map(l => `<tr><td>${esc(l.c.name || l.c.id)}</td><td>${fmtLap(l.time)}</td><td>${placeName(l.place - 1)} of ${l.of}</td></tr>`).join('') : '<tr><td colspan="3">No lap on a leaderboard yet.</td></tr>';
 }
 $('proBack').onclick = () => { show('hub'); drawHub(); };
+
+// Friends (server/friends.mjs). A player with a handle asks the server for news: every fr.poll ms (20 s) while they
+// have friends or requests and are on a menu screen or in a room's lobby, every 50 s while racing (so friends see them
+// racing), every 10 s on the Player hub, once on each visit otherwise; never while the tab is out of view.
+const fr = { friends: [], requests: [], sent: [], invites: [], known: false, poll: 20000, at: 0, busy: false, gone: new Set(), tab: 'all' };
+const RACING = ['drive', 'grid', 'intro', 'lineup', 'podium', 'replay', 'pause', 'results'];
+const frWhere = () => mp ? { s: mp.racing ? 'race' : 'room', room: mp.room || '', open: !!mp.open } : { s: RACING.includes(state) ? 'race' : 'menu' };
+async function frAsk(more) {
+  if (!account.me) return null; fr.busy = true;
+  try { const d = await account.friends({ where: frWhere(), ...more }); if (d) Object.assign(fr, d, { known: true, at: Date.now() }); frDraw(); return d; }
+  catch (e) { if (more) throw e; return null; } finally { fr.busy = false; }
+}
+setInterval(() => {
+  if (!account.me || document.hidden || fr.busy) return;
+  const social = fr.friends.length + fr.requests.length + fr.sent.length > 0, hub = state === 'hub' || state === 'profile', racing = (mp && mp.racing) || RACING.includes(state);
+  const every = !fr.known ? 0 : hub ? 10000 : !social ? Infinity : racing ? 50000 : fr.poll;
+  if (Date.now() - fr.at >= every) frAsk();
+}, 2000);
+const frOf = handle => { const h = handle.toLowerCase(), is = l => l.some(x => (x.handle || x).toLowerCase() === h); return is(fr.friends) ? 'friend' : is(fr.sent) ? 'sent' : is(fr.requests) ? 'asked' : ''; };
+const frPlace = f => !f.online ? (f.seen ? 'Offline · seen ' + agoShort(f.seen) : 'Offline') : f.s === 'race' ? 'Racing' : f.s === 'room' ? (f.room ? 'In a public room' : 'In a private room') : 'On the menus';
+const agoShort = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 60 ? (m <= 1 ? 'a minute ago' : m + ' minutes ago') : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+function frDraw() {
+  const n = fr.requests.length + fr.invites.filter(v => !fr.gone.has(v.from + v.room + v.at)).length;
+  for (const [id, k] of [['hubBadge', n], ['hubFrN', fr.requests.length]]) { const el = $(id); el.textContent = k; el.classList.toggle('hidden', !k); }
+  if (state === 'hub' && fr.tab === 'fr') drawFriends();
+  if (state === 'profile') proFriendBtn();
+  if (state === 'multi' && mp) drawFrInvite();
+  invShow();
+}
+function drawFriends() {
+  const box = $('frList'), me = account.me; $('frAddRow').classList.toggle('hidden', !me);
+  if (!me) { box.innerHTML = '<p class="frEmpty">Friends are kept with your handle. Choose one first, and they follow you to any device.</p><button class="primary" id="frClaim">Choose a handle</button>'; $('frClaim').onclick = () => openAccount(undefined, 'hub'); return; }
+  if (!fr.known) { box.innerHTML = waitHtml('Loading your friends'); return; }
+  const row = (h, body, btns) => `<div class="frRow" data-h="${esc(h)}">${body}<span class="frBtns">${btns}</span></div>`;
+  let html = '';
+  if (fr.requests.length) html += '<h4>Friend requests</h4>' + fr.requests.map(h => row(h, `<button class="frName" data-open="${esc(h)}">${esc(h)}</button><em>wants to be friends</em>`, `<button class="primary" data-add="${esc(h)}">Accept</button><button data-rm="${esc(h)}">Decline</button>`)).join('');
+  html += `<h4>Friends <em>${fr.friends.filter(f => f.online).length} online</em></h4>`;
+  html += fr.friends.length ? fr.friends.map(f => { const t = f.team ? teamOf(f.team) : null; return row(f.handle, `<i class="dot${f.online ? ' on' : ''}"></i><button class="frName" data-open="${esc(f.handle)}" style="--c:${t ? t.colour : 'transparent'}">${esc(f.handle)}</button><em>Level ${f.level} · ${frPlace(f)}</em>`, f.room ? `<button class="primary" data-join="${f.room}">Join</button>` : ''); }).join('')
+    : '<p class="frEmpty">No friends yet. Add a player by their handle above, or press Add friend on anyone\'s profile. When they add you back, you can see when they are online and invite them to your room.</p>';
+  if (fr.sent.length) html += '<h4>Waiting for them to add you back</h4>' + fr.sent.map(h => row(h, `<button class="frName" data-open="${esc(h)}">${esc(h)}</button><em>request sent</em>`, `<button data-rm="${esc(h)}">Cancel</button>`)).join('');
+  box.innerHTML = html;
+}
+$('frList').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.open) return openProfile(b.dataset.open);
+  if (b.dataset.join) return frJoin(b.dataset.join);
+  const more = b.dataset.add ? { add: b.dataset.add } : b.dataset.rm ? { remove: b.dataset.rm } : null; if (!more) return;
+  b.disabled = true; try { await frAsk(more); $('frMsg').textContent = ''; } catch (err) { $('frMsg').textContent = err.message; b.disabled = false; }
+};
+async function frAddName() {
+  const h = $('frAdd').value.trim(); if (!h) return;
+  try { await frAsk({ add: h }); $('frAdd').value = ''; $('frMsg').textContent = frOf(h) === 'friend' ? `You and ${h} are friends now.` : `Request sent. When ${h} adds you back, you are friends.`; } catch (e) { $('frMsg').textContent = e.message; }
+}
+$('frAddGo').onclick = frAddName;
+$('frAdd').onkeydown = e => { if (e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); frAddName(); } };
+function hubTab(t) {
+  fr.tab = t; $('hubAll').classList.toggle('on', t === 'all'); $('hubFr').classList.toggle('on', t === 'fr');
+  for (const id of ['hubTop', 'hubOf', 'hubList']) $(id).classList.toggle('hidden', t === 'fr'); $('frBox').classList.toggle('hidden', t !== 'fr');
+  if (t === 'fr') { $('frMsg').textContent = ''; drawFriends(); frAsk(); (account.me ? $('frAdd') : $('hubFr')).focus(); } else { drawHub(); $('hubFind').focus(); }
+}
+$('hubAll').onclick = () => hubTab('all'); $('hubFr').onclick = () => hubTab('fr');
+// the profile's friend button: Add friend, Accept, Request sent (press to cancel), Friends (press to remove)
+function proFriendBtn() {
+  const h = $('proName').textContent, b = $('proFriend'), mine = account.me && account.me.handle.toLowerCase() === h.toLowerCase(), k = frOf(h);
+  b.classList.toggle('hidden', !account.me || mine || !h); b.dataset.k = k;
+  b.innerHTML = k === 'friend' ? '<b>Friends ✓</b><span>Press to remove</span>' : k === 'sent' ? '<b>Request sent</b><span>Press to cancel</span>' : k === 'asked' ? '<b>Accept friend request</b>' : '<b>Add friend</b>';
+}
+$('proFriend').onclick = async () => {
+  const h = $('proName').textContent, k = $('proFriend').dataset.k;
+  if (k === 'friend' && !$('proFriend').dataset.sure) { $('proFriend').dataset.sure = 1; $('proFriend').innerHTML = '<b>Remove ' + esc(h) + '?</b><span>Press again to remove</span>'; return; }
+  delete $('proFriend').dataset.sure;
+  try { await frAsk(k === 'friend' || k === 'sent' ? { remove: h } : { add: h }); } catch (e) { $('proTeam').textContent = e.message; }
+  proFriendBtn();
+};
+// the invite card: a friend's invite on any screen but a race, with Join and Ignore
+let invNow = null;
+function invShow() {
+  const v = fr.invites.find(x => !fr.gone.has(x.from + x.room + x.at) && !(mp && mp.room === x.room)), card = $('invCard'), on = !!v && !RACING.includes(state) && state !== 'title';
+  card.classList.toggle('hidden', !on); if (!on) { invNow = null; return; }
+  if (invNow === v) return; invNow = v; const c = circuitOf(v.circuit);
+  $('invText').innerHTML = `<b>${esc(v.from)}</b> invites you to race${c ? ' at <b>' + esc(c.name || c.id) + '</b>' : ''}`;
+}
+const invDone = v => { fr.gone.add(v.from + v.room + v.at); frAsk({ drop: v.from }).catch(() => { /* asked again with the next news */ }); invShow(); frDraw(); };
+$('invJoin').onclick = () => { const v = invNow; if (!v) return; invDone(v); frJoin(v.room); };
+$('invNo').onclick = () => { const v = invNow; if (v) invDone(v); };
+function frJoin(room) { if (mp && mp.room === room) return; if (mp) mpLeave(); $('mpCode').value = room; show('multi'); drawLobby(); mpConnect(room, 'friend'); }
+// in a room's lobby: online friends who are not in it yet, each with Invite
+const frAsked = new Map(); // handle -> when this player invited them
+function drawFrInvite() {
+  const box = $('mpFrList'); if (!box) return;
+  if (!account.me) { box.innerHTML = '<p class="frEmpty">Choose a handle in the Player hub to add friends and invite them here.</p>'; return; }
+  const here = new Set((mp.players || []).map(p => String(p.name || '').toLowerCase())), list = fr.friends.filter(f => f.online && !(f.room && f.room === mp.room) && !here.has(f.handle.toLowerCase()));
+  box.innerHTML = list.length ? list.map(f => { const sent = Date.now() - (frAsked.get(f.handle) || 0) < 60000; return `<div class="frRow"><i class="dot on"></i><span class="frName">${esc(f.handle)}</span><em>${frPlace(f)}</em><span class="frBtns"><button data-inv="${esc(f.handle)}"${sent ? ' disabled' : ''}>${sent ? 'Invited' : 'Invite'}</button></span></div>`; }).join('')
+    : `<p class="frEmpty">${fr.friends.length ? 'None of your friends is online right now.' : 'Add friends in the Player hub, then invite them here.'}</p>`;
+}
+$('mpFrList').onclick = async e => {
+  const b = e.target.closest('[data-inv]'); if (!b || !mp) return; b.disabled = true; b.textContent = 'Inviting…';
+  try { await account.invite(b.dataset.inv, mp.room, mp.circuit); frAsked.set(b.dataset.inv, Date.now()); b.textContent = 'Invited'; } catch (err) { b.textContent = 'Invite'; b.disabled = false; $('mpNote').textContent = err.message; }
+};
 
 // Sign in with Google (server/google.mjs), offered only when the server has a Google client ID.
 // gCred = Google has confirmed the player, who has no handle yet and is now choosing one.
@@ -1241,6 +1340,7 @@ $('mpSay').onsubmit = e => {
   if (chatSend({ t: 'chat', text })) { i.value = ''; i.focus(); }
 };
 function drawLobby() {
+  if (mp) drawFrInvite();
   const nm = $('mpName'); if (document.activeElement !== nm) nm.value = cleanName(settings.get('name', '')); nm.placeholder = (mp && (mp.players.find(q => q.id === mp.id) || {}).name) || (account.me ? account.me.handle : 'Player'); // not while it is being typed in
   $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); $('mpTop').classList.toggle('hidden', !mp); if (!mp) { mpRowsDrawn = ''; return void drawFind(); }
   const host = mp.host === mp.id, c = circuitOf(mp.circuit), hostName = (mp.players.find(p => p.id === mp.host) || {}).name || 'the host';

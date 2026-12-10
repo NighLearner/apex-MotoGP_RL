@@ -44,6 +44,10 @@ export const account = {
   // the Player hub (server/players.mjs): every player with a handle by level, with q a part of a handle to look for; one player's profile
   players(q) { const a = this.me; return kept('players?q=' + encodeURIComponent(q || '') + (a ? '&handle=' + encodeURIComponent(a.handle) : '')); },
   player: handle => kept('player?handle=' + encodeURIComponent(handle)),
+  // friends (server/friends.mjs): news and where this player is; more = { add | remove | drop: handle }. Throws with the server's words.
+  friends(more) { const a = this.me; if (!a) return Promise.resolve(null); return call('friends', { handle: a.handle, key: a.key, ...more }); },
+  // ask a friend into this player's room
+  invite(to, room, circuit) { const a = this.me; return call('invite', { handle: a.handle, key: a.key, to, room, circuit }); },
   // the open multiplayer rooms (server/open.mjs): { rooms: [{ code, circuit, laps, state, host, players, seats: [team], of }] }
   rooms: () => call('rooms'),
   // today's track (server/daily.mjs): { day, circuit, ends, now, laps, of }, and me and ahead for a player with a handle

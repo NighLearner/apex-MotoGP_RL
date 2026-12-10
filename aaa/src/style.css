@@ -552,6 +552,27 @@ h3.sub{margin:3vh 0 0;font-size:15px;font-weight:800;font-stretch:112%;text-tran
 #proNav{margin-top:2.6vh;width:min(380px,80vw)}
 html.phone #hubList{max-height:56vh}html.phone #hubList button{grid-template-columns:36px 26px minmax(0,1fr) 70px 54px}html.phone #hubList .wn,html.phone #hubList .pd{display:none}
 
+/* friends: the hub's tabs, the Friends list, the profile button, the invite card, the room's invite list */
+#hubTabs{display:flex;gap:6px;margin:0 0 14px}
+#hubTabs button{position:relative;padding:9px 16px;background:rgba(17,16,24,.84);border:2px solid transparent;border-radius:6px;color:var(--dim);font:inherit;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;cursor:pointer}
+#hubTabs button.on{color:var(--ink);border-bottom-color:var(--hot)}#hubTabs button:focus,#hubTabs button:hover{border-color:var(--ink);color:var(--ink);outline:none}
+#hubFrN,#hubBadge{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:7px;padding:0 5px;box-sizing:border-box;background:var(--hot);border-radius:9px;color:#fff;font-size:11px;font-style:normal;font-weight:800;vertical-align:1px}
+#hubFrN.hidden,#hubBadge.hidden{display:none}
+#frBox{width:min(760px,86vw)}#frAddRow{width:100%}#frMsg{min-height:1.3em;margin:8px 0}
+#frList{max-height:56vh;overflow-y:auto;background:rgba(10,11,18,.86);border-top:2px solid var(--red);padding:2px 12px 10px}
+#frList h4{margin:14px 0 4px;font-size:13px;font-weight:800;text-transform:uppercase;color:var(--dim)}#frList h4 em{font-style:normal;font-weight:600;margin-left:8px;text-transform:none}
+.frRow{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.frRow em{flex:1;min-width:0;font-style:normal;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.frName{flex:0 1 auto;min-width:0;padding:4px 0 4px 8px;background:none;border:0;border-left:3px solid var(--c,transparent);color:var(--ink);font:inherit;font-size:15px;font-weight:800;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.frName:focus,.frName:hover{text-decoration:underline;outline:none}
+.frBtns{display:flex;gap:6px;flex:0 0 auto}.frBtns button{padding:7px 12px;font-size:13px}
+.dot{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.22)}.dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+.frEmpty{margin:12px 0;color:var(--dim);font-size:14px;line-height:1.45;max-width:60ch}
+#proFriend span{display:block;font-size:12px;font-weight:500;color:var(--dim)}
+#invCard{position:fixed;z-index:50;top:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;max-width:min(640px,92vw);padding:12px 14px 12px 18px;box-sizing:border-box;background:rgba(12,12,18,.96);border:2px solid var(--yellow);border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+#invCard.hidden{display:none}#invCard p{margin:0;font-size:15px;line-height:1.35}#invCard div{display:flex;gap:8px;flex:0 0 auto}#invCard button{padding:9px 16px}
+#mpFr{margin-top:10px;grid-column:1/-1;width:100%}#mpFrList .frRow em{white-space:nowrap}#mpFr h4{margin:0 0 4px}#mpFrList{max-height:16vh;overflow-y:auto}#mpFrList .frRow{min-height:34px}#mpFrList .frEmpty{margin:4px 0;font-size:13px}
+
 /* while something loads: a turning ring and what is coming */
 .loadRing{display:flex;align-items:center;gap:12px;padding:18px 12px;font-size:14px;color:var(--dim)}
 .loadRing i{flex:0 0 auto;width:20px;height:20px;border:2.5px solid rgba(255,255,255,.18);border-top-color:var(--ink);border-radius:50%;animation:loadTurn .8s linear infinite}
