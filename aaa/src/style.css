@@ -3,7 +3,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ink);font-family:var(--wide);font-stretch:100%;font-variant-numeric:tabular-nums}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #landing{position:fixed;inset:0;overflow:hidden;background:#07080c}#landing.hidden{display:none}#landing .lFrame{position:absolute}
-#landing img{position:absolute;display:block;will-change:transform;user-select:none;pointer-events:none}#landing .lBg{left:0;top:0;width:100%;height:100%}
+#landing img{position:absolute;display:block;will-change:transform;user-select:none;pointer-events:none}
 .hidden{display:none!important}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
 button:focus{outline:none}
