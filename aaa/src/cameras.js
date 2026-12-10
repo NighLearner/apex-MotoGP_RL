@@ -38,13 +38,16 @@ export function driveCams(info) {
 }
 
 export function makeCameras(camera, lens) {
-  const st = { h: 0, dist: 6.4, fov: 55, t: 0, lift: 0 }, at = {}, look = new THREE.Vector3(), off = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
+  const st = { h: 0, dist: 6.4, fov: 55, t: 0, lift: 0, v: null, a: 0 }, at = {}, look = new THREE.Vector3(), off = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
   const setFov = (f, snap, dt) => { st.fov += (f - st.fov) * (snap ? 1 : Math.min(1, dt * 3)); if (Math.abs(camera.fov - st.fov) > 0.02) { camera.fov = st.fov; camera.updateProjectionMatrix(); } };
 
   // car = the game's car state, view = the car model (already placed for this frame)
   function drive(cam, car, T, view, dt, snap) {
     const sp = Math.hypot(car.vx, car.vy), s01 = clamp(sp / 95, 0, 1);
     st.t += dt;
+    // how hard the car speeds up or slows down, from its real change of speed, smoothed: the physics' own figure swings
+    // between -11 and +10 m/s² in a cycle of a few frames when the car creeps at 1-3 km/h, which shook the camera
+    if (st.v == null || snap || dt <= 0) { st.v = car.vx; st.a = 0; } else { st.a += (clamp((car.vx - st.v) / dt, -45, 16) - st.a) * Math.min(1, dt * 8); st.v = car.vx; }
     const shake = (car.kerb ? 0.03 : 0) + car.hit * 0.25;
     const jx = (Math.sin(st.t * 71) + Math.sin(st.t * 113)) * 0.5 * shake, jy = (Math.sin(st.t * 89) + Math.sin(st.t * 131)) * 0.5 * shake;
     if (cam.rigid) {
@@ -57,7 +60,7 @@ export function makeCameras(camera, lens) {
       st.h += wrapPi(car.h + drift * 0.55 - st.h) * (snap ? 1 : Math.min(1, dt * 5.5));
       const fx = Math.sin(st.h), fz = Math.cos(st.h);
       const back = cam.behind - car.axleR; // metres behind the car's position
-      st.dist += (back + clamp(car.ax, -45, 16) * 0.022 + s01 * 0.9 - st.dist) * (snap ? 1 : Math.min(1, dt * 4));
+      st.dist += (back + st.a * 0.022 + s01 * 0.9 - st.dist) * (snap ? 1 : Math.min(1, dt * 4));
       const lift = T.slope[car.idx] * Math.cos(wrapPi(car.h - T.th[car.idx])) * st.dist;
       let cx = car.x - fx * st.dist, cz = car.z - fz * st.dist, up = 0;
       // Keep the camera on the track side of the barrier. When the car is against it there is no room behind the car,
