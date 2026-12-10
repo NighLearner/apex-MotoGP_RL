@@ -29,7 +29,7 @@ const spot = sel => ev(`(() => { const el = typeof ${JSON.stringify(sel)} === 's
 const touch = (type, pts) => cmd('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id ?? i, radiusX: 8, radiusY: 8, force: 1 })) });
 const tap = async sel => { const p = await spot(sel); if (!p) { check('there is something to tap: ' + sel, false, null); return false; } await touch('touchStart', [p]); await sleep(60); await touch('touchEnd', []); await sleep(350); return true; };
 // buttons of the screen in front that a finger could not use
-const reach = () => ev(`(() => { const k = visualViewport.scale, out = [], scr = document.querySelector('.screen.on'), rolls = scr && scr.scrollHeight > scr.clientHeight + 4; if (rolls && scr.scrollTop > 2) out.push('the screen opened scrolled down by ' + Math.round(scr.scrollTop)); for (const b of document.querySelectorAll('.screen.on button, .screen.on input, .screen.on a, #phoneBack')) { if (!b.offsetParent || b.disabled) continue; const r = b.getBoundingClientRect(), name = (b.id || b.dataset.go || b.textContent.trim().slice(0, 24) || b.tagName); const sc = b.closest('#circuitList, .cstrip, #boardTable, #boardCircuits, #mpList, #chatLines, .scroll'); if (!sc && (r.right < 4 || r.left > innerWidth - 4 || r.left < -2 || r.right > innerWidth + 2 || (!(rolls && scr.contains(b)) && (r.bottom < 4 || r.top > innerHeight - 4 || r.top < -2 || r.bottom > innerHeight + 2)))) out.push(name + ' off screen ' + [r.left, r.top, r.right, r.bottom].map(Math.round)); else if (Math.min(r.width, r.height) * k < 40 && !sc) out.push(name + ' small ' + Math.round(r.width * k) + 'x' + Math.round(r.height * k)); } return out; })()`);
+const reach = () => ev(`(() => { const k = visualViewport.scale, out = [], scr = document.querySelector('.screen.on'), rolls = scr && scr.scrollHeight > scr.clientHeight + 4; if (rolls && scr.scrollTop > 2) out.push('the screen opened scrolled down by ' + Math.round(scr.scrollTop)); for (const b of document.querySelectorAll('.screen.on button, .screen.on input, .screen.on a, #phoneBack')) { if (!b.offsetParent || b.disabled) continue; const r = b.getBoundingClientRect(), name = (b.id || b.dataset.go || b.textContent.trim().slice(0, 24) || b.tagName); const sc = b.closest('#worldCards,#circuitList, .cstrip, #boardTable, #boardCircuits, #mpList, #chatLines, .scroll'); if (!sc && (r.right < 4 || r.left > innerWidth - 4 || r.left < -2 || r.right > innerWidth + 2 || (!(rolls && scr.contains(b)) && (r.bottom < 4 || r.top > innerHeight - 4 || r.top < -2 || r.bottom > innerHeight + 2)))) out.push(name + ' off screen ' + [r.left, r.top, r.right, r.bottom].map(Math.round)); else if (Math.min(r.width, r.height) * k < 40 && !sc) out.push(name + ' small ' + Math.round(r.width * k) + 'x' + Math.round(r.height * k)); } return out; })()`);
 const look = async name => { await shot(name); const r = await reach() || []; check(name + ': every button can be reached by a finger', r.length === 0, r); };
 
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -72,8 +72,11 @@ await tap('#toSetup'); await sleep(600); check('Continue opens the race settings
 await tap('#phoneBack'); await sleep(400); check('Back from race settings goes to the circuits', await ev(`__apx.state`) === 'single', await ev(`__apx.state`));
 await tap('#phoneBack'); await sleep(400); check('Back again goes to the main menu', await ev(`__apx.state`) === 'menu', await ev(`__apx.state`));
 await go('05-multi', '#menuList [data-go=multi]', 'multi');
-await go('06-board', '#menuList [data-go=board]', 'board');
-await go('07-account', '#menuList [data-go=account]', 'account');
+await go('06-world', '#menuList [data-go=world]', 'world', false);
+await go('06-board', '#worldCards [data-go=board]', 'board');
+check('Back from the leaderboards goes to GP World', await ev(`__apx.state`) === 'world', await ev(`__apx.state`));
+await tap('#phoneBack'); await sleep(500);
+await go('07-account', '[data-go=account]', 'account');
 await go('08-settings', '#menuList [data-go=settings]', 'settings', false);
 await ev(`__apx.show && 0`);
 await tap('#phoneBack'); await sleep(400);

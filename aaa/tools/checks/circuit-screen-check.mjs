@@ -55,7 +55,7 @@ await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.st
 check('Continue leads to the race settings for that circuit', /Monza/.test(await text('setupWhere') || ''), await text('setupWhere'));
 await press('Escape'); await sleep(300); await press('Escape'); await sleep(300);
 check('Esc twice goes back through the circuit screen to the main menu', await ev('__apx.state') === 'menu', await ev('__apx.state'));
-await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`); await until(`__apx.state === 'board'`, 8, 'the leaderboard'); await press('Escape'); await sleep(300);
+await ev(`document.querySelector('[data-go=board]').click(); 1`); await until(`__apx.state === 'board'`, 8, 'the leaderboard'); await press('Escape'); await sleep(300);
 check('the leaderboard opened from the main menu still goes back to the main menu', await ev('__apx.state') === 'menu', await ev('__apx.state'));
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

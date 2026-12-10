@@ -46,7 +46,7 @@ await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&pr=0.5&circuit='
 await ev(`localStorage.setItem('apex.account', ${JSON.stringify(JSON.stringify({ handle: last.handle, key: 'check-only' }))}); localStorage.removeItem('apex.laps.${C}'); 1`);
 await cmd('Page.reload'); await sleep(1500); await until(loaded, 180, 'the game to load again');
 await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleGo').click(); 1`); await sleep(300);
-await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`);
+await ev(`document.querySelector('[data-go=board]').click(); 1`);
 await until(`__apx.state === 'board' && !/Loading/.test(document.getElementById('boardSub').textContent)`, 15, 'the leaderboard'); await sleep(900);
 const g = await ev(`(() => { const q = s => [...document.querySelectorAll(s)], box = document.querySelector('#boardTable .rows'), me = document.querySelector('#boardTable tr.me'), b = box.getBoundingClientRect(), m = me && me.cells[0].getBoundingClientRect(), main = document.getElementById('boardMain').getBoundingClientRect();
   return { cards: q('#boardTable .card:not(.open)').length, times: q('#boardTable .card:not(.open) .t, #boardTable tr:not(.gapline) td.t').map(e => e.textContent), places: q('#boardTable tr:not(.gapline) td:first-child').map(e => +e.textContent),

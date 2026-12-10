@@ -19,7 +19,7 @@ const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.
 const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { errs.push(r.result.exceptionDetails.exception?.description || 'error in ' + expr.slice(0, 60)); return undefined; } return r.result?.result?.value; };
 const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error('timed out waiting for ' + what); };
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
-const board = async () => { await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`); await until(`__apx.state === 'board' && !/Loading/.test(document.getElementById('boardSub').textContent)`, 15, 'the leaderboard'); return ev(`document.getElementById('boardMain').innerText.replace(/\\s+/g, ' ')`); };
+const board = async () => { await ev(`document.querySelector('[data-go=board]').click(); 1`); await until(`__apx.state === 'board' && !/Loading/.test(document.getElementById('boardSub').textContent)`, 15, 'the leaderboard'); return ev(`document.getElementById('boardMain').innerText.replace(/\\s+/g, ' ')`); };
 const menu = () => ev(`__apx.press('Escape'); 1`);
 await cmd('Runtime.enable'); await cmd('Page.enable');
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });

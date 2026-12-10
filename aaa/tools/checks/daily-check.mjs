@@ -49,7 +49,7 @@ check('the menu shows today\'s track by name', await card('.dName b') === circui
 const c1 = await card('.dClock'); await sleep(2200); const c2 = await card('.dClock');
 check('with a clock that runs down to the next track', /^\d\d:\d\d:\d\d$/.test(c1) && c1 !== c2 && c2 < c1, [c1, c2]);
 check('and the circuit\'s outline once that has loaded', await p.until(`(document.querySelector('#menuDaily path').getAttribute('d') || '').length > 100`, 10, 'the outline'));
-await p.ev(`document.querySelector('#menuList [data-go=discord]').focus(); __apx.press('ArrowDown'); 1`);
+await p.ev(`document.querySelector('#menuList [data-go=settings]').focus(); __apx.press('ArrowDown'); 1`);
 check('the keyboard reaches the card from the menu', await p.ev(`document.activeElement.id`) === 'menuDaily', await p.ev(`document.activeElement.id`));
 check('and the menu describes it', /new one every day/.test(await p.ev(`document.getElementById('menuHelp').textContent`)), await p.ev(`document.getElementById('menuHelp').textContent`));
 await p.shot('1-menu-card');

@@ -785,6 +785,51 @@ html:not(.phone) #mpTop{margin-top:-2.6vh}
 #newsList{display:grid;grid-template-columns:auto minmax(0,560px);gap:1.6vh 22px;margin:0 0 3vh;max-height:62vh;overflow:auto}
 #newsList dt{font-size:13px;font-weight:700;line-height:1.5;color:var(--yl);white-space:nowrap}#newsList dd{margin:0;font-size:15px;line-height:1.45;color:var(--dim)}
 #newsList dd b{display:block;font-size:17px;font-weight:800;font-style:italic;text-transform:uppercase;color:var(--ink)}
+/* main menu on a computer: places and sizes measured off the F1 25 main menu at 1280 x 720 (1vw = 12.8 px, 1vh = 7.2 px) */
+html:not(.phone) #s-menu{padding:0}
+html:not(.phone) #s-menu::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,7,9,.72) 0,rgba(6,7,9,.42) 26vw,rgba(6,7,9,0) 46vw);pointer-events:none}
+html:not(.phone) #s-menu .mark.small{position:absolute;left:5.16vw;top:10.2vh;margin:0;font-size:2.7vw}
+html:not(.phone) #menuList{position:absolute;left:5.16vw;top:18.5vh}
+html:not(.phone) #menuList div{gap:0}
+html:not(.phone) #menuList button{border-radius:.7vw;margin-left:-.86vw}
+html:not(.phone) #menuList .main button{height:4.86vh;padding:0 .86vw;font-size:1.875vw;font-weight:800;font-stretch:104%;line-height:1}
+html:not(.phone) #menuList .rest{margin-top:1.6vh;padding-top:1.75vh;min-width:14.4vw;border-top-color:rgba(244,243,239,.26)}
+html:not(.phone) #menuList .rest button{height:3.8vh;padding:0 .86vw;font-size:1.09vw;line-height:1}
+html:not(.phone) #menuList button:focus,html:not(.phone) #menuList button:hover{border-color:#fff;background:rgba(20,20,24,.42)}
+html:not(.phone) #menuHelp{position:absolute;left:5.16vw;top:65.2vh;margin:0;width:25.8vw;min-height:0;font-size:1.02vw;line-height:1.1}
+html:not(.phone) #menuDaily{left:5.16vw;top:76.8vh;bottom:auto;width:34.4vw;height:16.7vh}
+html:not(.phone) #menuDaily svg{min-height:0}
+html:not(.phone) #menuAgain{bottom:auto;top:76.8vh;height:16.7vh;box-sizing:border-box}
+html:not(.phone) #menuWho{top:2.1vh;right:5.3vw;height:4.9vh;box-sizing:border-box;padding:0 .7vw 0 .5vw;border-radius:.4vw;background:rgba(12,13,16,.74)}
+html:not(.phone) #menuWhoTeam{display:none}
+html:not(.phone) #menuWho img{height:2.6vh}html:not(.phone) #menuWho b{font-size:1vw}
+html:not(.phone) #menuLvl>b{width:1.9vw;height:1.9vw;min-width:0;min-height:0;font-size:.9vw}
+html:not(.phone) #menuWho #menuLvl{flex-direction:row;align-items:center;height:100%;gap:.6vw;padding-right:.9vw}html:not(.phone) #menuLvl>span{gap:.35vh}html:not(.phone) #menuLvl em{font-size:.82vw}
+html:not(.phone) #s-menu.on~#hints{right:5.86vw;bottom:2.4vh;padding:0;background:none;font-size:1.1vw;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+#s-menu #menuAgain{display:none} /* F1 25's menu has one card bottom left */
+#menuHub{order:-2;align-self:stretch;margin:0 .2vw 0 -.5vw;padding:0 1vw;border-right:1px solid rgba(255,255,255,.28);font-size:clamp(10px,.95vw,15px);font-weight:700;color:#fff;white-space:nowrap}
+#menuHub::before{content:"";display:inline-block;vertical-align:-.25em;width:1.3em;height:1.3em;margin-right:.45em;border:2px solid var(--yl);border-radius:50%;box-sizing:border-box;background:radial-gradient(circle at 50% 38%,var(--yl) 0 18%,transparent 19%),radial-gradient(ellipse at 50% 100%,var(--yl) 0 42%,transparent 43%)}
+#menuHub:focus,#menuHub:hover{background:rgba(255,255,255,.16);outline:none}
+#menuList button.soon.nudge{animation:nudge .32s}
+@keyframes nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+/* GP World: F1 25's mode screen (a chip, a heading and its words over a dark band, a row of big cards along the bottom, a line that shows where in the row you are). Measured at 1280 x 720. */
+#s-world::before{content:"";position:absolute;inset:0;background:rgba(6,7,9,.66);pointer-events:none}
+#worldChip{position:absolute;left:5.16vw;top:12.2vh;padding:.45vh .8vw;background:var(--yl);border-radius:3px;font-size:clamp(10px,1vw,15px);font-weight:800;font-style:normal;letter-spacing:.02em;text-transform:uppercase;color:#101114}
+#worldHead{position:absolute;left:0;top:18.5vh;width:55vw;height:20.1vh;box-sizing:border-box;padding:2.2vh 0 0 5.16vw;background:linear-gradient(90deg,rgba(10,11,14,.82) 0,rgba(10,11,14,.6) 60%,rgba(10,11,14,0) 100%);border-top:1px solid rgba(255,255,255,.1);border-bottom:1px solid rgba(255,255,255,.1)}
+#worldHead h2{position:static;margin:0;padding:0;background:none;color:#fff;transform:none;font-size:2.05vw;font-weight:800;font-style:normal;font-stretch:104%;line-height:1;text-transform:uppercase}
+#worldHead p{margin:1.3vh 0 0;width:31vw;font-size:1.1vw;line-height:1.1;color:#fff}
+#worldCards{position:absolute;left:5.16vw;right:0;top:53.2vh;height:33.9vh;display:flex;gap:.8vw;overflow-x:auto;scrollbar-width:none;padding-right:5vw}
+#worldCards::-webkit-scrollbar{display:none}
+#worldCards button{flex:none;position:relative;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;width:22.3vw;height:100%;box-sizing:border-box;padding:3.2vh 1.6vw 0;text-align:left;background:linear-gradient(160deg,#30343b,#1b1d22 60%,#141518);border:2px solid rgba(255,255,255,.1);border-radius:.6vw;color:rgba(255,255,255,.78);transition:background .1s,border-color .1s,color .1s}
+#worldCards b{display:block;font-size:1.72vw;font-weight:800;font-stretch:104%;line-height:1.08;text-transform:uppercase}
+#worldCards b::after{content:"";display:block;width:8vw;height:3px;margin-top:1.1vh;background:var(--yl);opacity:0}
+#worldCards svg{position:absolute;right:1.6vw;bottom:2.6vh;width:6vw;height:6vw;padding:1.1vw;box-sizing:border-box;border:2px dashed rgba(255,255,255,.3);border-radius:50%;background:rgba(0,0,0,.25);fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#worldCards button:focus,#worldCards button:hover{outline:none;border-color:#fff;color:#fff;background:linear-gradient(160deg,#454a53,#25282e 60%,#18191d)}
+#worldCards button:focus b::after,#worldCards button:hover b::after{opacity:1}
+#worldCards button:focus svg,#worldCards button:hover svg{border-style:solid;border-color:#fff;background:rgba(255,255,255,.12)}
+#worldBar{position:absolute;left:5.16vw;right:5.2vw;top:88.4vh;height:1px;background:rgba(255,255,255,.22)}
+#worldBar u{position:absolute;top:-1px;height:3px;left:calc(var(--at,0) * 100%);width:calc(var(--of,.2) * 100%);background:#fff;transition:left .15s}
+#s-world.on~#hints{right:5.86vw;bottom:2.4vh;padding:0;background:none;font-size:1.1vw;text-shadow:0 1px 4px rgba(0,0,0,.8)}
 /* ── a phone, held sideways (html.phone: main.js lays the page out 1040 wide and the browser scales it to fit) ── */
 html.phone,html.phone body{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
 html.phone input{-webkit-user-select:text;user-select:text}
@@ -865,3 +910,5 @@ html.phone #menuList .rest{flex-direction:row;gap:2px;margin-top:4px;padding-top
 html.phone #menuList .rest button{padding:17px 9px 18px;font-size:13px;margin-left:0}html.phone #menuList .rest button:first-child{margin-left:-9px}
 html.phone #menuDaily{bottom:2.5vh;width:31vw;grid-template-columns:9vw 1fr}html.phone #menuDaily .dRows{display:none}html.phone #menuDaily svg{min-height:0;height:62px}html.phone #menuDaily .dName b{margin-bottom:8px}
 html.phone #menuAgain{bottom:2.5vh;left:38vw}
+html.phone #menuHub{min-height:52px;padding:0 14px}
+html.phone #worldChip{display:none}

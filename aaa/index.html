@@ -60,17 +60,17 @@
   <h1 class="mark small">Browser <b>GP</b></h1>
   <nav id="menuList" aria-label="Main menu">
     <div class="main">
-      <button data-go="single" data-help="Race the AI cars or chase your own best lap. You pick the circuit, the team and the race length.">Single player</button>
-      <button data-go="multi" data-help="Jump into an open race, or make a room and send friends the link. Up to eight players.">Multiplayer</button>
-      <button data-go="trial" data-help="You alone against the clock, with your best lap as a ghost car. Clean laps go on the circuit's leaderboard.">Time trial</button>
-      <button data-go="board" data-help="The fastest clean laps on every circuit, from every player.">Leaderboards</button>
+      <button data-go="story" class="soon" data-help="Coming soon: a story told across a season, from a seat at the back of the grid to a fight for the title.">Story</button>
+      <button data-go="career" class="soon" data-help="Coming soon: sign for a team, race a full season and choose where you go next.">Career</button>
+      <button data-go="single" data-help="Race the AI cars on any circuit. You pick the circuit, the team and the race length.">Grand Prix</button>
+      <button data-go="world" data-help="Time trial, the leaderboards and today's track, and the lessons, the latest changes and our Discord.">GP World</button>
     </div>
     <div class="rest">
-      <button data-go="account">Player</button>
+      <button data-go="multi" data-help="Jump into an open race, or make a room and send friends the link. Up to eight players.">Multiplayer</button>
+      <button data-go="league" class="soon" data-help="Coming soon: a league of your own, with a calendar of races and points over a season.">League racing</button>
+      <button data-go="store" class="soon" data-help="Coming soon: paint, helmets and more for your car and driver.">Store</button>
+      <button data-go="theatre" class="soon" data-help="Coming soon: watch your races again and save the best moments.">Theatre</button>
       <button data-go="settings" data-help="Driving level, camera, driving line, track map and sound.">Settings</button>
-      <button data-go="news" data-help="What has changed in the game lately.">What's new</button>
-      <button data-go="lessons" data-help="Five short lessons on the track: speeding up, steering, braking, getting back on the road and the cameras.">How to drive</button>
-      <button data-go="discord" data-help="Find people to race, post your clips and tell us what is broken. Opens Discord in a new tab."><svg class="dc" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189z"/></svg>Join Discord</button>
     </div>
   </nav>
   <p id="menuHelp"></p>
@@ -78,7 +78,7 @@
     <svg viewBox="0 0 96 64" aria-hidden="true"><path/></svg>
     <span><i>Race again</i><b id="againName"></b><em id="againFacts"></em></span>
   </button>
-  <div id="menuWho"><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span><i id="menuDev"></i><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span></div>
+  <div id="menuWho"><button id="menuHub" data-go="account" data-help="Your handle, your record and your best laps.">Player hub</button><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span><i id="menuDev"></i><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span></div>
   <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest of the day score points for the week."></button>
 </section>
 
@@ -246,7 +246,20 @@
   </dl>
 </section>
 
-<section id="s-news" class="screen panel" data-back="menu">
+<section id="s-world" class="screen" data-back="menu">
+  <i id="worldChip">Play</i>
+  <div id="worldHead"><h2 id="worldTitle"></h2><p id="worldText"></p></div>
+  <nav id="worldCards" aria-label="GP World">
+    <button data-go="trial" data-help="You alone against the clock, with your best lap as a ghost car. Clean laps go on the circuit's leaderboard."><b>Time trial</b><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="27" r="14"/><path d="M24 27V19M20 9h8M24 9v4M35 15l3-3"/></svg></button>
+    <button data-go="board" data-help="The fastest clean laps on every circuit, from every player."><b>Leaderboards</b><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 38h32M10 38V26h9v12M19 38V18h10v20M29 38V30h9v8M24 8l2 4 4 .5-3 3 .8 4-3.8-2-3.8 2 .8-4-3-3 4-.5z"/></svg></button>
+    <button data-go="lessons" data-help="Five short lessons on the track: speeding up, steering, braking, getting back on the road and the cameras."><b>How to drive</b><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><circle cx="24" cy="24" r="4"/><path d="M9 22h11M28 22h11M24 28v11"/></svg></button>
+    <button data-go="news" data-help="What has changed in the game lately."><b>What's new</b><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M24 21v11M24 15v1"/></svg></button>
+    <button data-go="discord" data-help="Find people to race, post your clips and tell us what is broken. Opens Discord in a new tab."><b>Discord</b><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 14c3-1.5 6-2 9-2s6 .5 9 2c3 5 4.5 10 4 16-3 2.5-6 3.6-8 4l-2-3c-2 .6-4.6.6-6 0l-2 3c-2-.4-5-1.5-8-4-.5-6 1-11 4-16z"/><circle cx="19" cy="24" r="2"/><circle cx="29" cy="24" r="2"/></svg></button>
+  </nav>
+  <i id="worldBar"><u></u></i>
+</section>
+
+<section id="s-news" class="screen panel" data-back="world">
   <h2>What's new</h2>
   <dl id="newsList">
     <dt>10 Dec</dt><dd><b>Warm-up before a room race</b>Everyone drives freely while the others load, then the lights come on together.</dd>

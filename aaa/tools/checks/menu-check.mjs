@@ -1,7 +1,7 @@
-// The main menu, in a hidden copy of the game: four big items, a line, five small ones (the last is Join Discord); one description for the item
-// that has the keyboard; the player's team and handle top right; the player's car and driver in the team's room behind
-// it; and the Race again card, which is hidden until there is a race or a lap to go back to. Settings, More settings and
-// Player keep that room behind them when they are opened from the menu; Settings from the pause menu keeps the track.
+// The main menu, in a hidden copy of the game, laid out like F1 25's: four big items, a line, five small ones (the last is Settings);
+// one description for the item that has the keyboard; the Player hub and the player's team and handle top right; today's track
+// card bottom left; the player's car in the garage behind it. GP World holds the cards (time trial, leaderboards, lessons, what's
+// new, Discord). Settings, More settings, Player and GP World keep the garage behind them; Settings from the pause menu keeps the track.
 //   node tools/checks/menu-check.mjs [folder for pictures]        needs the dev server on port 5391 (or BASE=...)
 // It claims no handle and sends no laps, so it is safe against the live site.
 import { spawn } from 'node:child_process';
@@ -35,19 +35,21 @@ await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to 
 await ev(`document.getElementById('titleGo').click(); 1`); await sleep(400);
 
 const items = await ev(`[...document.querySelectorAll('#menuList button')].map(b => [b.dataset.go, b.parentElement.className, parseFloat(getComputedStyle(b).fontSize)])`);
-check('four big items, then five small ones, in order', JSON.stringify((items || []).map(i => i[0] + ':' + i[1])) === JSON.stringify(['single:main', 'multi:main', 'trial:main', 'board:main', 'account:rest', 'settings:rest', 'news:rest', 'lessons:rest', 'discord:rest']), items);
-const opened = await ev(`(() => { const was = window.open, got = []; window.open = (...a) => { got.push(a); return {}; }; document.querySelector('#menuList [data-go=discord]').click(); window.open = was; return got; })()`);
-check('Join Discord opens the invite in a new tab and the game stays on the menu', !!opened && opened.length === 1 && opened[0][0] === 'https://discord.gg/GGP3eyQqHW' && opened[0][1] === '_blank' && await ev(`__apx.state`) === 'menu', opened);
-check('the big items are at least 1.8 times the size of the small ones', !!items && items[0][2] >= 1.8 * items[4][2], items && [items[0][2], items[4][2]]);
-check('Single player has the keyboard, and the one description is about it', await focus() === 'single' && /Race the AI cars/.test(await help() || ''), [await focus(), await help()]);
+check('four big items, then five small ones, in order', JSON.stringify((items || []).map(i => i[0] + ':' + i[1])) === JSON.stringify(['story:main', 'career:main', 'single:main', 'world:main', 'multi:rest', 'league:rest', 'store:rest', 'theatre:rest', 'settings:rest']), items);
+const opened = await ev(`(() => { const was = window.open, got = []; window.open = (...a) => { got.push(a); return {}; }; document.querySelector('#worldCards [data-go=discord]').click(); window.open = was; return got; })()`);
+check('the Discord card in GP World opens the invite in a new tab and the game stays on the menu', !!opened && opened.length === 1 && opened[0][0] === 'https://discord.gg/GGP3eyQqHW' && opened[0][1] === '_blank' && await ev(`__apx.state`) === 'menu', opened);
+check('the big items are at least 1.6 times the size of the small ones (F1 25: 24 against 14 px)', !!items && items[0][2] >= 1.6 * items[4][2], items && [items[0][2], items[4][2]]);
+check('Grand Prix has the keyboard, and the one description is about it', await focus() === 'single' && /Race the AI cars/.test(await help() || ''), [await focus(), await help()]);
 check('no item carries its own line of small text any more', await ev(`document.querySelectorAll('#menuList button span').length`) === 0, 0);
-for (let i = 0; i < 4; i++) await press('ArrowDown');
-check('four presses down: Player, and the description changes to it', await focus() === 'account' && /Choose a handle/.test(await help() || ''), [await focus(), await help()]);
+for (let i = 0; i < 2; i++) await press('ArrowDown');
+check('two presses down: Multiplayer, and the description changes to it', await focus() === 'multi' && /open race/.test(await help() || ''), [await focus(), await help()]);
+await press('ArrowDown'); await press('Enter');
+check('League racing is not built yet: Enter says so and stays on the menu', await ev(`__apx.state`) === 'menu' && /Coming soon/.test(await help() || ''), [await ev(`__apx.state`), await help()]);
 check('top right: no handle yet, and the team', await ev(`document.getElementById('menuPlayer').textContent`) === 'No handle yet' && await ev(`document.getElementById('menuWhoTeam').textContent`) === 'Ferrari' && /ferrari\.png$/.test(await ev(`document.getElementById('menuWhoLogo').src`) || ''), await ev(`document.getElementById('menuWho').innerText`));
 check('behind the menu: the player\'s car stands in the team\'s room', await inRoom(), 0);
-check('a new player sees no Race again card', await ev(`document.getElementById('menuAgain').classList.contains('hidden')`), 0);
-for (let i = 0; i < 4; i++) await press('ArrowDown');
-check('down from the last item stays on it while the card is hidden', await focus() === 'discord', await focus());
+check('no Race again card on the menu (F1 25 has one card)', await ev(`getComputedStyle(document.getElementById('menuAgain')).display`) === 'none', 0);
+for (let i = 0; i < 3; i++) await press('ArrowDown');
+check('down the small items to Settings, the last', await focus() === 'settings', await focus());
 await shot('menu-new-player');
 
 // a lap on this circuit: the card appears
@@ -62,25 +64,26 @@ await press('Escape'); await until(`__apx.state === 'settings'`, 5, 'Settings ag
 check('back to Settings: the room still', await inRoom(), 0);
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 check('back on the menu: the room again', await inRoom(), 0);
-await ev(`document.querySelector('#menuList [data-go=account]').click(); 1`); await until(`__apx.state === 'account'`, 5, 'Player');
+await ev(`document.querySelector('[data-go=account]').click(); 1`); await until(`__apx.state === 'account'`, 5, 'Player');
 check('Player from the menu: the room stays behind it', await inRoom() && await shade() === 'menu', await shade());
 await shot('player-room');
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
-await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`); await until(`__apx.state === 'board'`, 5, 'Leaderboards');
+await ev(`document.querySelector('#menuList [data-go=world]').click(); 1`); await until(`__apx.state === 'world'`, 5, 'GP World');
+check('GP World: the garage behind it, the player strip top right, the first card has the keyboard', await inRoom() && await ev(`!!document.querySelector('#s-world #menuWho')`) && await focus() === 'trial', await focus());
+await press('ArrowRight');
+check('right: Leaderboards, and the heading follows', await focus() === 'board' && await ev(`document.getElementById('worldTitle').textContent`) === 'Leaderboards', await focus());
+await shot('world');
+await press('Enter'); await until(`__apx.state === 'board'`, 5, 'Leaderboards');
 check('Leaderboards: the track behind it (under the darker leaderboard shade), with the car standing where it was', !(await inRoom()) && await ev(`__apx.view.root.parent === __apx.S.world.scene`) && await carOff() < 0.5 && await shade() === 'board', [await carOff(), await shade()]);
 await shot('board-track');
+await press('Escape'); await until(`__apx.state === 'world'`, 5, 'GP World');
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
-check('and the room again on the menu', await inRoom(), 0);
-const card = await ev(`(() => { const b = document.getElementById('menuAgain'); return b.classList.contains('hidden') ? null : b.innerText.replace(/\\s+/g, ' ').trim(); })()`);
-check('with a lap: the card names the circuit, the race and the best lap', /Race again/.test(card || '') && /Monza/.test(card || '') && /3 laps against 10 cars/.test(card || '') && /1:23\.456/.test(card || ''), card);
-check('the card carries the circuit\'s outline', (await ev(`(document.querySelector('#menuAgain path').getAttribute('d') || '').length`)) > 100, 0);
+check('Escape twice: GP World, then the menu, with the room again', await inRoom() && await ev(`!!document.querySelector('#s-menu #menuWho')`), 0);
 for (let i = 0; i < 9; i++) await press('ArrowDown');
-check('down from Join Discord reaches today\'s track card', await focus() === 'menuDaily', await focus());
-await press('ArrowRight');
-check('right of it is the Race again card, with its own description', await focus() === 'menuAgain' && /Straight to the grid/.test(await help() || ''), [await focus(), await help()]);
+check('down from Settings reaches today\'s track card', await focus() === 'menuDaily', await focus());
 await shot('menu-card');
-await press('ArrowLeft'); await press('ArrowUp');
-check('left and up from the card goes back to Join Discord', await focus() === 'discord', await focus());
+await press('ArrowUp');
+check('up from the card goes back to Settings', await focus() === 'settings', await focus());
 
 // driving alone, so that the card's race starts without ten more cars being loaded
 await ev(`document.querySelector('#menuList [data-go=single]').click(); 1`); await until(`__apx.state === 'single'`, 5, 'the circuit screen');
@@ -89,10 +92,9 @@ await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.st
 await ev(`document.querySelector('[data-tile=rivals]').click(); 1`);
 check('opponents switched off for the test', await ev(`localStorage.getItem('apex.set.rivals')`) === '0', await ev(`localStorage.getItem('apex.set.rivals')`));
 await press('Escape'); await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
-check('the card follows the race settings', /Alone against the clock/.test(await ev(`document.getElementById('againFacts').textContent`) || ''), await ev(`document.getElementById('againFacts').textContent`));
-await ev(`document.getElementById('menuAgain').click(); 1`);
+await ev(`document.getElementById('startRace').click(); 1`);
 await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 20, 'the race to start');
-check('Enter on the card starts the race, with the car back on the track', await ev(`__apx.view.root.parent === __apx.S.world.scene`) && !(await inRoom()) && await ev(`localStorage.getItem('apex.set.raced')`) === 'true', await ev(`__apx.state`));
+check('the race starts, with the car back on the track', await ev(`__apx.view.root.parent === __apx.S.world.scene`) && !(await inRoom()) && await ev(`localStorage.getItem('apex.set.raced')`) === 'true', await ev(`__apx.state`));
 // Settings opened from the pause menu in a race: the track stays behind it
 await ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
 for (let k = 0; k < 60 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');

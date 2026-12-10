@@ -27,7 +27,7 @@ const state = () => ev(`__apx.state`);
 const big = () => ev(`[...document.querySelectorAll('#recBig dd')].map(e => e.textContent)`), small = () => ev(`[...document.querySelectorAll('#recSmall dd')].map(e => e.textContent)`);
 const labels = () => ev(`[...document.querySelectorAll('#recBig dt')].map(e => e.textContent)`);
 const shown = id => ev(`getComputedStyle(document.getElementById('${id}')).display !== 'none'`);
-const openPlayer = async () => { if (await state() !== 'menu') { await ev(`__apx.show('menu'); 1`); await sleep(200); } await ev(`document.querySelector('#menuList [data-go=account]').click(); 1`); await until(`__apx.state === 'account'`, 5, 'the Player screen'); await sleep(900); };
+const openPlayer = async () => { if (await state() !== 'menu') { await ev(`__apx.show('menu'); 1`); await sleep(200); } await ev(`document.querySelector('[data-go=account]').click(); 1`); await until(`__apx.state === 'account'`, 5, 'the Player screen'); await sleep(900); };
 const load = async () => { await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nopodium&circuit=monza' }); await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load'); await ev(`document.getElementById('titleGo').click(); 1`); await sleep(400); };
 await load();
 

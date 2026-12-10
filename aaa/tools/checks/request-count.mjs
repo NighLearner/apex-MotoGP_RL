@@ -35,7 +35,7 @@ await ev(`document.getElementById('toSetup').click(); 1`); await sleep(600); awa
 await until(`['intro', 'grid', 'drive'].includes(__apx.state)`, 120, 'a race to load'); await ev(`__apx.press('Enter'); 1`); await until(`__apx.state === 'drive'`, 60, 'the lights');
 await ev(`__apx.auto(true); 1`); await sleep(DRIVE * 1000);
 await ev(`__apx.press('Escape'); 1`); await sleep(600); await ev(`document.querySelector('[data-pause=quit]').click(); 1`); await until(`__apx.state === 'menu'`, 10, 'the menu');
-await ev(`document.querySelector('#menuList [data-go=board]').click(); 1`); await sleep(2500); await ev(`__apx.press('Escape'); 1`); await sleep(600);
+await ev(`document.querySelector('[data-go=board]').click(); 1`); await sleep(2500); await ev(`__apx.press('Escape'); 1`); await sleep(600);
 await ev(`document.querySelector('#menuList [data-go=multi]').click(); 1`); await sleep(ROOMS * 1000);
 const total = Object.values(n).reduce((a, b) => a + b, 0);
 console.log(JSON.stringify({ walk: `load, menu, 8 circuit cards, ${DRIVE} s race, leaderboards, ${ROOMS} s on Multiplayer`, total, byKind: Object.fromEntries(Object.entries(n).sort((a, b) => b[1] - a[1])), errors: errors.slice(0, 2) }, null, 1));
