@@ -34,17 +34,19 @@ const load = async rivals => {
 };
 
 await load(0);
-const alone = await drive(3); // not for long: nobody is steering, and after about 6 s flat out from the grid the car runs off the straight
-check('driving alone, flat out to ' + Math.max(...alone.map(s => s.kmh)) + ' km/h: clean air, no streaks, no tag', alone.every(s => s.air === 1 && !s.tag && !s.streaks) && Math.max(...alone.map(s => s.kmh)) > 100, alone.filter(s => s.tag || s.streaks || s.air !== 1).slice(0, 3));
+const alone = await drive(2); // not for long: nobody is steering, and after about 6 s flat out from the grid the car runs off the straight
+check('driving alone, flat out to ' + Math.max(...alone.map(s => s.kmh)) + ' km/h: clean air, no streaks, no tag', alone.every(s => s.air === 1 && !s.tag && !s.streaks) && Math.max(...alone.map(s => s.kmh)) > 60, alone.filter(s => s.tag || s.streaks || s.air !== 1).slice(0, 3));
 
 // a car put 15 m ahead, going the same way at the same speed (a stand-in the aero is told of, kept there step by step)
 await ev("window.__lead = { DynGCg: { pos: { x: 0, y: 0, az: 0 } }, DynGC: { vel: { x: 0 } }, aero: { Cd: __apx.S.tc.sim.simu.aero.Cd } }; window.__keep = () => { const g = __apx.S.tc.sim.simu, P = g.DynGCg.pos, L = window.__lead; L.DynGCg.pos.x = P.x + Math.cos(P.az) * 15; L.DynGCg.pos.y = P.y + Math.sin(P.az) * 15; L.DynGCg.pos.az = P.az; L.DynGC.vel.x = g.DynGC.vel.x; }; __apx.S.tc.sim.simu.wake = [window.__lead]; 1");
 await ev("__apx.key('ArrowUp', true); 1"); // still flat out
-const behind = []; for (let k = 0; k < 22; k++) { await ev('window.__keep(); __apx.frames(6); 1'); behind.push(await ev(look)); }
-const towed = behind.filter(s => s.air < 0.8);
+const behind = []; for (let k = 0; k < 32; k++) { await ev('window.__keep(); __apx.frames(6); 1'); behind.push(await ev(look)); }
+// the tow comes with speed (torcs/aero.js): none below 110 km/h, the whole of it from 170 km/h
+const slow = behind.filter(s => s.kmh < 108), fast = behind.filter(s => s.kmh > 175);
 console.log('     15 m behind a car at ' + behind[behind.length - 1].kmh + ' km/h: air ' + behind[behind.length - 1].air);
-check('15 m behind another car at speed: the car is in its wake', towed.length >= 20 && behind[behind.length - 1].kmh > 150, behind.map(s => s.air).join(' '));
-check('and the tag and the streaks are on (after the half second they take to fade in)', behind.slice(8).every(s => s.tag && s.streaks), behind.slice(8).filter(s => !(s.tag && s.streaks)).slice(0, 3));
+check('15 m behind another car below 110 km/h: still clean air, no streaks, no tag', slow.length > 0 && slow.every(s => s.air === 1 && !s.tag), slow.filter(s => s.air !== 1 || s.tag).slice(0, 3));
+check('and above 175 km/h the car is in its wake', fast.length >= 2 && fast.every(s => s.air < 0.6), behind.map(s => s.kmh + ':' + s.air).join(' '));
+check('with the tag and the streaks on', fast.slice(1).every(s => s.tag && s.streaks), fast.filter(s => !(s.tag && s.streaks)).slice(0, 3));
 if (OUT) { await sleep(600); const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 90 }); writeFileSync(`${OUT}/slipstream-real.jpg`, Buffer.from(r.result.data, 'base64')); }
 await ev("__apx.S.tc.sim.simu.wake = []; __apx.key('ArrowUp', false); 1");
 const after = []; for (let k = 0; k < 20; k++) { await ev('__apx.frames(6); 1'); after.push(await ev(look)); }

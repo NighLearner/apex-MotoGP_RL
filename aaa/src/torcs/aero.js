@@ -38,6 +38,7 @@ export function SimAeroConfig(car) {
 	car.aero.Cd += car.aero.SCx2;
 }
 
+export const TOW_FROM = 110 / 3.6, TOW_FULL = 170 / 3.6; // m/s: where the slipstream begins and where it is whole
 export function SimAeroUpdate(car, s) {
 	let hm;
 	let i;
@@ -89,6 +90,13 @@ export function SimAeroUpdate(car, s) {
 			wake(Sim.SimCarTable[i]);
 		}
 		if (car.wake) for (i = 0; i < car.wake.length; i++) wake(car.wake[i]);
+	}
+	// (port) The game's own rule, not TORCS's (Gourav, 10 Dec 2026): a slipstream only at speed. Below TOW_FROM a car in
+	// another's air meets the same air as a car alone; from TOW_FULL the tow is TORCS's whole; eased in between (150 to 200 km/h was tried first: the AI at Monza then passed half as often). What the
+	// game shows (the streaks and the tag) reads towK, so the picture follows the same rule.
+	if (dragK < 1.0 || towK < 1.0) {
+		const u = Math.min(1.0, Math.max(0.0, (airSpeed - TOW_FROM) / (TOW_FULL - TOW_FROM))), g = u * u * (3.0 - 2.0 * u);
+		dragK = 1.0 - (1.0 - dragK) * g; towK = 1.0 - (1.0 - towK) * g;
 	}
 	car.dragK = dragK; car.towK = towK; // (port) kept for the game to read: 1 = clean air
 

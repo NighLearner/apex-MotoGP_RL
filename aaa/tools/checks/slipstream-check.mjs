@@ -30,6 +30,10 @@ check('two cars not told of each other keep their gap (within 1.5 m over 8 s) an
 check('told of each other: the car behind meets less air above 200 km/h', tow.least < 0.9 && tow.least > 0.2, tow.least);
 check('and closes the gap by more than 5 m in the same time', tow.g0 - tow.g1 > 5, [tow.g0, tow.g1]);
 check('the car in front gets a little help too, but far less (TORCS: at most 15%)', tow.leastLead < 1 && tow.leastLead >= 0.85 && tow.leastLead > tow.least, [tow.leastLead, tow.least]);
+// the game's own rule on top of TORCS's: no tow below 110 km/h, the whole of it from 170 km/h
+const low = tow.log.filter(r => r.follow < 108), mid = tow.log.filter(r => r.follow > 112 && r.follow < 168), high = tow.log.filter(r => r.follow > 185);
+check('below 110 km/h the car behind meets the same air as a car alone', low.length > 1 && low.every(r => r.air === 1), low);
+check('between 110 and 170 km/h the tow comes in, and above it is there in full', mid.every(r => r.air < 1) && high.filter(r => r.air < 0.9).length >= 2, [mid, high]);
 const beside = await run(true, 7, 4);
 check('a car 4 m to the side, level with it, gets no tow', beside.least === 1 && beside.leastLead === 1, [beside.least, beside.leastLead]);
 const slow = await run(true, 6, 0, false); // the car in front never moves
