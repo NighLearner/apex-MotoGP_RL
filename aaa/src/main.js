@@ -34,6 +34,7 @@ import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
 import { makeTouch } from './touch.js';
 import { makeTape, packToFit, unpackTape, poseAt, shapeOf, HZ as TAPE_HZ } from './replay.js';
+import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
@@ -1993,7 +1994,7 @@ function frame(now) {
     if (podium && podium.set.done) toResults();
     return;
   }
-  if (state === 'replay' && play) { replayFrame(dt); composer.render(dt); return; }
+  if (state === 'replay' && play) { replayFrame(dt); composer.render(dt); rpGrab(); return; }
   const T = S.T; let car = S.car;
   if (state === 'intro') {
     seqT += dt; const k = Math.floor(seqT / SHOT_T);
@@ -2093,7 +2094,8 @@ async function startReplay(tp, from) {
   show('replay'); rpDraw(); stat('replay', { why: own ? 'watch' : 'link', circuit: h.circuit });
 }
 function endReplay() {
-  const p = play; if (!p) return; play = null; audio.quiet();
+  const p = play; if (!p) return; if (clipRec) rpClipStop(); photoWant = false; $('s-replay').classList.remove('rec', 'photo');
+  play = null; audio.quiet();
   for (const c of p.cars) { if (c.v.rpPaint) { paintCar(c.v.body, c.v.rpPaint, null); c.v.rpPaint = null; } if (!p.tp.own) c.v.root.removeFromParent(); }
   for (const v of p.extra) { v.root.removeFromParent(); v.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   if (view) { view.root.visible = true; if (!view.root.parent) S.world.scene.add(view.root); }
@@ -2112,7 +2114,8 @@ function replayFrame(dt) {
     c.v.root.visible = !o.hidden; c.v.update(q, T, p.on ? dt : 0);
   }
   const c = p.cars[p.k], q = c.q; locate(T, q.x, q.z, q.idx, q);
-  if (p.cam === 'tv') {
+  if (p.photo) photoCam(p, q);
+  else if (p.cam === 'tv') {
     const ahead = s => { let d = s - q.s; if (d < -T.len / 2) d += T.len; if (d > T.len / 2) d -= T.len; return d; };
     if (!p.spot || ahead(p.spot.s) < -35 || ahead(p.spot.s) > 260) { p.spot = spotAhead(q.idx, 120 + Math.random() * 80); p.snap = true; }
     cams.tv(p.spot, q, dt, p.snap);
@@ -2145,9 +2148,11 @@ function rpDraw() {
   const ol = $('rpTower'); ol.textContent = '';
   for (const e of order) { const li = document.createElement('li'), u = document.createElement('u'), b = document.createElement('b'); u.style.background = e.x.team.colour; b.textContent = e.x.name; li.append(u, b); if (e.k === p.k) li.className = 'me'; li.onclick = () => { p.k = e.k; p.snap = true; p.spot = null; }; ol.append(li); }
 }
-function rpSeek(t) { const p = play; p.t = clamp(t, 0, p.len); p.snap = true; p.spot = null; if (p.t < p.len) p.on = p.on || false; rpDraw(); }
+function rpSeek(t) { const p = play; if (clipRec) return; p.t = clamp(t, 0, p.len); p.snap = true; p.spot = null; if (p.t < p.len) p.on = p.on || false; rpDraw(); }
 function rpKey(code, e) {
   const p = play; if (!p) return;
+  if (clipRec) { if (code === 'Escape') rpClipStop(); else if (code === 'ArrowUp' || code === 'ArrowDown') rpCar(code === 'ArrowUp' ? -1 : 1); else if (code === 'KeyC') rpCamStep(); else if (code === 'KeyM') toggleSound(); return; }
+  if (p.photo) { if (code === 'Escape') photoEnd(); else if (code === 'Enter' || code === 'Space') { e && e.preventDefault(); photoWant = true; } else if (code === 'ArrowUp' || code === 'ArrowDown') rpCar(code === 'ArrowUp' ? -1 : 1); return; }
   if (code === 'Space' || code === 'Enter') { e && e.preventDefault(); if (document.activeElement && document.activeElement.closest('#rpBar') && code === 'Enter') return; rpToggle(); }
   else if (code === 'ArrowLeft' || code === 'ArrowRight') rpSeek(p.t + (code === 'ArrowLeft' ? -5 : 5));
   else if (code === 'ArrowUp' || code === 'ArrowDown') rpCar(code === 'ArrowUp' ? -1 : 1);
@@ -2155,14 +2160,87 @@ function rpKey(code, e) {
   else if (code === 'KeyM') toggleSound();
   else if (code === 'Escape') endReplay();
 }
-function rpToggle() { audio.start(); audio.setOn(soundOn); const p = play; if (p.t >= p.len) { p.t = 0; p.snap = true; p.spot = null; } p.on = !p.on; rpDraw(); }
+function rpToggle() { if (clipRec) return; audio.start(); audio.setOn(soundOn); const p = play; if (p.t >= p.len) { p.t = 0; p.snap = true; p.spot = null; } p.on = !p.on; rpDraw(); }
 function rpCar(d) { const p = play, ord = p.cars.map((x, k) => ({ k, d: x.pose.dist || 0, hid: x.pose.hidden })).filter(e => !e.hid).sort((a, b) => b.d - a.d), i = ord.findIndex(e => e.k === p.k); p.k = ord[(Math.max(0, i) + d + ord.length) % ord.length].k; p.snap = true; p.spot = null; rpDraw(); }
 function rpCamStep() { const p = play, L = rpCams(), i = L.findIndex(c => c.id === p.cam); p.cam = L[(i + 1) % L.length].id; p.snap = true; p.spot = null; rpDraw(); }
 $('rpPlay').onclick = rpToggle; $('rpBack').onclick = () => rpSeek(play.t - 10); $('rpFwd').onclick = () => rpSeek(play.t + 10);
 $('rpSeek').oninput = e => rpSeek(e.target.value / 1000 * play.len);
-$('rpSpeed').onclick = () => { const p = play, i = RP_SPEEDS.indexOf(p.speed); p.speed = RP_SPEEDS[(i + 1) % RP_SPEEDS.length]; rpDraw(); };
+$('rpSpeed').onclick = () => { if (clipRec) return; const p = play, i = RP_SPEEDS.indexOf(p.speed); p.speed = RP_SPEEDS[(i + 1) % RP_SPEEDS.length]; rpDraw(); };
 $('rpCam').onclick = rpCamStep; $('rpPrev').onclick = () => rpCar(-1); $('rpNext').onclick = () => rpCar(1);
 $('rpExit').onclick = endReplay;
+// Save clip: up to 30 seconds of the replay from where it stands, at 1x, as a video file on the player's own device. The
+// picture is copied from the game's canvas each frame right after it is drawn (the canvas is cleared once the frame is shown).
+let clipRec = null, photoWant = false, rpNoteT = 0;
+function rpNote(text) { const n = $('rpNote'); n.textContent = text; n.classList.remove('hidden'); clearTimeout(rpNoteT); rpNoteT = setTimeout(() => n.classList.add('hidden'), 6000); }
+const fileStem = () => 'browser-gp-' + String(play.tp.head.circuit || 'race').toLowerCase().replace(/[^a-z0-9-]/g, '');
+async function rpClipStart() {
+  const p = play; if (!p || clipRec || p.photo) return;
+  if (p.t >= p.len - 0.5) { rpNote('The replay has ended. Go back a little, then save a clip.'); return; }
+  const gl = renderer.domElement, [w, h] = clipSize(gl.width, gl.height), c = { r: null, t: 0, t0: null, last: -1, stem: fileStem(), circuit: p.tp.head.circuit };
+  clipRec = c; p.on = false; $('rpLink').classList.add('hidden'); rpDraw();
+  let r = null; try { r = await makeClip(w, h); } catch { r = null; }
+  if (clipRec !== c || play !== p) { if (r) r.cancel(); if (clipRec === c) clipRec = null; return; }
+  if (!r) { clipRec = null; rpNote('This browser cannot record video.'); rpDraw(); return; }
+  c.r = r; p.speed = 1; p.on = true; audio.start(); audio.setOn(soundOn);
+  $('rpRecT').textContent = '0.0 s'; $('rpRecBar').style.width = '0'; $('s-replay').classList.add('rec'); rpDraw();
+}
+async function rpClipStop() {
+  const c = clipRec; if (!c || c.stopping) return; c.stopping = true; $('s-replay').classList.remove('rec');
+  if (!c.r) { clipRec = null; return; }
+  rpNote('Saving the clip…');
+  try {
+    const blob = await c.r.finish(c.t), name = c.stem + '-replay.' + c.r.ext;
+    saveFile(blob, name); rpNote('Clip saved: ' + name + ' (' + (blob.size / 1e6).toFixed(1) + ' MB, ' + c.t.toFixed(1) + ' s)');
+    stat('replay', { why: 'clip', circuit: c.circuit });
+  } catch { rpNote('The clip could not be saved.'); }
+  finally { if (clipRec === c) clipRec = null; if (play) rpDraw(); }
+}
+// after each replay frame is drawn: the clip's next frame, and a photo when one was asked for
+function rpGrab() {
+  const gl = renderer.domElement, p = play;
+  if (photoWant) { photoWant = false; photoSave(gl); }
+  const c = clipRec; if (!c || !c.r || c.stopping) return;
+  if (c.t0 === null) c.t0 = p.t;
+  const t = Math.max(0, p.t - c.t0);
+  if (c.last < 0 || t - c.last >= 1 / CLIP_FPS - 0.002) { if (c.r.add(gl, t)) c.last = t; }
+  c.t = t; $('rpRecT').textContent = t.toFixed(1) + ' s'; $('rpRecBar').style.width = (t / CLIP_MAX * 100).toFixed(1) + '%';
+  if (t >= CLIP_MAX || !p.on) rpClipStop();
+}
+$('rpClip').onclick = rpClipStart; $('rpStop').onclick = rpClipStop;
+// Photo: the replay stops, the screen's buttons go, and the picture is saved at the screen's full drawing size. Until Back,
+// a drag turns the camera round the car and the wheel moves it nearer or further.
+function photoSave(gl) {
+  const cv = document.createElement('canvas'); cv.width = gl.width; cv.height = gl.height;
+  const ctx = cv.getContext('2d'); ctx.drawImage(gl, 0, 0); drawMark(ctx, cv.width, cv.height);
+  const name = fileStem() + '-photo.png';
+  cv.toBlob(b => { if (!b) { $('rpPhotoMsg').textContent = 'The photo could not be saved.'; return; } saveFile(b, name); $('rpPhotoMsg').textContent = 'Saved ' + name + '. Drag to turn the camera, scroll to move.'; }, 'image/png');
+}
+function rpPhoto() {
+  const p = play; if (!p || clipRec) return; p.on = false;
+  if (!p.photo) {
+    const q = p.cars[p.k].q, o = new THREE.Vector3(camera.position.x - q.x, camera.position.y - q.y - 0.6, camera.position.z - q.z), d = Math.max(0.1, o.length());
+    const r = d * Math.tan(camera.fov * Math.PI / 360) / Math.tan(20 * Math.PI / 180); // the same size on screen at 40 degrees
+    p.photo = { yaw: Math.atan2(o.x, o.z), pitch: clamp(Math.asin(o.y / d), -0.04, 1.35), r: clamp(r, 2.6, 60) };
+    camera.fov = 40; camera.updateProjectionMatrix(); $('rpPhotoMsg').textContent = 'Drag to turn the camera, scroll to move.';
+    $('rpLink').classList.add('hidden'); $('s-replay').classList.add('photo');
+  }
+  photoWant = true; rpDraw();
+}
+function photoEnd() { const p = play; if (!p || !p.photo) return; p.photo = null; p.snap = true; p.spot = null; $('s-replay').classList.remove('photo'); rpDraw(); }
+function photoCam(p, q) {
+  const o = p.photo, cp = Math.cos(o.pitch);
+  camera.position.set(q.x + Math.sin(o.yaw) * cp * o.r, q.y + 0.6 + Math.sin(o.pitch) * o.r, q.z + Math.cos(o.yaw) * cp * o.r);
+  camera.lookAt(q.x, q.y + 0.6, q.z); lens.uniforms.amt.value = 0;
+}
+$('rpPhoto').onclick = rpPhoto; $('rpPhotoSave').onclick = () => { photoWant = true; }; $('rpPhotoBack').onclick = photoEnd;
+{
+  let drag = null;
+  $('s-replay').addEventListener('pointerdown', e => { if (!play || !play.photo || e.target.closest('button')) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); });
+  $('s-replay').addEventListener('pointermove', e => { const o = play && play.photo; if (!drag || !o || e.pointerId !== drag.id) return; o.yaw -= (e.clientX - drag.x) * 0.006; o.pitch = clamp(o.pitch + (e.clientY - drag.y) * 0.005, -0.04, 1.35); drag.x = e.clientX; drag.y = e.clientY; });
+  const up = e => { if (drag && e.pointerId === drag.id) drag = null; };
+  $('s-replay').addEventListener('pointerup', up); $('s-replay').addEventListener('pointercancel', up);
+  $('s-replay').addEventListener('wheel', e => { const o = play && play.photo; if (!o) return; e.preventDefault(); o.r = clamp(o.r * Math.exp(e.deltaY * 0.0012), 2.6, 60); }, { passive: false });
+}
 // Share: the tape goes to the server once, and the link it gives is kept for this tape
 async function shareReplay(tp) {
   const box = $('rpLink'), msg = $('rpMsg'); box.classList.remove('hidden'); msg.textContent = 'Uploading the replay…'; $('rpUrl').value = '';
@@ -2256,7 +2334,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 window.__apx = { get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
-  get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, // replays: the one being watched, the race being recorded and its clock
+  get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
   get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
   // at up to five places across the road:
