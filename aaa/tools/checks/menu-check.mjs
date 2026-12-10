@@ -1,4 +1,4 @@
-// The main menu, in a hidden copy of the game, laid out like F1 25's: four big items, a line, five small ones (the last is Settings);
+// The main menu, in a hidden copy of the game, laid out like F1 25's: four big items, a line, six small ones (the last is Settings);
 // one description for the item that has the keyboard; the Player hub and the player's team and handle top right; today's track
 // card bottom left; the player's car in the garage behind it. GP World and the circuit picker have the globe behind them; GP World holds the cards (time trial, leaderboards, lessons, what's
 // new, Discord). Settings, More settings, Player and GP World keep the garage behind them; Settings from the pause menu keeps the track.
@@ -35,7 +35,7 @@ await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to 
 await ev(`document.getElementById('titleGo').click(); 1`); await sleep(400);
 
 const items = await ev(`[...document.querySelectorAll('#menuList button')].map(b => [b.dataset.go, b.parentElement.className, parseFloat(getComputedStyle(b).fontSize)])`);
-check('four big items, then five small ones, in order', JSON.stringify((items || []).map(i => i[0] + ':' + i[1])) === JSON.stringify(['story:main', 'career:main', 'single:main', 'world:main', 'multi:rest', 'league:rest', 'store:rest', 'theatre:rest', 'settings:rest']), items);
+check('four big items, then six small ones, in order', JSON.stringify((items || []).map(i => i[0] + ':' + i[1])) === JSON.stringify(['story:main', 'career:main', 'single:main', 'world:main', 'multi:rest', 'board:rest', 'league:rest', 'store:rest', 'theatre:rest', 'settings:rest']), items);
 const opened = await ev(`(() => { const was = window.open, got = []; window.open = (...a) => { got.push(a); return {}; }; document.querySelector('#worldCards [data-go=discord]').click(); window.open = was; return got; })()`);
 check('the Discord card in GP World opens the invite in a new tab and the game stays on the menu', !!opened && opened.length === 1 && opened[0][0] === 'https://discord.gg/GGP3eyQqHW' && opened[0][1] === '_blank' && await ev(`__apx.state`) === 'menu', opened);
 check('the big items are at least 1.6 times the size of the small ones (F1 25: 24 against 14 px)', !!items && items[0][2] >= 1.6 * items[4][2], items && [items[0][2], items[4][2]]);
@@ -43,9 +43,9 @@ check('Grand Prix has the keyboard, and the one description is about it', await 
 check('no item carries its own line of small text any more', await ev(`document.querySelectorAll('#menuList button span').length`) === 0, 0);
 for (let i = 0; i < 2; i++) await press('ArrowDown');
 check('two presses down: Multiplayer, and the description changes to it', await focus() === 'multi' && /open race/.test(await help() || ''), [await focus(), await help()]);
-await press('ArrowDown'); await press('Enter');
+await press('ArrowDown'); await press('ArrowDown'); await press('Enter');
 check('League racing is not built yet: Enter says so and stays on the menu', await ev(`__apx.state`) === 'menu' && /Coming soon/.test(await help() || ''), [await ev(`__apx.state`), await help()]);
-check('top right: no handle yet, and the team', await ev(`document.getElementById('menuPlayer').textContent`) === 'No handle yet' && await ev(`document.getElementById('menuWhoTeam').textContent`) === 'Ferrari' && /ferrari\.png$/.test(await ev(`document.getElementById('menuWhoLogo').src`) || ''), await ev(`document.getElementById('menuWho').innerText`));
+check('top right: Sign in, and the team', await ev(`document.getElementById('menuPlayer').textContent`) === 'Sign in' && await ev(`document.getElementById('menuWhoTeam').textContent`) === 'Ferrari' && /ferrari\.png$/.test(await ev(`document.getElementById('menuWhoLogo').src`) || ''), await ev(`document.getElementById('menuWho').innerText`));
 check('behind the menu: the player\'s car stands in the team\'s room', await inRoom(), 0);
 check('no Race again card on the menu (F1 25 has one card)', await ev(`getComputedStyle(document.getElementById('menuAgain')).display`) === 'none', 0);
 for (let i = 0; i < 3; i++) await press('ArrowDown');
@@ -81,7 +81,7 @@ await shot('board-track');
 await press('Escape'); await until(`__apx.state === 'world'`, 5, 'GP World');
 await press('Escape'); await until(`__apx.state === 'menu'`, 5, 'the menu');
 check('Escape twice: GP World, then the menu, with the room again', await inRoom() && await ev(`!!document.querySelector('#s-menu #menuWho')`), 0);
-for (let i = 0; i < 9; i++) await press('ArrowDown');
+for (let i = 0; i < 10; i++) await press('ArrowDown');
 check('down from Settings reaches today\'s track card', await focus() === 'menuDaily', await focus());
 await shot('menu-card');
 await press('ArrowUp');

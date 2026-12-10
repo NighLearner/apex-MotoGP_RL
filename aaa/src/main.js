@@ -333,13 +333,14 @@ function goTo(b, say) {
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
 $('menuHub').onclick = () => goTo($('menuHub'), $('menuHelp'));
+$('menuMe').onclick = () => goTo($('menuMe'), $('menuHelp')); // the player's name top right: sign in, or the Player screen
 $('worldCards').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('worldText')); };
 for (const b of document.querySelectorAll('#worldCards button')) b.onmouseenter = () => b.focus(), b.onfocus = () => {
   $('worldTitle').textContent = b.querySelector('b').textContent; $('worldText').textContent = b.dataset.help;
   const all = [...b.parentElement.children], i = all.indexOf(b); $('worldBar').style.setProperty('--at', i / all.length); $('worldBar').style.setProperty('--of', 1 / all.length);
 };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
-for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuAgain, #menuDaily')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' || b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
+for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
 // and race settings as they stand. Shown once the player has started a race or set a lap.
 $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
@@ -399,7 +400,7 @@ function menuRoom() {
 // the menu's player bar (team and handle, top right) and its Race again card
 function menuPlayer() {
   const t = teamOf(carId), c = S.c, best = bestLap(c.id), again = $('menuAgain'), on = !mp && (!!best || settings.get('raced', false)); // not while in a room
-  $('menuWhoLogo').src = '/teams/' + carId + '.png'; $('menuPlayer').textContent = account.me ? account.me.handle : 'No handle yet'; $('menuWhoTeam').textContent = t.name; $('menuDev').textContent = PHONE ? 'Touch' : pad.used ? 'Controller' : 'Keyboard'; $('menuDev').className = PHONE ? 'dTouch' : pad.used ? 'dPad' : 'dKeys'; { const L = levelOf(record.all); $('menuLvlN').textContent = L.level; $('menuPts').textContent = L.points.toLocaleString('en') + ' pts'; $('menuLvlBar').style.width = Math.round(100 * L.into / L.need) + '%'; $('menuLvl').title = `Level ${L.level}: ${L.into} of ${L.need} points to the next level`; }
+  $('menuWhoLogo').src = '/teams/' + carId + '.png'; $('menuPlayer').textContent = account.me ? account.me.handle : 'Sign in'; $('menuWhoTeam').textContent = t.name; $('menuDev').textContent = PHONE ? 'Touch' : pad.used ? 'Controller' : 'Keyboard'; $('menuDev').className = PHONE ? 'dTouch' : pad.used ? 'dPad' : 'dKeys'; { const L = levelOf(record.all); $('menuLvlN').textContent = L.level; $('menuPts').textContent = L.points.toLocaleString('en') + ' pts'; $('menuLvlBar').style.width = Math.round(100 * L.into / L.need) + '%'; $('menuLvl').title = `Level ${L.level}: ${L.into} of ${L.need} points to the next level`; }
   again.classList.toggle('hidden', !on); if (!on) return;
   again.style.setProperty('--c', t.colour); $('againName').textContent = c.name || c.id;
   $('againFacts').textContent = (opts.rivals ? `${lapsText(opts.laps)} against ${opts.rivals === 1 ? 'one car' : opts.rivals + ' cars'}` : 'Alone against the clock') + (best ? `, your best ${fmtLap(best)}` : '');

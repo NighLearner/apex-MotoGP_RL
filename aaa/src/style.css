@@ -1079,3 +1079,6 @@ html.phone #keyRows{width:100%;gap:5px 18px;margin-top:10px}html.phone .kRow but
 body:has(#s-menu.on #ticker:not(.hidden)) #hints{bottom:calc(1.6vh + max(26px,3.7vh))}
 @media (prefers-reduced-motion:reduce){#tickerRow{animation-duration:0s!important}}
 html.phone #ticker{display:none}
+body:has(#s-menu.on #ticker:not(.hidden)) #update{bottom:calc(max(26px,3.7vh) + 64px)!important}
+#menuMe{display:flex;align-items:center;gap:inherit;padding:.3vh .5vw;margin:-.3vh -.5vw;border:2px solid transparent;border-radius:.4vw;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+#menuMe:focus,#menuMe:hover{border-color:rgba(236,236,234,.88);background:rgba(200,200,205,.2)}

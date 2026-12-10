@@ -38,21 +38,38 @@ const MINE = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
 let stale = false, soonAt = 0, note = null, tick = 0;
 export const outdated = () => stale;
 export const reloadFirst = () => 'A new version of Browser GP is live. Reload the page to race online.';
+// a box in the bottom right corner; closing it leaves only a small timer there, which opens it again
+let shut = false;
+const CARD = 'position:fixed;z-index:91;right:16px;bottom:72px;box-sizing:border-box;color:#111;background:#f4f3ef;font:600 14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:0;text-transform:none;text-align:left;border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.5);font-variant-numeric:tabular-nums;';
+const BTN = 'border:0;border-radius:4px;cursor:pointer;font:700 13px system-ui,sans-serif;';
 function drawNote() {
   const left = soonAt ? Math.round((soonAt - Date.now()) / 1000) : 0;
   if (!stale && !(soonAt && left > -180)) { if (note) { note.remove(); note = null; } clearInterval(tick); tick = 0; soonAt = 0; return; }
   if (!note) {
     note = document.createElement('div'); note.id = 'update'; note.setAttribute('role', 'status');
-    note.style.cssText = 'position:fixed;z-index:91;left:50%;top:12px;transform:translateX(-50%);max-width:min(700px,calc(100vw - 24px));box-sizing:border-box;padding:10px 16px;background:#f4f3ef;color:#111;font:600 15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:0;text-transform:none;text-align:left;border-radius:4px;box-shadow:0 8px 28px rgba(0,0,0,.5);font-variant-numeric:tabular-nums';
+    note.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') shut = true; else if (b.dataset.a === 'open') shut = false; else if (b.dataset.a === 'reload') location.reload(); note.dataset.k = ''; drawNote(); };
     (document.body || document.documentElement).append(note);
   }
-  if (stale) {
-    note.hidden = quiet; if (note.dataset.stale) return; note.dataset.stale = '1';
-    note.innerHTML = '<b style="font-weight:800">Browser GP was just updated.</b> Reload to get the new version. <button style="margin-left:8px;padding:5px 12px;border:0;border-radius:4px;background:#e10600;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer">Reload now</button>';
-    note.querySelector('button').onclick = () => location.reload(); return;
+  const clock = Math.floor(Math.max(0, left) / 60) + ':' + String(Math.max(0, left) % 60).padStart(2, '0');
+  const small = shut || (quiet && !stale), k = (stale ? 's' : 'u') + (small ? 'p' : 'c');
+  note.hidden = stale && quiet;
+  if (note.dataset.k !== k) {
+    note.dataset.k = k;
+    if (small) {
+      note.style.cssText = CARD + 'padding:0';
+      note.innerHTML = `<button data-a="open" style="${BTN}padding:7px 12px;background:none;color:#111;display:flex;align-items:center;gap:7px" title="Show the update note"><i style="width:8px;height:8px;border-radius:50%;background:#e10600"></i><span></span></button>`;
+    } else {
+      note.style.cssText = CARD + 'width:min(300px,calc(100vw - 32px));padding:12px 14px 13px';
+      note.innerHTML = `<button data-a="close" aria-label="Close" style="${BTN}position:absolute;right:6px;top:6px;width:26px;height:26px;background:none;color:#555;font-size:18px;line-height:1">×</button>`
+        + `<b style="display:block;padding-right:22px;font-weight:800;font-size:16px"></b><p style="margin:4px 0 0;font-weight:500;color:#333"></p>`
+        + (stale ? `<button data-a="reload" style="${BTN}margin-top:10px;padding:6px 14px;background:#e10600;color:#fff">Reload now</button>` : '');
+    }
   }
-  const clock = Math.floor(left / 60) + ':' + String(Math.max(0, left) % 60).padStart(2, '0'); note.hidden = false;
-  note.textContent = left <= 0 ? 'Updating now. This takes a few seconds.' : quiet ? `Update in ${clock}. This race ends then.` : `Update in ${clock}. A new version of Browser GP is coming. A race that is still running then will end, so finish this one and wait here.`;
+  if (small) note.querySelector('span').textContent = stale ? 'New version: reload' : left <= 0 ? 'Updating now' : 'Update in ' + clock;
+  else {
+    note.querySelector('b').textContent = stale ? 'Browser GP was just updated' : left <= 0 ? 'Updating now' : 'Update in ' + clock;
+    note.querySelector('p').textContent = stale ? 'Reload to get the new version.' : left <= 0 ? 'This takes a few seconds.' : 'A new version of Browser GP is coming. A race still running then will end, so finish this one and wait here.';
+  }
 }
 function heads(r) {
   const v = r.headers.get('x-bgp-v'), s = +r.headers.get('x-bgp-soon');
