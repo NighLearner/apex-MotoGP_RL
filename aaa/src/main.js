@@ -29,6 +29,7 @@ import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine, fitText } 
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device, onlineNow } from './stats.js';
 import { liveScreen, drawScreen } from './buildings.js';
+import { makeLanding } from './landing.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
 import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
@@ -133,7 +134,7 @@ const loader = (() => {
   // The film is not asked about first (each question was a request to the server): it is given to the player, and if
   // it cannot be played the still stands in.
   shot.addEventListener('error', () => { if (filmOver) return; box.classList.remove('shot'); snd.classList.add('hidden'); box.classList.add('still'); box.style.backgroundImage = 'url(/media/boot.jpg)'; }, { once: true });
-  shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {});
+  if (!Q.has('still')) { shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {}); } // with the still landing page (landing.js) there is no film to download
   // while the trailer has not started, or has stopped to wait for more of itself: say so, beside the sound button
   const filmWait = $('bootWait'), waitOn = on => filmWait.classList.toggle('hidden', !on || filmOver || !box.classList.contains('shot'));
   waitOn(true); shot.addEventListener('waiting', () => waitOn(true)); shot.addEventListener('playing', () => waitOn(false)); shot.addEventListener('error', () => waitOn(false));
@@ -267,6 +268,10 @@ const HINTS = { hub: 'Type to find a player · ↑ ↓ choose · Enter open · E
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
 const ROOM = ['menu', 'settings', 'more', 'keys', 'account', 'news', 'hub', 'profile'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
+// The title and the menus over still pictures (landing.js) in place of the 3D garage: nothing is drawn behind them.
+// A player whose car wears their own paint keeps the 3D garage, which can show it.
+const STILL = Q.has('still'), land = makeLanding($('landing'));
+const landSync = () => land.set(STILL && !paints.has(carId) && (state === 'title' || (ROOM.includes(state) && inRoom())), carId);
 // names in cards and lists that would not fit: drawn smaller instead of cut short (fitText); run whenever a screen or its contents change, and on a resize
 const FIT_SEL = '.cstrip button > b, .cstrip button > span, #boardCircuits b, #boardCircuits span, .pod .card b, #hubList .nm, #menuDaily .dName b, #menuDaily td';
 const fitScreen = () => requestAnimationFrame(() => { const on = document.querySelector('.screen.on'); if (on) fitText(on, FIT_SEL); });
@@ -292,7 +297,7 @@ function show(name) {
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' || name === 'replay' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
   fullShow(name);
-  drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); }
+  drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); } landSync();
   const el = $('s-' + name), first = el && ((name === 'menu' && el.querySelector('[data-go=single]')) || el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
 // Bring a circuit card into view in its strip. On a phone only the strip moves, sideways: the screen itself may scroll there, and must not jump.
@@ -2221,7 +2226,7 @@ function frame(now) {
   if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now;
     if (state === 'drive' && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
     if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
-  if (!S) return;
+  if (!S || land.on) return; // behind the still pictures nothing needs drawing
   if (globe && scenePass.scene === globe.scene) { globe.frame(camera, dt); composer.render(dt); return; }
   if (ROOM.includes(state) && inRoom()) { studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, null, true); composer.render(dt); return; }
   if (state === 'lineup' && lineup) {
@@ -2567,9 +2572,9 @@ if (device === 'phone' && !PHONE) {
 }
 loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
-await loader.download([...(Q.has('teamroom') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
+await loader.download([...(Q.has('teamroom') || Q.has('still') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 studio = makeStudio();
-await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
+await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
 await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 await loader.settle(); loader.release();
