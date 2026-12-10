@@ -7,7 +7,7 @@ import ADMIN_HTML from './admin.html';
 
 const ONLINE_MS = 250000;     // pages check in every 2 minutes
 const ROOM_QUIET_MS = 6 * 3600000; // a live room with no news for this long is taken as gone
-const MAX_BODY = 1024;
+const MAX_BODY = 1024, MAX_BATCH = 8192, MAX_EVENTS = 40, EVENTS_A_MINUTE = 240, OLD_MS = 300000; // one event or check-in; a batch of events; an event's own time may be this far back
 const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave'];
 const SCREENS = ['boot', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'grid', 'drive', 'pause', 'results'];
 const DEVICES = ['phone', 'tablet', 'desktop'], MODES = ['solo', 'ai', 'room'], CTLS = ['keys', 'pad', 'touch'];
@@ -25,12 +25,12 @@ export const statsOf = env => env.STATS.get(env.STATS.idFromName('main'));
 // requests a minute from one address, counted in this copy of the Worker only; the address is scrambled with a number that
 // changes every minute, and nothing is kept past the minute
 let rlMinute = 0, rlCounts = new Map(), rlSalt = 0;
-function limited(req, bucket, max) {
+function limited(req, bucket, max, by = 1) {
   const m = Math.floor(Date.now() / 60000);
   if (m !== rlMinute) { rlMinute = m; rlCounts = new Map(); rlSalt = crypto.getRandomValues(new Uint32Array(1))[0]; }
   let h = (0x811c9dc5 ^ rlSalt) >>> 0;
   for (const c of req.headers.get('CF-Connecting-IP') || '') h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  const k = bucket + h, n = (rlCounts.get(k) || 0) + 1; rlCounts.set(k, n);
+  const k = bucket + h, n = (rlCounts.get(k) || 0) + by; rlCounts.set(k, n);
   return n > max;
 }
 
@@ -38,27 +38,45 @@ function limited(req, bucket, max) {
 export const FULL = /exceed|limit|quota|free tier|overloaded/i;
 export const full = () => new Response(JSON.stringify({ error: 'More drivers came today than the server can take. Back tomorrow.' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-bgp': 'full' } });
 
-// POST /t (one event) and POST /hb (still here)
+// one reported event as a row for the database, or null when it is not one. b = the request's body (who sent it), now = when it arrived.
+// ago = how many ms before it was sent the thing happened: the page holds events back and sends them together (src/stats.js)
+function rowOf(e, b, vid, sid, now, req) {
+  if (!e || typeof e !== 'object') return null;
+  const type = pick(e.type, EVENTS); if (!type) return null;
+  const ref = type === 'visit' && typeof e.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(e.ref) ? e.ref.toLowerCase() : null;
+  const why = type === 'leave' ? pick(e.why, SCREENS) : type === 'handle' ? pick(e.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(e.why, ['link', 'code', 'list', 'quick']) : null;
+  const ago = typeof e.ago === 'number' && e.ago > 0 ? Math.round(Math.min(e.ago, OLD_MS)) : 0;
+  return [now - ago, type, vid, sid, slug(e.circuit), slug(e.team), pick(e.mode, MODES), pick(b.device, DEVICES), num(e.time, 0, 36000), int(e.n, 0, 999),
+    roomCode(e.room), why, ref, country(req), int(e.fps, 1, 480), int(e.q, 0, 9), pick(e.ctl, CTLS), slug(e.cam)];
+}
+// One call into the Stats object for all the rows. For a few minutes after a new version goes out that object can still be
+// the old one, which has no events(): then each row goes by itself, as it always did.
+function store(env, rows) {
+  const s = statsOf(env); if (rows.length === 1) return s.event(rows[0]);
+  return s.events(rows).catch(e => { if (!/does not implement|not a function/i.test(String(e && e.message))) throw e; return Promise.all(rows.map(r => s.event(r))); });
+}
+
+// POST /t (what happened: one event, or { vid, sid, device, events: [...] } with up to MAX_EVENTS of them) and POST /hb (still here)
 export async function intake(req, env, ctx, kind) {
   const done = status => new Response(null, { status });
   if (req.method !== 'POST') return done(405);
   if (limited(req, kind, kind === 'hb' ? 30 : 120)) return done(429);
-  let b; try { const text = await req.text(); if (text.length > MAX_BODY) return done(400); b = JSON.parse(text); } catch { return done(400); }
+  let b, size; try { const text = await req.text(); size = text.length; if (size > MAX_BATCH) return done(400); b = JSON.parse(text); } catch { return done(400); }
   if (!b || typeof b !== 'object') return done(400);
+  const many = kind === 't' && Array.isArray(b.events); if (!many && size > MAX_BODY) return done(400);
   const vid = id(b.vid), sid = id(b.sid); if (!vid || !sid) return done(400);
   if (kind === 'hb') { // the answer says whether an update has been announced (x-bgp-soon: seconds until it; src/busy.js)
     let soon = 0; try { soon = await statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) }); } catch (e) { console.error('hb', e); }
     return new Response(null, { status: 204, headers: soon > 0 ? { 'x-bgp-soon': String(soon) } : {} });
   }
-  const type = pick(b.type, EVENTS); if (!type) return done(400);
-  const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
-  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick']) : null;
-  const row = [Date.now(), type, vid, sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
-    roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)];
+  // events that cannot be read are left out; the rest of a batch is kept
+  const now = Date.now(), rows = (many ? b.events.slice(0, MAX_EVENTS) : [b]).map(e => rowOf(e, b, vid, sid, now, req)).filter(Boolean);
+  if (!rows.length) return done(400);
+  if (limited(req, 'events', EVENTS_A_MINUTE, rows.length)) return done(429); // a batch is one request, so the events are counted as well
   // A visit's report is waited for: it is the first thing a visitor's page asks of the server, so on a day when the
   // stores are over their allowance this answer is how the page learns of it at once (src/busy.js).
-  if (type === 'visit') { try { await statsOf(env).event(row); } catch (e) { console.error('event', e); if (FULL.test(String(e && e.message))) return full(); } return done(204); }
-  ctx.waitUntil(statsOf(env).event(row).catch(e => console.error('event', e)));
+  if (rows.some(r => r[1] === 'visit')) { try { await store(env, rows); } catch (e) { console.error('event', e); if (FULL.test(String(e && e.message))) return full(); } return done(204); }
+  ctx.waitUntil(store(env, rows).catch(e => console.error('event', e)));
   return done(204);
 }
 
@@ -128,6 +146,7 @@ export class Stats extends DurableObject {
   all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
 
   event(row) { this.sql.exec(`INSERT INTO events (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...row); }
+  events(rows) { for (const r of rows) this.event(r); } // a page's batch, in one call (each call into this object is billed)
   hb(p) { if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: Date.now() }); return Math.max(0, Math.round((this.soon - Date.now()) / 1000)); } // answers with the seconds until an announced update, or 0
   setSoon(minutes) { this.soon = minutes > 0 ? Date.now() + minutes * 60000 : 0; this.sql.exec("INSERT INTO notes (k, v) VALUES ('soon', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", this.soon); return { soon: this.soon, minutes }; }
 

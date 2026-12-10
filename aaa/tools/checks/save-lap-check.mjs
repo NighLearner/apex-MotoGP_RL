@@ -59,7 +59,7 @@ const said = await text('savedLine');
 check('the note gives the name and the place', new RegExp(`Saved as ${name}\\. You are \\d+(st|nd|rd|th) of \\d+ at Monza\\.`).test(said || ''), said);
 check('the code is shown', /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(await text('savedCode') || ''), (await text('savedCode') || '').length);
 check('the browser is signed in with the name', await ev(`JSON.parse(localStorage.getItem('apex.account') || '{}').handle`) === name, 0);
-const board = await ev(`fetch('/api/board?circuit=monza').then(r => r.json())`), row = board && board.laps.find(l => l.handle === name);
+const board = await ev(`fetch('/api/board?circuit=monza&fresh=1').then(r => r.json())`), row = board && board.laps.find(l => l.handle === name);
 check('the lap is on the Monza leaderboard under the name', !!row && row.time === 99.123, row);
 check('the keyboard is back on Race again', await ev(`document.activeElement && document.activeElement.dataset.result === 'again'`), await ev(`document.activeElement && document.activeElement.outerHTML.slice(0, 80)`));
 check('the main menu line names the player', (await text('menuPlayer') || '').includes(name), await text('menuPlayer'));
