@@ -15,15 +15,8 @@ function post(path, body, read) { // read: the answer matters (the check-in's sa
   const s = JSON.stringify({ vid, sid, device, ...body });
   try { if (read || !navigator.sendBeacon || !navigator.sendBeacon(path, s)) fetch(path, { method: 'POST', body: s, keepalive: true }).catch(() => {}); } catch { /* counts are never worth an error */ }
 }
-// One thing that happened: see EVENTS in worker/stats.js for the kinds and what each field means. Events are held back and
-// sent together, since every request to the server costs: every 20 s while there are any, and at once when the page is
-// hidden or left. Each carries how long ago it happened (ago, ms), so the server still gives it its own time.
-const EVERY = 20000, MOST = 40, queue = []; let timer = 0;
-function flush() {
-  clearTimeout(timer); timer = 0; if (!queue.length) return;
-  const now = Date.now(); post('/t', { events: queue.splice(0).map(([at, e]) => ({ ...e, ago: Math.max(0, now - at) })) });
-}
-export const stat = (type, data) => { if (dead) return; queue.push([Date.now(), { type, ...data }]); if (queue.length >= MOST) flush(); else if (!timer) timer = setTimeout(flush, EVERY); };
+// one thing that happened: see EVENTS in worker/stats.js for the kinds and what each field means
+export const stat = (type, data) => post('/t', { type, ...data });
 
 // who has the game open right now: a check-in every 2 minutes while the tab is in view (each one is a request to the server). where() = { screen, circuit, mode, room }.
 export function presence(where) {
@@ -31,12 +24,11 @@ export function presence(where) {
   const here = bye => post('/hb', bye ? { bye: true } : where(), !bye);
   setInterval(() => { if (!document.hidden) here(); }, 120000);
   addEventListener('visibilitychange', () => here(document.hidden));
-  addEventListener('pagehide', () => { stat('leave', { why: where().screen, time: Math.round(performance.now() / 1000) }); flush(); here(true); });
+  addEventListener('pagehide', () => { stat('leave', { why: where().screen, time: Math.round(performance.now() / 1000) }); here(true); });
   here();
 }
 
 if (!off) {
-  addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
   let ref = ''; try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname) ref = h; } catch { /* no referrer */ }
   // the first report goes by fetch, to see whether this server keeps counts at all
   fetch('/t', { method: 'POST', body: JSON.stringify({ vid, sid, device, type: 'visit', n: fresh, ref: ref || undefined }), keepalive: true }).then(r => { if (r.status === 404 || r.status === 405) dead = true; }).catch(() => { dead = true; });

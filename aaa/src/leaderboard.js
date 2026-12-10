@@ -5,11 +5,11 @@
 //   /leaderboard?c=week             this week's points from the daily tracks
 // A visitor who has a name in this browser sees their own row marked when the link names nobody.
 import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
-import { account, fresh } from './account.js';
+import { account } from './account.js';
 import { busy, boardsOff } from './busy.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
-const get = async u => { const r = await fetch(u.startsWith('/api/') ? fresh(u) : u); if (!r.ok) throw new Error(u); return r.json(); };
+const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); };
 const own = account.me ? account.me.handle : '', named = /^[A-Za-z0-9_]{3,16}$/.test(Q.get('d') || '') ? Q.get('d') : '', mark = (named || own).toLowerCase();
 let circuits = [], every = [], teams = [], now = null, ends = 0; // ends: when today's track gives way, by this browser's clock
 const SPECIAL = [{ id: 'today', name: 'Today\'s track', country: 'One circuit for everyone, new every day' }, { id: 'week', name: 'This week', country: 'Points from the daily tracks' }];
