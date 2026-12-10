@@ -97,11 +97,20 @@ def block_mat(side=False):
     return m
 
 FLOOR, BLOCK, BLOCK_S = floor_mat(), block_mat(), block_mat(True)
+NIGHT = E('MOOD', 'day') == 'night'  # MOOD=night: the menu's garage after dark (dark walls, a wet floor, hard lamps, a cool rim, red accents, haze)
+if NIGHT:
+    for m in (BLOCK, BLOCK_S):
+        br = next(n for n in m.node_tree.nodes if n.type == 'TEX_BRICK')
+        br.inputs['Color1'].default_value = (0.055, 0.06, 0.07, 1); br.inputs['Color2'].default_value = (0.045, 0.05, 0.058, 1); br.inputs['Mortar'].default_value = (0.03, 0.032, 0.036, 1)
+    ft = FLOOR.node_tree
+    ramp = next(n for n in ft.nodes if n.type == 'VALTORGB'); ramp.color_ramp.elements[0].color = (0.035, 0.037, 0.04, 1); ramp.color_ramp.elements[1].color = (0.07, 0.072, 0.078, 1)
+    rr = next(n for n in ft.nodes if n.type == 'MAP_RANGE'); rr.inputs['To Min'].default_value = 0.14; rr.inputs['To Max'].default_value = 0.34
 STEEL = mat('steel', (0.55, 0.56, 0.58), 0.35, 1); DARK = mat('dark', (0.035, 0.037, 0.04), 0.5); GREY = mat('grey', (0.3, 0.31, 0.32), 0.5)
 WHITE = mat('white', (0.8, 0.8, 0.8), 0.5); DOOR = mat('door', (0.72, 0.73, 0.74), 0.38, 0.6); RED = mat('red', (0.55, 0.02, 0.02), 0.3)
 YEL = mat('yellow', (0.9, 0.62, 0.02), 0.45); LAMP = mat('lamp', (1.0, 0.97, 0.92), 0.4, 0, float(E('LAMPS', 60))); RUBBER = mat('rubber', (0.02, 0.02, 0.022), 0.75)
 ASPH = mat('asphalt', (0.105, 0.105, 0.11), 0.8); PIT = mat('pit', (0.33, 0.33, 0.335), 0.7); CONC = mat('conc', (0.52, 0.52, 0.5), 0.8); GRASS = mat('grass', (0.09, 0.2, 0.04), 0.9)
 SEAT = mat('seat', (0.16, 0.2, 0.3), 0.6); CEIL = mat('ceil', (0.46, 0.46, 0.45), 0.7)
+if NIGHT: CEIL = mat('ceil', (0.03, 0.032, 0.036), 0.7); LAMP.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = float(E('LAMPS', 1.2))
 
 # ---- the room. Blender: x across, y out through the door (+), z up. The car stands at 0,0.
 X0, X1, Y0, Y1, HT = -7.0, 7.0, -11.5, 7.0, 4.6
@@ -140,7 +149,7 @@ box('panel-l', (X0 + 0.02, -8, 0.02), (X0 + 0.06, Y1 - 0.1, 2.5), PANEL); box('p
 SCREEN = mat('screen', (0.02, 0.07, 0.16), 0.2, 0, 1.2)
 for (x, y) in ((4.6, 6.75), (-6.0, 6.75)):
     box('tv', (x - 0.62, y - 0.05, 1.55), (x + 0.62, y, 2.28), DARK, 0.01); box('tv-pic', (x - 0.58, y - 0.056, 1.59), (x + 0.58, y - 0.05, 2.24), SCREEN)
-box('mat', (-1.5, -2.6, 0), (1.9, 3.0, 0.006), mat('matt', (0.06, 0.06, 0.065), 0.75))
+if not NIGHT: box('mat', (-1.5, -2.6, 0), (1.9, 3.0, 0.006), mat('matt', (0.06, 0.06, 0.065), 0.75))
 # a pit trolley and a stack of wheels in tyre blankets, built plainly (the Tripo props do the detailed work)
 box('cart', (-6.4, -3.6, 0.16), (-5.5, -2.0, 0.95), DARK, 0.03); box('cart-top', (-6.42, -3.62, 0.95), (-5.48, -1.98, 0.99), STEEL, 0.01)
 for (x, y) in ((-6.3, -3.5), (-5.6, -3.5), (-6.3, -2.1), (-5.6, -2.1)): cyl('castor', (x - 0.03, y, 0.08), (x + 0.03, y, 0.08), 0.08, RUBBER)
@@ -214,6 +223,27 @@ sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = float(E('SUN', 7.5)); sun.
 so = bpy.data.objects.new('sun', sun); sc.collection.objects.link(so)
 az, el = math.radians(float(E('SUN_AZ', -24))), math.radians(float(E('SUN_EL', 27)))   # az: from straight out of the door, towards +x
 d = Vector((math.sin(az) * math.cos(el), math.cos(el) * math.cos(az), math.sin(el))); so.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+
+if NIGHT:
+    env.image = bpy.data.images.load(E('NIGHT_SKY', os.path.expanduser('~/Documents/repos/f1-teams/assets/polyhaven/modern_buildings_night_4k.hdr')))
+    nt.nodes['Background'].inputs['Strength'].default_value = float(E('SKY_K', 0.12)); sun.energy = 0
+    def lamp(name, kind, at, to, colour, energy, size=1.0, spot=0):
+        L = bpy.data.lights.new(name, kind); L.energy = energy; L.color = colour
+        if kind == 'AREA': L.shape = 'RECTANGLE'; L.size, L.size_y = size, size * 0.35
+        if kind == 'SPOT': L.spot_size = math.radians(spot); L.spot_blend = 0.55; L.shadow_soft_size = 0.25
+        o = bpy.data.objects.new(name, L); sc.collection.objects.link(o); o.location = at; o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); return o
+    lamp('key', 'SPOT', (0.3, 0.6, HT - 0.35), (0, 0, 0), (1.0, 0.93, 0.84), float(E('KEY', 2200)), spot=58)          # one hard lamp straight over the car
+    lamp('rim', 'AREA', (-3.5, -8.5, 2.6), (0, 0, 0.5), (0.42, 0.64, 1.0), float(E('RIM', 1400)), 5.0)                 # cool light from the back of the garage
+    lamp('pitlane', 'AREA', (0.5, 15, 7), (0, 2, 0.4), (0.78, 0.86, 1.0), float(E('FLOOD', 450)), 9.0)               # the pit lane's floodlights, through the door
+    LED = mat('led', (1.0, 0.07, 0.1), 0.4, 0, float(E('LED', 14)))                                                    # red strips along the walls
+    for z in (0.12, HT - 0.9):  # along both side walls, and round the door (the walls the camera sees)
+        box('led-l', (X0 + 0.07, Y0, z), (X0 + 0.1, Y1 - 0.12, z + 0.035), LED); box('led-r', (X1 - 0.1, Y0, z), (X1 - 0.07, Y1 - 0.12, z + 0.035), LED)
+    box('led-door-l', (DX0 - 0.32, Y1 - 0.08, 0), (DX0 - 0.28, Y1 - 0.04, DH), LED); box('led-door-r', (DX1 + 0.28, Y1 - 0.08, 0), (DX1 + 0.32, Y1 - 0.04, DH), LED)
+    box('led-door-t', (DX0 - 0.32, Y1 - 0.08, DH + 0.66), (DX1 + 0.32, Y1 - 0.04, DH + 0.7), LED)
+    haze = bpy.data.materials.new('haze'); haze.use_nodes = True; hn = haze.node_tree; hn.nodes.remove(hn.nodes['Principled BSDF'])
+    pv = hn.nodes.new('ShaderNodeVolumePrincipled'); pv.inputs['Density'].default_value = float(E('HAZE', 0.006)); pv.inputs['Anisotropy'].default_value = 0.35
+    hn.links.new(pv.outputs['Volume'], hn.nodes['Material Output'].inputs['Volume'])
+    box('haze', (X0 + 0.05, Y0 + 0.05, 0.01), (X1 - 0.05, Y1 - 0.05, HT - 0.01), haze)
 
 # ---- cameras
 cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co)

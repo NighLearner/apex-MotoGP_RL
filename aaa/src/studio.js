@@ -2,6 +2,7 @@
 // colour with the team's name across it in very large outlined letters.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const WALL_W = 44, WALL_H = 14, WALL_Z = -6.5;
 const MENU = [9, 1.5, 8, -2.4, 0.95, -0.6], MENU_WORD = -1; // the main menu's camera: where it stands (x, y, z) and the point it looks at; and where along the wall the team's name then goes (off the wall: today's track card stands where the name would be)
@@ -11,6 +12,7 @@ const MENU = [9, 1.5, 8, -2.4, 0.95, -0.6], MENU_WORD = -1; // the main menu's c
 // stands on the picture's floor and over the shadow in it.
 const GARAGE = [-1.5, 1.5, 8.9, 0.25, 0.5, 0], GARAGE_FOV = 38, GARAGE_H = -0.593, GARAGE_W = 2.4, GARAGE_AT = 0.08; // camera (x, y, z), the point it looks at, degrees top to bottom, the car's heading, the picture's width over its height, and which part of the picture a narrower window shows (0 = its left end, so the car stands right of the middle, clear of the menu; 0.5 = its middle)
 const GARAGE_ON = !new URLSearchParams(location.search).has('teamroom');
+const NIGHT = new URLSearchParams(location.search).has('night'); // the garage after dark (tools/garage/garage.py MOOD=night), on trial
 
 export function makeStudio() {
   const scene = new THREE.Scene(), t = { time: 0 };
@@ -23,14 +25,18 @@ export function makeStudio() {
   const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(3.5, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -4.5, right: 4.5, top: 4, bottom: -4, near: 1, far: 30 }); key.shadow.bias = -0.0004; scene.add(key);
   const rim = new THREE.PointLight(0xffffff, 26, 24); rim.position.set(-3, 3.4, -4.5); scene.add(rim); // light off the coloured wall onto the car's far side
-  const part = { win: 0, cam: null }; let plate = null, inGarage = false, roomBg = null, roomFog = null; // the garage picture: null = not asked for, false = on its way
+  const part = { win: 0, cam: null }; let plate = null, inGarage = false, roomBg = null, roomFog = null, nightEnv = null, roomEnv = null; // the garage picture: null = not asked for, false = on its way
   const sunIn = new THREE.DirectionalLight(0xfff4e0, 0); sunIn.position.set(2.5, 5, -9); scene.add(sunIn); // daylight through the garage door, behind the car
-  const loadPlate = () => { if (plate !== null || !GARAGE_ON) return; plate = false; new THREE.TextureLoader().load('/menu/garage.webp', tx => { tx.colorSpace = THREE.SRGBColorSpace; plate = tx; }, undefined, () => { /* no picture: the room stays */ }); };
+  const loadPlate = () => { if (plate !== null || !GARAGE_ON) return; plate = false; if (NIGHT) new HDRLoader().load('/menu/garage-night.hdr', tx => { tx.mapping = THREE.EquirectangularReflectionMapping; nightEnv = tx; if (inGarage) scene.environment = tx; }); new THREE.TextureLoader().load(NIGHT ? '/menu/garage-night.webp' : '/menu/garage.webp', tx => { tx.colorSpace = THREE.SRGBColorSpace; plate = tx; }, undefined, () => { /* no picture: the room stays */ }); };
   const wholeView = () => { if (!part.win) return; part.win = 0; part.cam.clearViewOffset(); part.cam.aspect = innerWidth / innerHeight; part.cam.updateProjectionMatrix(); }; // the camera back to the whole window
   const garage = on => { // swap the room for the garage picture, or back
     if (on === inGarage) return; inGarage = on;
     if (on) { roomBg = scene.background; roomFog = scene.fog; scene.background = plate; scene.fog = null; scene.backgroundIntensity = 1.25; } else { scene.background = roomBg; scene.fog = roomFog; scene.backgroundIntensity = 1; }
     wall.visible = floor.visible = !on; if (man.root) man.root.visible = !on; key.intensity = on ? 1.1 : 3.2; key.castShadow = !on; rim.intensity = on ? 0 : 26; sunIn.intensity = on ? 2.2 : 0; scene.environmentIntensity = on ? 0.55 : 0.7;
+    if (NIGHT) { // the garage at night: its own reflections, a cool light from the back, red from the strip lights
+      if (on) { roomEnv = scene.environment; if (nightEnv) scene.environment = nightEnv; scene.environmentIntensity = 1; scene.backgroundIntensity = 1; sunIn.color.set(0x9cc4ff); sunIn.intensity = 1.4; key.intensity = 0.7; rim.color.set(0xff2a36); rim.intensity = 14; }
+      else { scene.environment = roomEnv; sunIn.color.set(0xfff4e0); rim.color.set(0xffffff); }
+    }
   };
   // The team's driver, standing behind the nose of his car: one rigged figure (public/driver/driver.glb, playing its
   // Formal stance) that wears a different suit-and-helmet picture for each team (public/driver/skins/<team>.webp).
