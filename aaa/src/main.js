@@ -2229,7 +2229,7 @@ function rpPhoto() {
 function photoEnd() { const p = play; if (!p || !p.photo) return; p.photo = null; p.snap = true; p.spot = null; $('s-replay').classList.remove('photo'); rpDraw(); }
 function photoCam(p, q) {
   const o = p.photo, cp = Math.cos(o.pitch);
-  camera.position.set(q.x + Math.sin(o.yaw) * cp * o.r, q.y + 0.6 + Math.sin(o.pitch) * o.r, q.z + Math.cos(o.yaw) * cp * o.r);
+  camera.position.set(q.x + Math.sin(o.yaw) * cp * o.r, q.y + Math.max(0.35, 0.6 + Math.sin(o.pitch) * o.r), q.z + Math.cos(o.yaw) * cp * o.r); // never below the road the car is on
   camera.lookAt(q.x, q.y + 0.6, q.z); lens.uniforms.amt.value = 0;
 }
 $('rpPhoto').onclick = rpPhoto; $('rpPhotoSave').onclick = () => { photoWant = true; }; $('rpPhotoBack').onclick = photoEnd;

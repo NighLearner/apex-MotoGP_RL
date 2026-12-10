@@ -121,13 +121,13 @@ const look = await ev(`(async () => { const f = __apx.saved.findLast(f => /-phot
 check('the photo holds a picture (not one flat colour)', look && look.sd > 12 && look.mean > 20, look);
 const hidden = await ev(`['rpBar', 'rpTower', 'rpTop'].every(id => getComputedStyle(document.getElementById(id)).display === 'none') && document.getElementById('s-replay').classList.contains('photo') && !__apx.play.on`);
 check('Photo stops the replay and hides the screen\'s buttons', hidden, hidden);
-const camAt = () => ev(`(() => { const q = __apx.play.cars[__apx.play.k].q, c = __apx.camera.position; return [c.x, c.y, c.z, Math.hypot(c.x - q.x, c.y - q.y - 0.6, c.z - q.z)]; })()`);
+const camAt = () => ev(`(() => { const q = __apx.play.cars[__apx.play.k].q, c = __apx.camera.position; return [c.x, c.y, c.z, Math.hypot(c.x - q.x, c.y - q.y - 0.6, c.z - q.z), c.y - q.y]; })()`);
 const c0 = await camAt();
 await cmd('Input.dispatchMouseEvent', { type: 'mousePressed', x: 500, y: 300, button: 'left', buttons: 1, clickCount: 1 });
-for (let x = 520; x <= 760; x += 40) await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: 280, button: 'left', buttons: 1 });
-await cmd('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 760, y: 280, button: 'left', buttons: 0, clickCount: 1 });
+for (let x = 520; x <= 760; x += 40) await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: 300, button: 'left', buttons: 1 });
+await cmd('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 760, y: 300, button: 'left', buttons: 0, clickCount: 1 });
 await ev('__apx.frames(2); 1'); const c1 = await camAt();
-check('in Photo a drag turns the camera round the car', Math.hypot(c1[0] - c0[0], c1[2] - c0[2]) > 1 && Math.abs(c1[3] - c0[3]) < 0.05, [c0, c1]);
+check('in Photo a drag turns the camera round the car', Math.hypot(c1[0] - c0[0], c1[2] - c0[2]) > 1 && Math.abs(c1[3] - c0[3]) < 0.05 && c1[4] > 0.3, [c0, c1]);
 await shot('replay-8-photo');
 await ev(`__apx.press('Escape'); __apx.frames(2); 1`);
 check('Esc leaves Photo, the bar comes back, still in the replay', await ev(`__apx.state === 'replay' && !__apx.play.photo && getComputedStyle(document.getElementById('rpBar')).display !== 'none'`), await ev('__apx.state'));
