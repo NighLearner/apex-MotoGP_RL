@@ -832,7 +832,9 @@ html:not(.phone) #s-menu.on~#hints{right:5.86vw;bottom:2.4vh;padding:0;backgroun
 #worldCards b{display:block;font-size:1.72vw;font-weight:800;font-stretch:104%;line-height:1.08;text-transform:uppercase}
 #worldCards b::after{content:"";display:block;width:8vw;height:3px;margin-top:1.1vh;background:var(--yl);opacity:0}
 #worldCards svg{position:absolute;right:1.6vw;bottom:2.6vh;width:6vw;height:6vw;padding:1.1vw;box-sizing:border-box;border:2px dashed rgba(255,255,255,.3);border-radius:50%;background:rgba(0,0,0,.25);fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-#worldCards button:focus,#worldCards button:hover{outline:none;border-color:#fff;color:#fff;background:linear-gradient(160deg,#454a53,#25282e 60%,#18191d)}
+#worldCards button{background:linear-gradient(180deg,rgba(14,16,20,.62),rgba(14,16,20,.9) 75%),var(--pic,linear-gradient(160deg,#30343b,#1b1d22)) center/cover}
+#worldCards button:focus,#worldCards button:hover{outline:none;border-color:#fff;color:#fff;background:linear-gradient(180deg,rgba(14,16,20,.28),rgba(14,16,20,.78) 80%),var(--pic,linear-gradient(160deg,#454a53,#18191d)) center/cover}
+#worldCards [data-go=trial]{--pic:url(/menu/cards/trial.webp)}#worldCards [data-go=board]{--pic:url(/menu/cards/board.webp)}#worldCards [data-go=lessons]{--pic:url(/menu/cards/lessons.webp)}#worldCards [data-go=news]{--pic:url(/menu/cards/news.webp)}#worldCards [data-go=discord]{--pic:url(/menu/cards/discord.webp)}
 #worldCards button:focus b::after,#worldCards button:hover b::after{opacity:1}
 #worldCards button:focus svg,#worldCards button:hover svg{border-style:solid;border-color:#fff;background:rgba(255,255,255,.12)}
 #worldBar{position:absolute;left:5.16vw;right:5.2vw;top:88.4vh;height:1px;background:rgba(255,255,255,.22)}
