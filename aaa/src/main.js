@@ -1337,7 +1337,7 @@ function mpLeave() { const m = mp; if (!m) return; m.left = true; if (m.ws.ready
 addEventListener('pagehide', () => { if (mp && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'leave' })); });
 function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; m.warm = false; applyDrive(); mpClear(); dropRivals(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
 // A link that opens the game straight into this room: copied, or handed to the phone's share sheet.
-const inviteLink = () => location.origin + '/?room=' + mp.room;
+const inviteLink = () => location.origin + '/?room=' + mp.room + (TRIAL ? '&phys=friend' : ''); // a trial-car invite keeps the trial car
 $('mpInvite').onclick = async () => {
   const url = inviteLink(), say = t => { $('mpInviteMsg').textContent = t; setTimeout(() => { if ($('mpInviteMsg').textContent === t) $('mpInviteMsg').textContent = ''; }, 4000); };
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Browser GP', text: 'Race me in Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
