@@ -105,15 +105,15 @@ bob.send({ t: 'leave' }); bob.ws.close();
 await A.ev(`__apx.toRoom(); 1`); await A.until(`__apx.state === 'multi' && __apx.mp.lobby`, 10, 'the room');
 const B = await open(9642, 'b', '&room=' + code);
 await A.until(`__apx.mp.players.length === 2`, 30, 'the second copy'); await sleep(2500);
-// the Rules tile, stepped back once from the driver's choice: Pro, no reset. The two settings with no tile (the host
+// the Rules tile, stepped back once from the driver's choice: No assists, no reset. The two settings with no tile (the host
 // decides the start, no contact) are sent as the host's browser would send them.
 await A.ev(`document.querySelector('#mpRules [data-d="-1"]').click(); 1`); await sleep(400);
 await A.ev(`__apx.mp.ws.send(JSON.stringify({ t: 'setup', wait: 'host', contact: false })); 1`); await sleep(1200);
-check('the host sets the rules', await txt(A, 'mpRulesV') === 'Pro, no reset', await txt(A, 'mpRulesV'));
-check('the guest reads the same rules', await txt(B, 'mpRulesV') === 'Pro, no reset', await txt(B, 'mpRulesV'));
+check('the host sets the rules', await txt(A, 'mpRulesV') === 'No assists, no reset', await txt(A, 'mpRulesV'));
+check('the guest reads the same rules', await txt(B, 'mpRulesV') === 'No assists, no reset', await txt(B, 'mpRulesV'));
 check('and cannot change them', await B.ev(`['mpRules', 'mpLaps', 'mpOpen'].every(i => document.getElementById(i).disabled)`));
 await A.shot('2-room-host'); await B.shot('2-room-guest');
-check('the guest\'s own level is still Beginner', await B.ev(`__apx.driveNow`) === 'beginner', await B.ev(`__apx.driveNow`));
+check('the guest\'s own assists are still all on', await B.ev(`__apx.astNow`) === '{"steer":1,"brake":3,"abs":1,"tc":1,"back":1,"grass":1}', await B.ev(`__apx.astNow`));
 await click(A, 'mpStart');
 await Promise.all([A.until(`__apx.warm && __apx.state === 'drive'`, 90, 'the warm-up'), B.until(`__apx.warm && __apx.state === 'drive'`, 90, 'the warm-up')]);
 await sleep(5000);
@@ -125,7 +125,7 @@ await A.shot('3-warm-host'); await B.shot('3-warm-guest');
 await A.ev(`document.getElementById('mpWarmGo').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); 1`);
 await Promise.all([A.until(`__apx.state === 'drive' && !__apx.warm`, 22, 'the lights'), B.until(`__apx.state === 'drive' && !__apx.warm`, 22, 'the lights')]);
 check('Start now: both are in the race', await A.ev(`!!__apx.race`) && await B.ev(`!!__apx.race`));
-check('everyone drives at the level the host set', await A.ev(`__apx.driveNow`) === 'pro' && await B.ev(`__apx.driveNow`) === 'pro', [await A.ev(`__apx.driveNow`), await B.ev(`__apx.driveNow`)]);
+check('everyone drives with the assists the host set', await A.ev(`__apx.astNow`) === '{"steer":0,"brake":0,"abs":1,"tc":1,"back":0,"grass":0}' && await B.ev(`__apx.astNow`) === '{"steer":0,"brake":0,"abs":1,"tc":1,"back":0,"grass":0}', [await A.ev(`__apx.astNow`), await B.ev(`__apx.astNow`)]);
 await B.ev(`__apx.S.tc.place(__apx.car.s + 60, 3); 1`); await sleep(400); await B.ev(`__apx.press('KeyR'); 1`); await sleep(300);
 check('Back on the road is refused, and the game says why', Math.abs(await B.ev(`__apx.car.d`) - 3) < 0.8 && await shown(B, 'backTag') && await txt(B, 'backTag') === 'Switched off by the host', [await B.ev(`__apx.car.d`), await txt(B, 'backTag')]);
 await B.shot('4-race-guest-reset-off');

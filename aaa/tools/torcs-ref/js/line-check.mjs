@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { HARBOR, buildTrack } from '../../../src/track.js';
 import { loadTorcs } from '../../../src/torcsCar.js';
 import { raceLine, LINE_CAR } from '../../../src/raceline.js';
-const xml = fs.readFileSync(new URL('../../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
+const xml = fs.readFileSync(new URL('../../../public/torcs/' + (process.env.CAR_XML || 'apex-f1.xml'), import.meta.url), 'utf8');
 const T = buildTrack(HARBOR), tc = await loadTorcs(T, 11, xml), car = tc.car, a = process.argv;
 const spec = { ...LINE_CAR, mu: +a[2] || LINE_CAR.mu, kDown: +a[3] || LINE_CAR.kDown, brake: +a[4] || LINE_CAR.brake }, pace = +a[5] || 1;
 

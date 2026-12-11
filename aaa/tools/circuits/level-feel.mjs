@@ -21,11 +21,11 @@ for (const id of ids) {
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
   const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), id === 'monaco' ? 1.8 : 11), line = raceLine(T); if (process.env.LOOK2) planSides(T, line); // LOOK2=1: with the newer look's paved run-off and gravel beside the road
   console.log(id);
-  for (const [name, brake, steer, pace, grass] of HELPS) {
+  for (const [name, brake, steer, pace, grass] of HELPS.filter((h, i) => !process.env.HELP || process.env.HELP.split(",").includes(String(i)))) {
     const out = [];
     for (const who of (process.env.WHO || 'good,careless,keys').split(',')) {
       const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}, own = {}; tc.easyGrass(grass); tc.place(T.len - 26, 0);
-      let t = 0, laps = [], lapStart = -1, off = 0, still = 0, back = 0, cut = 0, spins = 0, spun = false; // cut = seconds the help had the brake on while the driver wanted throttle
+      let offs = 0, wasOff = false, offT = 0, stuckT = 0, puts = 0; let t = 0, laps = [], lapStart = -1, off = 0, still = 0, back = 0, cut = 0, spins = 0, spun = false; // cut = seconds the help had the brake on while the driver wanted throttle
       let press = 0; const KEYS2 = process.env.OLDKEYS !== '1'; // the game's own steering and braking on keys (torcsCar.js keySteer); OLDKEYS=1: TORCS's // press = the steering key a hold-the-key driver has down
       for (let n = 0; n < 300 / tc.H; n++) {
         inp.wheel = inp.steer = inp.accelAxis = inp.brakeAxis = undefined; inp.accel = inp.brake = inp.left = inp.right = false;
@@ -53,11 +53,13 @@ for (const id of ids) {
         inp.help = brake || steer ? { line, brake, steer, pace, keys: KEYS2 && steer === 1 } : null;
         tc.step(inp); t += tc.H;
         if (wanted && brake && (inp.brakeAxis || 0) > 0 && !(inp.accelAxis > 0)) cut += tc.H;
-        if (car.grassWheels === 4) off += tc.H;
+        if (car.grassWheels === 4) { if (!wasOff) offs++; wasOff = true; off += tc.H; offT += tc.H; } else { wasOff = false; offT = 0; }
+        stuckT = Math.hypot(car.vx, car.vy) < 2 ? stuckT + tc.H : 0;
+        if (process.env.PUTBACK !== '0' && (offT > 4 || stuckT > 4)) { tc.place(car.s, 0); puts++; offT = stuckT = 0; back = 0; still = 0; lapStart = -1; } // as a person presses R (the game's Back on the road): after 4 s off the road or stuck; that lap does not count
         const turned = Math.abs(wrap(car.h - T.th[car.idx])) > 1.6; if (turned && !spun) spins++; spun = turned;
         if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) { if (lapStart >= 0) laps.push(t - lapStart); lapStart = t; }
       }
-      out.push(`${who}: ${laps.length ? 'best ' + fmt(Math.min(...laps)) : 'no lap    '} ${String(laps.length).padStart(2)} laps, off ${off.toFixed(0).padStart(3)} s, spins ${spins}, held back ${cut.toFixed(0).padStart(3)} s`);
+      out.push(`${who}: ${laps.length ? 'best ' + fmt(Math.min(...laps)) : 'no lap    '} ${String(laps.length).padStart(2)} laps, offs ${String(offs).padStart(2)}, spins ${String(spins).padStart(2)}, put back ${String(puts).padStart(2)}, held back ${cut.toFixed(0).padStart(3)} s`);
     }
     console.log('  ' + name.padEnd(30) + out.join('  |  '));
   }
