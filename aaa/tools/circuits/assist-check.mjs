@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { buildTrack, fitRunoff } from '../../src/track.js';
 import { loadTorcs } from '../../src/torcsCar.js';
 import { raceLine } from '../../src/raceline.js';
-const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
+const xml = fs.readFileSync(new URL('../../public/torcs/' + (process.env.CAR_XML || 'apex-f1.xml'), import.meta.url), 'utf8');
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos'];
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
 for (const id of ids) {

@@ -1,4 +1,5 @@
 import { trackMap } from './trackmap.js';
+import { TRIAL } from './phys.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -58,6 +59,7 @@ if (PHONE) {
   for (const t of ['touchstart', 'touchend']) document.addEventListener(t, e => { if (racing() && !e.target.closest('input')) e.preventDefault(); }, { passive: false });
   document.addEventListener('dblclick', e => e.preventDefault());
 }
+if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
 if (PHONE) { document.documentElement.classList.add('phone'); document.querySelector('meta[name=viewport]').content = 'width=1040, user-scalable=no, viewport-fit=cover'; }
 // The player's own paint for each car they have painted: one short string per team (server/open.mjs), kept in this
 // browser and with the handle. A car with no entry is never touched. wear() puts a car in the player's paint for it,

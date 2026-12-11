@@ -1,3 +1,4 @@
+import { keep } from './phys.js';
 // Sector times, the gap to the best lap, the optimal lap and the predicted lap, for one circuit. Sums only: no page, no
 // drawing. The game says where the car is (metres round the lap) and what the race clock reads; this keeps, per circuit,
 // the best lap with the time it reached every 10 m, and the best time ever in each of the three sectors.
@@ -29,7 +30,7 @@ function load(store, key, L, at, n) {
 // them as text); lines = where sectors one and two end, in metres (left out: at one third and two thirds).
 // Times go in and come out in seconds; inside they are milliseconds, whole wherever they are compared or kept.
 export function makeSectors({ length: L, circuit, store, lines }) {
-  const n = Math.floor(L / STEP), key = 'apex.sectors.' + circuit;
+  const n = Math.floor(L / STEP), key = keep('apex.sectors.' + circuit);
   const at = lines && lines.length === 2 && 0 < lines[0] && lines[0] < lines[1] && lines[1] < L ? [lines[0], lines[1]] : [L / 3, 2 * L / 3];
   const kept = load(store, key, L, at, n);
   // best = the best lap { t, sec }, bs = the best three sectors, ref = when the best lap reached each 10 m, cur = the same for the lap being driven

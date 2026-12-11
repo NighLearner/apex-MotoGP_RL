@@ -1,3 +1,4 @@
+import { keep } from './phys.js';
 // Today's track in the browser: which circuit it is, the day's board as last fetched, this browser's best lap of the
 // day, and the card that shows them (on the game's main menu, and on the screen a phone gets). The rules are the
 // server's own (server/daily.mjs), so the circuit is known at once, with no call, and the server only keeps the laps.
@@ -5,7 +6,7 @@ import { account } from './account.js';
 import { fmtLap } from './laps.js';
 import { dayNow, trackOf, endsAt } from '../server/daily.mjs';
 
-const SLOT = 'apex.daily'; // { day, t, team }: this browser's best clean lap on that day's track
+const SLOT = keep('apex.daily'); // { day, t, team }: this browser's best clean lap on that day's track
 const read = () => { try { return JSON.parse(localStorage.getItem(SLOT)) || {}; } catch { return {}; } };
 const write = v => { try { localStorage.setItem(SLOT, JSON.stringify(v)); } catch { /* private window: the lap lasts until the tab closes */ held = v; } };
 let info = null, skew = 0, at = 0, waiting = null, held = null;

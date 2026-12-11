@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import { buildTrack, fitRunoff, planSides } from '../../src/track.js';
 import { loadTorcs } from '../../src/torcsCar.js';
 import { raceLine } from '../../src/raceline.js';
-const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
+const xml = fs.readFileSync(new URL('../../public/torcs/' + (process.env.CAR_XML || 'apex-f1.xml'), import.meta.url), 'utf8');
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['monza', 'suzuka'];
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
 const HELPS = [['no help (Pro)', false, 0, 0.9, false], ['Beginner now: brakes at 0.82', true, 1, 0.82, true], ['Standard now: brakes at 0.90', true, 1, 0.9, false], ['brakes at 0.86, easy grass', true, 1, 0.86, true], ['brakes at 1.00, steadied', true, 1, 1.0, false], ['steadied steering only', false, 1, 0.9, false]];

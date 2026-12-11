@@ -1083,3 +1083,5 @@ body:has(#s-menu.on #ticker:not(.hidden)) #update{bottom:calc(max(26px,3.7vh) + 
 #menuMe{display:flex;align-items:center;gap:inherit;padding:.3vh .5vw;margin:-.3vh -.5vw;border:2px solid transparent;border-radius:.4vw;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 #menuMe:focus,#menuMe:hover{border-color:rgba(236,236,234,.88);background:rgba(200,200,205,.2)}
 html.phone #menuMe{min-height:52px;padding:0 10px;margin:-14px -10px} /* a finger needs about 44 px on the glass (the page is drawn scaled down); the bar it sits in keeps its size */
+
+#trialTag{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:60;padding:4px 10px;border-radius:5px;background:#ffcc00;color:#111;font:700 12px/1.2 Archivo,sans-serif;pointer-events:none}
