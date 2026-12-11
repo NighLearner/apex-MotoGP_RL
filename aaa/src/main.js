@@ -354,12 +354,12 @@ function moveFocus(dx, dy) {
 const DISCORD = 'https://discord.gg/GGP3eyQqHW';
 function openDiscord(say) { let w = null; try { w = window.open(DISCORD, '_blank', 'noopener'); } catch { /* blocked */ } if (!w && say) say.textContent = 'Open ' + DISCORD.replace('https://', '') + ' in a new tab.'; }
 // main menu
-$('newsBack').onclick = () => show('world');
+$('newsBack').onclick = () => show($('s-news').dataset.back || 'world');
 // Every main menu item, the Player hub button and the GP World cards go through here, by their data-go.
 function goTo(b, say) {
   const go = b.dataset.go;
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
-  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') show('news'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
+  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') { $('s-news').dataset.back = 'world'; show('news'); } else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
 $('menuHub').onclick = () => goTo($('menuHub'), $('menuHelp'));
@@ -370,7 +370,7 @@ for (const b of document.querySelectorAll('#worldCards button')) b.onmouseenter 
   const all = [...b.parentElement.children], i = all.indexOf(b); $('worldBar').style.setProperty('--at', i / all.length); $('worldBar').style.setProperty('--of', 1 / all.length);
 };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
-for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
+for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily, #menuNews')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
 // and race settings as they stand. Shown once the player has started a race or set a lap.
 $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
@@ -388,11 +388,17 @@ function dailyCircuit() {
   if (!c) { c = everyCircuit.find(x => x.id === id); if (c) { if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id]; circuits.push(c); } }
   return c || null;
 }
+// the newest three entries of What's new, as a small card beside today's track; it opens the full list
+function menuNews() {
+  const el = $('menuNews'), items = [...document.querySelectorAll('#newsList dd')].slice(0, 3).map((dd, i) => `<li><em>${dd.previousElementSibling.textContent}</em>${dd.querySelector('b').textContent}</li>`);
+  el.innerHTML = `<i>What's new</i><ul>${items.join('')}</ul><small>All updates</small>`;
+}
+menuNews(); $('menuNews').onclick = () => { $('s-news').dataset.back = 'menu'; show('news'); };
 function menuDaily() {
   const el = $('menuDaily'), c = mp ? null : dailyCircuit(); el.classList.toggle('hidden', !c); dailyFor = c ? c.id : ''; if (!c) return;
   const draw = () => {
     if (dailyFor !== c.id) return;
-    const html = dailyCard(c, c.def ? outline(c.def.pts, 150, 96, 5) : '', daily.board, { go: 'Race today\'s track', note: 'The ten fastest score points for the week.' + (!account.me && daily.best ? ' Choose a name under Player to put your lap on the board.' : '') });
+    const html = dailyCard(c, c.def ? outline(c.def.pts, 150, 96, 5) : '', daily.board, { joined: daily.board && daily.board.joined, go: 'Race today\'s track', note: 'The ten fastest score points for the week.' + (!account.me && daily.best ? ' Choose a name under Player to put your lap on the board.' : '') });
     if (html.replace(/dClock">[^<]*/, '') !== dailyDrawn) { dailyDrawn = html.replace(/dClock">[^<]*/, ''); el.innerHTML = html; if (!PHONE && c.def) { const cv = document.createElement('canvas'), svg = el.querySelector('svg'); cv.className = 'dModel'; svg.after(cv); trackMap(cv, c.id, c.def.pts).then(ok => { if (ok) el.classList.add('model'); else cv.remove(); }); } } // the circuit's 3D map, like the F1 game's before a race; the outline until it is ready
   };
   draw(); circuitDef(c).then(draw).catch(() => { /* the card keeps its name without an outline */ }); daily.load().then(draw);

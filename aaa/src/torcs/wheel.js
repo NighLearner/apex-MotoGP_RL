@@ -341,6 +341,17 @@ export function SimWheelUpdateForce(car, index) {
 
 	wheel.forces.x = Ft * CosA - Fn * SinA;
 	wheel.forces.y = Ft * SinA + Fn * CosA;
+	// Ploughing drag of a loose surface (not TORCS's; LibreCorsa's surfaceDragN): its kPlough times the load, against the
+	// wheel's movement over the ground, built up from a standstill to full by 20 m/s (so a crawling car can drive out), and
+	// easing to 45 % of itself between 22 and 50 m/s as a fast tyre skims over the top.
+	let plough = wheel.trkPos.seg.surface.kPlough || 0;
+	if (otherSurface !== null && otherSurfaceContribution > 0.0) plough = plough * (1.0 - otherSurfaceContribution) + (otherSurface.surface.kPlough || 0) * otherSurfaceContribution;
+	if (plough > 0 && zforce > 0 && v > 0.000001) {
+		const x = MIN(1.0, v / 20.0), k = MIN(1.0, MAX(0.0, (v - 22.0) / 28.0)), skim = 1.0 - 0.55 * k * k * (3.0 - 2.0 * k);
+		const D = plough * zforce * x * x * (3.0 - 2.0 * x) * skim;
+		wheel.forces.x -= D * wheel.bodyVel.x / v;
+		wheel.forces.y -= D * wheel.bodyVel.y / v;
+	}
 	wheel.spinTq = Ft * wheel.radius;
 	wheel.sa = sa;
 	wheel.sx = sx;
