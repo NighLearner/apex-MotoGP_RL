@@ -24,14 +24,16 @@ const open = async () => { await cmd('Page.navigate', { url: BASE + '?mute&nosta
 await cmd('Runtime.enable'); await cmd('Page.enable');
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
 
-const ast = () => tiles('assistTiles');
+const ast = () => ev(`[...document.querySelectorAll('#assistList .arow')].map(b => b.querySelector('b').textContent + ': ' + b.querySelector('em').textContent)`);
+const row = (k, d) => ev(`document.querySelector('#assistList [data-a=${k}] [data-d="${d}"]').click(); 1`);
 await open();
 await ev(`document.querySelector('#menuList [data-go=settings]').click(); 1`); await sleep(300);
 const S = await tiles('settingsTiles');
-check('Settings shows six choices, Assists first, all seven on', (S || []).length === 6 && /^Assists: 7 of 7 on$/.test(S[0]), S);
+check('Settings shows six choices, Assists first, at Beginner', (S || []).length === 6 && /^Assists: Beginner$/.test(S[0]), S);
 await ev(`document.querySelector('#settingsTiles [data-tile=assists]').click(); 1`); await sleep(300);
 const A = await ast();
-check('the Assists screen lists seven, each on', await ev(`__apx.state === 'assists'`) && JSON.stringify(A) === JSON.stringify(['Steering assist: On', 'Braking assist: High', 'Anti-lock brakes: On', 'Traction control: On', 'Racing line: On', 'Back on the road: Automatic', 'Grass and gravel: Forgiving']), A);
+check('the Assists list: Driving proficiency Beginner, then seven assists, each on', await ev(`__apx.state === 'assists'`) && JSON.stringify(A) === JSON.stringify(['Driving proficiency: Beginner', 'Steering assist: On', 'Braking assist: High', 'Anti-lock brakes: On', 'Traction control: On', 'Racing line: On', 'Back on the road: Automatic', 'Grass and gravel: Forgiving']), A);
+check('the help panel describes the first row', await ev(`document.getElementById('assistHelpText').textContent.startsWith('Sets every assist')`), 0);
 await shot('assists');
 await ev(`__apx.press('Escape'); 1`); await sleep(300);
 check('Esc goes back to Settings', await ev(`__apx.state === 'settings'`), await ev('__apx.state'));
@@ -52,11 +54,11 @@ check('after 6 s the game puts it back in the middle of the road, with a note', 
 // switch assists off from the pause menu, mid-race
 await ev(`__apx.press('Escape'); 1`); await sleep(200); await ev(`document.querySelector('[data-pause=settings]').click(); 1`); await sleep(200);
 await ev(`document.querySelector('#settingsTiles [data-tile=assists]').click(); 1`); await sleep(200);
-for (const k of ['aBack', 'aAbs', 'aTc']) await ev(`document.querySelector('#assistTiles [data-tile=${k}]').click(); 1`);
-for (let i = 0; i < 3; i++) await ev(`document.querySelector('#assistTiles [data-tile=aBrake]').click(); 1`);
+for (const k of ['back', 'abs', 'tc']) await row(k, -1);
+await row('brake', -1);
 const A2 = await ast();
-check('presses switch Back on the road, ABS and TC off and the braking assist round to Medium', A2[5] === 'Back on the road: Off' && A2[2] === 'Anti-lock brakes: Off' && A2[3] === 'Traction control: Off' && A2[1] === 'Braking assist: Medium', A2);
-await ev(`document.querySelector('#assistTiles [data-tile=aBrake]').click(); 1`);
+check('the arrows switch Back on the road, ABS and TC off and the braking assist down to Medium, and proficiency reads Custom', A2[0] === 'Driving proficiency: Custom' && A2[6] === 'Back on the road: Off' && A2[3] === 'Anti-lock brakes: Off' && A2[4] === 'Traction control: Off' && A2[2] === 'Braking assist: Medium', A2);
+await row('brake', 1); await row('brake', 1);
 await ev(`__apx.press('Escape'); 1`); await sleep(200); await ev(`__apx.press('Escape'); 1`); await sleep(200); await ev(`document.querySelector('[data-pause=resume]').click(); 1`); await sleep(200);
 await ev('__apx.frames(5); 1');
 check('ABS and TC are now off in TORCS\'s driver', await ev(`__apx.S.tc.human.HCtx.ParamAbs === 0 && __apx.S.tc.human.HCtx.ParamAsr === 0`), 0);
@@ -65,12 +67,17 @@ check('with Back on the road off, a car left on the grass for 8 s is not moved',
 await open(); await ev(`document.querySelector('#menuList [data-go=settings]').click(); 1`); await sleep(300);
 await ev(`document.querySelector('#settingsTiles [data-tile=assists]').click(); 1`); await sleep(300);
 const A3 = await ast();
-check('the assists are kept for the next visit', A3[1] === 'Braking assist: High' && A3[2] === 'Anti-lock brakes: Off' && A3[5] === 'Back on the road: Off', A3);
+check('the assists are kept for the next visit (the arrow stops at High)', A3[2] === 'Braking assist: High' && A3[3] === 'Anti-lock brakes: Off' && A3[6] === 'Back on the road: Off', A3);
+await row('prof', 1); const A5 = await ast();
+check('one press on proficiency from Custom: Beginner, every assist back on', A5[0] === 'Driving proficiency: Beginner' && A5[3] === 'Anti-lock brakes: On' && A5[6] === 'Back on the road: Automatic', A5);
+await row('prof', 1); await row('prof', 1); const A6 = await ast();
+check('two more presses: Pro, only ABS and TC on, racing line off', A6[0] === 'Driving proficiency: Pro' && A6[1] === 'Steering assist: Off' && A6[2] === 'Braking assist: Off' && A6[3] === 'Anti-lock brakes: On' && A6[5] === 'Racing line: Off', A6);
+await row('prof', -1); await row('prof', -1);
 // an old saved driving level is carried over
 await ev(`localStorage.removeItem('apex.set.ast'); localStorage.setItem('apex.set.drive', JSON.stringify('standard')); 1`);
 await open(); await ev(`document.querySelector('#menuList [data-go=settings]').click(); 1`); await sleep(300);
 await ev(`document.querySelector('#settingsTiles [data-tile=assists]').click(); 1`); await sleep(300);
 const A4 = await ast();
-check('a saved Standard level becomes steering on, braking Low, grass Realistic, no automatic reset', A4[0] === 'Steering assist: On' && A4[1] === 'Braking assist: Low' && A4[5] === 'Back on the road: Off' && A4[6] === 'Grass and gravel: Realistic', A4);
+check('a saved Standard level becomes Intermediate', A4[0] === 'Driving proficiency: Intermediate' && A4[2] === 'Braking assist: Low' && A4[7] === 'Grass and gravel: Realistic', A4);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);

@@ -650,6 +650,8 @@ $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccou
 // itself; grass: grass is easy to drive over. AST_PRESET: the room rules a host can set for everybody, and where a saved
 // driving level of the old settings (Beginner, Standard, Pro) is carried over to.
 const AST_PRESET = { beginner: { steer: 1, brake: 3, abs: 1, tc: 1, back: 1, grass: 1 }, standard: { steer: 1, brake: 1, abs: 1, tc: 1, back: 0, grass: 0 }, pro: { steer: 0, brake: 0, abs: 1, tc: 1, back: 0, grass: 0 } };
+// Driving proficiency, as the official game's: a shortcut that sets every assist at once (and the racing line); changing any one assist makes it Custom
+const PROFICIENCY = [['beginner', 'Beginner', 1], ['standard', 'Intermediate', 1], ['pro', 'Pro', 0]];
 const DRIVE = AST_PRESET;
 const BRAKE_AST = [['Off', 0], ['Low', 1], ['Medium', 0.9], ['High', 0.82]];
 const cleanAst = a => { const d = AST_PRESET.beginner, o = {}; for (const k in d) o[k] = a && Number.isInteger(a[k]) && a[k] >= 0 && a[k] <= (k === 'brake' ? 3 : 1) ? a[k] : d[k]; return o; };
@@ -670,7 +672,39 @@ const KEY_SENS = [['Very slow', 0.5], ['Slow', 0.7], ['Normal', 1], ['Fast', 1.4
 const roomAst = () => (mp && mp.racing && mp.drive && AST_PRESET[mp.drive] ? AST_PRESET[mp.drive] : null); // a room whose host set the assists for everybody
 const astNow = () => roomAst() || opts.ast;
 const astOn = a => ['steer', 'brake', 'abs', 'tc', 'back', 'grass'].filter(k => a[k]).length + (opts.line ? 1 : 0);
-function setAst(k) { if (roomAst()) return; const a = opts.ast; a[k] = k === 'brake' ? (a.brake + 1) % 4 : 1 - a[k]; settings.set('ast', a); applyDrive(); }
+const profNow = () => { const a = astNow(), p = PROFICIENCY.find(([k, , line]) => Object.keys(AST_PRESET[k]).every(x => AST_PRESET[k][x] === a[x]) && (roomAst() || +opts.line === line)); return p ? p[1] : 'Custom'; };
+// The rows of the Assists screen: the stored value (a number), its names in order, and what the row does
+const AST_ROWS = [
+  { k: 'prof', name: 'Driving proficiency', vals: ['Beginner', 'Intermediate', 'Pro'], help: 'Sets every assist below at once. Beginner: every assist on, and the car brakes early for corners. Intermediate: steadied steering, a late braking assist, anti-lock brakes and traction control. Pro: only anti-lock brakes and traction control. Change any one assist and it becomes Custom.' },
+  { k: 'steer', name: 'Steering assist', vals: ['Off', 'On'], help: 'Turns the wheels only as far as the tyres can grip at your speed, and catches the car when it starts to slide.' },
+  { k: 'brake', name: 'Braking assist', vals: ['Off', 'Low', 'Medium', 'High'], help: 'The car brakes for corners by itself. Low: only where a clean lap brakes. Medium: a little earlier. High: early, well before every corner. You can always brake sooner or harder yourself.' },
+  { k: 'abs', name: 'Anti-lock brakes', vals: ['Off', 'On'], help: 'Stops the wheels locking when you brake hard, so the car still turns.' },
+  { k: 'tc', name: 'Traction control', vals: ['Off', 'On'], help: 'Cuts the power when the rear wheels spin, so the car does not step out as you accelerate.' },
+  { k: 'line', name: 'Racing line', vals: ['Off', 'On'], help: 'A line on the road that turns red where you are too fast for the corner ahead.' },
+  { k: 'back', name: 'Back on the road', vals: ['Off', 'Automatic'], get help() { return `Automatic: when you are stuck, or off the road for a few seconds, the car is put back by itself. ${keyText('reset')} always does it by hand. Either way that lap does not count.`; } },
+  { k: 'grass', name: 'Grass and gravel', vals: ['Realistic', 'Forgiving'], help: 'Forgiving: grass grips almost like the road, so a mistake costs little. Realistic: grass is slippery, as on a real circuit.' }];
+const astVal = k => k === 'prof' ? profNow() : k === 'line' ? (opts.line ? 'On' : 'Off') : AST_ROWS.find(r => r.k === k).vals[astNow()[k]];
+// d: -1 / +1 for the arrows (they stop at the ends), 0 for Enter or a click on the row (it goes round)
+function stepAst(k, d) {
+  if (roomAst()) return; const r = AST_ROWS.find(x => x.k === k), n = r.vals.length;
+  if (k === 'prof') { const i = r.vals.indexOf(profNow()), j = d ? clamp((i < 0 ? (d > 0 ? -1 : n) : i) + d, 0, n - 1) : (i + 1) % n, [key, , line] = PROFICIENCY[j]; opts.ast = { ...AST_PRESET[key] }; opts.line = !!line; settings.set('line', opts.line); }
+  else if (k === 'line') { opts.line = d ? d > 0 : !opts.line; settings.set('line', opts.line); }
+  else { const v = opts.ast[k]; opts.ast[k] = d ? clamp(v + d, 0, n - 1) : (v + 1) % n; }
+  settings.set('ast', opts.ast); applyDrive(); drawAst();
+}
+function drawAst() {
+  const list = $('assistList'); if (!list.firstChild) {
+    list.innerHTML = AST_ROWS.map(r => `<button class="arow${r.k === 'prof' ? ' prof' : ''}" data-a="${r.k}"><b>${r.name}</b><span class="aval"><i data-d="-1" aria-label="Back">‹</i><em></em><i data-d="1" aria-label="Next">›</i></span></button>`).join('');
+    const say = e => { const b = e.target.closest('.arow'); if (!b) return; const r = AST_ROWS.find(x => x.k === b.dataset.a); $('assistHelpName').textContent = r.name; $('assistHelpText').textContent = r.help; };
+    list.addEventListener('focusin', say); list.addEventListener('mouseover', say);
+    list.onclick = e => { const b = e.target.closest('.arow'), i = e.target.closest('[data-d]'); if (b && !b.disabled) stepAst(b.dataset.a, i ? +i.dataset.d : 0); };
+  }
+  if (!$('assistHelpText').textContent) $('assistHelpText').textContent = AST_ROWS[0].help;
+  const room = !!roomAst();
+  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = room && b.dataset.a !== 'line'; }
+  $('assistNote').textContent = room ? 'The host of this room has set the assists for everybody.' : '';
+  optText();
+}
 const roomDrive = v => (v && v !== 'free' && DRIVE[v] ? v : '');
 const noReset = () => !!(mp && mp.racing && !mp.warm && mp.reset === false); // a race whose host has switched Back on the road off
 let warmT = 0;
@@ -831,13 +865,7 @@ const TILES = {
   rivals: { name: 'Opponents', value: () => opts.rivals === 1 ? 'One on one' : opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, one on one against the quickest of them, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard. Pro: every car knows the circuit by heart and races you for every corner. On Harbor Ring it drives the quickest lap a search of tens of thousands of tries could find, in the same car as yours; on some other circuits its car is lighter than yours, with more grip.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); applyLevel(); } }, // takes effect at once, also in the middle of a race
   laps: { name: 'Race length', value: () => lapsText(opts.laps), help: 'How long a race against opponents lasts. Enter: 3, 5 or 10 laps. Minus and plus: any number, one lap at a time.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); }, step: d => { opts.laps = clamp(opts.laps + d, 1, LAP_MAX); settings.set('laps', opts.laps); } },
-  assists: { name: 'Assists', value: () => roomAst() ? 'Set by the host' : astOn(opts.ast) + ' of 7 on', help: 'Steering, braking, anti-lock brakes, traction control, racing line, back on the road and grass, each on or off.', go: () => { $('s-assists').dataset.back = state; show('assists'); } },
-  aSteer: { name: 'Steering assist', value: () => astNow().steer ? 'On' : 'Off', help: 'Turns the wheels only as far as the tyres can grip at your speed, and catches the car when it starts to slide.', go: () => setAst('steer') },
-  aBrake: { name: 'Braking assist', value: () => BRAKE_AST[astNow().brake][0], help: 'The car brakes for corners by itself. Low: only where a clean lap brakes. Medium: a little earlier. High: early, well before every corner. You can always brake sooner or harder yourself.', go: () => setAst('brake') },
-  aAbs: { name: 'Anti-lock brakes', value: () => astNow().abs ? 'On' : 'Off', help: 'Stops the wheels locking when you brake hard, so the car still turns.', go: () => setAst('abs') },
-  aTc: { name: 'Traction control', value: () => astNow().tc ? 'On' : 'Off', help: 'Cuts the power when the rear wheels spin, so the car does not step out as you accelerate.', go: () => setAst('tc') },
-  aBack: { name: 'Back on the road', value: () => astNow().back ? 'Automatic' : 'Off', get help() { return `Automatic: when you are stuck, or off the road for a few seconds, the car is put back by itself. ${keyText('reset')} always does it by hand. Either way that lap does not count.`; }, go: () => setAst('back') },
-  aGrass: { name: 'Grass and gravel', value: () => astNow().grass ? 'Forgiving' : 'Realistic', help: 'Forgiving: grass grips almost like the road, so a mistake costs little. Realistic: grass is slippery, as on a real circuit.', go: () => setAst('grass') },
+  assists: { name: 'Assists', value: () => roomAst() ? 'Set by the host' : profNow(), help: 'Driving proficiency, and each assist on its own: steering, braking, anti-lock brakes, traction control, racing line, back on the road and grass.', go: () => { $('s-assists').dataset.back = state; show('assists'); drawAst(); $('assistList').firstElementChild.focus(); } },
   gfx: { name: 'Graphics', value: () => GFX[gfx], help: 'Auto: the game lowers the picture by itself when it runs slowly: first the sharpness, then edge smoothing, shadows and distant scenery. High: only the sharpness is lowered. Low: the plainest picture from the start, for slow computers.', go: () => { gfx = gfx === 'auto' ? 'low' : gfx === 'low' ? 'high' : 'auto'; settings.set('gfx', gfx); level = gfx === 'low' ? STEPS.length - 1 : Math.min(level, topStep()); perf.since = 0; perf.slow = 0; perf.ring.fill(0); applyStep(); } },
   more: { name: 'More settings', value: () => 'Steering feel, contact, ghost, names', help: 'Keyboard and stick sensitivity, contact between cars, ghost car, names over cars.', go: () => show('more') },
   line: { name: 'Racing line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
@@ -869,7 +897,6 @@ const optText = () => {
 };
 drawTiles($('setupTiles'), ['assists', 'team', 'rivals', 'level', 'laps']);
 drawTiles($('settingsTiles'), ['assists', 'camera', 'map', 'gfx', 'sound', 'more']);
-drawTiles($('assistTiles'), ['aSteer', 'aBrake', 'aAbs', 'aTc', 'line', 'aBack', 'aGrass']);
 drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost', 'tags', 'padView', 'keys']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
@@ -2131,6 +2158,7 @@ function key(code, e) {
   if (state === 'single' && code === 'ArrowUp' && at && at.closest('#circuitList')) $('toSetup').focus();
   else if (state === 'single' && code === 'ArrowDown' && at && at.closest('#pickGo')) { const b = document.querySelector('#circuitList button.sel'); if (b) b.focus(); }
   else if (state === 'team' && /^Arrow/.test(code) && at && at.closest('#paintBox')) paintKeys(code, at);
+  else if (state === 'assists' && (code === 'ArrowLeft' || code === 'ArrowRight') && at && at.closest('.arow')) { if (!at.disabled) stepAst(at.dataset.a, code === 'ArrowLeft' ? -1 : 1); }
   else if (state === 'team' && code === 'ArrowUp' && at && at.closest('#teamRow')) $('paintLogos').focus();
   else if (code === 'ArrowDown') moveFocus(0, 1); else if (code === 'ArrowUp') moveFocus(0, -1); else if (code === 'ArrowRight') moveFocus(1, 0); else if (code === 'ArrowLeft') moveFocus(-1, 0);
   else if (code === 'Enter' && !e) { const b = document.activeElement; if (b && b.tagName === 'BUTTON' && b.closest('.screen.on')) b.click(); else moveFocus(0, 1); } // a keyboard's Enter presses the button by itself

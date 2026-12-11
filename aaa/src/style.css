@@ -1074,3 +1074,18 @@ body:has(#s-menu.on #ticker:not(.hidden)) #update{bottom:calc(max(26px,3.7vh) + 
 html.phone #menuMe{min-height:52px;padding:0 10px;margin:-14px -10px} /* a finger needs about 44 px on the glass (the page is drawn scaled down); the bar it sits in keeps its size */
 
 #trialTag{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:60;padding:4px 10px;border-radius:5px;background:#ffcc00;color:#111;font:700 12px/1.2 Archivo,sans-serif;pointer-events:none}
+#assistBox{display:flex;gap:20px;align-items:flex-start;width:min(1100px,92vw)}
+#assistList{flex:0 1 600px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.arow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 16px;background:rgba(17,16,24,.84);border:2px solid transparent;border-radius:5px;color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .1s,border-color .1s}
+.arow b{font-size:15px;font-weight:800;font-stretch:110%;text-transform:uppercase}
+.arow.prof{margin-bottom:10px;padding:14px 16px}.arow.prof b{font-size:17px}
+.aval{display:flex;align-items:center;gap:10px;flex:0 0 220px;justify-content:space-between}
+.aval em{flex:1;font-style:normal;font-size:15px;font-weight:700;text-align:center;color:var(--dim)}
+.aval i{font-style:normal;font-size:22px;line-height:1;padding:0 6px;color:var(--dim)}
+.arow:focus,.arow:hover:not([disabled]){border-color:var(--ink);background:rgba(66,68,78,.86)}
+.arow:focus em,.arow:hover:not([disabled]) em{color:var(--ink)}.arow:focus i,.arow:hover:not([disabled]) i{color:var(--hot)}
+.arow[disabled]{opacity:.5;cursor:default}
+#assistHelp{flex:1 1 320px;padding:16px 18px;background:rgba(12,12,18,.88);border-radius:8px}
+#assistHelp h4{margin:0 0 8px;font-size:14px;font-weight:800;font-stretch:112%;text-transform:uppercase}
+#assistHelp p{margin:0;font-size:14px;line-height:1.45;color:var(--dim)}#assistNote:not(:empty){margin-top:10px;color:var(--yellow)}
+@media (max-width:900px){#assistBox{flex-direction:column}#assistHelp{flex:0 0 auto;width:100%;box-sizing:border-box}}
