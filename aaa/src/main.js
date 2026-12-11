@@ -12,6 +12,7 @@ import { loadCar, carRenderer } from './carview.js';
 import { paintCar, PAINT_ZONES } from './paint.js';
 import { loadTorcs } from './torcsCar.js';
 import { makeCameras, driveCams, CAM_NAMES } from './cameras.js';
+import { makeMirrors } from './mirrors.js';
 import { FinishPass } from './finish.js';
 import { levelOf } from './level.js';
 import { makeGhost, topLaps, addLap, bestLap, fmtLap, settings, MIN_LAP } from './laps.js';
@@ -257,7 +258,7 @@ async function reloadCar() {
 $('driveAsk').onclick = e => { const b = e.target.closest('[data-awd]'); if (b) pickDrive(+b.dataset.awd); };
 const driveAsk = () => !$('driveAsk').classList.contains('hidden');
 function askDrive() {
-  if (settings.get('awd', null) !== null || driveAsk() || mp) return;
+  if (settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
   $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('button').focus();
 }
 function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v }); const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
@@ -703,9 +704,10 @@ const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard',
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
-  awd: settings.get('awd', 0) === 1 ? 1 : 0,
+  awd: settings.get('awd', 0) === 1 ? 1 : 0, mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
+cams.apex = opts.apex;
 if (Q.has('duel')) { opts.rivals = 1; opts.level = 'pro'; } /* ?duel: this visit's race is one on one against the quickest Pro car, whatever is saved */
 const RIVAL_COUNTS = [0, 1, 5, 10], LAP_COUNTS = [3, 5, 10], LAP_MAX = 60; // Enter steps through the usual lengths; minus and plus set any length from 1 to LAP_MAX
 const lapsText = n => n + (n === 1 ? ' lap' : ' laps');
@@ -906,6 +908,8 @@ const ICON = { // drawn on a 24 x 24 grid
   gfx: '<rect x="3" y="5" width="18" height="12" rx="1.500"/><path d="M8 21h8M12 17v4M6.500 14l3.500-4 2.500 3 1.500-2 3.500 3"/>',
   contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>',
   tags: '<path d="M4 5h16v9H13l-1 3-1-3H4z"/><path d="M8 9.500h8"/>',
+  mirrors: '<rect x="3" y="7" width="8" height="5" rx="1.500"/><rect x="13" y="7" width="8" height="5" rx="1.500"/><path d="M7 12v5M17 12v5"/>',
+  apex: '<path d="M4 19c4 0 6-2 8-6s4-7 8-7"/><circle cx="12" cy="13" r="1.600"/>',
   padView: '<path d="M7 7h10c3 0 4.500 2 5 5l.800 4.500c.400 2.500-2 3.500-3.600 1.600L17 16H7l-2.200 2.100C3.200 20 .800 19 1.200 16.500L2 12c.500-3 2-5 5-5z"/><path d="M7 10.500v3M5.500 12h3"/><circle cx="16.500" cy="12" r="1"/>',
   keySens: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/>',
   keys: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6 10h3M11 10h2M15 10h3M6 14h3M11 14h7"/>',
@@ -920,6 +924,8 @@ const TILES = {
   gfx: { name: 'Graphics', value: () => GFX[gfx], help: 'Auto: the game lowers the picture by itself when it runs slowly: first the sharpness, then edge smoothing, shadows and distant scenery. High: only the sharpness is lowered. Low: the plainest picture from the start, for slow computers.', go: () => { gfx = gfx === 'auto' ? 'low' : gfx === 'low' ? 'high' : 'auto'; settings.set('gfx', gfx); level = gfx === 'low' ? STEPS.length - 1 : Math.min(level, topStep()); perf.since = 0; perf.slow = 0; perf.ring.fill(0); applyStep(); } },
   more: { name: 'More settings', value: () => 'Steering feel, contact, ghost, names', help: 'Keyboard and stick sensitivity, contact between cars, ghost car, names over cars.', go: () => show('more') },
   line: { name: 'Racing line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
+  mirrors: { name: 'Mirrors', value: () => opts.mirrors ? 'On' : 'Off', help: 'The car\'s mirrors show the road behind you in the cockpit and TV pod views. Off on phones and on the lowest graphics steps.', go: () => flip('mirrors') },
+  apex: { name: 'Look to apex', value: () => String(opts.apex), help: 'In the cockpit view, how far your eyes turn into the corner ahead: 0 = straight ahead, 15 = the most. The real game starts at 4.', go: () => { opts.apex = next([0, 2, 4, 6, 8, 10, 12, 15], opts.apex); settings.set('apex', opts.apex); cams.apex = opts.apex; } },
   tags: { name: 'Names over cars', value: () => opts.tags ? 'On' : 'Off', help: 'Each other car\'s driver and distance on a small tag over it, and an arrow for a car close behind or beside you.', go: () => flip('tags') },
   padView: { name: 'Controller on screen', value: () => opts.padView ? 'On' : 'Off', help: 'A small picture of your controller in the race that lights up as you press it. For recording a video.', go: () => flip('padView') },
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
@@ -948,7 +954,7 @@ const optText = () => {
 };
 drawTiles($('setupTiles'), ['assists', 'team', 'rivals', 'level', 'laps']);
 drawTiles($('settingsTiles'), ['assists', 'camera', 'map', 'gfx', 'sound', 'more']);
-drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost', 'tags', 'padView', 'keys']);
+drawTiles($('moreTiles'), ['keySens', 'stickSens', 'mirrors', 'apex', 'contact', 'ghost', 'tags', 'padView', 'keys']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
@@ -1888,7 +1894,8 @@ let CAMS = Object.keys(CAM_NAMES).map(id => ({ id, name: CAM_NAMES[id] })), camI
 let settingsBack = 'menu'; // where Settings was opened from: the main menu, or the pause menu in the middle of a session
 function openSettings(from = 'menu') { settingsBack = from; optText(); show('settings'); }
 function toggleSound() { soundOn = !soundOn; settings.set('sound', soundOn); audio.setOn(soundOn); }
-let camToastT = 0;
+let camToastT = 0, padBack = false;
+const mirrors = makeMirrors(renderer), MIRROR_CAMS = new Set(['cockpit', 'tvpod', 'tvpod-offset', 'nose-alt']);
 function nextCamera() { camIdx = (camIdx + 1) % CAMS.length; settings.set('camera', CAMS[camIdx].id); $('camName').textContent = CAMS[camIdx].name; $('camName').classList.add('on'); camToastT = performance.now() + 1400; camSnap = true; }
 
 // ── before the start: fly over the circuit, then the grid and five lights ──
@@ -2328,7 +2335,7 @@ function pollPad(now) {
   const p = padNow(); if (!p) return;
   const down = i => !!(p.buttons[i] && p.buttons[i].pressed), hit = i => down(i) && !pad.was[i], ax = p.axes[0] || 0, ay = p.axes[1] || 0;
   if (state === 'drive' || state === 'grid') {
-    if (hit(9)) key('Escape'); if (hit(3)) key('KeyC'); if (hit(2)) key('KeyL'); if (hit(8)) key('KeyR');
+    if (hit(9)) key('Escape'); if (hit(3)) key('KeyC'); if (hit(2)) key('KeyL'); if (hit(8)) key('KeyR'); padBack = down(11); // right stick pressed in: look back while held
     if (after) { if (hit(0)) key('Enter'); if (hit(14)) key('ArrowLeft'); if (hit(15)) key('ArrowRight'); }
     if (Math.abs(ax) > 0.3 || down(7) || down(6)) usePad(true);
   } else if (state === 'controls' && controls && controls.page === 'pad') { // the controls tester's controller page: the pad only lights the picture; LB / RB turn the page, B held for a second goes back
@@ -2458,7 +2465,7 @@ function frame(now) {
     if (mp && mp.racing) mpFrame(now, dt);
     tapeStep(dt);
     if (after) car = afterFrame(car, T, dt);
-    else if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
+    else if (state === 'grid' && seqT < 2.2) cams.grid(car, T, seqT / 2.2); else if (state === 'drive' && (keys.KeyQ || padBack)) { cams.back(car, T, dt); camSnap = true; } else { cams.drive(CAMS[camIdx], car, T, view, dt, camSnap || (state === 'grid' && seqT < 2.3)); camSnap = false; }
     if (!after || (after.why === 'finish' && after.t < MOMENT)) audio.update(S.car, dt);
     if (state === 'drive' || state === 'grid') { hud(now); nameTags(); padView(); if (!after) radioWatch(now); }
     if (state === 'drive' && !after && !auto) { drove.m += Math.abs(S.car.vx) * dt; drove.s += dt; }
@@ -2466,7 +2473,11 @@ function frame(now) {
   else if (state === 'single') cams.side(car, dt);
   else if (state !== 'intro') cams.orbit(car, dt, state === 'title' || state === 'boot' ? 0 : -2.7);
   S.world.follow(car.x, car.y, car.z);
+  // live mirrors on the player's car, in the onboard views that show them
+  const mirrorOn = opts.mirrors && !Q.has('nomirrors') && !PHONE && STEPS[level].shadow !== 0 && (state === 'drive' || state === 'grid') && !after && MIRROR_CAMS.has(CAMS[camIdx].id) && !(keys.KeyQ || padBack);
+  if (mirrorOn) { if (mirrors.root !== view.root) mirrors.attach(view.root); mirrors.draw(S.world.scene, S.car); } else if (mirrors.root) mirrors.detach();
   composer.render(dt);
+  if (mirrorOn && CAMS[camIdx].id === 'cockpit') mirrors.hud(renderer.domElement.width, renderer.domElement.height); // the cockpit's own mirrors are out of sight: one on the screen
 }
 // team radio: what the engineer says, and when (silent until the voice clips exist)
 let capT = 0, offT = -99, hitT = -99, wasOff = false;

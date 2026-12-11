@@ -15,7 +15,8 @@ export const ACTIONS = [
   ['camera', 'Next camera', 'KeyC', ''],
   ['map', 'Track map', 'KeyN', ''],
   ['sound', 'Sound on or off', 'KeyM', ''],
-  ['line', 'Driving line on or off', 'KeyL', '']
+  ['line', 'Driving line on or off', 'KeyL', ''],
+  ['back', 'Look back (hold)', 'KeyQ', '']
 ];
 export const NAME = Object.fromEntries(ACTIONS.map(a => [a[0], a[1]]));
 const DEF = Object.fromEntries(ACTIONS.map(a => [a[0], [a[2], a[3]]]));

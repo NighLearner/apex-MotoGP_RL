@@ -38,7 +38,7 @@ export function driveCams(info) {
 }
 
 export function makeCameras(camera, lens) {
-  const st = { h: 0, dist: 6.4, fov: 55, t: 0, lift: 0, v: null, a: 0 }, at = {}, look = new THREE.Vector3(), off = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
+  const st = { yaw: 0, h: 0, dist: 6.4, fov: 55, t: 0, lift: 0, v: null, a: 0 }, at = {}, look = new THREE.Vector3(), off = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
   const setFov = (f, snap, dt) => { st.fov += (f - st.fov) * (snap ? 1 : Math.min(1, dt * 3)); if (Math.abs(camera.fov - st.fov) > 0.02) { camera.fov = st.fov; camera.updateProjectionMatrix(); } };
 
   // car = the game's car state, view = the car model (already placed for this frame)
@@ -57,6 +57,14 @@ export function makeCameras(camera, lens) {
       view.root.updateMatrixWorld();
       off.set(cam.pos[0] + jx * 0.3, cam.pos[1] + jy * 0.3, cam.pos[2]).applyMatrix4(view.rig.matrixWorld); camera.position.copy(off);
       e.set(cam.pitch, Math.PI, 0); camera.quaternion.copy(view.root.quaternion).multiply(q.setFromEuler(e)); // pitch below zero looks down
+      // Look to apex (cockpit only, the official game's setting, 0-15): the view turns towards the road 35 m ahead, by
+      // apex/15 of the way and never more than 0.35 rad, eased, as a driver's eyes go to the corner
+      let yaw = 0;
+      if (cam.id === 'cockpit' && api.apex > 0 && T) {
+        const i = (car.idx + Math.round(35 / T.ds)) % T.N; off.set(T.x[i], T.y[i] + 0.5, T.z[i]).sub(camera.position).applyQuaternion(q.copy(camera.quaternion).invert());
+        yaw = clamp(Math.atan2(-off.x, -off.z), -0.6, 0.6) * api.apex / 15;
+      }
+      st.yaw += (clamp(yaw, -0.35, 0.35) - st.yaw) * (snap ? 1 : Math.min(1, dt * 4)); if (st.yaw) camera.rotateY(st.yaw);
       st.h = car.h;
     } else {
       const drift = sp > 6 ? Math.atan2(car.vy, Math.abs(car.vx)) : 0;
@@ -125,6 +133,13 @@ export function makeCameras(camera, lens) {
     camera.position.set(spot.x, spot.y, spot.z); look.set(car.x, car.y + 0.5, car.z); camera.lookAt(look);
     setFov(clamp(2 * Math.atan(3.6 / Math.max(d, 4)) * 180 / Math.PI, 4, 48), snap, dt); lens.uniforms.amt.value = 0; st.h = car.h;
   }
-  const api = { drive, orbit, side, flyover, grid, tv, ground: null, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
+  // Look back (held): from just ahead of the car's nose, above it, facing backwards over the car at the road behind,
+  // as the official game's look-back camera
+  function back(car, T, dt) {
+    const fx = Math.sin(car.h), fz = Math.cos(car.h);
+    camera.position.set(car.x + fx * 3.4, car.y + 1.25, car.z + fz * 3.4); camera.position.y = Math.max(camera.position.y, floorAt(T, camera.position.x, camera.position.z, car.idx));
+    look.set(car.x - fx * 14, car.y + 0.55, car.z - fz * 14); camera.lookAt(look); setFov(62, true, dt); lens.uniforms.amt.value = 0;
+  }
+  const api = { drive, back, orbit, side, flyover, grid, tv, ground: null, apex: 4, mirrors: null, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
   return api;
 }

@@ -12,7 +12,7 @@ const ROWS = [
   [['ControlLeft', 1.5], ['MetaLeft', 1.25], ['AltLeft', 1.25], ['Space', 6.25], ['AltRight', 1.25], ['MetaRight', 1.25], ['ControlRight', 1.5]]
 ];
 const ARROWS = [['', 1], ['ArrowUp', 1], ['', 1], ['ArrowLeft', 1], ['ArrowDown', 1], ['ArrowRight', 1]];
-const SHORT = { accel: 'Throttle', brake: 'Brake', left: 'Steer left', right: 'Steer right', reset: 'Back on road', camera: 'Camera', map: 'Track map', sound: 'Sound', line: 'Racing line' };
+const SHORT = { accel: 'Throttle', brake: 'Brake', left: 'Steer left', right: 'Steer right', reset: 'Back on road', camera: 'Camera', map: 'Track map', sound: 'Sound', line: 'Racing line', back: 'Look back' };
 const BUILT = { Escape: 'Pause', Enter: 'Select', KeyP: 'Auto drive' }; // keys the game keeps for itself
 const FACE = { Escape: 'Esc', Backspace: '⌫', Tab: 'Tab', CapsLock: 'Caps', Enter: 'Enter', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', MetaLeft: '⌘', MetaRight: '⌘', AltLeft: 'Alt', AltRight: 'Alt', Space: '' };
 
