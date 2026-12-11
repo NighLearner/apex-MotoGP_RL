@@ -249,6 +249,7 @@ async function openSession(c) {
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
   const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHT; T.side.full = true; } else if (!Q.has('nogravel')) gravelTraps(T, line); // gravel traps outside the corners on every circuit (the plan's paved run-offs become gravel too); the rest of the newer look stays behind ?look2 // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
   const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
+  cams.ground = world.groundAt; // the chase cameras never go under the land beside the road
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
@@ -1026,7 +1027,7 @@ function standings() {
   if (S.rivals) for (const r of S.rivals.list) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.car.s), finish: r.finish, v: r.car.vx, bot: true, view: r.view });
   if (mp && mp.racing) for (const r of mp.remotes.values()) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.s), finish: mp.finish.get(r.id) || 0, v: r.car.vx, bot: r.bot, view: r.view, out: r.out || (mp.dnf && mp.dnf.has(r.id) ? 'dnf' : ''), lost: !r.out && !!r.last && clock() + mp.offset - r.last[13] > 1500 });
   const back = race.crossings > 0 && lapQ === 0 && S.car.s > T.len * 0.75 ? T.len : 0; // the player has backed over the line: behind it, not a lap ahead
-  all.push({ me: true, team: teamOf(carId), dist: raceDistance(T, race.crossings, S.car.s) - back, finish: race.finish, v: S.car.vx, view, out: after && after.why !== 'finish' ? after.why : '' });
+  if (!(mp && mp.watching)) all.push({ me: true, team: teamOf(carId), dist: raceDistance(T, race.crossings, S.car.s) - back, finish: race.finish, v: S.car.vx, view, out: after && after.why !== 'finish' ? after.why : '' });
   // finishers by their time, then the cars still racing by distance, then those who retired or ran out of time
   const rank = e => e.finish ? 0 : e.out ? 2 : 1;
   return all.sort((a, b) => rank(a) - rank(b) || (a.finish && b.finish ? a.finish - b.finish : b.dist - a.dist));
@@ -1053,7 +1054,8 @@ function drawLiveScreen(now) {
 }
 function drawTower() {
   const st = standings(), me = st.findIndex(e => e.me), n = st.length, from = clamp(me - 2, 0, Math.max(0, n - 5));
-  $('posT').textContent = `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(race.crossings, 1, raceLaps())}</b> / ${raceLaps()}`;
+  const lap = me < 0 ? (st[0] ? Math.floor(st[0].dist / S.T.len) + 1 : 1) : race.crossings; // a spectator: the leader's lap
+  $('posT').textContent = me < 0 ? '–' : `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(lap, 1, raceLaps())}</b> / ${raceLaps()}`;
   // each row's time behind the leader, as on a timing screen
   $('towerRows').innerHTML = st.slice(from, from + 5).map((e, k) => { const gap = Math.max(0, st[0].dist - e.dist) / 55; // at a typical lap speed of 55 m/s, so a car crawling through a hairpin does not show a huge gap
     return `<li${e.me ? ' class="me"' : e.lost || e.out ? ' class="lost"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e).toUpperCase()}</b>${e.out ? '<span>out</span>' : e.finish ? '<span>finished</span>' : e.lost ? '<span>no signal</span>' : state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
@@ -1171,7 +1173,7 @@ function podiumCard(k) {
 }
 function drawResults() {
   const st = standings(), me = st.findIndex(e => e.me), first = st[0], online = !!(mp && mp.racing), live = online && !mp.over;
-  $('resultsLine').textContent = st[me].out === 'retire' ? 'You retired from the race' : st[me].out ? 'You did not finish in time' : `You finished ${placeName(me)} of ${st.length} at ${S.c.name || S.c.id}`;
+  $('resultsLine').textContent = me < 0 ? `You watched room ${mp ? mp.room : ''}` : st[me].out === 'retire' ? 'You retired from the race' : st[me].out ? 'You did not finish in time' : `You finished ${placeName(me)} of ${st.length} at ${S.c.name || S.c.id}`;
   // a car's time: the winner's in full, the rest behind it. A car that has not finished: a player retired or ran out of
   // time; an AI car is given the time it was on course for.
   const cell = (e, k) => e.finish ? (k === 0 ? fmtLap(e.finish) : '+' + (e.finish - first.finish).toFixed(3)) : e.out === 'retire' ? 'Retired' : e.out ? 'Did not finish' : live ? 'Still racing'
@@ -1288,6 +1290,7 @@ async function mpSignal(m, from, d) {
 }
 // the list of players has changed: call the new ones this player is due to call, forget the ones who left
 function mpLinks(m) {
+  if (m.watching) return;
   for (const id of [...m.links.keys()]) if (!m.players.some(p => p.id === id)) mpDrop(m, id);
   for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
@@ -1304,6 +1307,19 @@ function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a n
 // room keeps the seat for 20 s and the game tries again every second with the seat's number and key: the race goes on
 // in this browser meanwhile, and the links straight to the other players do not need the room at all.
 const MP_GRACE = 20000;
+// Watching a public room (server/rooms.mjs): no seat, no car, no WebRTC links. The room sends everything the players get;
+// the camera follows their cars as after a finish (afterFrame), left and right change car, Esc goes back to the list.
+function mpWatch(code) {
+  if (mp) return;
+  if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
+  if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }
+  $('mpMsg').textContent = 'Connecting';
+  const m = { watching: true, fail: null, chat: [], muted: new Set(), open: true, level: 'normal', drive: '', reset: true, contact: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: 'watch', back: null, watchers: 0 };
+  m.ws = mpSocket(m, new URLSearchParams({ room: code, watch: '1' }));
+}
+function spectate() { after = { why: 'watch', t: MOMENT, spot: null, rest: [], watch: null, snap: true }; view.root.visible = false; for (const k in keys) keys[k] = false; }
+const specTag = document.createElement('div'); specTag.id = 'specTag'; specTag.className = 'hidden'; document.body.append(specTag);
+setInterval(() => { const on = !!(mp && mp.watching && mp.racing && (state === 'drive' || state === 'grid')); specTag.classList.toggle('hidden', !on); if (on) specTag.innerHTML = `Spectating <b>${mp.room}</b><span>← → car · Esc leave</span>`; }, 250);
 function mpSocket(m, q) {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mp?' + q);
   const got = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t === 'hello') m.ws = ws; if (ws === m.ws || d.t === 'bye') mpGot(m, d); }, late = { kept: true };
@@ -1311,7 +1327,7 @@ function mpSocket(m, q) {
   ws.onclose = () => {
     if (m.left) return;
     if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (!m.why) askServer(); if (m.fail) m.fail(); return; } // never got in
-    if (ws === m.ws) { if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
+    if (ws === m.ws) { if (m.why || m.watching) return mpEnd(m, m.why || 'The connection to the room was lost.'); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
     else if (m.back) { if (m.why) mpEnd(m, m.why); else setTimeout(() => mpRetry(m), 1000); } // a try that failed: the room said no for good, or try again
   };
   return ws;
@@ -1325,7 +1341,7 @@ const mpEnd = (m, msg) => { for (const id of [...m.links.keys()]) mpDrop(m, id);
 const mpAway = on => { $('mpAway').classList.toggle('hidden', !on); };
 function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
-  if (d.t === 'hello') { m.id = d.id; m.key = d.key; m.offset = d.now - clock(); mp = m; mpPing(m, 8); if (!d.back) stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
+  if (d.t === 'hello') { m.id = d.id; m.key = d.key; m.offset = d.now - clock(); mp = m; mpPing(m, 8); if (!d.back && !m.watching) stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
   // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
   if (d.t === 'pong') {
     // the room's clock: of the last dozen there-and-back messages, the quickest gives the best reading (the last dozen, not ever: two computers' clocks drift apart over an hour)
@@ -1341,7 +1357,8 @@ function mpGot(m, d) {
     Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, level: own || m.racing ? m.level : AI_LEVELS[d.level] ? d.level : 'normal', open: own ? m.open : !!d.open, lobby: d.state === 'lobby',
       drive: m.racing || own ? m.drive : roomDrive(d.drive), reset: m.racing || own ? m.reset : d.reset !== false, contact: m.racing || own ? m.contact : d.contact !== false, wait: own ? m.wait : d.wait === 'host' ? 'host' : 'auto' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
-    mpLinks(m); drawLobby(); if (d.t === 'hello' && !d.back) { show('multi'); mpFocus(); }
+    if (Number.isFinite(d.watchers)) m.watchers = d.watchers;
+    mpLinks(m); drawLobby(); $('s-multi').classList.toggle('watching', !!m.watching); if (d.t === 'hello' && !d.back) { show('multi'); mpFocus(); if (m.watching && d.start) mpStart(d.start); }
     if (d.t === 'hello' && d.back) { // back after a dropped connection: catch up with what the room did meanwhile, and say again what it may have missed
       m.back = null; mpAway(false);
       if (d.state !== 'race') { if (m.racing) mpToRoom(); }                                   // the host has taken everyone back to the room
@@ -1351,6 +1368,8 @@ function mpGot(m, d) {
       else if (after && after.why === 'retire') m.ws.send(JSON.stringify({ t: 'retire' }));
     }
   } else if (d.t === 'start') { m.goAt = 0; mpStart(d); }
+  else if (d.t === 'watchers') m.watchers = d.n | 0;
+  else if (d.t === 'idle' && m.watching) return;
   else if (d.t === 'idle') { // the room asks whether anyone is there (server/open.mjs): yes if the player has touched the game lately or the car is moving
     const moving = state === 'drive' && S.car && Math.hypot(S.car.vx, S.car.vy) > 1;
     if (moving || performance.now() - inputAt < 180000) m.ws.send(JSON.stringify({ t: 'here' }));
@@ -1384,7 +1403,7 @@ function mpRetire() {
   show('drive'); last = performance.now();
 }
 function mpClear() { if (!mp) return; for (const r of mp.remotes.values()) { r.view.root.visible = true; r.view.root.removeFromParent(); r.dot.remove(); } mp.remotes.clear(); }
-function mpGone(msg) { mpAway(false); mpClear(); dropRivals(); mp = null; applyDrive(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); mpPoll(true); }
+function mpGone(msg) { $('s-multi').classList.remove('watching'); mpAway(false); mpClear(); dropRivals(); mp = null; applyDrive(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); toGrid(); drawLobby(); $('mpMsg').textContent = msg || ''; show('multi'); mpPoll(true); }
 function mpLeave() { const m = mp; if (!m) return; m.left = true; if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'leave' })); m.ws.close(); mpEnd(m, ''); } // 'leave': the room frees the seat at once
 addEventListener('pagehide', () => { if (mp && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'leave' })); });
 function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; m.warm = false; applyDrive(); mpClear(); dropRivals(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
@@ -1430,7 +1449,9 @@ function drawFind() {
     const rc = circuitOf(r.circuit), busy = r.state !== 'lobby', full = r.players >= MP_SEATS, b = document.createElement('button'); b.className = 'mpR'; b.dataset.code = r.code; b.disabled = busy || full;
     b.innerHTML = `<svg viewBox="0 0 64 44" aria-hidden="true"><path data-c="${r.circuit}"/></svg><span class="what"><b></b><span></span></span><span class="seats"><span class="dots">${seatDots(r.seats)}</span><em>${busy ? 'Racing now' : full ? 'Full' : r.seats.length + ' of ' + MP_SEATS + ' · waiting'}</em></span><span class="j">${busy ? 'After this race' : full ? 'Full' : 'Join'}</span>`;
     b.querySelector('.what b').textContent = rc ? rc.name || rc.id : r.circuit; b.querySelector('.what span').textContent = `${lapsText(r.laps)} · host ${r.host}`;
-    mapInto(b.querySelector('path'), r.circuit, 64, 44, 4); b.onclick = () => mpConnect(r.code, 'list'); h.append(b);
+    mapInto(b.querySelector('path'), r.circuit, 64, 44, 4); b.onclick = () => mpConnect(r.code, 'list');
+    const w = document.createElement('button'), row = document.createElement('div'); w.className = 'mpW'; w.dataset.code = r.code; w.textContent = 'Watch'; w.title = 'Watch this room without taking a seat'; w.onclick = () => mpWatch(r.code);
+    row.className = 'mpRw'; row.append(b, w); h.append(row);
   }
   if (atCode) { const b = h.querySelector(`.mpR[data-code="${atCode}"]:not([disabled])`); (b || $('mpQuickGo')).focus(); }
 }
@@ -1592,8 +1613,8 @@ async function mpStart(d) {
     applyDrive(); toGrid(); await loader.settle();
   } finally { busy = false; loader.close(); }
   if (mp !== m || !m.racing) return;
-  if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'ready' })); // this browser has the circuit and the cars: the room counts who is in
-  audio.start(); audio.setOn(soundOn); if (m.warm) startWarm(); else mpCards(m);
+  if (m.ws.readyState === 1 && !m.watching) m.ws.send(JSON.stringify({ t: 'ready' })); // this browser has the circuit and the cars: the room counts who is in
+  audio.start(); audio.setOn(soundOn); if (m.watching && m.warm) { toGrid(); spectate(); show('drive'); } else if (m.warm) startWarm(); else mpCards(m);
 }
 // A room's warm-up. Once the host has called the race, each player drives round freely as soon as their game has loaded,
 // until everyone is in (or 30 s have gone, or the host says go: the room decides, see server/rooms.mjs). No lights, no
@@ -1692,7 +1713,7 @@ function mpFrame(now, dt) {
   if (now - m.sendT > 32) {
     m.sendT = now; const rv = S.rivals, direct = [], via = [];
     for (const r of m.remotes.values()) if (!r.bot) { const L = m.links.get(r.id); if (L && L.open) direct.push(L); else via.push(r.id); } // straight to each player where the link is up, the rest through the room
-    const out = (o, to) => { const msg = JSON.stringify(o); for (const L of direct) { try { L.ch.send(msg); } catch { /* closing: one report lost */ } } if (via.length) { o.to = to; m.ws.send(JSON.stringify(o)); } };
+    const out = (o, to) => { const msg = JSON.stringify(o); for (const L of direct) { try { L.ch.send(msg); } catch { /* closing: one report lost */ } } if (via.length || m.watchers) { o.to = to; m.ws.send(JSON.stringify(o)); } };
     if (!after || after.why === 'finish') out({ t: 'pose', p: poseOf(c, S.tc, race ? race.crossings : 0, ts, m.offset) }, via); // a car that retired or ran out of time is off the track
     if (rv && m.driver === m.id) { // this browser drives the AI cars: tell the others where they are, and when each one finishes
       out({ t: 'bots', l: rv.list.map(r => [r.bot, poseOf(r.car, r.tc, r.crossings, ts, m.offset)]) }, via);
@@ -1900,7 +1921,7 @@ function startGrid() {
   rec.begin({ circuit: S.c.id, len: +S.T.len.toFixed(1), car: carId, drive: JSON.stringify(astNow()), laps: raceLaps(), contact: opts.contact, room: online, level: S.rivals ? aiLevel() : '', pace: S.rivals ? S.rivals.level : 0, pro: !!(S.rivals && S.rivals.pro), help: S.rivals && S.rivals.pro && S.rivals.pro.help || null,
     ai: S.rivals ? S.rivals.list.map(r => ({ id: r.id, name: r.name || (r.team && r.team.driver), slot: r.slot, pace: +r.pace.toFixed(4), pro: !!r.pro })) : [] });
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–';
-  show('grid');
+  show('grid'); if (mp && mp.racing && mp.watching) spectate();
 }
 function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').children].forEach((el, q) => el.classList.toggle('on', q < n)); }
 
@@ -2161,6 +2182,10 @@ function key(code, e) {
   inputAt = performance.now(); if (mp && mp.idle) mpHere();
   if (capture) { if (code === 'Escape') endCapture(''); return; } // a controller's B while the Keys screen waits for a key
   if (state === 'replay') { rpKey(code, e); return; }
+  if (mp && mp.watching && mp.racing && (state === 'drive' || state === 'grid')) { // a spectator: change car, see the result once it is over, or go
+    if (code === 'Escape') mpLeave(); else if (code === 'ArrowLeft' || code === 'ArrowRight') watchStep(code === 'ArrowLeft' ? -1 : 1); else if ((code === 'Enter' || code === 'Space') && mp.over) toResults(); else if (code === 'KeyM') toggleSound();
+    return;
+  }
   if (after && state === 'drive') { // out of the race: Enter skips the finish shot or opens the result, left and right change the car being watched
     if (code === 'Escape') { audio.quiet(); pausedFrom = state; show('pause'); }
     else if (code === 'Enter' || code === 'Space') { e && e.preventDefault(); if (after.why === 'finish' && after.t < MOMENT) after.t = MOMENT; else if (mp && mp.racing) toResults(); }

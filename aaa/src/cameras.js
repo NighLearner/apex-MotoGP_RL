@@ -42,6 +42,9 @@ export function makeCameras(camera, lens) {
   const setFov = (f, snap, dt) => { st.fov += (f - st.fov) * (snap ? 1 : Math.min(1, dt * 3)); if (Math.abs(camera.fov - st.fov) > 0.02) { camera.fov = st.fov; camera.updateProjectionMatrix(); } };
 
   // car = the game's car state, view = the car model (already placed for this frame)
+  // The lowest a camera beside or behind the car may go: 0.45 m above whatever is under it, the road (its height where
+  // the camera stands, not where the car is) or the land beside it (ground(x, z), from the world, set by the game).
+  const floorAt = (T, x, z, i) => { let g = -1e9; if (T) { locate(T, x, z, i, fl); if (Math.abs(fl.d) < T.halfW + 30) g = T.y[fl.idx]; } if (api.ground) g = Math.max(g, api.ground(x, z)); return g + 0.45; }, fl = {};
   function drive(cam, car, T, view, dt, snap) {
     const sp = Math.hypot(car.vx, car.vy), s01 = clamp(sp / 95, 0, 1);
     st.t += dt;
@@ -74,6 +77,7 @@ export function makeCameras(camera, lens) {
       }
       st.lift += (up - st.lift) * (snap ? 1 : Math.min(1, dt * 5));
       camera.position.set(cx + fz * jx, car.y + cam.height + st.lift - lift * 0.6 + jy, cz - fx * jx);
+      camera.position.y = Math.max(camera.position.y, floorAt(T, camera.position.x, camera.position.z, car.idx)); // never under the road or the land behind the car
       look.set(car.x + fx * cam.ahead, car.y + cam.height - cam.tan * (back + cam.ahead) + lift, car.z + fz * cam.ahead); camera.lookAt(look);
     }
     setFov(cam.fov + s01 * cam.fovSpeed, snap, dt);
@@ -84,7 +88,7 @@ export function makeCameras(camera, lens) {
   function orbit(car, dt, side = 0) {
     st.t += dt;
     const a = st.t * 0.11 + 2.4, r = 6.9;
-    camera.position.set(car.x + Math.sin(car.h + a) * r, car.y + 1.15 + Math.sin(st.t * 0.09) * 0.3, car.z + Math.cos(car.h + a) * r);
+    camera.position.set(car.x + Math.sin(car.h + a) * r, car.y + 1.15 + Math.sin(st.t * 0.09) * 0.3, car.z + Math.cos(car.h + a) * r); camera.position.y = Math.max(camera.position.y, floorAt(null, camera.position.x, camera.position.z));
     look.set(car.x, car.y + 0.55, car.z);
     if (side) { off.subVectors(look, camera.position); look.x += -off.z / r * side; look.z += off.x / r * side; }
     camera.lookAt(look); setFov(36, true, dt); lens.uniforms.amt.value = 0;
@@ -94,7 +98,7 @@ export function makeCameras(camera, lens) {
   function side(car, dt) {
     st.t += dt;
     const a = Math.PI / 2 + Math.sin(st.t * 0.16) * 0.09, r = 10.8;
-    camera.position.set(car.x + Math.sin(car.h + a) * r, car.y + 0.8 + Math.sin(st.t * 0.11) * 0.08, car.z + Math.cos(car.h + a) * r);
+    camera.position.set(car.x + Math.sin(car.h + a) * r, car.y + 0.8 + Math.sin(st.t * 0.11) * 0.08, car.z + Math.cos(car.h + a) * r); camera.position.y = Math.max(camera.position.y, floorAt(null, camera.position.x, camera.position.z));
     look.set(car.x, car.y + 0.2, car.z);
     off.subVectors(look, camera.position); look.x += off.z / r * 2.3; look.z += -off.x / r * 2.3;
     camera.lookAt(look); setFov(36, true, dt); lens.uniforms.amt.value = 0;
@@ -121,5 +125,6 @@ export function makeCameras(camera, lens) {
     camera.position.set(spot.x, spot.y, spot.z); look.set(car.x, car.y + 0.5, car.z); camera.lookAt(look);
     setFov(clamp(2 * Math.atan(3.6 / Math.max(d, 4)) * 180 / Math.PI, 4, 48), snap, dt); lens.uniforms.amt.value = 0; st.h = car.h;
   }
-  return { drive, orbit, side, flyover, grid, tv, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
+  const api = { drive, orbit, side, flyover, grid, tv, ground: null, reset(car) { st.h = car.h; st.dist = 6.4; st.lift = 0; } };
+  return api;
 }
