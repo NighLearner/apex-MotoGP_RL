@@ -53,7 +53,7 @@ export class Room extends DurableObject {
   pings() { const out = []; const socks = this.socks(); for (const p of this.seats()) { const ws = socks.get(p.id), a = ws && att(ws); out.push([p.id, a && Number.isFinite(a.ping) ? a.ping : -1]); } return out; }
   info() { const R = this.R; return { room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait, players: this.seats().map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) }; }
   // the admin page's list of rooms (worker/stats.js): only counts, never names
-  note(kind) { const R = this.R; this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, players: this.seats().length }).catch(() => {})); }
+  note(kind) { const R = this.R; this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, open: !!R.open, players: this.seats().length }).catch(() => {})); }
   // the list of open rooms (kept by the Board object): told of every change, and every LIST_BEAT for as long as the room is open
   pub(gone) {
     const R = this.R, on = !gone && R.open && this.seats().length > 0, board = this.env.BOARD.get(this.env.BOARD.idFromName('board')), host = R.players[R.host] || {};

@@ -2576,7 +2576,7 @@ if (device === 'phone' && !PHONE) {
 }
 loader.open('Browser GP', 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
-await loader.download([...(Q.has('teamroom') || Q.has('still') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
+await loader.download([...(Q.has('teamroom') || Q.has('still') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/cars/' + carId + '.glb', '/driver/driver.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 studio = makeStudio();
 await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
 dailyCircuit(); // today's track joins the circuits when it is not one of them already

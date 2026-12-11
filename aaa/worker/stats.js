@@ -146,7 +146,7 @@ export class Stats extends DurableObject {
     const now = Date.now(); let r = this.rooms.get(s.code);
     if (r && r.id !== s.rid) { this.sql.exec('UPDATE rooms SET closed_at = ? WHERE id = ? AND closed_at IS NULL', now, r.id); r = null; }
     if (!r) { r = { id: s.rid, code: s.code, created: now, races: 0, joins: 0, max: 0, country: s.country || null }; this.rooms.set(s.code, r); }
-    Object.assign(r, { updated: now, state: s.state === 'race' ? 'race' : 'lobby', circuit: slug(s.circuit), players: int(s.players, 0, 64) || 0, bots: int(s.bots, 0, 64) || 0, laps: int(s.laps, 1, 99) });
+    Object.assign(r, { updated: now, state: s.state === 'race' ? 'race' : 'lobby', circuit: slug(s.circuit), players: int(s.players, 0, 64) || 0, bots: int(s.bots, 0, 64) || 0, laps: int(s.laps, 1, 99), open: typeof s.open === 'boolean' ? s.open : undefined });
     r.max = Math.max(r.max, r.players); if (kind === 'open' || kind === 'join') r.joins++; if (kind === 'start') r.races++;
     const closing = kind === 'close'; if (closing) this.rooms.delete(s.code);
     this.sql.exec(`INSERT INTO rooms (id, code, created_at, updated_at, closed_at, circuit, max_players, joins, races, bots, country, state, players, laps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
