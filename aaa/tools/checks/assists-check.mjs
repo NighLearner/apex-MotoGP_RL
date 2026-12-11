@@ -32,7 +32,7 @@ const S = await tiles('settingsTiles');
 check('Settings shows six choices, Assists first, at Beginner', (S || []).length === 6 && /^Assists: Beginner$/.test(S[0]), S);
 await ev(`document.querySelector('#settingsTiles [data-tile=assists]').click(); 1`); await sleep(300);
 const A = await ast();
-check('the Assists list: Driving proficiency Beginner, then seven assists, each on', await ev(`__apx.state === 'assists'`) && JSON.stringify(A) === JSON.stringify(['Driving proficiency: Beginner', 'Steering assist: On', 'Braking assist: High', 'Anti-lock brakes: On', 'Traction control: On', 'Racing line: On', 'Back on the road: Automatic', 'Grass and gravel: Forgiving']), A);
+check('the Assists list: Driving proficiency Beginner, then seven assists, each on', await ev(`__apx.state === 'assists'`) && JSON.stringify(A) === JSON.stringify(['Driving proficiency: Beginner', 'Steering assist: On', 'Braking assist: High', 'Anti-lock brakes: On', 'Traction control: On', 'Racing line: On', 'Back on the road: Automatic', 'Drive: Rear (RWD)', 'Grass and gravel: Forgiving']), A);
 check('the help panel describes the first row', await ev(`document.getElementById('assistHelpText').textContent.startsWith('Sets every assist')`), 0);
 await shot('assists');
 await ev(`__apx.press('Escape'); 1`); await sleep(300);
@@ -78,6 +78,6 @@ await ev(`localStorage.removeItem('apex.set.ast'); localStorage.setItem('apex.se
 await open(); await ev(`document.querySelector('#menuList [data-go=settings]').click(); 1`); await sleep(300);
 await ev(`document.querySelector('#settingsTiles [data-tile=assists]').click(); 1`); await sleep(300);
 const A4 = await ast();
-check('a saved Standard level becomes Intermediate', A4[0] === 'Driving proficiency: Intermediate' && A4[2] === 'Braking assist: Low' && A4[7] === 'Grass and gravel: Realistic', A4);
+check('a saved Standard level becomes Intermediate', A4[0] === 'Driving proficiency: Intermediate' && A4[2] === 'Braking assist: Low' && A4[8] === 'Grass and gravel: Realistic', A4);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); ws.close(); chrome.kill(); process.exit(bad ? 1 : 0);
