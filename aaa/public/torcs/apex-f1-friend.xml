@@ -272,20 +272,38 @@
 	</section>
 	
 	<section name="Drivetrain">
-		<attstr name="type" val="RWD"/>
+		<attstr name="type" val="4WD"/>
 		<attnum name="inertia" unit="kg.m2" val="0.0091"/>
 	</section>
 	
-	<section name="Rear Differential">
-		<!-- type of differential : SPOOL (locked), FREE, LIMITED SLIP -->
-		<attstr name="type" in="SPOOL,FREE,LIMITED SLIP" val="LIMITED SLIP"/>
+	<section name="Central Differential">
+		<attstr name="type" val="LIMITED SLIP"/>
 		<attnum name="inertia" unit="kg.m2" val="0.0488"/>
 		<attnum name="ratio" val="4.9"/>
 		<attnum name="efficiency" val="0.9625"/>
-		
-		<attnum name="max slip bias" min="0.0" max="0.5" val="0.03"/>
-		<attnum name="locking input torque" min="500" max="90000" val="5000"/>
-		<attnum name="locking brake input torque" min="150" max="90000" val="1500"/>
+		<attnum name="max slip bias" val="0.03"/>
+		<attnum name="locking input torque" val="5000"/>
+		<attnum name="locking brake input torque" val="1500"/>
+	</section>
+
+	<section name="Front Differential">
+		<attstr name="type" val="LIMITED SLIP"/>
+		<attnum name="inertia" unit="kg.m2" val="0.0488"/>
+		<attnum name="ratio" val="1.0"/>
+		<attnum name="efficiency" val="0.9625"/>
+		<attnum name="max slip bias" val="0.03"/>
+		<attnum name="locking input torque" val="5000"/>
+		<attnum name="locking brake input torque" val="1500"/>
+	</section>
+
+	<section name="Rear Differential">
+		<attstr name="type" val="LIMITED SLIP"/>
+		<attnum name="inertia" unit="kg.m2" val="0.0488"/>
+		<attnum name="ratio" val="1.0"/>
+		<attnum name="efficiency" val="0.9625"/>
+		<attnum name="max slip bias" val="0.03"/>
+		<attnum name="locking input torque" val="5000"/>
+		<attnum name="locking brake input torque" val="1500"/>
 	</section>
 	
 	<section name="Brake System">

@@ -26,7 +26,7 @@ g = re.search(r'(<section name="gears">)(.*?)(\n\t\t</section>\n\t</section>)', 
 body = re.sub(r'\n\t\t\t<section name="[1-9]">.*?\n\t\t\t</section>', '', g.group(2), flags=re.S)
 body += ''.join(f'\n\t\t\t<section name="{i + 1}">\n\t\t\t\t<attnum name="ratio" val="{r}"/>\n\t\t\t\t<attnum name="inertia" val="0.005"/>\n\t\t\t\t<attnum name="efficiency" val="0.955"/>\n\t\t\t</section>' for i, r in enumerate(gears))
 s = s[:g.start(2)] + body + s[g.end(2):]
-put('Gearbox', 'shift time', '0.033', 's'); put('Rear Differential', 'ratio', '4.9')
+put('Gearbox', 'shift time', '0.033', 's')
 # brakes (section 4): 2,887.5 N.m front and 2,362.5 N.m rear at full pedal = 55 % front.
 # TORCS: torque = disk diameter / 2 * piston area * pad mu * max pressure * share of that axle
 put('Brake System', 'front-rear brake repartition', '0.55')
@@ -40,6 +40,14 @@ for pos, (mu, lmax, op, inertia) in (('Front', (0.928, 2.36, 14000, 1.121)), ('R
         put(sec, 'stiffness', '32.0'); put(sec, 'dynamic friction', '10', '%'); put(sec, 'elasticity factor', '1.0')
         put(sec, 'mu', str(mu)); put(sec, 'load factor min', '0.0'); put(sec, 'load factor max', str(lmax)); put(sec, 'operating load', str(op), 'N')
         put(sec, 'inertia', str(inertia), 'kg.m2')
+# four-wheel drive (Gourav's choice, 11 Dec; his friend's car and a real F1 car drive the rear wheels only): the final drive
+# moves to a centre differential that splits the torque between a front and a rear one, each limited slip, as TORCS's
+# own four-wheel-drive cars are set up
+s = s.replace('<attstr name="type" val="RWD"/>', '<attstr name="type" val="4WD"/>', 1)
+diff = lambda name, ratio: (f'\n\t<section name="{name}">\n\t\t<attstr name="type" val="LIMITED SLIP"/>\n\t\t<attnum name="inertia" unit="kg.m2" val="0.0488"/>'
+  f'\n\t\t<attnum name="ratio" val="{ratio}"/>\n\t\t<attnum name="efficiency" val="0.9625"/>\n\t\t<attnum name="max slip bias" val="0.03"/>'
+  f'\n\t\t<attnum name="locking input torque" val="5000"/>\n\t\t<attnum name="locking brake input torque" val="1500"/>\n\t</section>\n')
+s = re.sub(r'\n\t<section name="Rear Differential">.*?\n\t</section>\n', lambda m: diff('Central Differential', 4.9) + diff('Front Differential', 1.0) + diff('Rear Differential', 1.0), s, count=1, flags=re.S)
 s = s.replace('<!--\n    Apex GP car:', '<!--\n    TRIAL: the friend\'s numbers (tools/physics/friend-car.py), loaded with ?phys=friend. Aerodynamics are still ours.\n    Apex GP car:', 1)
 (here / 'public/torcs/apex-f1-friend.xml').write_text(s)
 print('wrote public/torcs/apex-f1-friend.xml')
