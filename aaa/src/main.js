@@ -1,5 +1,5 @@
 import { trackMap } from './trackmap.js';
-import { TRIAL } from './phys.js';
+import { TRIAL, CAR_FILE, awdXml } from './phys.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -244,11 +244,33 @@ let S = null, view = null, ghostView = null, busy = false;
 let fullHere = false;
 function sharpNow() { if (fullHere) { fullHere = false; sharpen(S && S.world.scene); } }
 const SEC_STORE = { get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) }; // sector bests, kept in the browser (src/sectors.js)
+// the player's car file: rear-wheel drive as it comes, or all-wheel drive when the Drive setting asks for it
+let carText = null;
+async function carXml() { carText = carText || await (await fetch(CAR_FILE)).text(); return opts.awd ? awdXml(carText) : carText; }
+// a new Drive setting rebuilds the player's car on the spot (never in the middle of a race: the row is shut there)
+async function reloadCar() {
+  if (!S || busy) return; busy = true;
+  try { const tc = await loadTorcs(S.T, CAR.runoff, await carXml()); S.tc = tc; S.car = tc.car; if (S.everyone) S.everyone[0] = tc; applySens(); applyDrive(); applyStep(); toGrid(); } finally { busy = false; }
+}
+// The drive choice: every player who has not chosen yet is asked once, over the main menu, which car they want.
+// Settings > Assists > Drive changes it later.
+$('driveAsk').onclick = e => { const b = e.target.closest('[data-awd]'); if (b) pickDrive(+b.dataset.awd); };
+const driveAsk = () => !$('driveAsk').classList.contains('hidden');
+function askDrive() {
+  if (settings.get('awd', null) !== null || driveAsk() || mp) return;
+  $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('button').focus();
+}
+function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v }); const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
+function askKey(code) {
+  const bs = [...$('driveAsk').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+  if (/Arrow(Left|Right|Up|Down)/.test(code)) bs[i === 0 ? 1 : 0].focus();
+  else if (code === 'Enter' || code === 'Space') pickDrive(i === 1 ? 1 : 0);
+}
 async function openSession(c) {
   sharpNow();
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
   const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHT; T.side.full = true; } else if (!Q.has('nogravel')) gravelTraps(T, line); // gravel traps outside the corners on every circuit (the plan's paved run-offs become gravel too); the rest of the newer look stays behind ?look2 // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
-  const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff)]);
+  const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff, await carXml())]);
   cams.ground = world.groundAt; // the chase cameras never go under the land beside the road
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
@@ -310,6 +332,7 @@ const fitScreen = () => requestAnimationFrame(() => { const on = document.queryS
 addEventListener('resize', fitScreen);
 function show(name) {
   fitScreen();
+  if (name === 'menu') setTimeout(askDrive, 400); else if (driveAsk()) $('driveAsk').classList.add('hidden');
   if (capture) endCapture('');
   if (name !== 'title') loader.end();
   if (name !== 'drive') sharpNow();
@@ -680,6 +703,7 @@ const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard',
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
+  awd: settings.get('awd', 0) === 1 ? 1 : 0,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 if (Q.has('duel')) { opts.rivals = 1; opts.level = 'pro'; } /* ?duel: this visit's race is one on one against the quickest Pro car, whatever is saved */
@@ -703,13 +727,15 @@ const AST_ROWS = [
   { k: 'tc', name: 'Traction control', vals: ['Off', 'On'], help: 'Cuts the power when the rear wheels spin, so the car does not step out as you accelerate.' },
   { k: 'line', name: 'Racing line', vals: ['Off', 'On'], help: 'A line on the road that turns red where you are too fast for the corner ahead.' },
   { k: 'back', name: 'Back on the road', vals: ['Off', 'Automatic'], get help() { return `Automatic: when you are stuck, or off the road for a few seconds, the car is put back by itself. ${keyText('reset')} always does it by hand. Either way that lap does not count.`; } },
+  { k: 'awd', name: 'Drive', vals: ['Rear (RWD)', 'All-wheel (AWD)'], help: 'Rear-wheel drive, as real F1 cars: faster, but the rear steps out if you are too hard on the throttle. All-wheel drive: more grip and control out of corners and on the grass, a little slower. Not part of the proficiency presets. Change it from the menu, not in the middle of a race.' },
   { k: 'grass', name: 'Grass and gravel', vals: ['Realistic', 'Forgiving'], help: 'Forgiving: grass grips almost like the road, so a mistake costs little. Realistic: grass is slippery, as on a real circuit.' }];
-const astVal = k => k === 'prof' ? profNow() : k === 'line' ? (opts.line ? 'On' : 'Off') : AST_ROWS.find(r => r.k === k).vals[astNow()[k]];
+const astVal = k => k === 'prof' ? profNow() : k === 'line' ? (opts.line ? 'On' : 'Off') : k === 'awd' ? AST_ROWS.find(r => r.k === 'awd').vals[opts.awd] : AST_ROWS.find(r => r.k === k).vals[astNow()[k]];
 // d: -1 / +1 for the arrows (they stop at the ends), 0 for Enter or a click on the row (it goes round)
 function stepAst(k, d) {
   if (roomAst()) return; const r = AST_ROWS.find(x => x.k === k), n = r.vals.length;
   if (k === 'prof') { const i = r.vals.indexOf(profNow()), j = d ? clamp((i < 0 ? (d > 0 ? -1 : n) : i) + d, 0, n - 1) : (i + 1) % n, [key, , line] = PROFICIENCY[j]; opts.ast = { ...AST_PRESET[key] }; opts.line = !!line; settings.set('line', opts.line); }
   else if (k === 'line') { opts.line = d ? d > 0 : !opts.line; settings.set('line', opts.line); }
+  else if (k === 'awd') { const v = d ? clamp(opts.awd + d, 0, 1) : 1 - opts.awd; if (v !== opts.awd) { opts.awd = v; settings.set('awd', v); reloadCar(); } drawAst(); return; }
   else { const v = opts.ast[k]; opts.ast[k] = d ? clamp(v + d, 0, n - 1) : (v + 1) % n; }
   settings.set('ast', opts.ast); applyDrive(); drawAst();
 }
@@ -722,7 +748,7 @@ function drawAst() {
   }
   if (!$('assistHelpText').textContent) $('assistHelpText').textContent = AST_ROWS[0].help;
   const room = !!roomAst();
-  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = room && b.dataset.a !== 'line'; }
+  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = b.dataset.a === 'awd' ? !!(mp || settingsBack === 'pause') : room && b.dataset.a !== 'line'; }
   $('assistNote').textContent = room ? 'The host of this room has set the assists for everybody.' : '';
   optText();
 }
@@ -1082,7 +1108,7 @@ function finishSpot() {
   const T = S.T, i = (S.car.idx + Math.round(150 / T.ds)) % T.N, side = !T.runL || T.runL[i] >= T.runR[i] ? 1 : -1, run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run - 1.6, 0.4, 5)) * side;
   return { x: T.x[i] + T.nx[i] * off, y: T.y[i] + 2.3, z: T.z[i] + T.nz[i] * off };
 }
-function endAfter() { endPodium(); after = null; if (view) view.root.visible = true; $('hud').classList.remove('after', 'moment'); $('watchBar').classList.remove('on'); $('raceClock').classList.add('hidden'); }
+function endAfter() { endPodium(); after = null; if (view) view.root.visible = true; $('miniCar').style.display = ''; $('hud').classList.remove('after', 'moment'); $('watchBar').classList.remove('on'); $('raceClock').classList.add('hidden'); }
 const resultFocus = () => { const b = [...$('resultsList').children].find(q => !q.classList.contains('hidden')); if (b) b.focus(); }; // the keyboard starts on the result's own buttons, not on Save lap above them
 const toResults = () => { if (!(mp && mp.racing && !mp.over)) tapeOn = false; audio.quiet(); drawResults(); askSave(); show('results'); resultFocus(); };
 // A player with no handle and a clean lap here is asked, on the result, to put a name on it: one field, one button, and
@@ -1093,7 +1119,7 @@ async function askSave() {
   const c = S.c, t = bestLap(c.id), where = c.name || c.id;
   $('savedLap').classList.toggle('hidden', !saved);
   if (saved) { $('savedLine').textContent = `Saved as ${saved.handle}.${saved.line}`; $('savedHow').textContent = 'This is your code. Write it down: it is the only way to use this name on another device, and it is shown once.' + (saved.google ? ' Or add Google to it under Player on the main menu.' : ''); $('savedCode').textContent = saved.code; }
-  const ask = !account.me && t > 20; $('saveLap').classList.toggle('hidden', !ask); if (!ask) return;
+  const ask = !account.me && t > 20 && !(mp && mp.watching); $('saveLap').classList.toggle('hidden', !ask); if (!ask) return;
   const nm = $('saveName'), room = cleanName(settings.get('name', '')).replace(/ /g, '_'); if (!nm.value && document.activeElement !== nm && room.length >= 3) nm.value = room;
   const line = rest => { $('saveLine').textContent = `Your best lap here is ${fmtLap(t)}. ${rest}`; };
   line(`Put a name on it to save it on the ${where} leaderboard.`);
@@ -1317,7 +1343,7 @@ function mpWatch(code) {
   const m = { watching: true, fail: null, chat: [], muted: new Set(), open: true, level: 'normal', drive: '', reset: true, contact: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: 'watch', back: null, watchers: 0 };
   m.ws = mpSocket(m, new URLSearchParams({ room: code, watch: '1' }));
 }
-function spectate() { after = { why: 'watch', t: MOMENT, spot: null, rest: [], watch: null, snap: true }; view.root.visible = false; for (const k in keys) keys[k] = false; }
+function spectate() { after = { why: 'watch', t: MOMENT, spot: null, rest: [], watch: null, snap: true }; view.root.visible = false; $('miniCar').style.display = 'none'; tape = null; for (const k in keys) keys[k] = false; }
 const specTag = document.createElement('div'); specTag.id = 'specTag'; specTag.className = 'hidden'; document.body.append(specTag);
 setInterval(() => { const on = !!(mp && mp.watching && mp.racing && (state === 'drive' || state === 'grid')); specTag.classList.toggle('hidden', !on); if (on) specTag.innerHTML = `Spectating <b>${mp.room}</b><span>← → car · Esc leave</span>`; }, 250);
 function mpSocket(m, q) {
@@ -1327,7 +1353,7 @@ function mpSocket(m, q) {
   ws.onclose = () => {
     if (m.left) return;
     if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (!m.why) askServer(); if (m.fail) m.fail(); return; } // never got in
-    if (ws === m.ws) { if (m.why || m.watching) return mpEnd(m, m.why || 'The connection to the room was lost.'); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
+    if (ws === m.ws) { if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
     else if (m.back) { if (m.why) mpEnd(m, m.why); else setTimeout(() => mpRetry(m), 1000); } // a try that failed: the room said no for good, or try again
   };
   return ws;
@@ -1335,7 +1361,7 @@ function mpSocket(m, q) {
 function mpRetry(m) {
   if (mp !== m || !m.back || m.left) return;
   if (performance.now() > m.back.until) return mpEnd(m, 'The connection to the room was lost.');
-  mpSocket(m, new URLSearchParams({ room: m.room, back: m.id, key: m.key, name: myName(), team: carId, paint: paintOf(carId) }));
+  mpSocket(m, m.watching ? new URLSearchParams({ room: m.room, watch: '1' }) : new URLSearchParams({ room: m.room, back: m.id, key: m.key, name: myName(), team: carId, paint: paintOf(carId) }));
 }
 const mpEnd = (m, msg) => { for (const id of [...m.links.keys()]) mpDrop(m, id); if (mp === m) mpGone(msg); };
 const mpAway = on => { $('mpAway').classList.toggle('hidden', !on); };
@@ -1358,7 +1384,10 @@ function mpGot(m, d) {
       drive: m.racing || own ? m.drive : roomDrive(d.drive), reset: m.racing || own ? m.reset : d.reset !== false, contact: m.racing || own ? m.contact : d.contact !== false, wait: own ? m.wait : d.wait === 'host' ? 'host' : 'auto' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
     if (Number.isFinite(d.watchers)) m.watchers = d.watchers;
-    mpLinks(m); drawLobby(); $('s-multi').classList.toggle('watching', !!m.watching); if (d.t === 'hello' && !d.back) { show('multi'); mpFocus(); if (m.watching && d.start) mpStart(d.start); }
+    mpLinks(m); drawLobby(); $('s-multi').classList.toggle('watching', !!m.watching); if (d.t === 'hello' && m.watching && m.back) { // a spectator back after a dropped connection (an update of the server drops every one): catch up
+      m.back = null; mpAway(false);
+      if (d.start && (!m.racing || (d.start.at || 0) !== m.startAt)) { m.goAt = 0; mpStart(d.start); } else if (!d.start && m.racing && d.state !== 'race') mpToRoom();
+    } else if (d.t === 'hello' && !d.back) { show('multi'); mpFocus(); if (m.watching) { $('mpMsg').textContent = ''; if (d.start) mpStart(d.start); } }
     if (d.t === 'hello' && d.back) { // back after a dropped connection: catch up with what the room did meanwhile, and say again what it may have missed
       m.back = null; mpAway(false);
       if (d.state !== 'race') { if (m.racing) mpToRoom(); }                                   // the host has taken everyone back to the room
@@ -1390,7 +1419,7 @@ function mpGot(m, d) {
 // ran out. A player still driving did not finish. Everyone goes to the result (a finish shot in progress plays out first).
 function mpOver(m, d) {
   if (!m.racing || !race) return;
-  m.over = true; m.dnf = new Set(Array.isArray(d.dnf) ? d.dnf : []); view.root.visible = true;
+  m.over = true; m.dnf = new Set(Array.isArray(d.dnf) ? d.dnf : []); if (!m.watching) view.root.visible = true;
   if (!after) { for (const k in keys) keys[k] = false; after = { why: 'dnf', t: MOMENT, spot: null, rest: [], watch: null, snap: true }; }
   if (after.why === 'finish' && after.t < MOMENT && state === 'drive') return;
   if (['drive', 'grid', 'results', 'pause', 'settings', 'more', 'assists', 'keys'].includes(state)) { after.podium = true; startPodium(); }
@@ -1414,7 +1443,7 @@ $('mpInvite').onclick = async () => {
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Browser GP', text: 'Race me in Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
   try { await navigator.clipboard.writeText(url); say('Send it to your friends.'); const b = $('mpInvite'); b.textContent = 'Copied ✓'; b.classList.add('ok'); setTimeout(() => { b.textContent = 'Copy invite link'; b.classList.remove('ok'); }, 2000); } catch { say(url); }
 };
-const mpFocus = () => (!mp ? $('mpQuickGo') : mp.host === mp.id ? $('mpStart') : $('mpTeam')).focus(); // where the keyboard starts: Make a room, or in a room Start race (the host) or Your team (a guest)
+const mpFocus = () => (!mp ? $('mpQuickGo') : mp.watching ? $('mpLeave') : mp.host === mp.id ? $('mpStart') : $('mpTeam')).focus(); // where the keyboard starts: Make a room, or in a room Start race (the host) or Your team (a guest)
 function openMulti() { drawLobby(); show('multi'); mpFocus(); mpPoll(); }
 // the room's circuit strip: the host presses a card to choose; everyone sees the chosen one marked. Built once, so a
 // room message does not take the keyboard off the card it is on.
@@ -1440,7 +1469,7 @@ function drawFind() {
   $('mpQuickSub').textContent = best ? `${lapsText(best.laps)} · ${best.seats.length} drivers on the grid` : `${lapsText(3)} · ${DAILY && daily.circuit === id ? "today's track" : 'a new room'}`;
   $('mpQuickDots').innerHTML = best ? seatDots(best.seats) : '';
   const qp = $('mpQuickMap').firstElementChild; if (qp.dataset.c !== id) { qp.dataset.c = id; mapInto(qp, id, 150, 110, 8); }
-  const at = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.mpR') : null, atCode = at ? at.dataset.code : '', wait = mpRows.filter(r => r.state === 'lobby').length, race = mpRows.length - wait;
+  const at = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.mpR, .mpW') : null, atCode = at ? at.dataset.code : '', atW = !!at && at.classList.contains('mpW'), wait = mpRows.filter(r => r.state === 'lobby').length, race = mpRows.length - wait;
   $('mpListN').innerHTML = mpRows.length ? `<b>${wait} waiting</b>${race ? ' · ' + race + ' racing' : ''}` : '';
   const h = $('mpRooms'); h.innerHTML = '';
   if (!mpKnown) { h.innerHTML = waitHtml('Looking for open rooms'); return; }
@@ -1453,7 +1482,7 @@ function drawFind() {
     const w = document.createElement('button'), row = document.createElement('div'); w.className = 'mpW'; w.dataset.code = r.code; w.textContent = 'Watch'; w.title = 'Watch this room without taking a seat'; w.onclick = () => mpWatch(r.code);
     row.className = 'mpRw'; row.append(b, w); h.append(row);
   }
-  if (atCode) { const b = h.querySelector(`.mpR[data-code="${atCode}"]:not([disabled])`); (b || $('mpQuickGo')).focus(); }
+  if (atCode) { const b = h.querySelector(`${atW ? '.mpW' : '.mpR'}[data-code="${atCode}"]:not([disabled])`); (b || $('mpQuickGo')).focus(); }
 }
 // Quick race: the fullest open room that is waiting; if it has just filled or started, the next one; with none, a new open room
 async function mpQuickRace() {
@@ -1711,9 +1740,9 @@ function mpHeard(m, r, p) {
 function mpFrame(now, dt) {
   const m = mp, c = S.car, ts = clock() + m.offset;
   if (now - m.sendT > 32) {
-    m.sendT = now; const rv = S.rivals, direct = [], via = [];
+    m.sendT = now; m.tick = (m.tick || 0) + 1; const rv = S.rivals, direct = [], via = [];
     for (const r of m.remotes.values()) if (!r.bot) { const L = m.links.get(r.id); if (L && L.open) direct.push(L); else via.push(r.id); } // straight to each player where the link is up, the rest through the room
-    const out = (o, to) => { const msg = JSON.stringify(o); for (const L of direct) { try { L.ch.send(msg); } catch { /* closing: one report lost */ } } if (via.length || m.watchers) { o.to = to; m.ws.send(JSON.stringify(o)); } };
+    const out = (o, to) => { const msg = JSON.stringify(o); for (const L of direct) { try { L.ch.send(msg); } catch { /* closing: one report lost */ } } if (via.length || (m.watchers && m.tick % 3 === 0)) { o.to = to; m.ws.send(JSON.stringify(o)); } }; // a copy only spectators need goes 10 times a second, not 30 (room messages are billed)
     if (!after || after.why === 'finish') out({ t: 'pose', p: poseOf(c, S.tc, race ? race.crossings : 0, ts, m.offset) }, via); // a car that retired or ran out of time is off the track
     if (rv && m.driver === m.id) { // this browser drives the AI cars: tell the others where they are, and when each one finishes
       out({ t: 'bots', l: rv.list.map(r => [r.bot, poseOf(r.car, r.tc, r.crossings, ts, m.offset)]) }, via);
@@ -1911,7 +1940,7 @@ function startGrid() {
   saved = null;
   endAfter(); if (S.rivals || (mp && mp.racing)) preloadPodium([carId]);
   linkWake();
-  stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
+  if (!(mp && mp.watching)) stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
   if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[aiLevel()][1]; } // which plan the rivals drive by was settled when they were brought to the grid (applyLevel)
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0, warn: 0, pen: 0, offArmed: true, onT: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
@@ -1942,6 +1971,7 @@ addEventListener('pagehide', bankDrive);
 const AUTO_LAPS = Q.has('autolaps') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // for checks on this computer only: laps driven by auto drive count
 let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, lapQ = 0, best = 0, lastLap = 0, camSnap = true, toastT = 0, toastNo = 0;
 function input() {
+  if (after && after.why === 'watch') { tin.accelAxis = tin.brakeAxis = tin.wheel = 0; tin.help = null; return tin; } // a spectator's own car stays parked, out of sight
   if (after) { if (S.rivals) S.rivals.guest = null; tin.help = null; return S.tc.autoInput(S.line.v, tin, after.t < 2 ? 0.8 : 0.55, S.line, null); } // the slow-down lap drives itself
   if (auto) { // in a race the driver that takes over has the rivals' manners: it goes round cars or follows them, it does not ram them
     const rv = S.rivals; if (rv && !rv.guest) rv.guest = { car: S.car, off: 0, want: 0, cap: Infinity };
@@ -2181,9 +2211,10 @@ readLayout(() => { optText(); if (state === 'keys') drawKeys(); if (tut) coachTe
 function key(code, e) {
   inputAt = performance.now(); if (mp && mp.idle) mpHere();
   if (capture) { if (code === 'Escape') endCapture(''); return; } // a controller's B while the Keys screen waits for a key
+  if (driveAsk()) { askKey(code); return; } // the drive choice is open over the menu
   if (state === 'replay') { rpKey(code, e); return; }
   if (mp && mp.watching && mp.racing && (state === 'drive' || state === 'grid')) { // a spectator: change car, see the result once it is over, or go
-    if (code === 'Escape') mpLeave(); else if (code === 'ArrowLeft' || code === 'ArrowRight') watchStep(code === 'ArrowLeft' ? -1 : 1); else if ((code === 'Enter' || code === 'Space') && mp.over) toResults(); else if (code === 'KeyM') toggleSound();
+    if (code === 'Escape') mpLeave(); else if (code === 'ArrowLeft' || code === 'ArrowRight') watchStep(code === 'ArrowLeft' ? -1 : 1); else if ((code === 'Enter' || code === 'Space') && state === 'drive') toResults(); else if (code === 'KeyM') toggleSound();
     return;
   }
   if (after && state === 'drive') { // out of the race: Enter skips the finish shot or opens the result, left and right change the car being watched
@@ -2735,7 +2766,7 @@ if (!PHONE && !Q.has('halfonly')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.sk
 { const dc = dailyCircuit(); if (dc && !mp) await Promise.race([Promise.all([circuitDef(dc), daily.load()]).catch(() => {}), new Promise(r => setTimeout(r, 2500))]); menuDaily(); } // the Today's track card built behind the title, so it is whole when the menu opens
 show('title'); loader.hold(); prefsSync();
 stat('loaded', { time: Math.round(performance.now()) / 1000 }); try { sessionStorage.removeItem('apex.booting'); } catch { /* no session storage */ }
-presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined }));
+presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined })); // a spectator is on the site, not driving and not in a room
 // opened from a replay link (/?replay=abcdefghij): the race, played in the game
 { const code = (Q.get('replay') || '').toLowerCase(); if (/^[a-z0-9]{10}$/.test(code)) { history.replaceState(null, '', location.pathname); openReplayLink(code); } }
 // opened from an invite link (/?room=ABCD): straight into that room
@@ -2744,7 +2775,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => show('news'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
-  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
+  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock

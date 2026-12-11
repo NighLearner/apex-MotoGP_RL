@@ -16,7 +16,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { statsOf } from './stats.js';
 import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint } from '../server/open.mjs';
 
-export const MAX = 8, LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
+export const WATCH_MAX = 8, MAX = 8, LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 export const SLUG = /^[a-z0-9-]{2,24}$/;
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
 const named = (s, id) => { const n = clean(s); return n === 'Player' ? 'Player ' + id : n; }; // no name of their own: told apart by their number in the room
@@ -49,9 +49,22 @@ export class Room extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) { const a = att(ws), p = a && this.R.players[a.id]; if (p && p.conn === a.conn) out.set(p.id, ws); }
     return out;
   }
-  all(m, but) { const s = JSON.stringify(m); for (const [id, ws] of this.socks()) if (id !== but) send(ws, s); }
+  all(m, but) { const s = JSON.stringify(m); for (const [id, ws] of this.socks()) if (id !== but) send(ws, s); this.toWatchers(s); }
+  // Spectators (an open room only, WATCH_MAX at most): connections with { watch: 1 } as their attachment. They hear what the
+  // players hear and every car's reports, take no seat, are not players, and say nothing but 'ping' and 'leave' (server/rooms.mjs)
+  watchers(but) { return this.ctx.getWebSockets().filter(w => w !== but && (att(w) || {}).watch); }
+  toWatchers(s) { for (const w of this.watchers()) send(w, s); }
+  tellWatchers(but) { const n = this.watchers(but).length; for (const ws of this.socks().values()) send(ws, { t: 'watchers', n }); }
+  watch(ws, q) {
+    const R = this.wake(), bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
+    if (!R) return bye('There is no room with that code.');
+    if (!R.open) return bye('Only public rooms can be watched.');
+    if (this.watchers(ws).length >= WATCH_MAX) return bye('That room has as many people watching as it can take.');
+    ws.serializeAttachment({ watch: 1 });
+    send(ws, { t: 'hello', id: 0, watch: true, now: Date.now(), start: R.state === 'race' && !R.over ? R.last : undefined, ...this.info() }); this.tellWatchers();
+  }
   pings() { const out = []; const socks = this.socks(); for (const p of this.seats()) { const ws = socks.get(p.id), a = ws && att(ws); out.push([p.id, a && Number.isFinite(a.ping) ? a.ping : -1]); } return out; }
-  info() { const R = this.R; return { room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait, players: this.seats().map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) }; }
+  info() { const R = this.R; return { room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait, watchers: this.watchers().length, players: this.seats().map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) }; }
   // the admin page's list of rooms (worker/stats.js): only counts, never names
   note(kind) { const R = this.R; this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, open: !!R.open, players: this.seats().length }).catch(() => {})); }
   // the list of open rooms (kept by the Board object): told of every change, and every LIST_BEAT for as long as the room is open
@@ -69,7 +82,8 @@ export class Room extends DurableObject {
   }
   // The idle clock (server/open.mjs): started again by anything a player does, and by the room changing state.
   rest() { const R = this.R, ms = idleFor(R); R.due.idle = ms ? Date.now() + ms : 0; R.due.idleEnd = 0; }
-  end(kind = 'close') { // the room is over: its code is free again
+  end(kind = 'close', why = 'Everyone has left that room.') { // the room is over: its code is free again
+    for (const w of this.watchers()) { send(w, { t: 'bye', why }); try { w.close(1000, 'bye'); } catch { /* closed already */ } }
     this.note(kind); this.pub(true); this.sql.exec('DELETE FROM room'); this.ctx.storage.deleteAlarm(); this.R = null;
   }
 
@@ -95,6 +109,7 @@ export class Room extends DurableObject {
     const q = new URL(req.url).searchParams, fresh = req.headers.get('x-new') === '1';
     if (fresh && this.wake()) return new Response('in use', { status: 409 }); // the code drawn for a new room is taken: the Worker draws another
     const pair = new WebSocketPair(), ws = pair[1]; this.ctx.acceptWebSocket(ws);
+    if (q.get('watch') === '1' && !fresh) { this.watch(ws, q); return new Response(null, { status: 101, webSocket: pair[0] }); }
     this.join(ws, q, fresh, req.headers.get('x-country'));
     if (this.R) { this.save(); this.arm(); }
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -125,6 +140,12 @@ export class Room extends DurableObject {
 
   webSocketMessage(ws, data) {
     if (typeof data !== 'string' || data.length > 8192) return;
+    if ((att(ws) || {}).watch) { // a spectator: pings and goodbye only
+      let m; try { m = JSON.parse(data); } catch { return; } const R = this.wake();
+      if (m.t === 'ping' && Number.isFinite(m.c) && R) send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: this.pings() });
+      else if (m.t === 'leave') { try { ws.close(1000, 'left'); } catch { /* closed already */ } if (R) this.tellWatchers(ws); }
+      return;
+    }
     const R = this.wake(), a = att(ws), me = R && a && R.players[a.id]; if (!me || me.conn !== a.conn) return; // not a seat's own connection
     let m; try { m = JSON.parse(data); } catch { return; }
     const id = me.id, host = R.host === id;
@@ -132,13 +153,13 @@ export class Room extends DurableObject {
     if (m.t === 'pose') {
       if (R.state !== 'race' || !Array.isArray(m.p) || m.p.length > 16 || !m.p.every(Number.isFinite)) return;
       if (!Array.isArray(m.to)) return this.all({ t: 'pose', id, p: m.p }, id);
-      const s = JSON.stringify({ t: 'pose', id, p: m.p }), socks = this.socks(); for (const to of m.to.slice(0, MAX)) { const w = to !== id && socks.get(to); if (w) send(w, s); }
+      const s = JSON.stringify({ t: 'pose', id, p: m.p }), socks = this.socks(); for (const to of m.to.slice(0, MAX)) { const w = to !== id && socks.get(to); if (w) send(w, s); } this.toWatchers(s);
       return;
     }
     if (m.t === 'bots') {
       if (!host || R.state !== 'race' || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + R.bots && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite))) return;
       if (!Array.isArray(m.to)) return this.all({ t: 'bots', id, l: m.l }, id);
-      const s = JSON.stringify({ t: 'bots', id, l: m.l }), socks = this.socks(); for (const to of m.to.slice(0, MAX)) { const w = to !== id && socks.get(to); if (w) send(w, s); }
+      const s = JSON.stringify({ t: 'bots', id, l: m.l }), socks = this.socks(); for (const to of m.to.slice(0, MAX)) { const w = to !== id && socks.get(to); if (w) send(w, s); } this.toWatchers(s);
       return;
     }
     if (m.t === 'sig') { const w = m.to !== id && this.socks().get(m.to); if (w && m.d && typeof m.d === 'object') send(w, { t: 'sig', from: id, d: m.d }); return; }
@@ -184,6 +205,7 @@ export class Room extends DurableObject {
 
   // a connection has gone: the seat is free at once if the player said goodbye, else it is kept for a while
   lost(ws) {
+    if ((att(ws) || {}).watch) { if (this.wake()) this.tellWatchers(ws); return; } // a spectator has gone
     const R = this.wake(), a = att(ws), me = R && a && R.players[a.id]; if (!me || me.conn !== a.conn) return; // an older connection of a seat that is already back on a new one
     if (me.left) this.leave(me);
     else if (!me.awayUntil || me.awayUntil > Date.now() + GRACE) me.awayUntil = Date.now() + GRACE;
@@ -203,7 +225,7 @@ export class Room extends DurableObject {
       if (!this.R) return;
       if (R.due.idleEnd && R.due.idleEnd <= now) { // nobody answered: the room is closed
         const socks = this.socks(); for (const ws of socks.values()) { send(ws, { t: 'bye', why: IDLE_BYE }); try { ws.close(1000, 'idle'); } catch { /* closed already */ } }
-        R.players = {}; return this.end();
+        R.players = {}; return this.end('close', IDLE_BYE);
       }
       if (R.due.idle && R.due.idle <= now) { R.due.idle = 0; R.due.idleEnd = Date.now() + IDLE_WARN; this.all({ t: 'idle', secs: Math.round(IDLE_WARN / 1000) }); }
       if (R.due.list && R.due.list <= now) this.pub();

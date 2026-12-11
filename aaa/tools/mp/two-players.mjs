@@ -34,6 +34,10 @@ await A.ev(`document.getElementById('mpInvite').click(); 1`); await sleep(400);
 const invite = await A.ev(`(async () => { try { return await navigator.clipboard.readText(); } catch { return document.getElementById('mpInviteMsg').textContent; } })()`);
 const B = await open(9632, 'b', '&room=' + code);
 await A.until(`__apx.mp.players.length === 2`, 20, 'the second player'); await sleep(2500); // the clock messages
+// WATCH=1 (with OPEN=1): a scripted spectator joins (tools/mp/spectate-check.mjs); while it watches, the two real players
+// send their reports through the room as well as over their direct link, and it must hear both
+const watcher = process.env.WATCH === '1' ? new WebSocket(BASE.replace(/^http/, 'ws') + 'mp?watch=1&room=' + code) : null, saw = new Map();
+if (watcher) { watcher.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'pose') saw.set(m.id, (saw.get(m.id) || 0) + 1); }; await new Promise(r => { watcher.onopen = r; watcher.onerror = r; }); await sleep(500); }
 // BOTS=3, 5 or 10: the host adds AI cars (its browser drives them; the other browser is told where they are)
 // LEVEL=easy, hard or pro (with BOTS): the host also sets how hard they drive, from the room's Normal
 // OPEN=1: a public room instead: players only, no AI cars (server/open.mjs)
@@ -90,6 +94,7 @@ await sleep(SECS * 1000);
   res.picture = { seconds: SECS, samples: err.length, framesPerSecondA: +(a.length / SECS).toFixed(0), framesPerSecondB: +(b.length / SECS).toFixed(0), topSpeed: +Math.max(...a.map(r => r[4])).toFixed(0), errorMetres: { middle: q(0.5), p95: q(0.95), worst: q(0.999) }, aheadOrBehindMetres: +(along.reduce((x, y) => x + y, 0) / along.length).toFixed(2), bumpsWhileDriving: [a[a.length - 1][5] - a[0][5], b[b.length - 1][5] - b[0][5]] };
   logs.picture = { a, b }; if (OUT) writeFileSync(OUT, JSON.stringify({ res, logs }));
 }
+if (watcher) { res.spectatorHeard = Object.fromEntries(saw); res.spectatorHeardBoth = saw.size === 2 && [...saw.values()].every(n => n > 100); watcher.close(); }
 res.directLinksAtEnd = await links(); res.onScreen = await A.ev(`document.getElementById('towerNet').innerText`);
 res.errors = [...A.errors, ...B.errors];
 console.log(JSON.stringify(res, null, 1));

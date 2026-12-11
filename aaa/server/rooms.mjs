@@ -16,6 +16,9 @@
 //                 { t: 'sig', to, d } (passed to that player as { t: 'sig', from, d }: how two players set up a direct link)
 //                 { t: 'pose', p: [numbers], to?: [ids] } · { t: 'finish', time } · { t: 'retire' } · { t: 'ping', c, ms } (answered with the server's clock)
 //                 { t: 'chat', q } (a ready-made message, by its number) · { t: 'chat', text } (typed; rude words go out as asterisks) -> everyone gets { t: 'chat', id, q | text }
+// Spectators connect with ?room=CODE&watch=1 (open rooms only): 'hello' has watch: true and id 0, and start (the race as it stands) when one is on;
+//                 they get every message the players get and every car's reports; players are told { t: 'watchers', n } and, while n > 0,
+//                 send their reports through the room as well (to: [] when nobody else needs them that way)
 // From the server: { t: 'hello', id, now, ...room } · { t: 'room', ...room } · { t: 'start', warm: true, by, grid, circuit, laps, level, driver, drive, reset, contact, wait }
 //                 { t: 'ready', ids: [the players who are ready] } · { t: 'go', at }
 //                 { t: 'bots', id, l }
@@ -35,7 +38,7 @@ import { WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
 import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, listOrder, cleanPaint } from './open.mjs';
 
-const MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
+const WATCH_MAX = 8, MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
 const named = (s, id) => { const n = clean(s); return n === 'Player' ? 'Player ' + id : n; }; // no name of their own: told apart by their number in the room
 
@@ -45,8 +48,23 @@ export function makeRooms(opts = {}) {
   const rooms = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const hostOf = R => R.players.get(R.host) || {};
-  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) });
-  const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but && p.ws.readyState === 1) p.ws.send(s); };
+  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait, watchers: R.watchers.size, players: [...R.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) });
+  const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but && p.ws.readyState === 1) p.ws.send(s); toWatchers(R, s); };
+  // Spectators (an open room only, WATCH_MAX at most): connections that hear everything the players hear and every car's
+  // reports, but take no seat, are not players (not listed, not on the grid, not waited for) and say nothing but 'ping' and 'leave'
+  const toWatchers = (R, s) => { for (const w of R.watchers) if (w.readyState === 1) w.send(s); };
+  const tellWatchers = R => { const s = JSON.stringify({ t: 'watchers', n: R.watchers.size }); for (const p of R.players.values()) if (p.ws.readyState === 1) p.ws.send(s); }; // players send their reports through the room while anyone watches
+  const closeWatchers = (R, why) => { for (const w of R.watchers) { send(w, { t: 'bye', why }); try { w.close(); } catch { /* closed already */ } } R.watchers.clear(); };
+  function watch(ws, q) {
+    const R = rooms.get(String(q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4)), bye = why => { send(ws, { t: 'bye', why }); ws.close(); };
+    if (!R) return bye('There is no room with that code.');
+    if (!R.open) return bye('Only public rooms can be watched.');
+    if (R.watchers.size >= WATCH_MAX) return bye('That room has as many people watching as it can take.');
+    R.watchers.add(ws);
+    send(ws, { t: 'hello', id: 0, watch: true, now: Date.now(), start: R.state === 'race' && !R.over ? R.last : undefined, ...info(R) }); tellWatchers(R);
+    ws.on('message', raw => { let m; try { m = JSON.parse(raw); } catch { return; } if (m.t === 'ping' && Number.isFinite(m.c)) send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) }); else if (m.t === 'leave') ws.close(); });
+    ws.on('close', () => { if (R.watchers.delete(ws)) tellWatchers(R); });
+  }
   // The warm-up before a race (open.mjs). go: it ends, and the lights go out LEAD_MS from now.
   const readyIds = R => [...R.players.values()].filter(p => p.ready).map(p => p.id);
   const go = R => { if (!R.warm) return; R.warm = false; clearTimeout(R.warmer); R.last = { ...R.last, warm: false, at: Date.now() + LEAD_MS }; all(R, { t: 'go', at: R.last.at }); };
@@ -55,9 +73,10 @@ export function makeRooms(opts = {}) {
   const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[Math.floor(Math.random() * LETTERS.length)]; if (!rooms.has(c)) return c; } };
 
   function join(ws, q) {
+    if (q.get('watch') === '1') return watch(ws, q);
     let code = String(q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
-    if (!code) { code = newCode(); rooms.set(code, { code, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: true, wait: 'auto', warm: false, warmer: null, botDone: new Set(), endAt: 0, over: false, timer: null }); }
+    if (!code) { code = newCode(); rooms.set(code, { code, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: true, wait: 'auto', warm: false, warmer: null, botDone: new Set(), endAt: 0, over: false, timer: null, watchers: new Set() }); }
     const R = rooms.get(code), bye = why => { send(ws, { t: 'bye', why }); ws.close(); };
     if (!R) return bye('There is no room with that code.');
     // A player whose connection dropped comes back with the seat's number and the key it was given: the seat was kept
@@ -87,7 +106,7 @@ export function makeRooms(opts = {}) {
         all(R, { t: 'idle', secs: Math.round(IDLE_WARN * idleScale / 1000) });
         R.idleEnd = setTimeout(() => {
           for (const p of [...R.players.values()]) { p.left = true; clearTimeout(p.away); send(p.ws, { t: 'bye', why: IDLE_BYE }); try { p.ws.close(); } catch { /* closed already */ } }
-          R.players.clear(); clearTimeout(R.timer); clearTimeout(R.warmer); rooms.delete(code);
+          R.players.clear(); clearTimeout(R.timer); clearTimeout(R.warmer); closeWatchers(R, IDLE_BYE); rooms.delete(code);
         }, IDLE_WARN * idleScale);
       }, idleFor(R) * idleScale);
     };
@@ -103,7 +122,7 @@ export function makeRooms(opts = {}) {
       else if (m.t === 'pose') { // to everyone else, or only to the players named in "to" (the ones this player has no direct link with)
         if (R.state !== 'race' || !Array.isArray(m.p) || m.p.length > 16 || !m.p.every(Number.isFinite)) return;
         if (!Array.isArray(m.to)) return all(R, { t: 'pose', id, p: m.p }, id);
-        const s = JSON.stringify({ t: 'pose', id, p: m.p }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); }
+        const s = JSON.stringify({ t: 'pose', id, p: m.p }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); } toWatchers(R, s);
       }
       else if (m.t === 'sig') { const p = R.players.get(m.to); if (p && p.id !== id && m.d && typeof m.d === 'object') send(p.ws, { t: 'sig', from: id, d: m.d }); } // two players setting up their direct link
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; me.paint = cleanPaint(m.paint); all(R, { t: 'room', ...info(R) }); }
@@ -123,7 +142,7 @@ export function makeRooms(opts = {}) {
       else if (m.t === 'bots') { // the AI cars, from the host whose browser drives them: passed on like its own car's reports
         if (!host || R.state !== 'race' || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + R.bots && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite))) return;
         if (!Array.isArray(m.to)) return all(R, { t: 'bots', id, l: m.l }, id);
-        const s = JSON.stringify({ t: 'bots', id, l: m.l }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); }
+        const s = JSON.stringify({ t: 'bots', id, l: m.l }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); } toWatchers(R, s);
       }
       else if (m.t === 'finish' && R.state === 'race' && !R.warm && !R.over && !me.done && !me.out && m.time > 0 && m.time < 36000) {
         me.done = +m.time; all(R, { t: 'finish', id, time: me.done });
@@ -142,7 +161,7 @@ export function makeRooms(opts = {}) {
     });
     const gone = () => { // out of the room for good
       if (R.players.get(id) !== me) return; clearTimeout(me.away); R.players.delete(id);
-      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); clearTimeout(R.idle); clearTimeout(R.idleEnd); return void rooms.delete(code); }
+      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); clearTimeout(R.idle); clearTimeout(R.idleEnd); closeWatchers(R, 'Everyone has left that room.'); return void rooms.delete(code); }
       if (R.host === id) R.host = R.players.keys().next().value;
       all(R, { t: 'room', ...info(R) }); goIfReady(R); settle(); // the one who left may have been the last not ready, or the last still racing
     };

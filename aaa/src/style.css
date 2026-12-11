@@ -1170,3 +1170,17 @@ button#menuDev:focus,button#menuDev:hover{color:#fff;outline:2px solid #fff;outl
 #s-multi.watching #mpWho,#s-multi.watching #mpYou,#s-multi.watching #mpGo,#s-multi.watching #mpSay,#s-multi.watching #mpTaps,#s-multi.watching #mpInvite{display:none}
 #specTag{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:30;display:flex;gap:10px;align-items:center;padding:6px 14px;border-radius:6px;background:rgba(10,12,16,.78);color:#fff;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;pointer-events:none}
 #specTag b{color:var(--yellow,#ffd400)}#specTag span{font-weight:500;text-transform:none;opacity:.75}#specTag.hidden{display:none}
+/* drive choice */
+#driveAsk{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(6,7,10,.72);backdrop-filter:blur(6px)}
+#driveAsk.hidden{display:none}
+#driveAsk .dBox{width:min(820px,90vw);padding:32px 34px;background:rgba(14,15,19,.96);border:1px solid rgba(255,255,255,.1);border-radius:10px}
+#driveAsk h2{margin:0 0 6px;font-size:30px;font-style:italic;text-transform:uppercase}
+#driveAsk p{margin:0 0 22px;color:var(--dim)}
+#driveAsk .dPick{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#driveAsk button{display:flex;flex-direction:column;gap:8px;padding:22px 20px;text-align:left;font:inherit;color:var(--ink);background:rgba(255,255,255,.04);border:2px solid rgba(255,255,255,.1);border-radius:8px;cursor:pointer}
+#driveAsk button:hover,#driveAsk button:focus{border-color:var(--yl);background:rgba(255,213,0,.07);outline:none}
+#driveAsk button i{font-style:normal;font-size:44px;font-weight:900;letter-spacing:.02em;color:var(--yl)}
+#driveAsk button b{font-size:19px;text-transform:uppercase}
+#driveAsk button span{font-size:14px;line-height:1.45;color:rgba(244,243,239,.78)}
+#driveAsk button em{margin-top:4px;font-style:normal;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+html.phone #driveAsk .dBox{padding:18px 20px}html.phone #driveAsk button i{font-size:30px}
