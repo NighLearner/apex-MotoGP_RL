@@ -5,6 +5,7 @@ tools/torcs-ref/upstream/
 tools/perf/
 public/sizes.json
 public/cars/*.packed
+public/driver/*.packed
 tools/reference/frames/
 tools/circuits/cache/
 tools/torcs-ref/out-js/
