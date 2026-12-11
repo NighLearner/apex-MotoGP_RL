@@ -228,7 +228,7 @@ export async function buildWorld(renderer, T, line) {
   const corner = i => Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % T.N]) > 0.0035 || Math.abs(T.k[(i + T.N - 12) % T.N]) > 0.0035;
 
   // the road's surface: asphalt, rubber, tyre marks and seams (road.js)
-  const LOOK = T.side || null; // the plan of the road's sides, where the newer look is asked for
+  const SIDES = T.side || null, LOOK = T.side && T.side.full ? T.side : null; // SIDES: the plan of the road's sides (gravel traps, on every circuit); LOOK: the rest of the newer look, where it is asked for (?look2)
   paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm, look: !!LOOK });
 
   // painted edge lines
@@ -259,9 +259,9 @@ export async function buildWorld(renderer, T, line) {
     const top = j => W + run(s, j) + Math.min(0.5, 0.2 + run(s, j) * 0.1), wall = [{ d: j => s * top(j), h: -0.03 }, { d: j => s * (top(j) + 0.25), h: 0, hOf: j => run(s, j) < 0.3 ? -0.3 : T.bridge[j] ? -1.0 : -45 }]; // on a bridge the wall is only the deck's edge
     if (s > 0) wall.reverse();
     strip(scene, T, wall, { uTile: 6, vTile: 6 }, wallMat, { receiveShadow: true, castShadow: true, name: 'wall' });
-    if (LOOK) {
+    if (SIDES) {
       // The grass is a strip along the road's edge, and beyond it lies what the plan says: more grass, a paved run-off or gravel.
-      const g = s > 0 ? LOOK.gL : LOOK.gR, kind = s > 0 ? LOOK.kindL : LOOK.kindR, paint = s > 0 ? LOOK.paintL : LOOK.paintR;
+      const g = s > 0 ? SIDES.gL : SIDES.gR, kind = s > 0 ? SIDES.kindL : SIDES.kindR, paint = s > 0 ? SIDES.paintL : SIDES.paintR;
       const end = j => Math.min(top(j), W + g[j]), F = [0, 0.35, 0.7, 1];
       prof = F.map(f => ({ d: j => s * (W - 0.3 + (end(j) - (W - 0.3)) * f), h: -0.03 })); if (s > 0) prof.reverse();
       const PAINT = 2.2, cut = [j => end(j), j => end(j) + 0.02, j => Math.min(top(j), end(j) + PAINT), j => Math.min(top(j), end(j) + PAINT + 0.03), j => (end(j) + PAINT + top(j)) / 2 > top(j) ? top(j) : (end(j) + PAINT + top(j)) / 2, j => top(j)];
@@ -273,8 +273,8 @@ export async function buildWorld(renderer, T, line) {
         if (K === 1) strip(scene, T, out, { on, worldUV: 6.5, color: (j, c, x, z) => {
           const k = 1.25 * (0.86 + 0.28 * fbm(x * 0.05, z * 0.05)), q = col(c), p = q === 1 || q === 2 ? paint[j] : 0; // fresh, dark tarmac; the band next to the kerb is painted
           return [k * (1 - p) + 1.9 * p, k * 0.99 * (1 - p) + 8.6 * p, k * 0.96 * (1 - p) + 3.4 * p];
-        } }, LOOK.pavedMat || (LOOK.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 })), { receiveShadow: true, name: 'runoff' });
-        else strip(scene, T, out, { on, worldUV: 1.7, color: (j, c, x, z) => { const k = 0.82 + 0.3 * fbm(x * 0.08, z * 0.08); return [k, k, k]; } }, LOOK.gravelMat || (LOOK.gravelMat = gravelMaterial(aniso)), { receiveShadow: true, name: 'gravel' });
+        } }, SIDES.pavedMat || (SIDES.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 })), { receiveShadow: true, name: 'runoff' });
+        else strip(scene, T, out, { on, worldUV: 1.7, color: (j, c, x, z) => { const k = 0.82 + 0.3 * fbm(x * 0.08, z * 0.08); return [k, k, k]; } }, SIDES.gravelMat || (SIDES.gravelMat = gravelMaterial(aniso)), { receiveShadow: true, name: 'gravel' });
       }
     }
     strip(scene, T, prof, { worldUV: 5, color: gcol }, grassMat, { receiveShadow: true, name: 'grass' });

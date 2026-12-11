@@ -102,7 +102,7 @@
     <svg viewBox="0 0 96 64" aria-hidden="true"><path/></svg>
     <span><i>Race again</i><b id="againName"></b><em id="againFacts"></em></span>
   </button>
-  <div id="menuWho"><button id="menuHub" data-go="hub" data-help="Every player in the game by level. Your own profile, handle and best laps.">Player hub<i id="hubBadge" class="hidden"></i></button><button id="menuMe" data-go="account"><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span></button><i id="menuDev"></i><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span></div>
+  <div id="menuWho"><button id="menuHub" data-go="hub" data-help="Every player in the game by level. Your own profile, handle and best laps.">Player hub<i id="hubBadge" class="hidden"></i></button><button id="menuMe" data-go="account"><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span></button><button id="menuDev" type="button" data-help="See which keys and buttons do what, and test your keyboard, controller or touch buttons."></button><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span></div>
   <div id="ticker" class="hidden" aria-hidden="true"><b>Live</b><div><p id="tickerRow" data-marquee></p></div></div>
   <button id="menuNews" data-help="What has changed in the game lately. Press for the full list."></button>
   <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest of the day score points for the week."></button>
@@ -301,9 +301,9 @@
 <section id="s-news" class="screen panel" data-back="world">
   <h2>What's new</h2>
   <dl id="newsList">
-    <dt>11 Dec</dt><dd><b>Assists, like the real game</b>Driving proficiency sets them all at once, or change each one: steering, braking, ABS, traction control and more.</dd>
-    <dt>11 Dec</dt><dd><b>Grass and gravel grip less</b>Running wide onto the grass costs you grip, and gravel ploughs the car down.</dd>
-    <dt>10 Dec</dt><dd><b>Warm-up before a room race</b>Everyone drives freely while the others load, then the lights come on together.</dd>
+    <dt>11 Dec</dt><dd data-img="assists.webp"><b>Assists, like the real game</b>Driving proficiency sets them all at once, or change each one: steering, braking, ABS, traction control and more.</dd>
+    <dt>11 Dec</dt><dd data-img="gravel.webp"><b>Gravel traps</b>Gravel outside the corners ploughs the car down, and grass grips less. Numbers from LibreCorsa.</dd>
+    <dt>10 Dec</dt><dd data-img="warmup.webp"><b>Warm-up before a room race</b>Everyone drives freely while the others load, then the lights come on together.</dd>
     <dt>9 Dec</dt><dd><b>Phones and tablets</b>Touch buttons for steering, brake and throttle.</dd>
     <dt>8 Dec</dt><dd><b>Chat in every room</b>Public rooms are players only, and every room has a chat.</dd>
     <dt>7 Dec</dt><dd><b>Pro opponents</b>A fourth level for the AI cars, and one-on-one races against the quickest of them.</dd>
@@ -325,6 +325,8 @@
   <h2>More settings</h2>
   <nav id="moreTiles" class="tiles two"></nav>
 </section>
+
+<section id="s-controls" class="screen panel" data-back="menu"></section>
 
 <section id="s-keys" class="screen panel" data-back="more">
   <h2>Keys</h2>

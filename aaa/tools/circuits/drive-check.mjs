@@ -1,7 +1,7 @@
 // Builds each circuit the way the game does and has the test driver lap it on the racing line.
 //   node drive-check.mjs [id ...]      (default: the six in the game)
 import fs from 'node:fs';
-import { buildTrack, fitRunoff, planSides } from '../../src/track.js';
+import { buildTrack, fitRunoff, planSides, gravelTraps } from '../../src/track.js';
 import { loadTorcs } from '../../src/torcsCar.js';
 import { raceLine } from '../../src/raceline.js';
 const xml = fs.readFileSync(new URL('../../public/torcs/' + (process.env.CAR_XML || 'apex-f1.xml'), import.meta.url), 'utf8');
@@ -10,7 +10,7 @@ const RUNOFF = { monaco: 1.8 };
 const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
 for (const id of ids) {
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-  const t0 = Date.now(), T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), RUNOFF[id] || 11), line = raceLine(T), tc = await loadTorcs(process.env.LOOK2 ? planSides(T, line) : T, 11, xml), car = tc.car, ms = Date.now() - t0; // LOOK2=1: with the newer look's run-off
+  const t0 = Date.now(), T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), RUNOFF[id] || 11), line = raceLine(T), tc = await loadTorcs(process.env.LOOK2 ? planSides(T, line) : process.env.NOGRAVEL ? T : gravelTraps(T, line), 11, xml), car = tc.car, ms = Date.now() - t0; // LOOK2=1: with the newer look's run-off
   const stat = a => { let mn = 1e9, zero = 0; for (const v of a) { mn = Math.min(mn, v); if (v < 0.3) zero++; } return mn.toFixed(1) + ' m min' + (zero ? ', no barrier for ' + (zero * T.ds).toFixed(0) + ' m' : ''); };
   tc.place(T.len - 26, line.d[Math.round((T.len - 26) / T.ds) % T.N]);
   let t = 0, lapStart = -1, laps = [], vmax = 0, off = 0, hits = 0, nan = false; const inp = {};

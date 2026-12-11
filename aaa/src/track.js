@@ -215,6 +215,8 @@ export function pitSpot(T, x, z, o = {}) {
 //   T.side.kindL / kindR = what is beyond the strip: 0 grass, 1 paved, 2 gravel
 //   T.side.paintL / paintR = 0..1, how much of a painted band lies along the inner edge of a paved run-off (behind a kerb)
 export const SIDE_GRASS = 0, SIDE_PAVED = 1, SIDE_GRAVEL = 2, SIDE_STRIP = 1.8, SIDE_MIN_ROOM = 6;
+// Gravel traps on every circuit: the plan of the sides with its paved run-offs made gravel too (the newer look, ?look2, keeps both)
+export function gravelTraps(T, line) { planSides(T, line, true); for (const k of [T.side.kindL, T.side.kindR]) for (let i = 0; i < k.length; i++) if (k[i]) k[i] = SIDE_GRAVEL; return T; }
 export function planSides(T, line, grip = true) {
   const N = T.N, at = m => Math.round(m / T.ds), wrap = i => ((i % N) + N) % N;
   const S = { grip, gL: new Float32Array(N), gR: new Float32Array(N), kindL: new Uint8Array(N), kindR: new Uint8Array(N), paintL: new Float32Array(N), paintR: new Float32Array(N) };

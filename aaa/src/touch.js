@@ -5,13 +5,13 @@
 // A thumb may slide from one button to its neighbour without lifting (left to right, brake to accelerate): the button
 // under the finger is the one held. Every way a touch can end lets go of its button: lifted, cancelled by the phone,
 // or the page going out of sight.
-const PADS = [
+export const PADS = [
   ['tLeft', 'ArrowLeft', 'Steer left', '<svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg>'],
   ['tRight', 'ArrowRight', 'Steer right', '<svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg>'],
   ['tBrake', 'ArrowDown', 'Brake', '<b>Brake</b>'],
   ['tGas', 'ArrowUp', 'Accelerate', '<b>Go</b>']
 ];
-const TAPS = [['tPause', 'Escape', 'Pause', '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>'], ['tReset', 'KeyR', 'Back on the road', '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4v4h4"/></svg>'], ['tCam', 'KeyC', 'Next camera', '<svg viewBox="0 0 24 24"><path d="M4 8h11v9H4zM15 11l5-3v9l-5-3"/></svg>']];
+export const TAPS = [['tPause', 'Escape', 'Pause', '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>'], ['tReset', 'KeyR', 'Back on the road', '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4v4h4"/></svg>'], ['tCam', 'KeyC', 'Next camera', '<svg viewBox="0 0 24 24"><path d="M4 8h11v9H4zM15 11l5-3v9l-5-3"/></svg>']];
 
 export function makeTouch(root, { down, up }) {
   root.innerHTML = `<div class="tGroup left">${PADS.slice(0, 2).map(p => `<i id="${p[0]}" data-code="${p[1]}" aria-label="${p[2]}">${p[3]}</i>`).join('')}</div>`

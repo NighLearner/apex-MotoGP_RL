@@ -170,7 +170,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
   }
 
   // grandstands: along the start straight on both sides, and here and there round the lap where there is room
-  const stands = [], body = [], seats = [], roofs = [], LOOK = !!T.side, fresh = { steps: [], people: [], banners: [], roofs, dark: [] }; // T.side: the newer look is asked for (track.js planSides)
+  const stands = [], body = [], seats = [], roofs = [], LOOK = !!(T.side && T.side.full), fresh = { steps: [], people: [], banners: [], roofs, dark: [] }; // T.side: the newer look is asked for (track.js planSides)
   {
     const E = new THREE.Euler(), M = new THREE.Matrix4(), startN = Math.round(260 / T.ds), gapN = Math.round(52 / T.ds);
     for (let j = 0; j < N; j += gapN) for (const s of [1, -1]) {
