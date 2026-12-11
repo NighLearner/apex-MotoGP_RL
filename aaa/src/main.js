@@ -753,7 +753,6 @@ function drawAst() {
   optText();
 }
 const roomDrive = v => (v && v !== 'free' && DRIVE[v] ? v : '');
-const noReset = () => !!(mp && mp.racing && !mp.warm && mp.reset === false); // a race whose host has switched Back on the road off
 let warmT = 0;
 // the note above the dials when the car is put back on the road, or may not be
 function trackLimits() {
@@ -2039,7 +2038,7 @@ function simStep(dt) {
   rec.step(raceT, 1, car, T, tin, auto, S.rivals && S.rivals.list, race ? race.crossings : 0, S.tc.sim.simu.towK);
   // Back on the road (automatic): a car that has been trying to move and going nowhere for 3 s (against a barrier, beached), or that has
   // had all four wheels off the road for 6 s, is put back in the middle of the road, as the R key does.
-  if (astNow().back && !auto && !tut && !noReset()) {
+  if (astNow().back && !auto && !tut && !(mp && mp.racing)) { // never in a room (Gourav, 12 Dec): the car stays where it is
     const slow = Math.hypot(car.vx, car.vy) < 2, trying = tin.accel || tin.brake || (tin.accelAxis || 0) > 0.2 || (tin.brakeAxis || 0) > 0.2;
     lostT = car.grassWheels === 4 ? lostT + dt : 0; stuckT = slow && trying && raceT > 4 ? stuckT + dt : 0;
     if (stuckT > 3 || lostT > 6) { rec.mark('back', { t: +raceT.toFixed(3), why: stuckT > 3 ? 'stuck' : 'off the road' }); stuckT = lostT = 0; S.tc.place(S.car.s, 0); if (lapStart >= 0) lapValid = false; backNote('Back on the road'); }
