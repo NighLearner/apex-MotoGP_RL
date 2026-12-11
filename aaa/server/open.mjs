@@ -29,6 +29,16 @@ export const cleanPaints = s => {
 // left open in a lobby kept its room on the open-rooms list for hours, for players who were long gone.
 export const IDLE = { race: 10 * 60000, after: 6 * 60000, lobby: 15 * 60000 }, IDLE_WARN = 60000;
 export const IDLE_BYE = 'This room was closed because nobody was active in it.';
+// a car report: p = the player's own car, l = the AI cars (only from the host whose browser drives them, numbers 101 up to
+// 100 + bots). One message may carry both (the game joins them when they go through the room: each room message is billed).
+// The cleaned message to pass on, or null when it is not a good report.
+const okPose = p => Array.isArray(p) && p.length <= 16 && p.every(Number.isFinite);
+export const cleanPose = (m, id, host, bots) => {
+  const out = { t: 'pose', id };
+  if (m.p !== undefined) { if (!okPose(m.p)) return null; out.p = m.p; }
+  if (m.l !== undefined) { if (!host || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + bots && okPose(e[1]))) return null; out.l = m.l; }
+  return out.p || out.l ? out : null;
+};
 export const QUIET = new Set(['ping', 'pose', 'bots', 'sig', 'ready', 'finish', 'retire']); // messages that do not show a player is there
 export const idleFor = R => (R.state !== 'race' ? IDLE.lobby : R.over ? IDLE.after : IDLE.race);
 export const QUICK = ['Ready', 'Good luck', 'Starting soon', 'Wait for me', 'Good race', 'One more?'];

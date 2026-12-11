@@ -10,7 +10,7 @@ const PORT = 9677, PROF = '/tmp/browser-gp-open-rooms-chrome', OUT = process.arg
 if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+\/$/.test(BASE)) { console.log('This check makes rooms: local servers only.'); process.exit(2); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
-const list = async () => (await (await fetch(BASE + 'api/rooms')).json()).rooms;
+const list = async () => (await (await fetch(BASE + 'api/rooms?fresh=1')).json()).rooms;
 // a scripted player: q = the address's extras. Keeps the last room message, the start message and every chat line it is sent.
 // It says it is ready as soon as it is told of a start (a race begins with a warm-up: warm-check.mjs).
 const player = async q => {

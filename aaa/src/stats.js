@@ -18,13 +18,23 @@ function post(path, body, read) { // read: the answer matters (the check-in's sa
 // how many players have the game open, as the last check-in's answer said (0 = not known)
 export const onlineNow = { n: 0 };
 // one thing that happened: see EVENTS in worker/stats.js for the kinds and what each field means
-export const stat = (type, data) => post('/t', { type, ...data });
+// Events wait in the page and go with the next check-in (each request to the server is billed), so most visits send only a
+// handful of requests. Each one carries how long ago it happened (ago, ms), so the server still files it at its own time.
+// Before presence() starts, or once 40 are waiting, they go at once.
+const queue = [], WAIT_MAX = 40; let checkIn = null;
+export const stat = (type, data) => {
+  if (dead) return;
+  queue.push({ type, ...data, at: performance.now() });
+  if (!checkIn) { const e = queue.splice(0); for (const x of e) { delete x.at; post('/t', x); } } else if (queue.length >= WAIT_MAX) checkIn();
+};
+const taken = () => { const now = performance.now(); return queue.splice(0, WAIT_MAX).map(({ at, ...e }) => ({ ...e, ago: Math.round(now - at) })); };
 
-// who has the game open right now: a check-in every 2 minutes while the tab is in view (each one is a request to the server). where() = { screen, circuit, mode, room }.
+// who has the game open right now: a check-in every 5 minutes while the tab is in view (each one is a request to the server). where() = { screen, circuit, mode, room }.
 export function presence(where) {
   if (off) return;
-  const here = bye => post('/hb', bye ? { bye: true } : where(), !bye);
-  setInterval(() => { if (!document.hidden) here(); }, 120000);
+  const here = bye => { const ev = queue.length ? { ev: taken() } : {}; post('/hb', bye ? { bye: true, ...ev } : { ...where(), ...ev }, !bye); };
+  checkIn = () => here(document.hidden);
+  setInterval(() => { if (!document.hidden) here(); }, 300000);
   addEventListener('visibilitychange', () => here(document.hidden));
   addEventListener('pagehide', () => { stat('leave', { why: where().screen, time: Math.round(performance.now() / 1000) }); here(true); });
   here();

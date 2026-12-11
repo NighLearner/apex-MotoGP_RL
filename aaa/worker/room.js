@@ -14,7 +14,7 @@
 // to come back, so a room lives through an update.
 import { DurableObject } from 'cloudflare:workers';
 import { statsOf } from './stats.js';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint, cleanPose } from '../server/open.mjs';
 
 export const WATCH_MAX = 8, MAX = 8, LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 export const SLUG = /^[a-z0-9-]{2,24}$/;
@@ -151,9 +151,9 @@ export class Room extends DurableObject {
     const id = me.id, host = R.host === id;
     // car reports, link-making and pings change nothing that is kept: handled and done
     if (m.t === 'pose') {
-      if (R.state !== 'race' || !Array.isArray(m.p) || m.p.length > 16 || !m.p.every(Number.isFinite)) return;
-      if (!Array.isArray(m.to)) return this.all({ t: 'pose', id, p: m.p }, id);
-      const s = JSON.stringify({ t: 'pose', id, p: m.p }), socks = this.socks(); for (const to of m.to.slice(0, MAX)) { const w = to !== id && socks.get(to); if (w) send(w, s); } this.toWatchers(s);
+      const o = R.state === 'race' && cleanPose(m, id, host, R.bots); if (!o) return;
+      if (!Array.isArray(m.to)) return this.all(o, id);
+      const s = JSON.stringify(o), socks = this.socks(); for (const to of m.to.slice(0, MAX)) { const w = to !== id && socks.get(to); if (w) send(w, s); } this.toWatchers(s);
       return;
     }
     if (m.t === 'bots') {

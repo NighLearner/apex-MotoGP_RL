@@ -36,7 +36,7 @@
 // room = { room, host, state: 'lobby' | 'race', circuit, laps, bots (how many AI cars: always 0 in an open room), level (how hard they drive: open.mjs), open, drive, reset, contact, wait (the host's rules for the race: open.mjs), players: [{ id, name, team, paint }] }
 import { WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, listOrder, cleanPaint } from './open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, listOrder, cleanPaint, cleanPose } from './open.mjs';
 
 const WATCH_MAX = 8, MAX = 8, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
@@ -120,9 +120,9 @@ export function makeRooms(opts = {}) {
         send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });
       }
       else if (m.t === 'pose') { // to everyone else, or only to the players named in "to" (the ones this player has no direct link with)
-        if (R.state !== 'race' || !Array.isArray(m.p) || m.p.length > 16 || !m.p.every(Number.isFinite)) return;
-        if (!Array.isArray(m.to)) return all(R, { t: 'pose', id, p: m.p }, id);
-        const s = JSON.stringify({ t: 'pose', id, p: m.p }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); } toWatchers(R, s);
+        const o = R.state === 'race' && cleanPose(m, id, host, R.bots); if (!o) return;
+        if (!Array.isArray(m.to)) return all(R, o, id);
+        const s = JSON.stringify(o); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); } toWatchers(R, s);
       }
       else if (m.t === 'sig') { const p = R.players.get(m.to); if (p && p.id !== id && m.d && typeof m.d === 'object') send(p.ws, { t: 'sig', from: id, d: m.d }); } // two players setting up their direct link
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; me.paint = cleanPaint(m.paint); all(R, { t: 'room', ...info(R) }); }

@@ -1240,7 +1240,7 @@ const netLate = (got, e, link) => { // link.kept: the room's connection, which l
 // the connection lasts. Each carries this player's ping so far, and the answer brings everyone's.
 function mpPing(m, n, run) { // called with no `run`: a new round of pings begins and any older one stops (a connection that dropped and came back)
   if (run === undefined) run = m.pingRun = (m.pingRun || 0) + 1;
-  if (run !== m.pingRun || m.ws.readyState !== 1) return; m.ws.send(JSON.stringify({ t: 'ping', c: clock(), ms: Math.round(m.ping) }));
+  if (run !== m.pingRun || m.ws.readyState !== 1) return; m.pingN = (m.pingN || 0) + 1; if (n > 1 || m.pingN % 3 === 0) m.ws.send(JSON.stringify({ t: 'ping', c: clock(), ms: Math.round(m.ping) })); // the room is asked every 6 s once the clock is set (room messages are billed); direct links every 2 s
   for (const L of m.links.values()) if (L.open) { try { L.ch.send(JSON.stringify({ t: 'pp', c: clock() })); } catch { /* closing */ } } // and the same straight to each player
   setTimeout(() => mpPing(m, n - 1, run), n > 1 ? 250 : 2000);
 }
@@ -1258,7 +1258,7 @@ function mpNet() {
     el.innerHTML = !(ms >= 0) ? '' : (id === m.id ? '' : '<s></s><s></s><s></s>') + ms + ' ms'; el.className = 'ping ' + (id === m.id ? '' : pingClass(ms));
     el.title = !(ms >= 0) ? '' : id === m.id ? 'Your delay to the lobby server' : 'The delay between you and this driver, ' + (direct ? 'on a direct link' : 'through the room');
   }
-  const quiet = performance.now() - m.pongAt > 6000, others = m.players.filter(p => p.id !== m.id).map(p => linkMs(m, p.id));
+  const quiet = performance.now() - m.pongAt > 15000, others = m.players.filter(p => p.id !== m.id).map(p => linkMs(m, p.id));
   const ms = others.length ? Math.max(...others.map(o => o[0])) : Math.round(m.ping), how = !others.length ? '' : others.every(o => o[1]) ? ' direct' : ' through the room';
   $('towerNet').innerHTML = quiet ? '<b class="poor">No answer from the room</b>' : (others.length ? `<b class="${pingClass(ms)}">Ping ${ms >= 0 ? ms : '–'} ms${how}</b>` : '') + `<span>Room ${m.room || ''}</span>`; // alone in the room there is nobody to have a ping to
 }
@@ -1414,7 +1414,7 @@ function mpGot(m, d) {
   else if (d.t === 'sig') mpSignal(m, d.from, d.d);
   else if (d.t === 'chat') mpSaid(m, d);
   else if (d.t === 'bots') { if (d.id === m.driver) mpBots(m, d.l); }
-  else if (d.t === 'pose') { const r = m.remotes.get(d.id); if (r) mpHeard(m, r, d.p); }
+  else if (d.t === 'pose') { const r = m.remotes.get(d.id); if (r && d.p) mpHeard(m, r, d.p); if (d.l && d.id === m.driver) mpBots(m, d.l); }
   else if (d.t === 'finish') { m.finish.set(d.id, d.time); if (state === 'results') drawResults(); }
   else if (d.t === 'retire') { const r = m.remotes.get(d.id); if (r) { r.out = 'retire'; r.view.root.visible = false; r.dot.style.display = 'none'; } if (state === 'results') drawResults(); }
   else if (d.t === 'clock') { if (Number.isFinite(d.at)) m.endAt = d.at; if (state === 'results') drawResults(); }
@@ -1747,12 +1747,15 @@ function mpFrame(now, dt) {
   if (now - m.sendT > 32) {
     m.sendT = now; m.tick = (m.tick || 0) + 1; const rv = S.rivals, direct = [], via = [];
     for (const r of m.remotes.values()) if (!r.bot) { const L = m.links.get(r.id); if (L && L.open) direct.push(L); else via.push(r.id); } // straight to each player where the link is up, the rest through the room
-    const out = (o, to) => { const msg = JSON.stringify(o); for (const L of direct) { try { L.ch.send(msg); } catch { /* closing: one report lost */ } } if (via.length || (m.watchers && m.tick % 3 === 0)) { o.to = to; m.ws.send(JSON.stringify(o)); } }; // a copy only spectators need goes 10 times a second, not 30 (room messages are billed)
+    // straight to each linked player 30 times a second; through the room (players with no direct link, and spectators) 10 times
+    // a second, with this car and the AI cars in one message: every room message is billed, and the late-car rule (mpLate) covers the gaps
+    const roomNow = (via.length || m.watchers) && m.tick % 3 === 0, viaRoom = {}, out = (o, to) => { const msg = JSON.stringify(o); for (const L of direct) { try { L.ch.send(msg); } catch { /* closing: one report lost */ } } if (roomNow) Object.assign(viaRoom, o.t === 'bots' ? { l: o.l } : { p: o.p }); };
     if (!after || after.why === 'finish') out({ t: 'pose', p: poseOf(c, S.tc, race ? race.crossings : 0, ts, m.offset) }, via); // a car that retired or ran out of time is off the track
     if (rv && m.driver === m.id) { // this browser drives the AI cars: tell the others where they are, and when each one finishes
       out({ t: 'bots', l: rv.list.map(r => [r.bot, poseOf(r.car, r.tc, r.crossings, ts, m.offset)]) }, via);
       for (const r of rv.list) if (r.finish && !r.told) { r.told = true; m.ws.send(JSON.stringify({ t: 'finish', b: r.bot, time: +r.finish.toFixed(3) })); }
     }
+    if (viaRoom.p || viaRoom.l) m.ws.send(JSON.stringify({ t: 'pose', ...viaRoom, to: via }));
   }
   // the AI cars mind the other players' cars as they mind each other: where each one is along and across the road
   if (S.rivals) { S.rivals.extra.length = 0; for (const r of m.remotes.values()) if (!r.bot && r.last && !r.out) { const q = r.car; locate(S.T, q.x, q.z, q.idx, q); S.rivals.extra.push(q); } }

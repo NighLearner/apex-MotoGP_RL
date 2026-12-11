@@ -288,6 +288,29 @@ async function part(req, env) {
   return new Response(req.method === 'HEAD' ? null : buf.slice(a, b + 1), { status: 206, headers: h });
 }
 
+// Reads of the boards that name no player are the same for everyone, so they are answered from Cloudflare's cache for a few
+// seconds (LIVES) and most never reach the Board object, where every call is billed. A read that names a handle, or carries
+// `fresh` (the game adds it for a while after the player's own lap, src/account.js), always goes to the Board, and a
+// `fresh` answer replaces the kept copy. The browser is still told no-store: the kept copy is an inside one with its own
+// life. An answer from the copy carries x-bgp-c: hit.
+const LIVES = { rooms: 5, board: 20, boards: 30, daily: 30, standings: 60, config: 300 };
+async function boards(req, env, ctx, url) {
+  const ask = () => env.BOARD.get(env.BOARD.idFromName('board')).fetch(req), name = url.pathname.slice(5);
+  if (req.method !== 'GET' || !Object.hasOwn(LIVES, name) || url.searchParams.has('handle')) return ask();
+  const k = new URL(url); k.searchParams.delete('fresh'); const key = new Request(k.href), cache = caches.default;
+  const hit = url.searchParams.has('fresh') ? null : await cache.match(key).catch(() => null);
+  if (hit) {
+    let body = hit.body;
+    if (name === 'daily' || name === 'standings') { // a copy from before the day turned is no use, and today's track tells the page the time, which must be now
+      const d = await hit.json(); if (name === 'daily') d.now = Date.now(); body = d.day === dayNow() ? JSON.stringify(d) : null;
+    }
+    if (body) return new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-bgp-c': 'hit' } });
+  }
+  const res = await ask();
+  if (res.status === 200 && res.headers.get('x-bgp') !== 'full') ctx.waitUntil(cache.put(key, new Response(res.clone().body, { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=' + LIVES[name] } })).catch(() => { /* no copy kept: the next read asks the Board */ }));
+  return res;
+}
+
 // Every answer this server gives carries x-bgp, so that the game can tell the server's own answers from Cloudflare's
 // refusals once the day's allowance is used up (src/busy.js). x-bgp: full = one of the server's own stores is over its
 // allowance for the day. x-bgp-v = the version of the game's files this server went out with: a page that is older
@@ -330,7 +353,7 @@ async function route(req, env, ctx) {
     }
     if (url.pathname === '/api/replay' || url.pathname.startsWith('/api/replay/')) return replay(req, env, url);
     if (url.pathname === '/api/feed') return feed(req, env, ctx);
-    if (url.pathname.startsWith('/api/')) return env.BOARD.get(env.BOARD.idFromName('board')).fetch(req);
+    if (url.pathname.startsWith('/api/')) return boards(req, env, ctx, url);
     if (url.pathname === '/__perf') return new Response(null, { status: 404 }); // frame-time reports are kept only when the game runs from a computer; the game stops sending after this answer
     return env.ASSETS.fetch(req);
   }
