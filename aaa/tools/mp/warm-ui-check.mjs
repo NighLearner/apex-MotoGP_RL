@@ -77,7 +77,7 @@ check('the car drives in the warm-up', v1 > 40, v1);
 check('no lap is being timed', await txt(A, 'lapT') === '0:00.000', await txt(A, 'lapT'));
 check('the scripted player is told where the car is (others see it driving)', bob.seen('pose').length > 10, bob.seen('pose').length);
 await A.ev(`__apx.key('ArrowUp', false); __apx.S.tc.place(__apx.car.s, 3); 1`); await sleep(300); await A.ev(`__apx.press('KeyR'); 1`); await sleep(300);
-check('Back on the road works in the warm-up', Math.abs(await A.ev(`__apx.car.d`)) < 0.6, await A.ev(`__apx.car.d`));
+check('R does not put the car back in a room (Gourav, 12 Dec), and says so', Math.abs(await A.ev(`__apx.car.d`)) > 2 && /does not work in multiplayer rooms/.test(await txt(A, 'backTag')), [await A.ev(`__apx.car.d`), await txt(A, 'backTag')]);
 const t0 = Date.now(); bob.send({ t: 'ready' });
 await A.until(`!__apx.warm && __apx.state === 'lineup'`, 10, 'the starting grid cards');
 check('when Bob is in, the starting grid cards show, the car on the grid behind them', Date.now() - t0 < 3000 && await A.ev(`Math.hypot(__apx.car.vx, __apx.car.vy) < 1`), Date.now() - t0);
@@ -127,7 +127,7 @@ await Promise.all([A.until(`__apx.state === 'drive' && !__apx.warm`, 22, 'the li
 check('Start now: both are in the race', await A.ev(`!!__apx.race`) && await B.ev(`!!__apx.race`));
 check('everyone drives with the assists the host set', await A.ev(`__apx.astNow`) === '{"steer":0,"brake":0,"abs":1,"tc":1,"back":0,"grass":0}' && await B.ev(`__apx.astNow`) === '{"steer":0,"brake":0,"abs":1,"tc":1,"back":0,"grass":0}', [await A.ev(`__apx.astNow`), await B.ev(`__apx.astNow`)]);
 await B.ev(`__apx.S.tc.place(__apx.car.s + 60, 3); 1`); await sleep(400); await B.ev(`__apx.press('KeyR'); 1`); await sleep(300);
-check('Back on the road is refused, and the game says why', Math.abs(await B.ev(`__apx.car.d`) - 3) < 0.8 && await shown(B, 'backTag') && await txt(B, 'backTag') === 'Switched off by the host', [await B.ev(`__apx.car.d`), await txt(B, 'backTag')]);
+check('Back on the road is refused, and the game says why', Math.abs(await B.ev(`__apx.car.d`) - 3) < 0.8 && await shown(B, 'backTag') && /does not work in multiplayer rooms/.test(await txt(B, 'backTag')), [await B.ev(`__apx.car.d`), await txt(B, 'backTag')]);
 await B.shot('4-race-guest-reset-off');
 // contact off: the host's car starts 14 m behind the guest's parked car and drives straight on through it
 const [sB, dB] = await B.ev(`[__apx.car.s, __apx.car.d]`);

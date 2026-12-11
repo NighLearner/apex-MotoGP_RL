@@ -2233,7 +2233,7 @@ function key(code, e) {
     if (code === 'KeyL') { opts.line = !opts.line; settings.set('line', opts.line); }
     if (code === 'KeyP' && !(mp && mp.racing)) auto = !auto; // no Auto drive in a race against other players
     if (code === 'KeyF') { showFps = !showFps; $('fps').textContent = ''; }
-    if (code === 'KeyR' && state === 'drive' && noReset()) backNote('Switched off by the host');
+    if (code === 'KeyR' && state === 'drive' && mp && mp.racing) backNote(`${keyText('reset')} (back on the road) does not work in multiplayer rooms`); // Gourav, 12 Dec: no putting the car back by hand in a room
     else if (code === 'KeyR' && state === 'drive') { S.tc.place(S.car.s, 0); if (lapStart >= 0) lapValid = false; }
     if (code === 'Enter' && mp && mp.warm && mp.host === mp.id) mpGoNow(); // the host starts the race from the warm-up
     if (code === 'Escape') { for (const k in keys) keys[k] = false; audio.quiet(); pausedFrom = state; show('pause'); }
