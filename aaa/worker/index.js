@@ -145,7 +145,7 @@ export class Board extends DurableObject {
         return json(200, { boards });
       }
       if (req.method === 'GET' && path === '/daily') { // today's track and its board (the same answer as server/board.mjs)
-        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? ORDER BY time LIMIT ?', day, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ?', day).one().n };
+        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? ORDER BY time LIMIT ?', day, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ?', day).one().n, joined: this.sql.exec('SELECT COUNT(*) AS n FROM users WHERE at >= ?', new Date(day * 86400000).toISOString()).one().n }; // joined: names claimed since today's track began
         const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? AND id = ?', day, h).toArray()[0] : null;
         if (mine) {
           out.me = { place: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ? AND time < ?', day, mine.time).one().n + 1, ...mine };

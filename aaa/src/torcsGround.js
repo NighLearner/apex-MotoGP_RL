@@ -5,11 +5,13 @@ import { TR_STR, TR_LFT, TR_RGT, TR_LPOS_MAIN, TR_LPOS_TRACK, TR_SIDE_LFT, TR_SI
 
 // Surface values of TORCS's e-track-3, as its track module loads them (tools/torcs-ref/js/surfaces-dump.mjs prints them).
 const surf = (kFriction, kRollRes, kRoughness, kRoughWaveLen) => ({ kFriction, kRollRes, kRoughness, kRoughWaveLen, kDammage: 10, kRebound: 0.5 });
-const ROAD = surf(1.1, 0.02, 0.00025, Math.PI), KERB = surf(1.0, 0.02, 0.01, 2 * Math.PI), GRASS = surf(0.4, 0.04, 0.005, 4 * Math.PI), GRASS_EASY = surf(0.9, 0.07, 0.002, 4 * Math.PI), BARRIER = surf(0.0, 0.001, 0.015, Math.PI / 2);
+const ROAD = surf(1.1, 0.02, 0.00025, Math.PI), KERB = surf(1.0, 0.02, 0.01, 2 * Math.PI), GRASS = surf(0.4, 0.25, 0.005, 4 * Math.PI), GRASS_EASY = surf(0.9, 0.25, 0.002, 4 * Math.PI), BARRIER = surf(0.0, 0.001, 0.015, Math.PI / 2);
 // For the newer look's run-off (track.js planSides). A paved run-off grips as the road does. Gravel is TORCS's own 'gravel'
 // (data/tracks/surfaces.xml: friction 0.6, rolling resistance 0.15, roughness 0.03 at a 0.1 m wavelength), loaded the way
 // its track module loads a surface: half the roughness, and 2 pi over the wavelength.
-const PAVED = surf(1.1, 0.02, 0.00025, Math.PI), GRAVEL = surf(0.6, 0.15, 0.015, 2 * Math.PI / 0.1), GRAVEL_EASY = surf(0.9, 0.15, 0.004, 2 * Math.PI / 0.1);
+const PAVED = surf(1.1, 0.02, 0.00025, Math.PI), GRAVEL = surf(0.6, 0.4, 0.015, 2 * Math.PI / 0.1), GRAVEL_EASY = surf(0.9, 0.4, 0.004, 2 * Math.PI / 0.1);
+// Grass and gravel drag the car down (rolling resistance 0.25 and 0.4, up from TORCS's 0.04 and 0.15, which slowed a car
+// coasting from 200 km/h on grass hardly more than on the road: 0.72 g against 0.60). Forgiving keeps the grip, not the speed.
 export const KERB_W = 1.3, KERB_H = 0.05; // e-track-3's kerbs are 5 cm high; 1.3 m is the width of the kerbs drawn in world.js
 const FAR = 1e4;
 

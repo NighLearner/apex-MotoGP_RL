@@ -85,7 +85,7 @@ export function makeBoard(file, google) {
         return send(res, 200, { boards });
       }
       if (req.method === 'GET' && url.pathname === '/daily') {
-        const day = dayNow(), all = dayLaps(day), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase();
+        const day = dayNow(), all = dayLaps(day), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: all.slice(0, TOP), of: all.length, joined: Object.values(db.users).filter(u => u.at >= new Date(day * 86400000).toISOString()).length }, h = String(url.searchParams.get('handle') || '').toLowerCase();
         const k = h ? all.findIndex(l => l.handle.toLowerCase() === h) : -1; if (k >= 0) { out.me = { place: k + 1, ...all[k] }; if (k > 0) out.ahead = { handle: all[k - 1].handle, time: all[k - 1].time }; }
         return send(res, 200, out);
       }
