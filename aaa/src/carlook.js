@@ -140,9 +140,24 @@ export function roundDriver(body) {
 // ── The rear light ──
 // Lit red always; it flashes four times a second while the car is slowing from speed. Returns update(c, seconds), or null.
 export function rearLight(body) {
-  const mats = new Set(); body.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (/^rear_light/i.test(m.name)) mats.add(m); });
+  const mats = new Set(), meshes = []; body.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (/^rear_light/i.test(m.name)) { mats.add(m); meshes.push(o); } });
   if (!mats.size) return null;
   for (const m of mats) { m.emissive = new THREE.Color(0xff1408); m.emissiveMap = null; m.emissiveIntensity = 1.4; m.needsUpdate = true; }
+  // a soft red glow round the light, so a car ahead can be seen braking from several lengths back (the light itself is a
+  // few centimetres across): drawn over everything near it, bigger and brighter while it flashes
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff2a14, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.35 }));
+  const g = meshes[0]; g.geometry.computeBoundingBox(); g.geometry.boundingBox.getCenter(glow.position); g.add(glow);
+  const k = 1 / (g.getWorldScale(new THREE.Vector3()).x || 1); glow.scale.setScalar(0.35 * k); glow.renderOrder = 5;
   let t = 0;
-  return (c, dt) => { t += dt; const slowing = (c.ax || 0) < -3 && Math.abs(c.vx) > 20, v = slowing ? (Math.floor(t * 8) % 2 ? 0.3 : 9) : 1.4; for (const m of mats) m.emissiveIntensity = v; };
+  return (c, dt) => {
+    t += dt; const slowing = (c.ax || 0) < -3 && Math.abs(c.vx) > 20, on = slowing && !(Math.floor(t * 8) % 2), v = slowing ? (on ? 14 : 0.3) : 1.4;
+    for (const m of mats) m.emissiveIntensity = v;
+    glow.material.opacity = slowing ? (on ? 1 : 0.05) : 0.3; glow.scale.setScalar((on ? 1.4 : 0.35) * k);
+  };
+}
+let glowMap = null;
+function glowTex() {
+  if (glowMap) return glowMap; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return (glowMap = new THREE.CanvasTexture(c));
 }

@@ -1761,7 +1761,7 @@ function mpFrame(now, dt) {
     if (!r.last || r.out) continue;
     r.ex *= fade; r.ey *= fade; r.ez *= fade; r.eh *= fade;
     const w = mpWhere(r, ts - H * 1000, W), q = r.car, p = r.last; // H: this player's own car is drawn one step back too
-    q.x = w.x + r.ex; q.y = w.y + r.ey; q.z = w.z + r.ez; q.h = w.h + r.eh; q.vx = w.v; q.roll += (p[4] - q.roll) * k; q.pitch += (p[5] - q.pitch) * k; q.delta += (p[7] - q.delta) * k;
+    q.x = w.x + r.ex; q.y = w.y + r.ey; q.z = w.z + r.ez; q.h = w.h + r.eh; q.vx = w.v; q.ax = r.af || 0; q.roll += (p[4] - q.roll) * k; q.pitch += (p[5] - q.pitch) * k; q.delta += (p[7] - q.delta) * k;
     const turn = q.vx * dt / 0.358; for (let i = 0; i < 4; i++) q.wrot[i] += turn; q.wsteer[0] = q.wsteer[1] = q.delta;
     r.view.update(q, S.T, dt); const d = S.map.at(q.x, q.z); r.dot.setAttribute('cx', d[0]); r.dot.setAttribute('cy', d[1]);
     if (r.wake) { const W = r.wake.DynGCg.pos; W.x = q.z; W.y = q.x; W.az = q.h; r.wake.DynGC.vel.x = mp.finish.has(r.id) ? 0 : q.vx; } // TORCS's x is the game's z; a car that has finished tows nobody
