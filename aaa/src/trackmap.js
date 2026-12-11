@@ -75,12 +75,15 @@ export async function trackMap(canvas, id, pts, o = {}) {
     turn.rotation.y = o.still; R.setSize(canvas.width, canvas.height, false); R.render(scene, cam);
     const url = canvas.toDataURL('image/png'); R.dispose(); R.forceContextLoss(); for (const g of geos) g.dispose(); return url;
   }
-  let yaw = 0.4, last = 0;
+  let yaw = 0.4, last = 0, w = 0, h = 0;
+  // The size is told by the browser when it changes (0 while the screen is hidden). Reading clientWidth every frame
+  // instead made the browser lay out the whole page again in every frame of a race: 7% of a slow processor's time.
+  const seen = new ResizeObserver(([e]) => { w = e.contentRect.width; h = e.contentRect.height; }); seen.observe(canvas);
   const frame = t => {
-    if (!canvas.isConnected) { R.dispose(); R.forceContextLoss(); for (const g of geos) g.dispose(); return; }
+    if (!canvas.isConnected) { seen.disconnect(); R.dispose(); R.forceContextLoss(); for (const g of geos) g.dispose(); return; }
     requestAnimationFrame(frame);
     const dt = last ? Math.min(0.1, (t - last) / 1000) : 0; last = t; yaw += dt * 2 * Math.PI / 90;
-    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    if (!w || !h) return;
     const dpr = Math.min(2, devicePixelRatio || 1); if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { R.setPixelRatio(dpr); R.setSize(w, h, false); }
     cam.aspect = w / h; const d = fitDist(cam.aspect); cam.position.set(0, d * 0.7, d * 0.72); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
     turn.rotation.y = yaw; R.render(scene, cam);

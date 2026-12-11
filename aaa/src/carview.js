@@ -147,5 +147,18 @@ export async function loadCar(id, data) {
   }
   // the steering wheel's screen, for the player's own car: made the first time it is given something to show
   const show = g => { if (!look) return; if (!screen) screen = wheelScreen(body.userData.steeringWheel?.node, body) || (() => {}); screen(g); };
-  return { root, rig, body, wheels, info, driver, update, screen: show };
+  // Far away on a low graphics step (main.js STEPS): only the big pieces are drawn. A car is about 40 meshes, so ten AI
+  // cars were most of the draw calls a slow processor has to send each frame. Pieces under 0.6 m across (and the driver)
+  // are left out; whatever was hidden for another reason stays hidden when they come back.
+  let small = null, plainNow = false;
+  const plain = on => {
+    if (on === plainNow) return; plainNow = on;
+    if (!small) {
+      small = []; const inWheel = new Set(); for (const w of wheels) w.spin.traverse(o => inWheel.add(o));
+      body.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), box = new THREE.Box3(), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+      body.traverse(o => { if (!o.isMesh || inWheel.has(o) || !o.geometry) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox).applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld)); if (o.isSkinnedMesh || box.getSize(v).length() < 0.6) small.push({ o, was: true }); });
+    }
+    for (const s of small) if (on) { s.was = s.o.visible; s.o.visible = false; } else s.o.visible = s.was;
+  };
+  return { root, rig, body, wheels, info, driver, update, screen: show, plain };
 }

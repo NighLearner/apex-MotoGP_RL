@@ -77,7 +77,24 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.15, 9000);
 // Picture sharpness steps: the game moves down a step by itself when the screen's refresh rate cannot be held.
 const LEVELS = Q.has('pr') ? [+Q.get('pr')] : (PHONE ? [1.5, 1.25, 1.0, 0.8, 0.65] : [1.5, 1.3, 1.15, 1.0, 0.85]).filter(p => p <= devicePixelRatio + 0.01);
 if (!LEVELS.length) LEVELS.push(devicePixelRatio);
-let level = 0, PR = LEVELS[level];
+// Graphics steps: first the sharpness steps above, then, once the sharpness is at its lowest, steps that give up looks
+// for speed: edge smoothing (aa = samples), the shadow picture's size (0 = no shadows), trees casting shadows, how far
+// out things are drawn (far, metres: the haze covers about nine tenths of the picture at 3,500), and a smaller drawing size.
+// Half of all players' frame-rate reports were under 30 a second (10-11 Dec 2026), and on a 1x screen there were only two
+// sharpness steps to fall back on. Settings > Graphics: Auto takes every step, High only the sharpness ones, Low starts at the last.
+const LOW = Math.min(...LEVELS), FULL_LOOK = { aa: 4, shadow: 4096, treeShadow: true, far: 9000, plainFar: 0 };
+const STEPS = Q.has('pr') ? LEVELS.map(pr => ({ pr, ...FULL_LOOK })) : [
+  ...LEVELS.map(pr => ({ pr, ...FULL_LOOK })),
+  { pr: LOW, aa: 0, shadow: 4096, treeShadow: true, far: 9000, plainFar: 0 },
+  { pr: LOW, aa: 0, shadow: 2048, treeShadow: false, far: 9000, plainFar: 0 },
+  { pr: LOW, aa: 0, shadow: 0, treeShadow: false, far: 3500, plainFar: 0 },
+  { pr: LOW, aa: 0, shadow: 0, treeShadow: false, far: 3500, plainFar: 60 },
+  { pr: Math.min(LOW, 0.75), aa: 0, shadow: 0, treeShadow: false, far: 3500, plainFar: 40 },
+  { pr: Math.min(LOW, 0.62), aa: 0, shadow: 0, treeShadow: false, far: 3500, plainFar: 25 }];
+const GFX = { auto: 'Auto', high: 'High', low: 'Low' };
+let gfx = GFX[settings.get('gfx', 'auto')] ? settings.get('gfx', 'auto') : 'auto';
+const topStep = () => gfx === 'high' ? LEVELS.length - 1 : STEPS.length - 1; // the lowest step this setting allows
+let level = gfx === 'low' ? STEPS.length - 1 : 0, PR = STEPS[level].pr;
 // The picture is drawn into a wide-range target and brought down to the screen's range at the end. A graphics chip that
 // cannot draw into one (some phones) gets a plain target: a flatter picture, but a picture. ?plain forces it, ?aa=0 or 2 sets the edge smoothing.
 const WIDE = !Q.has('plain') && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
@@ -93,13 +110,23 @@ const LIGHT = LOOK2 ? LIGHTS[Q.get('light') || 'clear'] || null : null;
 if (LIGHT) for (const k of ['haze', 'sky', 'env', 'sun', 'top', 'rich']) if (Q.has(k)) LIGHT[k] = +Q.get(k);
 composer.addPass(lens); composer.addPass(new OutputPass());
 function resize() {
-  const w = innerWidth, h = innerHeight; PR = LEVELS[level];
+  const w = innerWidth, h = innerHeight; PR = STEPS[level].pr;
   renderer.setPixelRatio(PR); renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h);
   // Edge smoothing stays at full strength (4x) where the scene is drawn; the later steps only copy pictures and do not need it.
   const post = composer.renderTarget1; if (post.samples !== 0) { post.samples = 0; post.dispose(); }
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
+// Puts the step's looks in force: on the picture targets, the sun and the circuit's trees (called again for each new circuit).
+function applyStep() {
+  const st = STEPS[level], rt = composer.renderTarget2; // the scene is drawn into this one (resize: the other has no edge smoothing)
+  if (rt.samples !== st.aa) { rt.samples = st.aa; rt.dispose(); }
+  camera.far = st.far; resize();
+  const sun = S && S.world.sun; if (!sun) return;
+  sun.castShadow = st.shadow > 0; // switching the sun's shadow off (not the renderer's) makes three.js rebuild the shaders it touches
+  if (st.shadow && sun.shadow.mapSize.x !== st.shadow) { sun.shadow.mapSize.set(st.shadow, st.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  S.world.scene.traverse(o => { if (o.name === 'trees') o.castShadow = st.treeShadow; });
+}
 const cams = makeCameras(camera, lens);
 
 // the size in bytes of every file the game downloads (written by vite.config.js)
@@ -222,7 +249,7 @@ async function openSession(c) {
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
-  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), sectors: makeSectors({ length: T.len, circuit: c.id, store: SEC_STORE }), map: mapPath(T, 200, 160, 12) }; applySens(); applyDrive();
+  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), sectors: makeSectors({ length: T.len, circuit: c.id, store: SEC_STORE }), map: mapPath(T, 200, 160, 12) }; applySens(); applyDrive(); applyStep();
   c.lengthKm = c.lengthKm || T.len / 1000;
   toGrid(); $('miniPath').setAttribute('d', S.map.d); $('miniEdge').setAttribute('d', S.map.d); setMap();
 }
@@ -292,6 +319,7 @@ function show(name) {
   if (state === 'drive' && name !== 'drive') bankDrive();
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); $('prox').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names and arrows are not kept up behind the pause menu
+  if (name !== 'drive' && name !== 'grid' && name !== 'pause') for (const v of carViews.values()) v.plain(false); // a car drawn plainly far away in the race is whole again on every other screen
   if (name !== 'drive' && name !== 'grid') { $('padView').classList.add('hidden'); towNow = 0; tow.update(0, 0, 0); $('towTag').classList.remove('on'); }
   $('lights').classList.toggle('hidden', name !== 'grid'); $('mpWarm').classList.toggle('hidden', !(mp && mp.racing && mp.warm && (name === 'drive' || name === 'pause')));
   if (touch) { touch.show(name === 'drive' || name === 'grid'); $('touch').classList.toggle('noreset', !!(mp && mp.racing && mp.reset === false)); const el = $('s-' + name); $('phoneBack').classList.toggle('hidden', !(name === 'team' || (el && el.dataset.back))); }
@@ -774,6 +802,7 @@ const ICON = { // drawn on a 24 x 24 grid
   camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3z"/>',
   map: '<path d="M6 20c-3-4 1-8 5-8s6-2 5-5-5-3-7-1"/><circle cx="6" cy="20" r="1.500"/><circle cx="9" cy="6" r="1.500"/>',
   sound: '<path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M18.800 6.500a7.500 7.500 0 0 1 0 11"/>',
+  gfx: '<rect x="3" y="5" width="18" height="12" rx="1.500"/><path d="M8 21h8M12 17v4M6.500 14l3.500-4 2.500 3 1.500-2 3.500 3"/>',
   contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>',
   tags: '<path d="M4 5h16v9H13l-1 3-1-3H4z"/><path d="M8 9.500h8"/>',
   padView: '<path d="M7 7h10c3 0 4.500 2 5 5l.800 4.500c.400 2.500-2 3.500-3.600 1.600L17 16H7l-2.200 2.100C3.200 20 .800 19 1.200 16.500L2 12c.500-3 2-5 5-5z"/><path d="M7 10.500v3M5.500 12h3"/><circle cx="16.500" cy="12" r="1"/>',
@@ -787,6 +816,7 @@ const TILES = {
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard. Pro: every car knows the circuit by heart and races you for every corner. On Harbor Ring it drives the quickest lap a search of tens of thousands of tries could find, in the same car as yours; on some other circuits its car is lighter than yours, with more grip.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); applyLevel(); } }, // takes effect at once, also in the middle of a race
   laps: { name: 'Race length', value: () => lapsText(opts.laps), help: 'How long a race against opponents lasts. Enter: 3, 5 or 10 laps. Minus and plus: any number, one lap at a time.', go: () => { opts.laps = next(LAP_COUNTS, opts.laps); settings.set('laps', opts.laps); }, step: d => { opts.laps = clamp(opts.laps + d, 1, LAP_MAX); settings.set('laps', opts.laps); } },
   drive: { name: 'Driving level', value: () => (mp && mp.racing && mp.drive ? DRIVE[mp.drive][0] + ' · set by the host' : DRIVE[opts.drive][0]), help: 'Beginner: the car brakes early for corners, the steering is steadied, grass is easy to drive over and you are put back on the road if you get stuck. Standard: steadied steering, and the car brakes for you only at the last moment. Pro: no help.', go: () => { opts.drive = next(Object.keys(DRIVE), opts.drive); settings.set('drive', opts.drive); applyDrive(); } }, // takes effect at once, also in the middle of a race
+  gfx: { name: 'Graphics', value: () => GFX[gfx], help: 'Auto: the game lowers the picture by itself when it runs slowly: first the sharpness, then edge smoothing, shadows and distant scenery. High: only the sharpness is lowered. Low: the plainest picture from the start, for slow computers.', go: () => { gfx = gfx === 'auto' ? 'low' : gfx === 'low' ? 'high' : 'auto'; settings.set('gfx', gfx); level = gfx === 'low' ? STEPS.length - 1 : Math.min(level, topStep()); perf.since = 0; perf.slow = 0; perf.ring.fill(0); applyStep(); } },
   more: { name: 'More settings', value: () => 'Steering feel, contact, ghost, names', help: 'Keyboard and stick sensitivity, contact between cars, ghost car, names over cars.', go: () => show('more') },
   line: { name: 'Driving line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
   tags: { name: 'Names over cars', value: () => opts.tags ? 'On' : 'Off', help: 'Each other car\'s driver and distance on a small tag over it, and an arrow for a car close behind or beside you.', go: () => flip('tags') },
@@ -817,7 +847,7 @@ const optText = () => {
   $('startSub').textContent = opts.rivals ? `Race · ${lapsText(opts.laps)} · ${opts.rivals === 1 ? 'one on one' : opts.rivals + ' opponents'} · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['drive', 'team', 'rivals', 'level', 'laps']);
-drawTiles($('settingsTiles'), ['drive', 'camera', 'line', 'map', 'sound', 'more']);
+drawTiles($('settingsTiles'), ['drive', 'camera', 'line', 'map', 'gfx', 'sound', 'more']);
 drawTiles($('moreTiles'), ['keySens', 'stickSens', 'contact', 'ghost', 'tags', 'padView', 'keys']);
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
@@ -2211,14 +2241,14 @@ function report(now, gap) {
 function watchFrames(now, gap) {
   if (document.hidden || gap > 250) return;
   report(now, gap);
-  if (LEVELS.length < 2) return;
+  if (topStep() < 1 || gfx === 'low') return;
   if (!perf.interval) { perf.gaps.push(gap); if (perf.gaps.length === 90) { perf.gaps.sort((a, b) => a - b); perf.interval = perf.gaps[18]; } return; } // the screen's own frame time
   const late = gap > perf.interval * 1.45 ? 1 : 0; perf.slow += late - perf.ring[perf.i]; perf.ring[perf.i] = late; perf.i = (perf.i + 1) % 120; perf.since++;
   if (perf.since < 150) return;
-  if (perf.slow > 9 && level < LEVELS.length - 1) { if (now - perf.wentUpAt < 8000) perf.noUpUntil = now + 120000; level++; }
+  if (perf.slow > 9 && level < topStep()) { if (now - perf.wentUpAt < 8000) perf.noUpUntil = now + 120000; level = Math.min(topStep(), level + (perf.slow > 60 ? 2 : 1)); } // most frames late: two steps at once, so a slow computer is not left slow for half a minute
   else if (perf.slow === 0 && perf.since > 900 && level > 0 && now > perf.noUpUntil) { level--; perf.wentUpAt = now; }
   else return;
-  perf.since = 0; perf.slow = 0; perf.ring.fill(0); resize();
+  perf.since = 0; perf.slow = 0; perf.ring.fill(0); applyStep();
 }
 let showFps = Q.has('fps'), worst = 0, prevNow = performance.now();
 function frame(now) {
@@ -2277,7 +2307,7 @@ function frame(now) {
     let n = 0; while (acc >= H && n++ < MAXN) { simStep(H); acc -= H; } if (acc > H) acc = 0;
     car = renderCar(car, acc / H);
     view.update(car, T, dt); towShow(car, dt); drawGhost(); S.lineView.update(S.car, opts.line && !after);
-    if (S.rivals) for (const r of S.rivals.list) r.view.update(between(r.car, acc / H, r.R), T, dt);
+    if (S.rivals) { const far = STEPS[level].plainFar; for (const r of S.rivals.list) { r.view.update(between(r.car, acc / H, r.R), T, dt); r.view.plain(far > 0 && camera.position.distanceToSquared(r.view.root.position) > far * far); } }
     if (mp && mp.racing) mpFrame(now, dt);
     tapeStep(dt);
     if (after) car = afterFrame(car, T, dt);
@@ -2597,7 +2627,7 @@ presence(() => ({ screen: state, circuit: S.c.id, mode: state === 'drive' || sta
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => show('news'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
-  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
+  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get driveNow() { return driveNow(); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, lateOfLast120: perf.slow }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
   get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
