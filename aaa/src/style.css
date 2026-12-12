@@ -1201,3 +1201,16 @@ html.phone #driveAsk .dBox{padding:18px 20px}html.phone #driveAsk button i{font-
 #boardLeader i{font-style:normal;padding:3px 10px 3px 8px;border-left:4px solid var(--team,#e8112d);background:rgba(8,9,13,.7);font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 html.phone #boardLeader{display:none}
 #s-board.inroom #boardTitle{font-size:clamp(20px,1.7vw,30px)}
+
+/* phones: words for touch in place of keys */
+.tap,.tapW{display:none}
+html.phone .tap{display:block}html.phone span.tap{display:inline}html.phone .noTap,html.phone .skip:not(.tap),html.phone #watchBar em{display:none}
+html.phone #watchBar .tapW{display:flex;gap:8px;margin-left:12px;pointer-events:auto}
+#watchBar .tapW button{min-width:52px;height:44px;padding:0 14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:8px;color:#fff;font:inherit;font-size:17px;font-weight:800}
+/* phones: today's track and what's new stand on the right, under the player bar, so the row of small items (Multiplayer,
+   Leaderboards, ... Settings) is never covered; the page is laid out 1040 wide and at least about 424 tall on a phone */
+html.phone #menuDaily{left:auto;right:3vw;top:76px;bottom:auto;width:31vw}
+html.phone #menuNews{top:166px;bottom:auto;right:3vw;width:25vw}
+html.phone #menuNews .nTxt span{display:none}
+html.phone #menuDaily{height:auto;grid-template-rows:auto auto auto}html.phone #menuDaily .dJoin{display:none}html.phone #menuDaily svg{grid-row:1/3}
+html.phone #s-menu #menuDaily#menuDaily{bottom:auto} /* beats the news-ticker rule that would pin its bottom too and stretch it */

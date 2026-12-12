@@ -340,7 +340,7 @@
 
 <section id="s-intro" class="screen">
   <div id="introCard"><p id="introPlace"></p><h2 id="introName"></h2><p id="introFacts"></p></div>
-  <p class="skip">Enter to skip</p>
+  <p class="skip">Enter to skip</p><p class="skip tap">Tap to skip</p>
 </section>
 
 <section id="s-lineup" class="screen">
@@ -367,7 +367,7 @@
   <div id="prox"></div>
   <div id="tower" class="hidden"><header><b>Browser GP</b><i>Race</i></header><p id="towerLap"></p><ol id="towerRows"></ol><p id="towerNet" class="hidden"></p></div>
   <div id="lap"><div id="lapTop"><b class="racing" id="posT">–</b><b id="lapT">0:00.000</b><span id="lapSide"><em>Lap time</em><i id="lapGap"></i></span></div><div id="lapRefs"><span><em>Last</em><b id="lastT">–</b></span><span><em>Best</em><b id="bestT">–</b></span><span><em>Optimal</em><b id="optT">–</b></span><span><em>Predicted</em><b id="predT">–</b></span></div><div id="secs"><i>S1</i><i>S2</i><i>S3</i></div></div>
-  <div id="autoTag" class="hidden">Auto drive is on. Press P to take over.</div>
+  <div id="autoTag" class="hidden"><span class="noTap">Auto drive is on. Press P to take over.</span><span class="tap">Auto drive is on.</span></div>
   <div id="backTag" class="hidden">Back on the road</div>
   <div id="coach" class="hidden"><i id="coachN"></i><b id="coachT"></b><p id="coachP"></p><div id="coachBar"><u></u></div><span id="coachSkip"></span></div>
   <div id="mini"><svg viewBox="0 0 200 160" aria-hidden="true"><g id="miniWorld"><path id="miniEdge"/><path id="miniPath"/><line id="miniStartA"/><line id="miniStartB"/><g id="miniRivals"></g><circle id="miniGhost" r="4"/><path id="miniCar" d="M0-7.500 5.200 6 0 3.200-5.200 6Z"/></g></svg></div>
@@ -389,7 +389,7 @@
   <div id="fps"></div>
   <div id="lapToast"><b></b><span></span></div>
   <div id="finishCard"><i></i><b>Finish</b><span><em id="finishPlace"></em> · <em id="finishTime"></em></span></div>
-  <div id="watchBar"><span>Watching</span><b id="watchName"></b><em>← → another car · Enter result</em></div>
+  <div id="watchBar"><span>Watching</span><b id="watchName"></b><em>← → another car · Enter result</em><nav class="tapW"><button data-k="ArrowLeft" aria-label="Previous car">◀</button><button data-k="ArrowRight" aria-label="Next car">▶</button><button data-k="Enter">Result</button></nav></div>
   <div id="raceClock" class="hidden"></div>
   <div id="mpWarm" class="hidden"><b id="mpWarmT"></b><p id="mpWarmHint">Free driving. Nothing counts yet.</p><ol id="mpWarmList"></ol><button id="mpWarmGo" class="hidden">Start now</button></div>
 </div>

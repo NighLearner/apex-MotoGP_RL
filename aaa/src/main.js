@@ -1982,6 +1982,7 @@ const keys = {}, tin = {}, help = {};
 // A phone's buttons are heard as keys: pressed through key() like a key press, let go like a key release.
 const FAKE = { preventDefault() {} };
 const touch = PHONE ? makeTouch($('touch'), { down: c => key(c, FAKE), up: c => { keys[c] = false; } }) : null;
+for (const b of $('watchBar').querySelectorAll('button[data-k]')) b.onclick = e => { e.stopPropagation(); key(b.dataset.k, FAKE); keys[b.dataset.k] = false; }; // spectating by touch: the arrow and Enter keys as buttons
 const rec = makeRec(); /* on this computer's own copy of the game, every race is recorded for reading afterwards (rec.js) */
 let race = null; // in a race against rivals: { crossings: times the player has crossed the line, finish: the time the player completed it }
 let after = null; // set once the player is out of the race (finishRace)
