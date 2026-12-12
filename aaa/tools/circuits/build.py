@@ -423,7 +423,7 @@ def lap_heights(c, D, frame, unreliable=()):
 
 # ---------- control points ----------
 
-def control_points(D, H, tol=0.45):
+def control_points(D, H, tol=0.45, W=None):
     """Pick control points on the dense loop so the game's spline through them stays within `tol` metres of it."""
     n, ds = len(D), loop_len(D) / len(D)
     k = gauss_closed([abs(v) for v in curvature(D)], 5.0 / ds)
@@ -451,7 +451,7 @@ def control_points(D, H, tol=0.45):
                 j += 1
             f = (target - u[j]) / (u[j + 1] - u[j])
             a, b = D[j], D[(j + 1) % n]
-            pts.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, H[j] + (H[(j + 1) % n] - H[j]) * f))
+            pts.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, H[j] + (H[(j + 1) % n] - H[j]) * f) + ((W[j] + (W[(j + 1) % n] - W[j]) * f,) if W else ()))
         dev = spline_dev(pts, D)
         if best is None or dev < best[1]:
             best = (pts, dev)
@@ -482,6 +482,36 @@ def spline_dev(pts, D):
 def tum_line(c):
     rows = [list(map(float, r)) for r in csv.reader(open(os.path.join(CACHE, f"tum_{c['tum']}.csv"))) if not r[0].startswith('#')]
     return [(r[0], r[1]) for r in rows], statistics.median(r[2] + r[3] for r in rows)
+
+
+def real_edges(c, q, D):
+    """The road's real edges from the TUM file (measured on satellite pictures), placed on our loop D with the same
+    fit as the centre line. Returns, for every sample of D, how far the left and the right edge are from it (metres)."""
+    rows = [list(map(float, r)) for r in csv.reader(open(os.path.join(CACHE, f"tum_{c['tum']}.csv"))) if not r[0].startswith('#')]
+    m, f = len(rows), q['f']
+    edges = ([], [])
+    for i, r in enumerate(rows):
+        a, b = rows[i - 1], rows[(i + 1) % m]
+        tx, ty = b[0] - a[0], b[1] - a[1]
+        l = math.hypot(tx, ty)
+        lx, ly = -ty / l, tx / l
+        edges[0].append(f((r[0] - lx * r[2], r[1] - ly * r[2])))  # the file's right edge
+        edges[1].append(f((r[0] + lx * r[3], r[1] + ly * r[3])))  # its left edge
+    near = [Near(e, cell=30.0) for e in edges]
+    n, dL, dR = len(D), [], []
+    for i in range(n):
+        a, b, p = D[i - 1], D[(i + 1) % n], D[i]
+        tx, ty = b[0] - a[0], b[1] - a[1]
+        l = math.hypot(tx, ty)
+        lx, ly = -ty / l, tx / l
+        side = []
+        for k in (0, 1):
+            d, j, t = near[k].query(p, reach=4)
+            e0, e1 = edges[k][j], edges[k][(j + 1) % m]
+            side.append((e0[0] + (e1[0] - e0[0]) * t - p[0]) * lx + (e0[1] + (e1[1] - e0[1]) * t - p[1]) * ly)  # + = left of our line
+        dL.append(max(side)); dR.append(-min(side))
+    sig = 8.0 / (loop_len(D) / n)
+    return gauss_closed(dL, sig), gauss_closed(dR, sig)
 
 
 SHAPES = {
@@ -647,6 +677,21 @@ def build(c):
     measured = width if wsrc != 'estimate' else None
     if c['id'] in FIA_WIDTH:  # the official figure wins; the satellite-measured one is kept beside it
         width, wsrc = FIA_WIDTH[c['id']][0], f"FIA list of licensed circuits ({FIA_WIDTH[c['id']][1]}), reference width"
+    W = None
+    if '--realwidth' in sys.argv and c['tum'] and q['max'] < 12:
+        # The real width all round the lap: our line moves to the middle between the real edges and every point
+        # carries the road's width there.
+        dL, dR = real_edges(c, q, D)
+        shift = []
+        for i in range(n):
+            a, b = D[i - 1], D[(i + 1) % n]
+            tx, ty = b[0] - a[0], b[1] - a[1]
+            l = math.hypot(tx, ty)
+            o = (dL[i] - dR[i]) / 2
+            shift.append((D[i][0] - ty / l * o, D[i][1] + tx / l * o))
+        D, W = shift, [a + b for a, b in zip(dL, dR)]
+        rep.update(realWidthMin=min(W), realWidthMax=max(W), realShiftMax=max(abs(a - b) / 2 for a, b in zip(dL, dR)))
+        width, wsrc = round(statistics.median(W), 1), 'TUMFTM/racetrack-database (satellite-measured edges), real width at every point; this figure is the median'
 
     # heights
     H, flat, hsrc = [0.0] * n, True, 'flat (no believable height data)'
@@ -683,13 +728,13 @@ def build(c):
         rep['demPick'] = 'car'
     rep.update(flat=flat, heightSource=hsrc, carRange=round(max(zcar) - min(zcar), 1) if zcar else None)
 
-    pts, dev = control_points(D, H)
+    pts, dev = control_points(D, H, W=W)
     rep.update(splineDev=dev, n=len(pts))
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     lo = min(p[2] for p in pts)
     # the game's z axis points south
-    out_pts = [[round(p[0] - cx, 2), round(-(p[1] - cy), 2), round(p[2] - lo, 2)] for p in pts]
+    out_pts = [[round(p[0] - cx, 2), round(-(p[1] - cy), 2), round(p[2] - lo, 2)] + ([round(p[3], 2)] if W else []) for p in pts]
     start_ll = unproject([D[0]], frame)[0]
     doc = {
         'id': c['id'], 'name': c['name'], 'fullName': c['fullName'], 'country': c['country'], 'countryCode': c['cc'],
@@ -700,7 +745,7 @@ def build(c):
         'startLonLat': [round(start_ll[0], 6), round(start_ll[1], 6)],
         'pts': out_pts,
         'source': source + '. Heights: ' + hsrc + '. Start/finish line and direction: ' + rep['startFrom'] + '.',
-        'sourceLicence': licence + ('' if flat else ('; heights: Licence Ouverte 2.0, IGN' if rep.get('demPick', '').startswith('ign') else '; heights: no open licence (Formula 1 timing data via OpenF1)' if rep.get('demPick') == 'car' else '; heights: open elevation model served by opentopodata.org')),
+        'sourceLicence': licence + ('; road width: LGPL-3.0, TUMFTM/racetrack-database' if W else '') + ('' if flat else ('; heights: Licence Ouverte 2.0, IGN' if rep.get('demPick', '').startswith('ign') else '; heights: no open licence (Formula 1 timing data via OpenF1)' if rep.get('demPick') == 'car' else '; heights: open elevation model served by opentopodata.org')),
     }
     if c.get('figureEight'):
         doc['figureEight'] = True

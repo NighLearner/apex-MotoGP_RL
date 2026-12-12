@@ -120,10 +120,10 @@ export function advertStretches(T, { run, hasWall }) {
   return (s, j) => hasWall(s, j) && run(s, j) >= 1.2 && (j < startN || j > N - startN || pit(s, j) || rnd(Math.floor(j * T.ds / block) * 2.3 + s) < 0.6);
 }
 
-// opts: W = half the road's width; run(s, j) = metres from the road's edge to the barrier on side s (1 left, -1 right) at
+// opts: run(s, j) = metres from the road's edge to the barrier on side s (1 left, -1 right) at
 // lap sample j; hasWall(s, j); strip and canvasTex from world.js; groundAt(x, z) = the height of the open ground
-export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, groundAt }) {
-  const N = T.N, at = (j, d) => [T.x[j] + T.nx[j] * d, T.z[j] + T.nz[j] * d], lap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d); };
+export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt }) {
+  const N = T.N, H = T.hw, W = Math.max(...H), at = (j, d) => [T.x[j] + T.nx[j] * d, T.z[j] + T.nz[j] * d], lap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d); };
 
   // Is the point (x, z) clear of every stretch of road, barrier and run-off? Around its own stretch (lap samples within
   // `own` of j) only the far side of its own barrier is asked for; everywhere else, the far side of either barrier.
@@ -136,7 +136,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
     for (let a = -far; a <= far; a++) for (let b = -far; b <= far; b++) {
       const list = cells.get(key(cx + a, cz + b)); if (!list) continue;
       for (const i of list) {
-        const dx = x - T.x[i], dz = z - T.z[i], mine = lap(i, j) <= own, need = W + (mine ? run(s, i) : Math.max(T.runL[i], T.runR[i])) + gap;
+        const dx = x - T.x[i], dz = z - T.z[i], mine = lap(i, j) <= own, need = H[i] + (mine ? run(s, i) : Math.max(T.runL[i], T.runR[i])) + gap;
         if (dx * dx + dz * dz < need * need) return false;
       }
     }
@@ -148,7 +148,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
   // (with the way these strips are wound, the side towards the road is the back face)
   const FACE = THREE.BackSide, plain = new THREE.MeshStandardMaterial({ color: 0x8f9499, roughness: 0.9, side: THREE.FrontSide });
   for (const s of [1, -1]) {
-    const d = (j, more = 0) => s * (W + run(s, j) + 0.34 + more);
+    const d = (j, more = 0) => s * (H[j] + run(s, j) + 0.34 + more);
     const art = adverts(canvasTex, s < 0), board = new THREE.MeshStandardMaterial({ map: art, emissive: 0xffffff, emissiveMap: art, emissiveIntensity: 0.22, roughness: 0.6, side: FACE }); // a little of its own light, so a wall in shade can still be read
     // on the barrier's own line (the steel is not drawn along these stretches: world.js), with a flat top a foot deep
     // (the top is narrow enough that the picture wraps onto it as plain board colour, with none of the lettering)
@@ -163,7 +163,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
     const step = Math.max(1, Math.round(4 / T.ds)), geo = mergeGeometries([new THREE.BoxGeometry(0.09, 3.5, 0.09).translate(0, 1.75, 0), new THREE.BoxGeometry(0.09, 0.95, 0.09).rotateZ(0.63).translate(-0.29, 3.86, 0)]);
     const posts = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x9ea4a9, metalness: 0.9, roughness: 0.5 }), Math.ceil(N / step) * 2), M = new THREE.Matrix4(); let q = 0;
     for (let j = 0; j < N; j += step) for (const s of [1, -1]) {
-      if (!wallOn(s, j)) continue; const [x, z] = at(j, s * (W + run(s, j) + 0.4));
+      if (!wallOn(s, j)) continue; const [x, z] = at(j, s * (H[j] + run(s, j) + 0.4));
       M.makeRotationY(T.th[j] + (s > 0 ? 0 : Math.PI)); M.setPosition(x, T.y[j], z); posts.setMatrixAt(q++, M);
     }
     posts.count = q; posts.name = 'fence-posts'; scene.add(posts);
@@ -176,7 +176,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
     for (let j = 0; j < N; j += gapN) for (const s of [1, -1]) {
       const onStart = j < startN || j > N - startN, L = onStart ? 46 : 34 + Math.floor(rnd(j + s) * 3) * 6, D = 13, H = 8.2;
       if (!wallOn(s, j) || (!onStart && rnd(j * 3.1 + s) > 0.3) || Math.abs(T.k[j]) > 0.012) continue;
-      const d0 = W + run(s, j) + 3.2, ok = [[-L / 2, 0], [L / 2, 0], [-L / 2, D], [L / 2, D], [0, D / 2], [-L / 2, D / 2], [L / 2, D / 2]].every(([a, b]) => {
+      const d0 = H[j] + run(s, j) + 3.2, ok = [[-L / 2, 0], [L / 2, 0], [-L / 2, D], [L / 2, D], [0, D / 2], [-L / 2, D / 2], [L / 2, D / 2]].every(([a, b]) => {
         const c = Math.cos(T.th[j]), sn = Math.sin(T.th[j]), [x, z] = at(j, s * (d0 + b)); return !inPit(x + a * sn, z + a * c, 4) && free(x + a * sn, z + a * c, j, s, Math.round((L / 2 + 30) / T.ds), 2.5); });
       if (!ok) continue;
       // local frame: x along the road, z away from it, the front edge at z = 0
@@ -205,7 +205,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
   }
 
   // bridges, screens, marshal posts and the buildings further back (buildings.js); the trees keep off them too
-  for (const b of addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, free, inPit, stands })) stands.push(b);
+  for (const b of addBuildings(scene, T, { run, hasWall, canvasTex, groundAt, free, inPit, stands })) stands.push(b);
 
   // trees behind the barriers, in clumps, kept clear of every road, stand and building; one mesh for each 400 m or so of lap
   {
@@ -220,7 +220,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
       for (let k = 0; k < n; k++) {
         const seed = j * 13.7 + s * 3.3 + k * 101.9, kind = pick(seed + 0.33), K = TREE_KINDS[kind], [lo, hi] = STAND[K.name], tall = lo + (hi - lo) * rnd(seed + 0.7), sc = tall / (K.h * 0.95), wide = sc * (0.9 + rnd(seed + 0.2) * 0.25);
         const reach = K.w * wide / 2 + 0.6; // half the crown's width, and a little: no bough hangs over a barrier
-        const d = W + run(s, j) + reach + 1 + rnd(seed) * rnd(seed + 0.5) * 70, [x, z] = at(j, s * d);
+        const d = H[j] + run(s, j) + reach + 1 + rnd(seed) * rnd(seed + 0.5) * 70, [x, z] = at(j, s * d);
         if (inPit(x, z, reach) || !free(x, z, j, s, 12, reach) || stands.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) continue;
         const y = groundAt(x, z) - 0.02 * K.h * sc - 0.15; if (!(y > -1e8)) continue;
         const g = Math.floor(j / CH); if (!groups.has(g)) groups.set(g, { pos: [], uv: [], col: [], nor: [], idx: [], spos: [], suv: [], sidx: [] });

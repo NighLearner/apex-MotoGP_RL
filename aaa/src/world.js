@@ -143,8 +143,8 @@ function gravelMaterial(aniso) {
 
 // The newer look's kerbs: the same shape and place as before (the grip code knows that shape), but with paint that is
 // worn and marked by tyres, a ribbed top, and ends that taper into the road's edge over six metres.
-function newKerbs(scene, T, { W, run, corner, strip, canvasTex, aniso }) {
-  const N = T.N, r = seeded(11);
+function newKerbs(scene, T, { run, corner, strip, canvasTex, aniso }) {
+  const N = T.N, H = T.hw, r = seeded(11);
   const map = canvasTex(128, 512, (x, w, h) => {
     x.fillStyle = '#d6d4cb'; x.fillRect(0, 0, w, h); x.fillStyle = '#b01f29'; x.fillRect(0, 0, w, h / 2);
     for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${r() < 0.5 ? '70,70,68' : '150,148,140'},${0.25 + 0.5 * r()})`; x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 5); } // chips in the paint
@@ -159,7 +159,7 @@ function newKerbs(scene, T, { W, run, corner, strip, canvasTex, aniso }) {
     const on = j => corner(j) && run(s, j) > 1.6, w = new Float32Array(N);
     for (let j = 0; j < N; j++) { if (!on(j)) continue; let k = 4; for (let q = 1; q <= 3; q++) if (!on((j + q) % N) || !on((j - q + N) % N)) { k = q; break; } w[j] = Math.min(1, k / 3); }
     // from the outer edge in to the road; u runs the same way on both sides, so the rubber is always on the road's half
-    const pts = [[1.3, 0.0, 0], [1.0, 0.06, 0.3], [0.15, 0.03, 1.15], [-0.02, 0.006, 1.3]].map(([o, h, u]) => ({ d: j => s * (W + (o > 0 ? o * w[j] : o)), h, hOf: j => h * (o > 0 ? w[j] : 1), u }));
+    const pts = [[1.3, 0.0, 0], [1.0, 0.06, 0.3], [0.15, 0.03, 1.15], [-0.02, 0.006, 1.3]].map(([o, h, u]) => ({ d: j => s * (H[j] + (o > 0 ? o * w[j] : o)), h, hOf: j => h * (o > 0 ? w[j] : 1), u }));
     if (s < 0) pts.reverse();
     strip(scene, T, pts, { on, uTile: 1.3, vTile: 2.6 }, mat, { receiveShadow: true, name: 'kerb' });
   }
@@ -224,26 +224,26 @@ export async function buildWorld(renderer, T, line) {
   scene.add(sun, sun.target);
 
   if (!T.runL) fitRunoff(T, CAR.runoff);
-  const W = T.halfW, edge = W + CAR.runoff;
+  const W = T.halfW, H = T.hw, edge = W + CAR.runoff; // W: the circuit's usual half width; H[j]: the real half width at sample j
   // room between the road's edge and the barrier on side s (1 = left, -1 = right) at sample j; 0 = no barrier there
   const run = (s, j) => s > 0 ? T.runL[j] : T.runR[j], hasWall = (s, j) => run(s, j) > 0.3;
   const corner = i => Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % T.N]) > 0.0035 || Math.abs(T.k[(i + T.N - 12) % T.N]) > 0.0035;
 
   // the road's surface: asphalt, rubber, tyre marks and seams (road.js)
   const SIDES = T.side || null, LOOK = T.side && T.side.full ? T.side : null; // SIDES: the plan of the road's sides (gravel traps, on every circuit); LOOK: the rest of the newer look, where it is asked for (?look2)
-  paintRoad(scene, T, { W, line, strip, pbr, aniso, noise, fbm, look: !!LOOK });
+  paintRoad(scene, T, { line, strip, pbr, aniso, noise, fbm, look: !!LOOK });
 
   // painted edge lines
   const paint = new THREE.MeshStandardMaterial({ color: 0xe9e9e4, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  for (const s of [1, -1]) strip(scene, T, [{ d: s * (W - 0.25) + 0.1, h: 0.004 }, { d: s * (W - 0.25) - 0.1, h: 0.004 }], {}, paint, { receiveShadow: true });
+  for (const s of [1, -1]) strip(scene, T, [{ d: j => s * (H[j] - 0.25) + 0.1, h: 0.004 }, { d: j => s * (H[j] - 0.25) - 0.1, h: 0.004 }], {}, paint, { receiveShadow: true });
 
   // kerbs through the corners
   const kerbTex = canvasTex(64, 256, (x, w, h) => { x.fillStyle = '#d8d8d2'; x.fillRect(0, 0, w, h); x.fillStyle = '#c1121f'; x.fillRect(0, 0, w, h / 2); });
   kerbTex.anisotropy = aniso;
   const kerbMat = new THREE.MeshStandardMaterial({ map: kerbTex, roughness: 0.6 });
-  if (LOOK) newKerbs(scene, T, { W, run, corner, strip, canvasTex, aniso });
+  if (LOOK) newKerbs(scene, T, { run, corner, strip, canvasTex, aniso });
   else for (const s of [1, -1]) {
-    const prof = s > 0 ? [{ d: W + 1.3, h: 0.0 }, { d: W + 1.0, h: 0.06 }, { d: W + 0.15, h: 0.03 }, { d: W - 0.02, h: 0.006 }] : [{ d: -W + 0.02, h: 0.006 }, { d: -W - 0.15, h: 0.03 }, { d: -W - 1.0, h: 0.06 }, { d: -W - 1.3, h: 0.0 }];
+    const prof = s > 0 ? [{ d: j => H[j] + 1.3, h: 0.0 }, { d: j => H[j] + 1.0, h: 0.06 }, { d: j => H[j] + 0.15, h: 0.03 }, { d: j => H[j] - 0.02, h: 0.006 }] : [{ d: j => -H[j] + 0.02, h: 0.006 }, { d: j => -H[j] - 0.15, h: 0.03 }, { d: j => -H[j] - 1.0, h: 0.06 }, { d: j => -H[j] - 1.3, h: 0.0 }];
     strip(scene, T, prof, { on: j => corner(j) && run(s, j) > 1.6, uTile: 1.3, vTile: 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
   }
 
@@ -254,18 +254,18 @@ export async function buildWorld(renderer, T, line) {
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.93, metalness: 0 });
   for (const s of [1, -1]) {
     // grass out to the barrier and a step beyond it; narrower where the barrier is close
-    const ds = [() => W - 0.3, r => W + r * 0.4, r => W + r * 0.8, r => W + r + Math.min(0.5, 0.2 + r * 0.1)];
-    let prof = ds.map(f => ({ d: j => s * f(run(s, j)), h: -0.03 })); if (s > 0) prof.reverse();
+    const ds = [(r, j) => H[j] - 0.3, (r, j) => H[j] + r * 0.4, (r, j) => H[j] + r * 0.8, (r, j) => H[j] + r + Math.min(0.5, 0.2 + r * 0.1)];
+    let prof = ds.map(f => ({ d: j => s * f(run(s, j), j), h: -0.03 })); if (s > 0) prof.reverse();
     // Behind the barrier a concrete wall goes down to the ground, for where this stretch stands above a lower one (Monaco).
     // It stays on this stretch's own side of the midway line to its neighbour; at a crossover (no room at all) it is only a lip.
-    const top = j => W + run(s, j) + Math.min(0.5, 0.2 + run(s, j) * 0.1), wall = [{ d: j => s * top(j), h: -0.03 }, { d: j => s * (top(j) + 0.25), h: 0, hOf: j => run(s, j) < 0.3 ? -0.3 : T.bridge[j] ? -1.0 : -45 }]; // on a bridge the wall is only the deck's edge
+    const top = j => H[j] + run(s, j) + Math.min(0.5, 0.2 + run(s, j) * 0.1), wall = [{ d: j => s * top(j), h: -0.03 }, { d: j => s * (top(j) + 0.25), h: 0, hOf: j => run(s, j) < 0.3 ? -0.3 : T.bridge[j] ? -1.0 : -45 }]; // on a bridge the wall is only the deck's edge
     if (s > 0) wall.reverse();
     strip(scene, T, wall, { uTile: 6, vTile: 6 }, wallMat, { receiveShadow: true, castShadow: true, name: 'wall' });
     if (SIDES) {
       // The grass is a strip along the road's edge, and beyond it lies what the plan says: more grass, a paved run-off or gravel.
       const g = s > 0 ? SIDES.gL : SIDES.gR, kind = s > 0 ? SIDES.kindL : SIDES.kindR, paint = s > 0 ? SIDES.paintL : SIDES.paintR;
-      const end = j => Math.min(top(j), W + g[j]), F = [0, 0.35, 0.7, 1];
-      prof = F.map(f => ({ d: j => s * (W - 0.3 + (end(j) - (W - 0.3)) * f), h: -0.03 })); if (s > 0) prof.reverse();
+      const end = j => Math.min(top(j), H[j] + g[j]), F = [0, 0.35, 0.7, 1];
+      prof = F.map(f => ({ d: j => s * (H[j] - 0.3 + (end(j) - (H[j] - 0.3)) * f), h: -0.03 })); if (s > 0) prof.reverse();
       const PAINT = 2.2, cut = [j => end(j), j => end(j) + 0.02, j => Math.min(top(j), end(j) + PAINT), j => Math.min(top(j), end(j) + PAINT + 0.03), j => (end(j) + PAINT + top(j)) / 2 > top(j) ? top(j) : (end(j) + PAINT + top(j)) / 2, j => top(j)];
       let out = cut.map(f => ({ d: j => s * f(j), h: -0.022 })); if (s > 0) out.reverse();
       const col = c => s > 0 ? cut.length - 1 - c : c; // the column counted from the road outwards
@@ -293,7 +293,7 @@ export async function buildWorld(renderer, T, line) {
       // cap = the highest this point of ground may be without rising over ANY part of the road: level with a road for
       // a cell and a bit either side of it, then climbing away. Where a low stretch runs beside a high one (Monaco), the
       // nearest-road rule alone drew the hillside of the high road across the low one.
-      for (let i = 0; i < T.N; i += 3) { const dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } if (d < 6400) { const c = T.y[i] + 0.5 * Math.max(0, Math.sqrt(d) - W - 14); if (c < cap) cap = c; } }
+      for (let i = 0; i < T.N; i += 3) { const dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } if (d < 6400) { const c = T.y[i] + 0.5 * Math.max(0, Math.sqrt(d) - H[i] - 14); if (c < cap) cap = c; } }
       const dist = Math.sqrt(best), far = THREE.MathUtils.smoothstep(dist, edge + 20, 420);
       const level = T.pit && dist < 140 ? 1 - THREE.MathUtils.smoothstep(pitSpot(T, x, z, PS).out, 0, 30) : 0; // the ground is level under the pit lane and its buildings
       const hills = (fbm(x * 0.0022 + 5, z * 0.0022) - 0.38) * 150 * far * far + (noise(x * 0.01, z * 0.01) - 0.5) * 5 * THREE.MathUtils.smoothstep(dist, edge + 8, 90) * (1 - level);
@@ -311,22 +311,22 @@ export async function buildWorld(renderer, T, line) {
 
   // steel barriers both sides, with posts
   const steel = new THREE.MeshStandardMaterial({ color: 0xb4b9bd, metalness: 1, roughness: 0.42, roughnessMap: tex('metal_plate_rough.webp', 1, 1, false, aniso), side: THREE.DoubleSide });
-  const wave = s => [0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92].map((h, q) => ({ d: j => s * (W + run(s, j) - (q % 2 ? 0.07 : 0) - (q === 2 || q === 6 ? 0.03 : 0)), h }));
+  const wave = s => [0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92].map((h, q) => ({ d: j => s * (H[j] + run(s, j) - (q % 2 ? 0.07 : 0) - (q === 2 || q === 6 ? 0.03 : 0)), h }));
   const advertOn = advertStretches(T, { run, hasWall }); // along these stretches an advert wall stands in place of the steel (trackside.js)
   // the newer look: along a paved run-off or a gravel trap the barrier is a wall of painted blocks, not steel
   const paintedOn = LOOK ? (s, j) => (s > 0 ? LOOK.kindL : LOOK.kindR)[j] !== 0 && hasWall(s, j) && !advertOn(s, j) : () => false;
   for (const s of [1, -1]) strip(scene, T, wave(s), { on: j => hasWall(s, j) && !advertOn(s, j) && !paintedOn(s, j), uTile: 0.6, vTile: 3 }, steel, { castShadow: true, receiveShadow: true, name: 'barrier' });
   if (LOOK) for (const s of [1, -1]) {
-    const face = j => s * (W + run(s, j) - 0.07);
+    const face = j => s * (H[j] + run(s, j) - 0.07);
     strip(scene, T, [{ d: face, h: 0, u: 0 }, { d: face, h: 1.15, u: 1.15 }, { d: j => face(j) + s * 0.34, h: 1.15, u: 1.5 }], { on: j => paintedOn(s, j), uTile: 1.5, vTile: 7.5 }, LOOK.blockMat || (LOOK.blockMat = blockWall(canvasTex, T.id)), { castShadow: true, receiveShadow: true, name: 'barrier' });
   }
   // the underside of a bridge deck, so it is solid when seen from the road below
-  if (T.bridge && T.bridge.some(v => v)) strip(scene, T, [{ d: j => W + T.runL[j] + 0.75, h: -1.0 }, { d: j => -(W + T.runR[j] + 0.75), h: -1.0 }], { on: j => T.bridge[j] === 1 }, new THREE.MeshStandardMaterial({ color: 0x77797c, roughness: 0.95, side: THREE.DoubleSide }), { castShadow: true, name: 'bridge deck' });
+  if (T.bridge && T.bridge.some(v => v)) strip(scene, T, [{ d: j => H[j] + T.runL[j] + 0.75, h: -1.0 }, { d: j => -(H[j] + T.runR[j] + 0.75), h: -1.0 }], { on: j => T.bridge[j] === 1 }, new THREE.MeshStandardMaterial({ color: 0x77797c, roughness: 0.95, side: THREE.DoubleSide }), { castShadow: true, name: 'bridge deck' });
   {
     const step = 2, count = Math.floor(T.N / step) * 2, posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 1.0, 0.12), new THREE.MeshStandardMaterial({ color: 0x8d9296, metalness: 1, roughness: 0.55 }), count), M = new THREE.Matrix4();
     let q = 0;
     for (let i = 0; i < T.N - step + 1; i += step) for (const s of [1, -1]) {
-      if (!hasWall(s, i) || advertOn(s, i) || paintedOn(s, i)) continue; const e = W + run(s, i) + 0.08;
+      if (!hasWall(s, i) || advertOn(s, i) || paintedOn(s, i)) continue; const e = H[i] + run(s, i) + 0.08;
       M.makeRotationY(T.th[i]); M.setPosition(T.x[i] + T.nx[i] * s * e, T.y[i] + 0.45, T.z[i] + T.nz[i] * s * e);
       if (q < count) posts.setMatrixAt(q++, M);
     }
@@ -337,7 +337,7 @@ export async function buildWorld(renderer, T, line) {
   const lamps = [];
   {
     const check = canvasTex(256, 32, (x, w, h) => { for (let a = 0; a < 16; a++) for (let b = 0; b < 2; b++) { x.fillStyle = (a + b) % 2 ? '#111' : '#eee'; x.fillRect(a * 16, b * 16, 16, 16); } });
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(2 * W - 0.6, 1.4), new THREE.MeshStandardMaterial({ map: check, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(2 * H[0] - 0.6, 1.4), new THREE.MeshStandardMaterial({ map: check, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     line.rotation.x = -Math.PI / 2; const hold = new THREE.Group(); hold.add(line);
     hold.position.set(T.x[0], T.y[0] + 0.006, T.z[0]); hold.rotation.y = T.th[0]; line.receiveShadow = true; scene.add(hold);
     { // the starting grid: 22 boxes painted on the road, as on a real grid: a thick white line across in front of the car, a
@@ -356,7 +356,7 @@ export async function buildWorld(renderer, T, line) {
       const ym = new THREE.Mesh(yg, new THREE.MeshStandardMaterial({ color: 0xf2c81d, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); ym.receiveShadow = true; scene.add(ym);
     }
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.7, roughness: 0.45 }), gan = new THREE.Group();
-    const span = 2 * W + 5;
+    const span = 2 * H[0] + 5;
     for (const s of [1, -1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.6, 0.5), dark); leg.position.set(s * span / 2, 3.8, 0); gan.add(leg); }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 0.5, 1.1, 0.7), dark); beam.position.y = 7.4; gan.add(beam);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.9), new THREE.MeshStandardMaterial({ map: canvasTex(1024, 104, (x, w, h) => { x.fillStyle = '#111316'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = 'italic 800 78px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(('BROWSER GP · ' + T.name).toUpperCase(), w / 2, h / 2 + 4, w - 48); }), roughness: 0.5 }));
@@ -378,7 +378,7 @@ export async function buildWorld(renderer, T, line) {
     let q = 0;
     for (let i = 0; i < T.N; i += 3) {
       if (Math.abs(T.k[i]) < 0.004) continue;
-      const s = T.k[i] > 0 ? -1 : 1; if (run(s, i) < 4) continue; const e = W + run(s, i) + 0.9; // boards stand behind the barrier, and only where there is room
+      const s = T.k[i] > 0 ? -1 : 1; if (run(s, i) < 4) continue; const e = H[i] + run(s, i) + 0.9; // boards stand behind the barrier, and only where there is room
       M.makeRotationFromEuler(E.set(0, T.th[i] + (s > 0 ? -Math.PI / 2 : Math.PI / 2), 0)).setPosition(T.x[i] + T.nx[i] * s * e, T.y[i] + 1.75, T.z[i] + T.nz[i] * s * e);
       fronts[names.indexOf(order[Math.floor(q++ / 4) % order.length])].push(new THREE.PlaneGeometry(6, 1.1).translate(0, 0, 0.041).applyMatrix4(M));
       backs.push(new THREE.BoxGeometry(6, 1.1, 0.08).applyMatrix4(M));
@@ -395,7 +395,7 @@ export async function buildWorld(renderer, T, line) {
       for (const dist of [150, 100, 50]) {
         // on the outside of the corner, behind the verge; where that side has no room (another road is next to it) the other side, or no board
         const j = (i - Math.round(dist / T.ds) + T.N) % T.N, out = T.k[i] > 0 ? -1 : 1, s = run(out, j) >= 1.8 ? out : run(-out, j) >= 1.8 ? -out : 0; if (!s) continue;
-        const off = W + Math.min(4.5, run(s, j) - 0.9), m = new THREE.Mesh(sg, [back, back, back, back, sm[dist], sm[dist]]);
+        const off = H[j] + Math.min(4.5, run(s, j) - 0.9), m = new THREE.Mesh(sg, [back, back, back, back, sm[dist], sm[dist]]);
         m.position.set(T.x[j] + T.nx[j] * s * off, T.y[j] + 1.0, T.z[j] + T.nz[j] * s * off); m.rotation.y = T.th[j] + Math.PI; m.castShadow = true; scene.add(m);
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), back); post.position.copy(m.position); post.position.y = T.y[j] + 0.2; scene.add(post);
       }
@@ -417,8 +417,8 @@ export async function buildWorld(renderer, T, line) {
     else { tmp.set(x, y, z); const a = snap(tmp.dot(lx)), b = snap(tmp.dot(ly)), c = snap(tmp.dot(lz)); tmp.set(0, 0, 0).addScaledVector(lx, a).addScaledVector(ly, b).addScaledVector(lz, c); }
     sun.target.position.copy(tmp); sun.position.copy(tmp).addScaledVector(sunDir, 220);
   }
-  buildPit(scene, T, { W, strip, canvasTex, pbr, aniso, noise });
-  dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, groundAt: (x, z) => groundAt(x, z) });
+  buildPit(scene, T, { strip, canvasTex, pbr, aniso, noise });
+  dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt: (x, z) => groundAt(x, z) });
   const shadows = SHADOW === '0' || SHADOW === 'old' ? null : cacheShadows(renderer, scene, sun); // everything in the scene now stands still
   const startLights = n => lamps.forEach((m, q) => { m.emissiveIntensity = q < n ? 9 : 0; });
   function dispose() {

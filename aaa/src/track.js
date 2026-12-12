@@ -41,25 +41,26 @@ function spread(T, need) {
 }
 
 export function buildTrack(def) {
-  const P = def.pts, n = P.length, dense = [];
+  const P = def.pts.map(p => [p[0], p[1], p[2], p[3] ?? def.width]), n = P.length, dense = []; // a fourth number is the road's real width at that point
   const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
   for (let i = 0; i < n; i++) {
     const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
-    for (let j = 0; j < 32; j++) { const t = j / 32; dense.push([0, 1, 2].map(k => cr(p0[k], p1[k], p2[k], p3[k], t))); }
+    for (let j = 0; j < 32; j++) { const t = j / 32; dense.push([0, 1, 2, 3].map(k => cr(p0[k], p1[k], p2[k], p3[k], t))); }
   }
   const m = dense.length, cum = [0];
   for (let i = 1; i <= m; i++) { const a = dense[i - 1], b = dense[i % m]; cum[i] = cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]); }
   const len = cum[m], N = Math.round(len / 2), ds = len / N;
   const T = { name: def.name, N, ds, len, halfW: def.width / 2 };
-  for (const k of ['x', 'z', 'y', 'tx', 'tz', 'nx', 'nz', 'th', 'k', 'slope']) T[k] = new Float32Array(N);
+  for (const k of ['x', 'z', 'y', 'tx', 'tz', 'nx', 'nz', 'th', 'k', 'slope', 'hw']) T[k] = new Float32Array(N); // hw: half the road's width at each sample (T.halfW where the circuit gives one width)
   let j = 0;
   for (let i = 0; i < N; i++) {
     const s = i * ds; while (cum[j + 1] < s) j++;
     const f = (s - cum[j]) / (cum[j + 1] - cum[j]), a = dense[j], b = dense[(j + 1) % m];
-    T.x[i] = a[0] + (b[0] - a[0]) * f; T.z[i] = a[1] + (b[1] - a[1]) * f; T.y[i] = a[2] + (b[2] - a[2]) * f;
+    T.x[i] = a[0] + (b[0] - a[0]) * f; T.z[i] = a[1] + (b[1] - a[1]) * f; T.y[i] = a[2] + (b[2] - a[2]) * f; T.hw[i] = (a[3] + (b[3] - a[3]) * f) / 2;
   }
   const smooth = (src, r) => { const d = new Float32Array(N); for (let i = 0; i < N; i++) { let s = 0; for (let q = -r; q <= r; q++) s += src[(i + q + N) % N]; d[i] = s / (2 * r + 1); } return d; };
   T.y = smooth(T.y, 12);
+  if (def.pts.some(p => p.length > 3)) T.hw = smooth(T.hw, 4);
   spread(T, def.width + 3.4);
   for (let i = 0; i < N; i++) {
     const a = (i - 1 + N) % N, b = (i + 1) % N, dx = T.x[b] - T.x[a], dz = T.z[b] - T.z[a], l = Math.hypot(dx, dz);
@@ -133,16 +134,16 @@ export function bridges(T) {
 // 0 means no barrier on that side: the other part of the lap is right there (a crossover).
 export function fitRunoff(T, base = 11) {
   if (!T.bridge) bridges(T);
-  const N = T.N, W = T.halfW, L = new Float32Array(N).fill(base), R = new Float32Array(N).fill(base), skip = Math.round(50 / T.ds);
+  const N = T.N, H = T.hw, L = new Float32Array(N).fill(base), R = new Float32Array(N).fill(base), skip = Math.round(50 / T.ds);
   for (let i = 0; i < N; i++) {
-    const r = Math.abs(T.k[i]) > 1e-4 ? 1 / Math.abs(T.k[i]) : 1e9, inside = Math.max(0.6, r - W - 1.5);
+    const r = Math.abs(T.k[i]) > 1e-4 ? 1 / Math.abs(T.k[i]) : 1e9, inside = Math.max(0.6, r - H[i] - 1.5);
     if (T.k[i] > 0) L[i] = Math.min(L[i], inside); else R[i] = Math.min(R[i], inside); // k > 0 turns left, so the left is the inside
     for (let j = 0; j < N; j += 2) {
       const gap = Math.abs(i - j); if (Math.min(gap, N - gap) < skip) continue;
-      const dx = T.x[j] - T.x[i], dz = T.z[j] - T.z[i], dist = Math.hypot(dx, dz); if (dist > 2 * (W + base) + 2) continue;
+      const dx = T.x[j] - T.x[i], dz = T.z[j] - T.z[i], dist = Math.hypot(dx, dz); if (dist > H[i] + H[j] + 2 * base + 2) continue;
       if (Math.abs(dx * T.tx[i] + dz * T.tz[i]) > 12) continue; // only parts of the lap that are abeam of this point
       if ((T.bridge[i] && T.under[j]) || (T.under[i] && T.bridge[j])) continue; // one passes over the other here: they do not get in each other's way
-      const room = dist < 2 * W + 3 ? 0 : Math.min(base, (dist - 2 * W) / 2 - 1);
+      const room = dist < H[i] + H[j] + 3 ? 0 : Math.min(base, (dist - H[i] - H[j]) / 2 - 1);
       if (dx * T.nx[i] + dz * T.nz[i] > 0) L[i] = Math.min(L[i], room); else R[i] = Math.min(R[i], room);
     }
   }
@@ -163,7 +164,7 @@ export function fitRunoff(T, base = 11) {
 //   depth  metres of room behind the wall, clear of every other part of the lap
 export const PIT_WALL = 3, PIT_EASE = 80;
 function planPit(T, L, R, base) {
-  const N = T.N, W = T.halfW, n = m => Math.round(m / T.ds), w = i => ((i % N) + N) % N;
+  const N = T.N, H = T.hw, n = m => Math.round(m / T.ds), w = i => ((i % N) + N) % N;
   T.pit = null;
   // the straight the start line is on, as far back as 520 m and on as far as 260 m
   let a = 0, b = 0; while (a > -n(520) && Math.abs(T.k[w(a - 1)]) < 0.004) a--; while (b < n(260) && Math.abs(T.k[w(b + 1)]) < 0.004) b++;
@@ -173,8 +174,8 @@ function planPit(T, L, R, base) {
   const STEP = 4, MAX = 48, cols = Math.floor((b - a) / STEP) + 1;
   const depth = s => { const out = new Float32Array(cols);
     for (let c = 0; c < cols; c++) { const i = w(a + c * STEP); let D = 0;
-      scan: for (D = 0; D < MAX; D += 4) { const o = s * (W + PIT_WALL + D + 4), x = T.x[i] + T.nx[i] * o, z = T.z[i] + T.nz[i] * o;
-        for (let q = 0; q < N; q += 2) { if (own[q]) continue; const dx = x - T.x[q], dz = z - T.z[q], need = W + Math.max(L[q], R[q]) + 4; if (dx * dx + dz * dz < need * need) break scan; } }
+      scan: for (D = 0; D < MAX; D += 4) { const o = s * (H[i] + PIT_WALL + D + 4), x = T.x[i] + T.nx[i] * o, z = T.z[i] + T.nz[i] * o;
+        for (let q = 0; q < N; q += 2) { if (own[q]) continue; const dx = x - T.x[q], dz = z - T.z[q], need = H[q] + Math.max(L[q], R[q]) + 4; if (dx * dx + dz * dz < need * need) break scan; } }
       out[c] = T.bridge[i] || T.under[i] ? 0 : D; }
     return out; };
   // the longest run of the straight with at least `min` metres of room; [first column, columns, room]
@@ -202,7 +203,7 @@ export function pitSpot(T, x, z, o = {}) {
   const P = T.pit; if (!P) return null; let best = 1e18, bq = 0;
   for (let q = 0; q <= P.count; q += 2) { const i = (P.from + q) % T.N, dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bq = q; } }
   const i = (P.from + bq) % T.N, dx = x - T.x[i], dz = z - T.z[i], al = dx * T.tx[i] + dz * T.tz[i];
-  o.u = bq * T.ds + al; o.e = P.side * (dx * T.nx[i] + dz * T.nz[i]) - T.halfW - P.wall; o.i = i;
+  o.u = bq * T.ds + al; o.e = P.side * (dx * T.nx[i] + dz * T.nz[i]) - T.hw[i] - P.wall; o.i = i;
   const len = P.count * T.ds, ou = Math.max(0, -o.u, o.u - len), oe = Math.max(0, -o.e, o.e - P.depth - 4);
   o.out = Math.hypot(ou, oe); return o;
 }

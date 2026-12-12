@@ -21,22 +21,22 @@ const FAR = 1e4;
 
 export function makeGround(T, runoff) {
   if (!T.runL) fitRunoff(T, runoff);
-  const W = T.halfW, N = T.N, NOWALL = 1e4;
+  const H = T.hw, N = T.N, NOWALL = 1e4; // H[i]: half the road's width at sample i
   // the barrier's face on each side at a sample, metres from the middle of the road (very far where there is no barrier)
-  const wallL = i => T.runL[i] > 0.3 ? W + T.runL[i] - 0.15 : NOWALL, wallR = i => T.runR[i] > 0.3 ? W + T.runR[i] - 0.15 : NOWALL;
+  const wallL = i => T.runL[i] > 0.3 ? H[i] + T.runL[i] - 0.15 : NOWALL, wallR = i => T.runR[i] > 0.3 ? H[i] + T.runR[i] - 0.15 : NOWALL;
   const corner = new Uint8Array(N); // same rule as the kerbs drawn in world.js: through corners, where there is room for one
   for (let i = 0; i < N; i++) corner[i] = Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % N]) > 0.0035 || Math.abs(T.k[(i + N - 12) % N]) > 0.0035 ? 1 : 0;
   const kerbL = i => corner[i] && T.runL[i] > KERB_W + 0.3, kerbR = i => corner[i] && T.runR[i] > KERB_W + 0.3;
 
   const band = (name, surface) => ({ name, type: TR_STR, surface, width: 0, side: [null, null] });
   const road = band('road', ROAD), segKerbL = band('kerb', KERB), segKerbR = band('kerb', KERB), grassL = band('grass', GRASS), grassR = band('grass', GRASS);
-  road.width = 2 * W; segKerbL.width = segKerbR.width = KERB_W; grassL.width = grassR.width = FAR;
+  road.width = 2 * T.halfW; segKerbL.width = segKerbR.width = KERB_W; grassL.width = grassR.width = FAR;
   // beyond the grass strip on each side, where the plan of the newer look puts a paved run-off or gravel (and its grip is asked for)
   const SD = T.side && T.side.grip ? T.side : null, outL = [null, band('runoff', PAVED), band('gravel', GRAVEL)], outR = [null, band('runoff', PAVED), band('gravel', GRAVEL)];
   for (const b of [outL[1], outL[2], outR[1], outR[2]]) b.width = FAR;
   const outer = (side, kind) => side[kind];
   const barL = { normal: { x: 0, y: 0 }, surface: BARRIER }, barR = { normal: { x: 0, y: 0 }, surface: BARRIER };
-  const main = { name: 'main', type: TR_STR, surface: ROAD, width: 2 * W, radius: 0, angle: [0, 0, 0, 0, 0, 0, 0], side: [null, null], barrier: [null, null] };
+  const main = { name: 'main', type: TR_STR, surface: ROAD, width: 2 * T.halfW, radius: 0, angle: [0, 0, 0, 0, 0, 0, 0], side: [null, null], barrier: [null, null] };
   main.barrier[TR_SIDE_LFT] = barL; main.barrier[TR_SIDE_RGT] = barR;
 
   const L = {}; let hint = -1, lastKL = 0, lastKR = 0, lastI = 0;
@@ -47,6 +47,7 @@ export function makeGround(T, runoff) {
   }
   // which strip a sideways position is on, and that strip's right and left edges
   function strip(d, i, out) {
+    const W = H[i]; road.width = 2 * W;
     const kl = kerbL(i) ? KERB_W : 0, kr = kerbR(i) ? KERB_W : 0;
     if (SD) {
       const eL = SD.kindL[i] ? W + Math.max(kl, SD.gL[i]) : FAR, eR = SD.kindR[i] ? W + Math.max(kr, SD.gR[i]) : FAR; // where each side's run-off begins
@@ -71,10 +72,10 @@ export function makeGround(T, runoff) {
       const k = T.k[i];
       main.type = k > 0.002 ? TR_LFT : k < -0.002 ? TR_RGT : TR_STR; main.radius = main.type === TR_STR ? 0 : 1 / Math.abs(k);
       main.angle[0] = T.th[i]; // heading where this short piece of track starts; curves add toStart (an arc angle) to it
-      p.seg = main; p.toStart = main.type === TR_STR ? l.along : l.along * Math.abs(k); p.toRight = d + W; p.toLeft = W - d;
+      p.seg = main; p.toStart = main.type === TR_STR ? l.along : l.along * Math.abs(k); p.toRight = d + H[i]; p.toLeft = H[i] - d; main.width = 2 * H[i];
     } else if (type === TR_LPOS_TRACK) {
       barR.normal.x = T.nz[i]; barR.normal.y = T.nx[i]; barL.normal.x = -T.nz[i]; barL.normal.y = -T.nx[i]; // each points back towards the track
-      p.seg = main; p.toStart = l.along; p.toRight = d + wallR(i); p.toLeft = wallL(i) - d;
+      p.seg = main; p.toStart = l.along; p.toRight = d + wallR(i); p.toLeft = wallL(i) - d; main.width = 2 * H[i];
     } else {
       strip(d, i, B); lastKL = kerbL(i); lastKR = kerbR(i); lastI = i;
       p.seg = B.seg; p.toStart = l.s; p.toRight = d - B.lo; p.toLeft = B.hi - d;

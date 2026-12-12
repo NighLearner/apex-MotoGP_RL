@@ -12,14 +12,14 @@ export const LINE_CAR = { mu: 1.55, kDown: 0.0035, brake: 0.85, vmax: 88 };
 
 // T = the circuit (track.js). margin = how far the line stays from the road's edge, in metres.
 export function raceLine(T, car = LINE_CAR, margin = 1.9) {
-  const N = T.N, lim = T.halfW - margin, d = new Float32Array(N), x = Float32Array.from(T.x), z = Float32Array.from(T.z);
+  const N = T.N, d = new Float32Array(N), x = Float32Array.from(T.x), z = Float32Array.from(T.z);
   // Bend the line as little as possible while staying on the road: each point moves across the track towards where its
   // neighbours say a smooth curve would be. Coarse spacing first so whole corners straighten out, then finer.
   for (const [k, iters] of [[24, 500], [12, 400], [6, 300], [3, 200], [1, 120]]) {
     for (let it = 0; it < iters; it++) for (let i = 0; i < N; i++) {
       const a = (i - 2 * k + 2 * N) % N, b = (i - k + N) % N, c = (i + k) % N, e = (i + 2 * k) % N;
       const tx = (-x[a] + 4 * x[b] + 4 * x[c] - x[e]) / 6, tz = (-z[a] + 4 * z[b] + 4 * z[c] - z[e]) / 6;
-      const want = clamp((tx - T.x[i]) * T.nx[i] + (tz - T.z[i]) * T.nz[i], -lim, lim);
+      const lim = T.hw[i] - margin, want = clamp((tx - T.x[i]) * T.nx[i] + (tz - T.z[i]) * T.nz[i], -lim, lim);
       d[i] += (want - d[i]) * 0.5; x[i] = T.x[i] + T.nx[i] * d[i]; z[i] = T.z[i] + T.nz[i] * d[i];
     }
   }
