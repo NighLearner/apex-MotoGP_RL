@@ -137,7 +137,7 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
     for (let a = -far; a <= far; a++) for (let b = -far; b <= far; b++) {
       const list = cells.get(key(cx + a, cz + b)); if (!list) continue;
       for (const i of list) {
-        const dx = x - T.x[i], dz = z - T.z[i], mine = lap(i, j) <= own, need = HW[i] + (mine ? run(s, i) : Math.max(T.runL[i], T.runR[i])) + gap;
+        const dx = x - T.x[i], dz = z - T.z[i], mine = lap(i, j) <= own, need = HW[i] + (mine ? run(s, i) : (dx * T.nx[i] + dz * T.nz[i] > 0 ? T.runL[i] : T.runR[i])) + gap; // the run-off on the side the point is on
         if (dx * dx + dz * dz < need * need) return false;
       }
     }
