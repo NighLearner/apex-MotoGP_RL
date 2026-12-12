@@ -258,6 +258,17 @@ export async function buildWorld(renderer, T, line) {
   const GT = T.sides && T.sides.grassTint, tint = c => GT ? [c[0] * GT[0], c[1] * GT[1], c[2] * GT[2]] : c; // a circuit's own grass, measured off its photo (Monza is green, not straw)
   const gcol = LOOK ? (j, c, x, z) => tint(grass2(x, z)) : (j, c, x, z) => { const k = grassTint(x, z); return tint([k * GR[0], k * GR[1], k * GR[2]]); };
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.93, metalness: 0 });
+  const GB = T.sides && T.sides.ground, GM = GB && (() => { // the picture covers GB.w x GB.h cells of GB.cell metres from (x0, z0)
+    const tex = new THREE.TextureLoader().load('/circuits/' + GB.file); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso; tex.flipY = false;
+    const m = new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(0.88, 0.84, 0.79), /* lit, the picture came out 5-10% lighter and cooler than the photo */ alphaTest: 0.5, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // the picture is laid by world position, not by the strip's own texture coordinates; a grain finer than the photo's
+    // half metre keeps it from looking smeared up close
+    m.onBeforeCompile = sh => {
+      sh.uniforms.gBox = { value: new THREE.Vector4(GB.x0, GB.z0, GB.w * GB.cell, GB.h * GB.cell) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; varying vec2 vGround;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvec4 gw = modelMatrix * vec4(position, 1.0); vGround = (gw.xz - gBox.xy) / gBox.zw;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; varying vec2 vGround;').replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D(map, vGround); diffuseColor *= sampledDiffuseColor; vec2 gq = vGround * gBox.zw; diffuseColor.rgb *= 0.9 + 0.2 * fract(sin(dot(floor(gq * 9.0), vec2(12.9898, 78.233))) * 43758.5453);');
+    };
+    m.map.channel = 0; return m; })();
   for (const s of [1, -1]) {
     // grass out to the barrier and a step beyond it; narrower where the barrier is close
     const ds = [(r, j) => H[j] - 0.3, (r, j) => H[j] + r * 0.4, (r, j) => H[j] + r * 0.8, (r, j) => H[j] + r + Math.min(0.5, 0.2 + r * 0.1)];
@@ -267,7 +278,7 @@ export async function buildWorld(renderer, T, line) {
     const top = j => H[j] + run(s, j) + Math.min(0.5, 0.2 + run(s, j) * 0.1), wall = [{ d: j => s * top(j), h: -0.03 }, { d: j => s * (top(j) + 0.25), h: 0, hOf: j => run(s, j) < 0.3 ? -0.3 : T.bridge[j] ? -1.0 : -45 }]; // on a bridge the wall is only the deck's edge
     if (s > 0) wall.reverse();
     strip(scene, T, wall, { uTile: 6, vTile: 6, on: j => !(T.openL && (s > 0 ? T.openL : T.openR)[j]) }, wallMat, { receiveShadow: true, castShadow: true, name: 'wall' });
-    if (SIDES) {
+    if (SIDES && !GM) { // (where the photo's ground map exists it replaces the guessed run-off and gravel)
       // The grass is a strip along the road's edge, and beyond it lies what the plan says: more grass, a paved run-off or gravel.
       const g = s > 0 ? SIDES.gL : SIDES.gR, kind = s > 0 ? SIDES.kindL : SIDES.kindR, paint = s > 0 ? SIDES.paintL : SIDES.paintR;
       const end = j => Math.min(top(j), H[j] + g[j]), F = [0, 0.35, 0.7, 1];
@@ -291,6 +302,10 @@ export async function buildWorld(renderer, T, line) {
       }
     }
     strip(scene, T, prof, { worldUV: 5, color: gcol }, grassMat, { receiveShadow: true, name: 'grass' });
+    if (GM) { // open ground beside the road as the aerial photo shows it (tools/circuits/ground): its own colour, cut out where it is grass
+      let gp = [0, 0.1, 0.25, 0.5, 1].map(f => ({ d: j => s * (H[j] - 0.05 + (top(j) - H[j] + 0.05) * f), h: -0.012 })); if (s > 0) gp.reverse();
+      strip(scene, T, gp, {}, GM, { receiveShadow: true, name: 'ground-map' });
+    }
   }
   // run-off areas traced from the aerial photo in their real shape (T.sides, track.js): tarmac and pale run-off, cut at the barrier
   if (T.sides && SIDES) {

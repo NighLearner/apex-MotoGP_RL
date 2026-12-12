@@ -1,0 +1,118 @@
+# Open ground beside the track (run-off tarmac, painted areas, gravel, dirt), found in the aerial photo on a 0.5 m grid.
+#   python ground_map.py monza   (needs cache/ground/<id>-track.json from export-track.mjs)
+# Writes cache/ground/<id>.npz (surf: 0 grass or road, 1 tarmac, 2 pale, 3 gravel, 4 dirt, 5 painted, 255 away from the
+# track; region: open area id per cell; lum: photo brightness) and cache/ground/<id>-regions.json (one row per area).
+# Colour cannot always tell pale tarmac from pale gravel: traced/<id>-ground.json sets an area's surface by hand.
+# The photo sampler (agea.py) reads the cached AGEA 2024 tiles: AGEA's licence must be confirmed before anything made
+# from them ships.
+import json, os, sys, numpy as np
+from scipy import ndimage as ndi
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+from agea import sample
+
+ID = sys.argv[1] if len(sys.argv) > 1 else 'monza'
+CACHE = os.path.join(HERE, '../cache/ground')
+CELL, REACH = 0.5, 40.0
+T = json.load(open(os.path.join(CACHE, ID + '-track.json')))
+x, z, hw, nx, nz = (np.array(T[k]) for k in ('x', 'z', 'hw', 'nx', 'nz'))
+runL, runR = np.array(T['runL']), np.array(T['runR'])
+X0, Z0 = x.min() - REACH - 10, z.min() - REACH - 10
+W, H = int((x.max() + REACH + 10 - X0) / CELL), int((z.max() + REACH + 10 - Z0) / CELL)
+
+# nearest lap sample for every cell, then metres beyond the road's edge and beyond the game's barrier
+line = np.ones((H, W), bool); idx = np.full((H, W), -1, np.int32)
+for i in range(len(x)):
+    j = (i + 1) % len(x)
+    for t in np.linspace(0, 1, 5):
+        r_, c_ = int((z[i] + (z[j] - z[i]) * t - Z0) / CELL), int((x[i] + (x[j] - x[i]) * t - X0) / CELL)
+        line[r_, c_] = False; idx[r_, c_] = i if t < 0.5 else j
+dist, (ir, ic) = ndi.distance_transform_edt(line, return_indices=True)
+k = idx[ir, ic]; dist *= CELL
+GXa = X0 + (np.arange(W) + 0.5) * CELL; GZa = Z0 + (np.arange(H) + 0.5) * CELL
+side = (GXa[None, :] - x[k]) * nx[k] + (GZa[:, None] - z[k]) * nz[k] > 0
+edge = dist - hw[k]
+run = np.where(side, runL[k], runR[k])
+band = edge < REACH
+
+ys, xs = np.nonzero(band)
+rgb = np.zeros((H, W, 3), np.uint8)
+rgb[ys, xs] = sample(X0 + (xs + 0.5) * CELL, Z0 + (ys + 0.5) * CELL)
+r, g, b = (rgb[..., c].astype(np.int16) for c in range(3))
+v = (r + g + b) / 3; sat = rgb.max(-1).astype(np.int16) - rgb.min(-1)
+L = (rgb @ [0.299, 0.587, 0.114]).astype(np.float32)
+m = ndi.uniform_filter(L, 5); rough = np.sqrt(np.maximum(ndi.uniform_filter(L * L, 5) - m * m, 0))   # over 2.5 m
+
+# measured at Roggia: grass and trees (80,98,67) rough 12; run-off tarmac (100,101,91) rough 4; pale (186,180,156) rough 3
+green = (g > r + 4) & (g >= b - 2) & (sat > 14)
+paint = (rough < 5) & (v > 110)                        # Monza paints run-off green: smooth and bright, grass is not
+open_ = ndi.uniform_filter((~green | paint).astype(np.float32), 5) > 0.5   # most of the 2.5 m round the cell
+
+# keep open ground that touches the road and lies in front of the game's barrier: roofs, car parks and paths beyond it
+# are not run-off
+open_ &= band & (edge < run + 1.5)
+open_ &= edge >= 0.3                                   # the road itself would join every area into one
+lab, n = ndi.label(open_)
+touch = np.unique(lab[(edge < 3) & open_]); touch = touch[touch > 0]
+open_ = np.isin(lab, touch)
+# a narrow open strip along the road (paved shoulder, kerb, verge) joins every area round the lap into one: where the
+# open ground on a side is under 5 m wide it is a shoulder, and only the wider stretches become areas
+key = (k * 2 + side).astype(np.int64)
+width = np.bincount(key[open_], minlength=2 * len(x)).astype(float) * CELL * CELL / T['ds']
+width = np.stack([ndi.median_filter(width[s::2], 7, mode='wrap') for s in (0, 1)], 1).reshape(-1)
+shoulder = open_ & (width[key] < 5)
+open_ &= ~shoulder
+lab, n = ndi.label(open_)
+regions = []
+region = np.zeros((H, W), np.int32)
+for i, sl in enumerate(ndi.find_objects(lab)):
+    q = lab[sl] == i + 1
+    out = q & (edge[sl] >= 0.5)
+    m2 = out.sum() * CELL * CELL
+    if m2 < 20: continue                               # only the road itself, or a speck
+    c = rgb[sl][out].mean(0); rr = float(np.median(rough[sl][out]))
+    guess = 'tarmac' if c.mean() < 135 and rr < 7 else 'pale' if rr < 7 else 'gravel' if c[0] > c[2] + 20 else 'dirt'
+    rid = len(regions) + 1
+    region[sl][q] = rid
+    ss = k[sl][out]
+    regions.append({'id': rid, 'm2': round(float(m2)), 'lap_m': [int(ss.min() * T['ds']), int(ss.max() * T['ds'])],
+                    'out_m': round(float(edge[sl][out].max()), 1), 'rgb': [int(a) for a in c], 'rough': round(rr, 1), 'guess': guess,
+                    'centre': [round(float(X0 + (sl[1].start + sl[1].stop) / 2 * CELL), 1), round(float(Z0 + (sl[0].start + sl[0].stop) / 2 * CELL), 1)]})
+# surface per cell inside the open ground (the region's overall look is only a hint): measured at Roggia, run-off tarmac
+# rough 4 and darker than 135, pale concrete rough 1-3, gravel and dirt rough 9-30 (gravel beige, dirt browner or grey)
+SURF = ['none', 'tarmac', 'pale', 'gravel', 'dirt', 'paint']
+s_ = np.where(rough < 7, np.where(v < 135, 1, np.where(r > b + 40, 3, 2)), np.where(r > b + 20, 3, 4)).astype(np.uint8)   # Rettifilo: sand r-b 46-48, pale concrete 22-32
+s_[green & paint] = 5
+openall = (region > 0) | shoulder
+votes = np.stack([ndi.uniform_filter(((s_ == c) & openall).astype(np.float32), 9) for c in range(1, 6)])   # 4.5 m: edges of areas read rough
+surf = np.where(openall, votes.argmax(0) + 1, 0).astype(np.uint8)
+# areas set by hand: the region holding each point gets that surface, or 'skip' (left to the game, e.g. the pit lane)
+OV = os.path.join(HERE, '../traced', ID + '-ground.json')
+for o in (json.load(open(OV))['areas'] if os.path.exists(OV) else []):
+    rid = region[int((o['at'][1] - Z0) / CELL), int((o['at'][0] - X0) / CELL)]
+    if not rid: print('no area at', o['at'], o.get('note', '')); continue
+    surf[region == rid] = 0 if o['surface'] == 'skip' else SURF.index(o['surface'])
+    regions[rid - 1]['set'] = o['surface']
+surf[~band] = 255
+os.makedirs(CACHE, exist_ok=True)
+np.savez_compressed(os.path.join(CACHE, ID + '.npz'), surf=surf, region=region, lum=L.astype(np.uint8), edge=np.clip(edge, -50, 200).astype(np.float16), run=np.clip(run, 0, 200).astype(np.float16), X0=X0, Z0=Z0, CELL=CELL)
+json.dump(regions, open(os.path.join(CACHE, ID + '-regions.json'), 'w'), indent=0)
+print(len(regions), 'regions;', ', '.join('%s %.2f ha' % (SURF[c], (surf == c).sum() * CELL * CELL / 1e4) for c in range(1, 6)))
+
+# for the game: the photo's own colour where there is open ground (alpha = open), and the surface codes, over the lap's box
+from PIL import Image, ImageDraw
+openm = (surf > 0) & (surf < 255)
+# where areas are traced by hand (traced/<id>.json sides.areas) the hand trace wins
+TR = os.path.join(HERE, '../traced', ID + '.json')
+if os.path.exists(TR):
+    hand = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(hand); px = lambda q: ((q[0] - X0) / CELL, (q[1] - Z0) / CELL)
+    for a in json.load(open(TR)).get('sides', {}).get('areas', []):
+        if 'line' in a: dr.line([px(q) for q in a['line']], fill=1, width=max(1, int(a.get('w', 3) / CELL)))
+        else: dr.polygon([px(q) for q in a['p']], fill=1)
+    openm &= ~np.array(hand, bool)
+rgba = np.zeros((H, W, 4), np.uint8); rgba[..., :3] = rgb; rgba[..., 3] = np.where(openm, 255, 0)
+Image.fromarray(rgba).save(os.path.join(CACHE, ID + '-ground.png'))
+Image.fromarray(np.where(openm, surf, 0).astype(np.uint8)).save(os.path.join(CACHE, ID + '-surf.png'), optimize=True)
+OUTD = os.path.join(HERE, '../../../public/circuits/ground'); os.makedirs(OUTD, exist_ok=True)
+os.system(f"cwebp -quiet -q 82 -alpha_q 100 '{os.path.join(CACHE, ID + '-ground.png')}' -o '{os.path.join(OUTD, ID + '.webp')}'")
+json.dump({'file': 'ground/' + ID + '.webp', 'x0': round(X0, 3), 'z0': round(Z0, 3), 'cell': CELL, 'w': W, 'h': H}, open(os.path.join(CACHE, ID + '-ground-box.json'), 'w'))
+print('ground picture', os.path.getsize(os.path.join(OUTD, ID + '.webp')) // 1024, 'KB')
