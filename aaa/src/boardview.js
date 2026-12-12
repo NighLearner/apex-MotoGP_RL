@@ -36,23 +36,27 @@ export const boardSub = of => of ? `Fastest clean laps, one per driver. ${of} ${
 // rows: [{ handle, team, time, at, mark, unsaved, you }] quickest first, as they stand (place = index + 1)
 // extra: the marked driver's row when it stands below the rows shown: { place, handle, team, time, at, you }
 // teams: teams.json (id, name, colour). Returns the cards and the table.
-export function boardHtml({ rows, extra, teams }) {
+// One timing table, as a racing timing sheet: place, team colour and logo, the driver (a button that opens their profile
+// where the page can: click = true), how they drove it (input, driving level, drive), when, the lap, its three sectors and the
+// gap. The fastest lap and the fastest of each sector are shown in purple. Laps sent before the game kept these details show dashes.
+const LEVEL = { beginner: 'Beginner', standard: 'Intermediate', pro: 'Pro', custom: 'Custom' }, INPUT = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
+export function boardHtml({ rows, extra, teams, click = false }) {
   if (!rows.length) return '<p class="none">The first clean lap here takes first place.</p>';
-  const T = id => teams.find(t => t.id === id), first = rows[0].time, gap = l => '+' + (l.time - first).toFixed(3);
-  const who = l => l.handle + (l.you ? ' <span>(you)</span>' : ''), cls = l => (l.mark ? ' me' : '') + (l.unsaved ? ' unsaved' : '');
-  const card = (l, i) => {
-    if (!l) return `<div class="card open"><i data-deco>${i + 1}</i><b>Open</b><small>Nobody holds ${placeName(i)} place yet</small></div>`;
-    const t = T(l.team), tail = [i ? gap(l) : '', t ? t.name : l.team ? teamWord(l.team) : '', l.unsaved ? '' : ago(l.at)].filter(Boolean).join(', ');
-    return `<div class="card${cls(l)}" style="--c:${t ? t.colour : '#8a8d99'}"><i data-deco>${i + 1}</i>${t ? `<img src="/teams/${t.id}.png" alt="">` : ''}<b>${who(l)}</b><p class="t">${fmtLap(l.time)}</p><small>${tail}</small></div>`;
-  };
+  const T = id => teams.find(t => t.id === id), first = rows[0].time, all = extra ? [...rows, extra] : rows;
+  const fast = [0, 1, 2].map(k => Math.min(...all.map(l => l.info && l.info.s ? l.info.s[k] : Infinity)));
   const row = (l, place) => {
-    const t = T(l.team);
-    return `<tr class="${cls(l).trim()}"><td>${place}</td><td class="n"><u style="background:${t ? t.colour : '#8a8d99'}"></u>${who(l)}</td><td class="team">${t ? t.name : l.team ? teamWord(l.team) : ''}</td><td class="w">${l.unsaved ? '' : ago(l.at)}</td><td class="g">${gap(l)}</td><td class="t">${fmtLap(l.time)}</td></tr>`;
+    const t = T(l.team), i = l.info || {}, s = i.s, cls = [l.mark ? 'me' : '', l.unsaved ? 'unsaved' : '', place <= 3 ? 'p' + place : ''].filter(Boolean).join(' ');
+    const name = esc(l.handle) + (l.you && !l.unsaved ? ' <span>(you)</span>' : ''), who = click && !l.unsaved && l.handle ? `<button class="who" data-h="${esc(l.handle)}">${name}</button>` : `<b class="who">${name}</b>`;
+    const tags = [t ? `<em style="--c:${t.colour}">${esc(t.short || t.name)}</em>` : l.team ? `<em>${esc(teamWord(l.team))}</em>` : '', i.lvl ? `<em class="lv ${i.lvl}">${LEVEL[i.lvl]}</em>` : '', i.drv === 'awd' ? '<em class="awd">AWD</em>' : '', l.unsaved ? '' : `<small>${ago(l.at)}</small>`].join('');
+    const sec = k => `<td class="s${s && Math.abs(s[k] - fast[k]) < 0.0005 ? ' fl' : ''}">${s ? s[k].toFixed(3) : '–'}</td>`;
+    return `<tr class="${cls}" style="--c:${t ? t.colour : '#8a8d99'}"><td class="pos"><i>P${place}</i></td><td class="n"><div class="l1">${t ? `<img src="/teams/${t.id}.png" alt="">` : '<img alt="">'}${who}${i.ctl ? `<u class="in ${i.ctl}" title="${INPUT[i.ctl]}"></u>` : ''}</div><div class="l2">${tags}</div></td>`
+      + `<td class="t${place === 1 ? ' fl' : ''}">${fmtLap(l.time)}</td>${sec(0)}${sec(1)}${sec(2)}<td class="g">${place === 1 ? 'Leader' : '+' + (l.time - first).toFixed(3)}</td></tr>`;
   };
-  let table = rows.slice(3).map((l, i) => row(l, i + 4)).join('');
-  if (extra) table += (extra.place > rows.length + 1 ? `<tr class="gapline"><td colspan="6">places ${rows.length + 1} to ${extra.place - 1}</td></tr>` : '') + row({ ...extra, mark: true }, extra.place);
-  return `<div class="pod">${[0, 1, 2].map(i => card(rows[i], i)).join('')}</div>` + (table ? `<div class="rows"><table>${table}</table></div>` : '');
+  let body = rows.map((l, k) => row(l, k + 1)).join('');
+  if (extra) body += (extra.place > rows.length + 1 ? `<tr class="gapline"><td colspan="7">places ${rows.length + 1} to ${extra.place - 1}</td></tr>` : '') + row({ ...extra, mark: true }, extra.place);
+  return `<div class="rows"><table><thead><tr><th>Pos</th><th>Driver</th><th class="t">Lap</th><th class="s">S1</th><th class="s">S2</th><th class="s">S3</th><th class="g">Gap</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
+const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // What the marked driver needs for the next place: place is theirs (1 = first), time their lap, ahead the lap one place better.
 export function nextLine(place, time, ahead) {

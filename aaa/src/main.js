@@ -529,7 +529,9 @@ async function drawHub() {
 $('hubFind').oninput = () => { clearTimeout(hubTimer); hubTimer = setTimeout(drawHub, 250); };
 $('hubFind').onkeydown = e => { if (e.code === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); const b = $('hubList').querySelector('button[data-h]'); if (b) b.focus(); } };
 $('hubMe').onclick = () => openAccount(undefined, 'hub');
-async function openProfile(handle) {
+let proFrom = 'hub'; // the screen a profile's Back returns to: the player hub, or the leaderboard its name was clicked on
+async function openProfile(handle, from = 'hub') {
+  proFrom = from;
   if (account.me && handle.toLowerCase() === account.me.handle.toLowerCase()) return openAccount(undefined, 'hub');
   $('proName').textContent = handle; $('proTeam').textContent = ''; $('proBig').innerHTML = waitHtml('Loading ' + esc(handle) + '\'s profile'); $('proSmall').innerHTML = $('proLapRows').innerHTML = ''; $('proLevel').classList.add('hidden'); $('proLogo').removeAttribute('src');
   show('profile'); proFriendBtn(); $('proBack').focus();
@@ -544,7 +546,7 @@ async function openProfile(handle) {
   const laps = p.best.map(l => ({ ...l, c: circuits.find(c => c.id === l.circuit) })).filter(l => l.c);
   $('proLapRows').innerHTML = laps.length ? laps.map(l => `<tr><td>${esc(l.c.name || l.c.id)}</td><td>${fmtLap(l.time)}</td><td>${placeName(l.place - 1)} of ${l.of}</td></tr>`).join('') : '<tr><td colspan="3">No lap on a leaderboard yet.</td></tr>';
 }
-$('proBack').onclick = () => { show('hub'); drawHub(); };
+$('proBack').onclick = () => { if (proFrom === 'board') return openBoard(pick, $('s-board').dataset.back); show('hub'); drawHub(); };
 
 // A small button in the corner for the whole screen (and back), on the title, the menus and the pause screen; never
 // while driving. Browsers that cannot do it (an iPhone) do not get it.
@@ -1881,7 +1883,7 @@ async function drawBoard(c) {
   const at = rows.findIndex(l => l.mark), extra = at < 0 && data.me ? { ...data.me, you: true } : null;
   const room = cleanName(settings.get('name', '')).replace(/ /g, '_');
   const save = ask ? `<div class="save"><p class="note">Your best lap here, ${fmtLap(own)}, is not saved. Put a name on it and it goes on this board.</p><div class="field"><input id="boardName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your name, 3 to 16 letters, digits or _" aria-label="Your name on the leaderboard" value="${room.length >= 3 ? room : ''}"><button id="boardGo" class="primary">Save lap</button></div><p id="boardMsg" class="note" role="status"></p></div>` : '';
-  $('boardSub').textContent = boardSub(data.of); box.innerHTML = save + boardHtml({ rows, extra, teams }); fitScreen();
+  $('boardSub').textContent = boardSub(data.of); box.innerHTML = save + boardHtml({ rows, extra, teams, click: true }); fitScreen();
   boardLeader(c, data.laps[0]);
   // under the board: what the player needs for the next place, or how to get on it
   $('boardFoot').innerHTML = at >= 0 ? (shown ? 'Not saved yet. ' : `You are ${placeName(at)} of ${data.of}. `) + nextLine(at + 1, rows[at].time, rows[at - 1])
@@ -1891,6 +1893,7 @@ async function drawBoard(c) {
 }
 // Save lap on the board: the name is claimed, the lap sent, and the Player screen shows the name's code (it is shown once)
 $('boardTable').onclick = async e => {
+  const who = e.target.closest('button.who'); if (who) return openProfile(who.dataset.h, 'board');
   if (!e.target.closest('#boardGo')) return;
   const c = boardFor, t = bestLap(c.id); $('boardMsg').textContent = '';
   try { const r = await account.claim($('boardName').value.trim()); stat('handle', { why: 'board' }); await account.lap(c.id, carId, t); sendOldLaps(); prefsSync(); menuPlayer(); openAccount(r.code); }
@@ -2012,6 +2015,11 @@ function input() {
   if (S.tc.human) { S.tc.human.HCtx.ParamAbs = D.abs; S.tc.human.HCtx.ParamAsr = D.tc; } // anti-lock brakes and traction control: TORCS's own, switched per assist // the driving level's help (torcsCar.js)
   return tin;
 }
+// how the lap just finished was driven, for the leaderboard (server/open.mjs cleanLapInfo): input, driving level, drive, sectors
+function lapInfo() {
+  const p = PROFICIENCY.find(([, name]) => name === profNow()), last = S.sectors.view().last;
+  return { ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', lvl: p ? p[0] : 'custom', drv: opts.awd ? 'awd' : 'rwd', s: last && last.counted ? last.sectors : undefined };
+}
 function lapDone(time) {
   rec.mark('lap', { t: +raceT.toFixed(3), time: +time.toFixed(3), clean: lapValid });
   stat('lap', { mode: playMode(), circuit: S.c.id, team: carId, time: +time.toFixed(3), n: lapValid ? 1 : 0 });
@@ -2021,7 +2029,7 @@ function lapDone(time) {
   const lapNo = ++toastNo, bits = { board: '', today: '' }, c = S.c, tell = () => { if (lapNo === toastNo && toastT && S.c === c) $('lapToast').lastElementChild.textContent = (pb ? 'New best lap' : '+' + (time - best).toFixed(3) + ' to your best') + bits.board + bits.today; };
   if (lapValid) {
     addLap(c.id, time);
-    if (pb) { best = time; account.lap(c.id, carId, time).then(r => { if (r) { bits.board = ` · ${r.place} of ${r.of} on the leaderboard`; tell(); } }); }
+    if (pb) { best = time; account.lap(c.id, carId, time, lapInfo()).then(r => { if (r) { bits.board = ` · ${r.place} of ${r.of} on the leaderboard`; tell(); } }); }
     if (DAILY && time > MIN_LAP) daily.lap(c.id, carId, time).then(r => { if (r) { bits.today = ` · today's track: ${placeName(r.place - 1)} of ${r.of}`; tell(); } }); // today's track: the best clean lap of the day
   }
   S.ghost.finish(time, lapValid);

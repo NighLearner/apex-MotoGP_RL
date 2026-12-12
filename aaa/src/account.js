@@ -29,7 +29,7 @@ export const account = {
   async signIn(handle, code) { const r = await call('login', { handle, code }); return keep({ handle: r.handle, key: r.key, linked: !!r.linked }); },
   signOut() { try { localStorage.removeItem(SLOT); } catch { /* nothing kept */ } held = null; },
   // send a lap; resolves to { place, of, best } or null when not signed in or the board cannot be reached
-  async lap(circuit, team, time) { const a = this.me; if (!a || TRIAL) return null; try { const r = await call('lap', { handle: a.handle, key: a.key, circuit, team, time }); reads.clear(); return r; } catch { return null; } },
+  async lap(circuit, team, time, info) { const a = this.me; if (!a || TRIAL) return null; try { const r = await call('lap', { handle: a.handle, key: a.key, circuit, team, time, info }); reads.clear(); return r; } catch { return null; } },
   // the player's control settings, kept with the handle: prefs(p) saves them, prefs() fetches them; { prefs } (null when
   // none are saved yet), or null when not signed in or the server cannot be reached
   async prefs(p) { const a = this.me; if (!a) return null; try { return await call('prefs', { handle: a.handle, key: a.key, prefs: p }); } catch { return null; } },

@@ -58,3 +58,18 @@ export function cleanChat(s) {
 export const listRow = (code, R, players, hostName) => ({ code, circuit: R.circuit, laps: R.laps, state: R.state, host: hostName, players: players.length, seats: players.map(p => p.team), of: 8 });
 // the list in the order it is shown: rooms that are waiting first, the fullest first
 export const listOrder = rows => rows.sort((a, b) => (a.state === 'lobby' ? 0 : 1) - (b.state === 'lobby' ? 0 : 1) || b.seats.length - a.seats.length || (a.code < b.code ? -1 : 1));
+
+// How a board lap was driven, sent with the lap (POST /api/lap info) and shown on the leaderboard: input (keys, pad, touch),
+// the driving level's preset, rear- or all-wheel drive, and the three sector times. Anything not understood is left out;
+// sectors are kept only when they add up to the lap. Returns null when nothing is left.
+export function cleanLapInfo(x, time) {
+  if (!x || typeof x !== 'object') return null;
+  const o = {};
+  if (['keys', 'pad', 'touch'].includes(x.ctl)) o.ctl = x.ctl;
+  if (['beginner', 'standard', 'pro', 'custom'].includes(x.lvl)) o.lvl = x.lvl;
+  if (x.drv === 'awd' || x.drv === 'rwd') o.drv = x.drv;
+  if (Array.isArray(x.s) && x.s.length === 3 && x.s.every(v => typeof v === 'number' && v > 1 && v < 3600)) {
+    const s = x.s.map(v => Math.round(v * 1000) / 1000); if (Math.abs(s[0] + s[1] + s[2] - time) < 0.05) o.s = s;
+  }
+  return Object.keys(o).length ? o : null;
+}

@@ -14,7 +14,7 @@ import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mj
 import { Stats, intake, admin, FULL, full, statsOf } from './stats.js';
 import { BUILD } from './build.js';
 import { feedItems, FEED_MS } from '../server/feed.mjs';
-import { LIST_FOR, listOrder, cleanPaints } from '../server/open.mjs';
+import { LIST_FOR, listOrder, cleanPaints, cleanLapInfo } from '../server/open.mjs';
 import { MAX_BYTES, CODE_RE, DAY_CAP, SENDER_CAP, checkReplay, readCapped, capOf, utcDay, newCode as newReplayCode } from '../server/replays.mjs';
 export { Stats };
 export { Room } from './room.js'; // a multiplayer room: its own file
@@ -48,6 +48,7 @@ export class Board extends DurableObject {
     try { this.sql.exec('ALTER TABLE users ADD COLUMN seen INTEGER'); } catch { /* the column is there already */ }
     try { this.sql.exec('ALTER TABLE users ADD COLUMN place TEXT'); } catch { /* the column is there already */ } // a player's laps, newest first (the Player hub)
     this.sql.exec('CREATE TABLE IF NOT EXISTS open_rooms (code TEXT PRIMARY KEY, at INTEGER NOT NULL, row TEXT NOT NULL)'); // the list of open rooms: each room tells it of every change and every 25 s (Room.pub)
+    try { this.sql.exec('ALTER TABLE laps ADD COLUMN info TEXT'); } catch { /* the column is there already */ } // how the lap was driven, JSON (cleanLapInfo)
     try { this.sql.exec('ALTER TABLE laps ADD COLUMN seed INTEGER'); } catch { /* the column is there already */ } // 1 = a made-up driver's lap (seedLaps)
     // today's track (server/daily.mjs): a driver's best lap of each day
     this.sql.exec('CREATE TABLE IF NOT EXISTS daily (day INTEGER NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (day, id))');
@@ -132,8 +133,9 @@ export class Board extends DurableObject {
       }
       if (req.method === 'GET' && path === '/board') {
         const c = url.searchParams.get('circuit') || ''; if (!SLUG.test(c)) return json(400, { error: 'Unknown circuit' });
-        const out = { laps: this.sql.exec('SELECT handle, team, time, at FROM laps WHERE circuit = ? ORDER BY time LIMIT ?', c, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n };
-        const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at FROM laps WHERE circuit = ? AND id = ?', c, h).toArray()[0] : null;
+        const withInfo = l => { if (l.info) try { l.info = JSON.parse(l.info); } catch { l.info = null; } return l; };
+        const out = { laps: this.sql.exec('SELECT handle, team, time, at, info FROM laps WHERE circuit = ? ORDER BY time LIMIT ?', c, TOP).toArray().map(withInfo), of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n };
+        const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at, info FROM laps WHERE circuit = ? AND id = ?', c, h).toArray().map(withInfo)[0] : null;
         if (mine) { // that handle's own lap, wherever it stands, and the lap one place better (the same answer as server/board.mjs)
           out.me = { place: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ? AND time < ?', c, mine.time).one().n + 1, ...mine };
           const ahead = this.sql.exec('SELECT handle, time FROM laps WHERE circuit = ? AND time < ? ORDER BY time DESC LIMIT 1', c, mine.time).toArray()[0]; if (ahead) out.ahead = ahead;
@@ -237,7 +239,8 @@ export class Board extends DurableObject {
         const c = String(b.circuit || ''), team = String(b.team || ''), time = Math.round(+b.time * 1000) / 1000;
         if (!SLUG.test(c) || (team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return json(400, { error: 'That lap could not be read.' });
         const had = this.sql.exec('SELECT time FROM laps WHERE circuit = ? AND id = ?', c, id).toArray()[0];
-        if (!had || time < had.time) this.sql.exec('INSERT OR REPLACE INTO laps (circuit, id, handle, team, time, at) VALUES (?, ?, ?, ?, ?, ?)', c, id, u.handle, team, time, now);
+        const info = cleanLapInfo(b.info, time);
+        if (!had || time < had.time) this.sql.exec('INSERT OR REPLACE INTO laps (circuit, id, handle, team, time, at, info) VALUES (?, ?, ?, ?, ?, ?, ?)', c, id, u.handle, team, time, now, info ? JSON.stringify(info) : null);
         const best = had && had.time <= time ? had.time : time;
         return json(200, { place: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ? AND time < ?', c, best).one().n + 1, of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n, best });
       }

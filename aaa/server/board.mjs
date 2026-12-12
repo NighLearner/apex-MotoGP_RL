@@ -3,7 +3,7 @@
 //
 //   POST /api/claim  { handle }                         -> { handle, key, code }   409 if the handle is taken
 //   POST /api/login  { handle, code }                   -> { handle, key }         use a handle on another device
-//   POST /api/lap    { handle, key, circuit, team, time } -> { place, of, best }   keeps a player's best lap per circuit
+//   POST /api/lap    { handle, key, circuit, team, time, info? } -> { place, of, best }   keeps a player's best lap per circuit, with how it was driven (open.mjs cleanLapInfo)
 //   POST /api/record { handle, key, add? }               -> { record, since, laps }  the player's record, kept with the handle:
 //                                                          add = what to add to it ({ races, wins, podiums, rooms, laps, clean, m, s });
 //                                                          record = the totals, since = when the handle was claimed,
@@ -39,7 +39,7 @@ import crypto from 'node:crypto';
 import { addRecord } from './record.mjs';
 import { playerRow, listPlayers } from './players.mjs';
 import { friends, invite } from './friends.mjs';
-import { cleanPaints } from './open.mjs';
+import { cleanPaints, cleanLapInfo } from './open.mjs';
 import { feedItems } from './feed.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from './daily.mjs';
 
@@ -177,7 +177,7 @@ export function makeBoard(file, google) {
         const c = String(b.circuit || ''), team = String(b.team || ''), time = +b.time;
         if (!SLUG.test(c) || (team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return send(res, 400, { error: 'That lap could not be read.' });
         const laps = db.laps[c] || (db.laps[c] = {}), had = laps[id];
-        if (!had || time < had.time) { laps[id] = { handle: u.handle, team, time: Math.round(time * 1000) / 1000, at: new Date().toISOString() }; save(); }
+        if (!had || time < had.time) { const info = cleanLapInfo(b.info, Math.round(time * 1000) / 1000); laps[id] = { handle: u.handle, team, time: Math.round(time * 1000) / 1000, at: new Date().toISOString(), ...(info ? { info } : {}) }; save(); }
         const all = board(c); return send(res, 200, { place: all.findIndex(l => l.handle === u.handle) + 1, of: all.length, best: laps[id].time });
       }
       return send(res, 404, { error: 'Not found' });
