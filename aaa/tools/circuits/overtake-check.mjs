@@ -17,7 +17,7 @@ import { proFrom } from '../../src/pro.js';
 const E = process.env, [id = 'monza', nArg = '10', lapsArg = '5'] = process.argv.slice(2), n = +nArg, LAPS = +lapsArg, ME = E.ME === 'none' ? 0 : +(E.ME || 0.93);
 { let s = (+(E.SEED || 1)) * 2654435761 >>> 0; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; } // the same draw every run
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8'), xml = read('../../public/torcs/apex-f1.xml'), c = JSON.parse(read('../../public/circuits/' + id + '.json'));
-const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
+const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides, kerbColours: c.kerbColours }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
 const rivals = await makeRivals(T, 11, line, Array.from({ length: n }, (_, k) => 'car' + (k + 1)), xml);
 const me = ME ? await loadTorcs(T, 11, xml) : null; if (me) { const g = gridSlot(T, n); me.place(g.s, g.d); }
 if (E.LEVEL) rivals.level = +E.LEVEL; if (E.ORDER) rivals.order = E.ORDER;

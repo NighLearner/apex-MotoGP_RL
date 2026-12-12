@@ -70,10 +70,11 @@ export function buildTrack(def) {
   const raw = new Float32Array(N);
   for (let i = 0; i < N; i++) raw[i] = wrapPi(T.th[(i + 1) % N] - T.th[(i - 1 + N) % N]) / (2 * ds);
   T.k = smooth(raw, 3); // + = turning left
-  if (def.gravel) realGravel(T, def.gravel);
+  if (def.gravel) realGravel(T, def.gravel, def.sides);
   if (def.scene) T.scene = def.scene; // what really stands round it (realscene.js)
   if (def.kerbs) realKerbs(T, def.kerbs, def.paint || [], def.paved || []);
   if (def.sides) { T.sides = def.sides; realAreas(T, def.sides); }
+  if (def.kerbColours) T.kerbColours = def.kerbColours;
   return T;
 }
 
@@ -123,9 +124,13 @@ function realAreas(T, { areas = [], lines = [] }) {
   }
 }
 
-function realGravel(T, polys) {
+function realGravel(T, polys, sides) {
   const N = T.N, H = T.hw, box = polys.map(p => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [x0, x1, z0, z1]; });
-  const inside = (x, z) => { for (let k = 0; k < polys.length; k++) { const b = box[k]; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue; const p = polys[k]; let c = false; for (let a = 0, q = p.length - 1; a < p.length; q = a++) { const [xa, za] = p[a], [xq, zq] = p[q]; if ((za > z) !== (zq > z) && x < (xq - xa) * (z - za) / (zq - za) + xa) c = !c; } if (c) return true; } return false; };
+  const insideMap = (x, z) => { for (let k = 0; k < polys.length; k++) { const b = box[k]; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue; const p = polys[k]; let c = false; for (let a = 0, q = p.length - 1; a < p.length; q = a++) { const [xa, za] = p[a], [xq, zq] = p[q]; if ((za > z) !== (zq > z) && x < (xq - xa) * (z - za) / (zq - za) + xa) c = !c; } if (c) return true; } return false; };
+  // where the sides were traced from the photo (sides.zone), the traced pale run-off replaces the map's gravel
+  const inP = (p, x, z) => { let c = false; for (let a = 0, b = p.length - 1; a < p.length; b = a++) if ((p[a][1] > z) !== (p[b][1] > z) && x < (p[b][0] - p[a][0]) * (z - p[a][1]) / (p[b][1] - p[a][1]) + p[a][0]) c = !c; return c; };
+  const pale = sides ? (sides.areas || []).filter(a => a.k === 'pale').map(a => a.p) : [];
+  const inside = (x, z) => sides && sides.zone && inP(sides.zone, x, z) ? pale.some(p => inP(p, x, z)) : insideMap(x, z);
   for (const s of [1, -1]) {
     const G = new Float32Array(N * 2);
     for (let i = 0; i < N; i++) {

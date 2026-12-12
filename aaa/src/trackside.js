@@ -118,7 +118,7 @@ const STAND = { fir_sapling_medium: [9, 14, 0.12], island_tree_01: [8, 13, 0.22]
 export function advertStretches(T, { run, hasWall }) {
   const N = T.N, startN = Math.round(300 / T.ds), block = PANEL * BRANDS.length;
   const pit = (s, j) => T.pit && s === T.pit.side && pitAlong(T, j) >= 0; // the pit wall carries adverts along all its length
-  return (s, j) => hasWall(s, j) && run(s, j) >= 1.2 && (j < startN || j > N - startN || pit(s, j) || rnd(Math.floor(j * T.ds / block) * 2.3 + s) < 0.6);
+  return (s, j) => hasWall(s, j) && run(s, j) >= 1.2 && !(T.wallL && (s > 0 ? T.wallL : T.wallR)[j]) && (j < startN || j > N - startN || pit(s, j) || rnd(Math.floor(j * T.ds / block) * 2.3 + s) < 0.6);
 }
 
 // opts: run(s, j) = metres from the road's edge to the barrier on side s (1 left, -1 right) at
@@ -156,7 +156,7 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
     let prof = [{ d: j => d(j, -0.38), h: 0.0 }, { d: j => d(j, -0.38), h: 1.15 }, { d: j => d(j, -0.2), h: 1.15 }]; if (s < 0) prof.reverse();
     // the lettering is on the road's side only; from behind (across a hairpin, say) a wall is plain grey
     for (const m of strip(scene, T, prof, { on: j => advertOn(s, j), uTile: 1.15, vTile: block }, board, { receiveShadow: true, name: 'adverts' })) { const back = new THREE.Mesh(m.geometry, plain); back.name = 'adverts'; scene.add(back); }
-    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: 0xd6dade, roughness: 0.5, metalness: 0.6, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: 0xd6dade, roughness: 0.5, metalness: 0.6, transparent: true, opacity: T.scene ? 0.6 : 1, depthWrite: false, side: THREE.DoubleSide }); // (fainter on real circuits: a full-strength mesh shimmers at a distance)
     prof = [{ d: j => d(j, 0.02), h: 1.17 }, { d: j => d(j, 0.02), h: 3.5 }, { d: j => d(j, -0.55), h: 4.25 }]; if (s < 0) prof.reverse();
     strip(scene, T, prof, { on: j => wallOn(s, j), uTile: 0.3, vTile: 0.3 }, mesh, { name: 'fence', renderOrder: 2 });
   }
@@ -213,7 +213,7 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
       add(fresh.banners, new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide, map: canvasTex(1024, 72, (x, w, h) => { x.fillStyle = '#141a2e'; x.fillRect(0, 0, w, h); x.fillStyle = '#c8202b'; x.fillRect(0, h - 9, w, 9); x.fillStyle = '#f4f3ef'; x.font = 'italic 800 44px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BROWSER GP', w / 4, h / 2 - 3); x.fillText((T.name || 'GRAND PRIX').toUpperCase(), 3 * w / 4, h / 2 - 3, w / 2 - 40); }) }), false);
     }
     add(seats, new THREE.MeshStandardMaterial({ map: crowd(canvasTex), roughness: 0.95 }), false);
-    add(roofs, new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.7 }), true);
+    add(roofs, new THREE.MeshStandardMaterial({ color: T.scene ? 0x93a4b2 : 0xe9ecef, roughness: T.scene ? 0.45 : 0.7 }), true); // real circuits: grey-blue clear roof sheets (Monza)
   }
 
   // bridges, screens, marshal posts and the buildings further back (buildings.js); the trees keep off them too

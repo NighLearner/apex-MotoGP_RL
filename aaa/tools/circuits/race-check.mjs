@@ -17,7 +17,7 @@ const CONTACT = process.env.CONTACT !== '0'; // CONTACT=0: cars pass through eac
 const [id = 'monza', nArg = '10', lapsArg = '3'] = process.argv.slice(2), n = +nArg, LAPS = +lapsArg;
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
 const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-const run = id === 'monaco' ? 1.8 : 11, T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides }), run), line = raceLine(T);
+const run = id === 'monaco' ? 1.8 : 11, T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides, kerbColours: c.kerbColours }), run), line = raceLine(T);
 const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
 const rivals = await makeRivals(T, 11, line, Array.from({ length: n }, (_, k) => 'car' + (k + 1)), xml);
 const me = await loadTorcs(T, 11, xml), g = gridSlot(T, n); me.place(g.s, g.d); rivals.human = process.env.HUMAN === '1'; if (process.env.LEVEL) rivals.level = +process.env.LEVEL;

@@ -20,7 +20,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = t => Math.floor(t 
 const HELPS = [['no help (Pro)', false, 0, 0.9, false], ['Beginner now: brakes at 0.82', true, 1, 0.82, true], ['Standard now: brakes at 0.90', true, 1, 0.9, false], ['brakes at 0.86, easy grass', true, 1, 0.86, true], ['brakes at 1.00, steadied', true, 1, 1.0, false], ['steadied steering only', false, 1, 0.9, false]];
 for (const id of ids) {
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides }), id === 'monaco' ? 1.8 : 11), line = raceLine(T); if (process.env.LOOK2) planSides(T, line); else if (!process.env.NOGRAVEL) gravelTraps(T, line); // LOOK2=1: with the newer look's paved run-off and gravel beside the road
+  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides, kerbColours: c.kerbColours }), id === 'monaco' ? 1.8 : 11), line = raceLine(T); if (process.env.LOOK2) planSides(T, line); else if (!process.env.NOGRAVEL) gravelTraps(T, line); // LOOK2=1: with the newer look's paved run-off and gravel beside the road
   console.log(id);
   for (const [name, brake, steer, pace, grass] of HELPS.filter((h, i) => !process.env.HELP || process.env.HELP.split(",").includes(String(i)))) {
     const out = [];

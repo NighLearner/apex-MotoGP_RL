@@ -240,7 +240,10 @@ export async function buildWorld(renderer, T, line) {
   for (const s of [1, -1]) strip(scene, T, [{ d: j => s * (H[j] - 0.25) + 0.1, h: 0.004 }, { d: j => s * (H[j] - 0.25) - 0.1, h: 0.004 }], {}, paint, { receiveShadow: true });
 
   // kerbs through the corners
-  const kerbTex = canvasTex(64, 256, (x, w, h) => { x.fillStyle = '#d8d8d2'; x.fillRect(0, 0, w, h); x.fillStyle = '#c1121f'; x.fillRect(0, 0, w, h / 2); });
+  const kerbTex = canvasTex(64, 256, (x, w, h) => { // T.kerbColours: the circuit's own kerb paint in order along the kerb (Monza: red, white, green, white)
+    const c = T.kerbColours || ['#c1121f', '#d8d8d2']; c.forEach((col, k) => { x.fillStyle = col; x.fillRect(0, k * h / c.length, w, h / c.length + 1); });
+    if (T.kerbColours) for (let k = 0; k < 500; k++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,38,36' : '230,228,220'},${0.15 + 0.3 * Math.random()})`; x.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 4); } // chipped, dirty paint
+  });
   kerbTex.anisotropy = aniso;
   const kerbMat = new THREE.MeshStandardMaterial({ map: kerbTex, roughness: 0.6 });
   if (LOOK) newKerbs(scene, T, { run, corner, strip, canvasTex, aniso });
@@ -292,7 +295,9 @@ export async function buildWorld(renderer, T, line) {
   if (T.sides && SIDES) {
     const near = (x, z) => { let b = 1e18, bi = 0; for (let i = 0; i < T.N; i += 2) { const d = (x - T.x[i]) ** 2 + (z - T.z[i]) ** 2; if (d < b) { b = d; bi = i; } } return bi; };
     const split = new TessellateModifier(3, 8);
+    let layer = 0, skidAreas = [];
     for (const a of T.sides.areas || []) {
+      layer++;
       let g = new THREE.ShapeGeometry(new THREE.Shape(a.p.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2);
       g = split.modify(g); if (g.index) g = g.toNonIndexed();
       const P = g.attributes.position, keep = [];
@@ -305,13 +310,43 @@ export async function buildWorld(renderer, T, line) {
       const pos = new Float32Array(keep.length * 9), uv = new Float32Array(keep.length * 6), col = new Float32Array(keep.length * 9), tile = a.k === 'tarmac' ? 6.5 : 1.7;
       keep.forEach((t, q) => { for (let v = 0; v < 3; v++) {
         const x = P.getX(t + v), z = P.getZ(t + v), o = (q * 3 + v);
-        pos[o * 3] = x; pos[o * 3 + 1] = T.y[near(x, z)] - 0.024; pos[o * 3 + 2] = z; uv[o * 2] = x / tile; uv[o * 2 + 1] = z / tile;
-        const k = a.k === 'tarmac' ? 1.25 * (0.86 + 0.28 * fbm(x * 0.05, z * 0.05)) : 0.82 + 0.3 * fbm(x * 0.08, z * 0.08);
+        pos[o * 3] = x; pos[o * 3 + 1] = T.y[near(x, z)] - 0.024 + layer * 0.002; pos[o * 3 + 2] = z; uv[o * 2] = x / tile; uv[o * 2 + 1] = z / tile;
+        const k = (a.tone || 1) * (a.k === 'tarmac' ? 1.25 * (0.8 + 0.4 * fbm(x * 0.05, z * 0.05)) * (0.92 + 0.16 * fbm(x * 0.4 + 7, z * 0.4)) : 0.82 + 0.3 * fbm(x * 0.08, z * 0.08)); // patchy, as a run-off is
         col[o * 3] = k; col[o * 3 + 1] = a.k === 'tarmac' ? k * 0.99 : k; col[o * 3 + 2] = a.k === 'tarmac' ? k * 0.96 : k;
       } });
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
       const mat = a.k === 'tarmac' ? (SIDES.pavedMat || (SIDES.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }))) : (SIDES.gravelMat || (SIDES.gravelMat = gravelMaterial(aniso)));
       const m = new THREE.Mesh(geo, mat); m.name = 'runoff'; m.receiveShadow = true; scene.add(m);
+      if (a.k === 'tarmac') skidAreas.push(geo);
+    }
+    // rubber on the run-off: black streaks where cars ran straight on, leaving the road's edge at a shallow angle
+    if (skidAreas.length) {
+      const g = mergeGeometries(skidAreas.map(q => q.clone())), P2 = g.attributes.position; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let v = 0; v < P2.count; v++) { x0 = Math.min(x0, P2.getX(v)); x1 = Math.max(x1, P2.getX(v)); z0 = Math.min(z0, P2.getZ(v)); z1 = Math.max(z1, P2.getZ(v)); }
+      const S2 = Math.max(x1 - x0, z1 - z0), PX = 1024 / S2, rr = (q => () => (q = (q * 16807) % 2147483647) / 2147483647)(91);
+      const tex = canvasTex(1024, 1024, (cx) => {
+        cx.clearRect(0, 0, 1024, 1024); cx.lineCap = 'round';
+        for (let i = 0; i < T.N; i += 3) for (const sd of [1, -1]) {
+          const open = (sd > 0 ? T.pavedL : T.pavedR); if (!open || open[i] < 6 || rr() > 0.5) continue;
+          const tx = -T.nz[i] * sd, tz = T.nx[i] * sd; // along the road (sign does not matter: runs both ways)
+          const ang = (0.08 + rr() * 0.35) * (rr() < 0.5 ? 1 : -1), L = 12 + rr() * 35, ex = T.x[i] + T.nx[i] * sd * T.hw[i], ez = T.z[i] + T.nz[i] * sd * T.hw[i];
+          let dx = T.tx ? T.tx[i] : -T.nz[i], dz = T.tz ? T.tz[i] : T.nx[i]; const ca = Math.cos(ang), sa = Math.sin(ang); [dx, dz] = [dx * ca - dz * sa, dx * sa + dz * ca];
+          { const dn = dx * T.nx[i] + dz * T.nz[i]; if (dn * sd < 0) { dx -= 2 * dn * T.nx[i]; dz -= 2 * dn * T.nz[i]; } } // heading out, away from the road
+          const bend = (rr() - 0.5) * 0.02, alpha = 0.12 + rr() * 0.28;
+          for (const off of [-0.8, 0.8]) { // the two tyres of one car
+            cx.strokeStyle = `rgba(14,13,12,${alpha})`; cx.lineWidth = 0.32 * PX; cx.beginPath();
+            let px = ex - dz * off, pz = ez + dx * off, hx = dx, hz = dz;
+            cx.moveTo((px - x0) * PX, (pz - z0) * PX);
+            for (let q = 0; q < L; q += 1) { const c = Math.cos(bend), s3 = Math.sin(bend); [hx, hz] = [hx * c - hz * s3, hx * s3 + hz * c]; px += hx; pz += hz; cx.lineTo((px - x0) * PX, (pz - z0) * PX); }
+            cx.stroke();
+          }
+        }
+        for (let k = 0; k < 60; k++) { const x = rr() * 1024, y = rr() * 1024, rad = (3 + rr() * 9) * PX, gr = cx.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(20,19,18,${0.06 + rr() * 0.1})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = gr; cx.fillRect(x - rad, y - rad, 2 * rad, 2 * rad); } // dust and oil
+      });
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      const uv2 = new Float32Array(P2.count * 2); for (let v = 0; v < P2.count; v++) { uv2[v * 2] = (P2.getX(v) - x0) / S2; uv2[v * 2 + 1] = 1 - (P2.getZ(v) - z0) / S2; P2.setY(v, P2.getY(v) + 0.003); }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv2, 2)); g.deleteAttribute('color');
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.name = 'runoff-rubber'; m.receiveShadow = true; scene.add(m);
     }
   }
   // tyre walls traced from the photo: stacks of tyres, banded red and white, along their real line
@@ -333,9 +368,13 @@ export async function buildWorld(renderer, T, line) {
   for (const p of T.paint || []) {
     if (!PAINT_COL[p.kind]) continue;
     const inside = j => p.a <= p.b ? j >= p.a && j <= p.b : j >= p.a || j <= p.b, s = p.s;
-    let prof = [{ d: j => s * (H[j] + p.lo), h: -0.012 }, { d: j => s * (H[j] + p.hi), h: -0.012 }]; if (s > 0) prof.reverse();
-    const c = new THREE.Color(PAINT_COL[p.kind]).multiplyScalar(7); // painted tarmac: the run-off's own grain shows through the paint
-    strip(scene, T, prof, { on: inside, worldUV: 6.5, color: (j, cc, x, z) => { const k = 0.9 + 0.2 * fbm(x * 0.05, z * 0.05); return [c.r * k, c.g * k, c.b * k]; } },
+    const F4 = [0, 0.06, 0.94, 1]; // the outer columns fade into the tarmac: a painted edge is worn, not cut
+    let prof = F4.map(f => ({ d: j => s * (H[j] + p.lo + (p.hi - p.lo) * f), h: -0.012 })); if (s > 0) prof.reverse();
+    const c = new THREE.Color(PAINT_COL[p.kind]).multiplyScalar(7), tar = 1.25; // painted tarmac: the run-off's own grain shows through the paint
+    strip(scene, T, prof, { on: inside, worldUV: 6.5, color: (j, cc, x, z) => {
+      const q = s > 0 ? F4.length - 1 - cc : cc, edge = q === 0 || q === F4.length - 1, ends = Math.min(1, Math.min(((j - p.a + T.N) % T.N), ((p.b - j + T.N) % T.N)) / 3);
+      const k = 0.85 + 0.3 * fbm(x * 0.3, z * 0.3), w = edge ? 0 : ends * (0.75 + 0.25 * fbm(x * 0.5 + 3, z * 0.5)); // worn: patchy, and faded at both ends
+      return [(c.r * w + tar * (1 - w)) * k, (c.g * w + tar * (1 - w)) * k, (c.b * w + tar * (1 - w)) * k]; } },
       SIDES && SIDES.paintMat || ((SIDES || {}).paintMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), { receiveShadow: true, name: 'paint' });
   }
   {
@@ -435,7 +474,7 @@ export async function buildWorld(renderer, T, line) {
     let q = 0;
     for (let i = 0; i < T.N; i += 3) {
       if (Math.abs(T.k[i]) < 0.004) continue;
-      const s = T.k[i] > 0 ? -1 : 1; if (run(s, i) < 4) continue; const e = H[i] + run(s, i) + 0.9; // boards stand behind the barrier, and only where there is room
+      const s = T.k[i] > 0 ? -1 : 1; if (run(s, i) < 4 || opened(s, i)) continue; const e = H[i] + run(s, i) + 0.9; // boards stand behind the barrier, and only where there is room
       M.makeRotationFromEuler(E.set(0, T.th[i] + (s > 0 ? -Math.PI / 2 : Math.PI / 2), 0)).setPosition(T.x[i] + T.nx[i] * s * e, T.y[i] + 1.75, T.z[i] + T.nz[i] * s * e);
       fronts[names.indexOf(order[Math.floor(q++ / 4) % order.length])].push(new THREE.PlaneGeometry(6, 1.1).translate(0, 0, 0.041).applyMatrix4(M));
       backs.push(new THREE.BoxGeometry(6, 1.1, 0.08).applyMatrix4(M));

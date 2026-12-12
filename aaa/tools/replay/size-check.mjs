@@ -11,7 +11,7 @@ import { makeTape, packTape, packToFit, unpackTape, poseAt, HZ, shapeOf } from '
 const [id = 'monza', nArg = '11', lapsArg = '5'] = process.argv.slice(2), n = +nArg, LAPS = +lapsArg;
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
 const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
+const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides, kerbColours: c.kerbColours }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
 const rivals = await makeRivals(T, 11, line, Array.from({ length: n }, (_, k) => 'car' + (k + 1)), xml);
 rivals.grid(rivals.list.map((_, k) => k));
 const everyone = rivals.list.map(r => r.tc);

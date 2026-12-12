@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { buildTrack, fitRunoff } from '../../src/track.js';
 import { loadTorcs } from '../../src/torcsCar.js';
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8'), c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/monza.json', import.meta.url), 'utf8'));
-const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides }), 11), H = 0.002;
+const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides, kerbColours: c.kerbColours }), 11), H = 0.002;
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
 const gap = (a, b) => Math.hypot(a.car.x - b.car.x, a.car.z - b.car.z), kmh = t => t.car.vx * 3.6;
 // lead 20 m ahead of the follower (side = metres to one side of it), both flat out for `secs`; linked = told of each other

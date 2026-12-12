@@ -1,6 +1,6 @@
 {
  "source": "Traced by eye from Ortofoto AgEA 2024 (Agenzia per le Erogazioni in Agricoltura), WMTS level 18 (about 0.42 m a pixel), on straightened strips of each corner. Licence reported as CC BY 4.0, waiting for written confirmation from AGEA before release.",
- "note": "Distances are metres round the game's lap from the start line, as built from monza.json with --realwidth (5,793 m). side L = driver's left, R = right. paint: metres out from the road's edge. paved: [side, from, to, metres of paved ground from the road edge out], measured from the photo (not grass), smoothed over 30 m. sides: areas (tarmac / pale) and lines (tyres / fence) traced on a 10 m grid over the photo, in game metres (x, z).",
+ "note": "Distances are metres round the game's lap from the start line, as built from monza.json with --realwidth (5,793 m). side L = driver's left, R = right. paint: metres out from the road's edge. paved: [side, from, to, metres of paved ground from the road edge out], measured from the photo (not grass), smoothed over 30 m. sides: areas (tarmac / pale) and lines (tyres / fence) traced on a 10 m grid over the photo, in game metres (x, z); zone = the area traced so far, where the traced areas replace the map's gravel.",
  "kerbs": [
   [
    "R",
@@ -3253,6 +3253,36 @@
     ]
    },
    {
+    "k": "tarmac",
+    "tone": 1.25,
+    "p": [
+     [
+      229.5,
+      -989.5
+     ],
+     [
+      286.2,
+      -997.6
+     ],
+     [
+      268.8,
+      -977.8
+     ],
+     [
+      251.1,
+      -958.0
+     ],
+     [
+      216.3,
+      -957.1
+     ],
+     [
+      219.0,
+      -977.8
+     ]
+    ]
+   },
+   {
     "k": "pale",
     "p": [
      [
@@ -3323,6 +3353,52 @@
      [
       178.8,
       -955.3
+     ]
+    ]
+   },
+   {
+    "k": "pale",
+    "p": [
+     [
+      310.8,
+      -995.5
+     ],
+     [
+      328.8,
+      -1003.6
+     ],
+     [
+      328.8,
+      -1000.0
+     ],
+     [
+      306.6,
+      -988.0
+     ]
+    ]
+   },
+   {
+    "k": "tarmac",
+    "p": [
+     [
+      191.6,
+      -989.8
+     ],
+     [
+      201.3,
+      -989.8
+     ],
+     [
+      207.3,
+      -982.3
+     ],
+     [
+      193.8,
+      -976.3
+     ],
+     [
+      191.6,
+      -980.8
      ]
     ]
    }
@@ -3399,6 +3475,30 @@
      ]
     ]
    }
+  ],
+  "zone": [
+   [
+    178.8,
+    -1036.3
+   ],
+   [
+    328.8,
+    -1036.3
+   ],
+   [
+    328.8,
+    -938.8
+   ],
+   [
+    178.8,
+    -938.8
+   ]
   ]
- }
+ },
+ "kerbColours": [
+  "#b8202a",
+  "#dedcd4",
+  "#2e7d4c",
+  "#dedcd4"
+ ]
 }
