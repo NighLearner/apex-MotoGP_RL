@@ -32,7 +32,7 @@ const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(3).padStart(6, '0')
 async function makeEnv() {
   const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
   const c = id === 'harbor' ? null : JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8')); // harbor: the test circuit built into the game
-  const T = fitRunoff(buildTrack(c ? { name: c.name, width: c.width || 12, pts: c.pts } : HARBOR), RUNOFF[id] || 11), N = T.N, ds = T.ds, lim = T.halfW + OUT;
+  const T = fitRunoff(buildTrack(c ? { name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel } : HARBOR), RUNOFF[id] || 11), N = T.N, ds = T.ds, lim = T.halfW + OUT;
   const tc = await loadTorcs(T, 11, xml), car = tc.car, H = tc.H; tc.works(HELP);
   const MU = PRO_GRIP.mu * (HELP && HELP.grip || 1), KD = PRO_GRIP.kDown * (HELP && HELP.fuel !== undefined ? 700 / (600 + HELP.fuel) : 1), VMAX = 120;
   const px = new Float32Array(N), pz = new Float32Array(N), raw = new Float32Array(N), kap = new Float32Array(N), v = new Float32Array(N);

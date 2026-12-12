@@ -70,7 +70,36 @@ export function buildTrack(def) {
   const raw = new Float32Array(N);
   for (let i = 0; i < N; i++) raw[i] = wrapPi(T.th[(i + 1) % N] - T.th[(i - 1 + N) % N]) / (2 * ds);
   T.k = smooth(raw, 3); // + = turning left
+  if (def.gravel) realGravel(T, def.gravel);
   return T;
+}
+
+// The real gravel traps (def.gravel: outlines from the map, in the game's x, z) as seen from the road: for every sample and
+// side, how far from the road's edge the gravel begins and ends along the line square to the road. T.gravelL / gravelR
+// hold [begin, end] pairs in metres (end 0 = no gravel there). fitRunoff puts the barrier just behind the gravel's end,
+// and the plan of the road's sides lays gravel exactly there in place of the corner rule.
+const GRAVEL_REACH = 70, GRAVEL_STEP = 0.5;
+function realGravel(T, polys) {
+  const N = T.N, H = T.hw, box = polys.map(p => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [x0, x1, z0, z1]; });
+  const inside = (x, z) => { for (let k = 0; k < polys.length; k++) { const b = box[k]; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue; const p = polys[k]; let c = false; for (let a = 0, q = p.length - 1; a < p.length; q = a++) { const [xa, za] = p[a], [xq, zq] = p[q]; if ((za > z) !== (zq > z) && x < (xq - xa) * (z - za) / (zq - za) + xa) c = !c; } if (c) return true; } return false; };
+  for (const s of [1, -1]) {
+    const G = new Float32Array(N * 2);
+    for (let i = 0; i < N; i++) {
+      let a = -1, b = -1, gap = 0;
+      for (let e = 0; e <= GRAVEL_REACH; e += GRAVEL_STEP) {
+        const d = s * (H[i] + e);
+        if (inside(T.x[i] + T.nx[i] * d, T.z[i] + T.nz[i] * d)) { if (a < 0) a = e; b = e; gap = 0; }
+        else if (a >= 0 && (gap += GRAVEL_STEP) > 1.5) break; // a gap of more than 1.5 m ends this trap
+      }
+      if (a >= 0 && a < 25 && b - a >= 1.5) { G[i * 2] = Math.max(1, a); G[i * 2 + 1] = b + GRAVEL_STEP; }
+    }
+    // no slivers: gravel must be there for at least 3 samples in a row
+    for (let i = 0; i < N; i++) { if (!G[i * 2 + 1]) continue; let n = 0; for (let q = -2; q <= 2; q++) if (G[((i + q + N) % N) * 2 + 1]) n++; if (n < 3) G[i * 2] = G[i * 2 + 1] = 0; }
+    // the outlines' edges meet the square-on lines at a slant: a running middle value over 5 samples irons out the steps
+    const M = new Float32Array(G), med = (i, k) => { const v = []; for (let q = -2; q <= 2; q++) { const j = ((i + q + N) % N) * 2; if (G[j + 1]) v.push(G[j + k]); } v.sort((x, y) => x - y); return v[v.length >> 1]; };
+    for (let i = 0; i < N; i++) if (G[i * 2 + 1]) { M[i * 2] = med(i, 0); M[i * 2 + 1] = med(i, 1); }
+    if (s > 0) T.gravelL = M; else T.gravelR = M;
+  }
 }
 
 // Nearest track sample to a point. hint < 0 searches the whole lap.
@@ -135,16 +164,20 @@ export function bridges(T) {
 export function fitRunoff(T, base = 11) {
   if (!T.bridge) bridges(T);
   const N = T.N, H = T.hw, L = new Float32Array(N).fill(base), R = new Float32Array(N).fill(base), skip = Math.round(50 / T.ds);
+  // where real gravel lies beyond the usual run-off, the barrier stands just behind the gravel's far edge
+  const wantL = new Float32Array(N).fill(base), wantR = new Float32Array(N).fill(base);
+  if (T.gravelL) for (let i = 0; i < N; i++) { wantL[i] = Math.max(base, T.gravelL[i * 2 + 1] + 0.5); wantR[i] = Math.max(base, T.gravelR[i * 2 + 1] + 0.5); L[i] = wantL[i]; R[i] = wantR[i]; }
+  let most = base; for (let i = 0; i < N; i++) most = Math.max(most, wantL[i], wantR[i]);
   for (let i = 0; i < N; i++) {
     const r = Math.abs(T.k[i]) > 1e-4 ? 1 / Math.abs(T.k[i]) : 1e9, inside = Math.max(0.6, r - H[i] - 1.5);
     if (T.k[i] > 0) L[i] = Math.min(L[i], inside); else R[i] = Math.min(R[i], inside); // k > 0 turns left, so the left is the inside
     for (let j = 0; j < N; j += 2) {
       const gap = Math.abs(i - j); if (Math.min(gap, N - gap) < skip) continue;
-      const dx = T.x[j] - T.x[i], dz = T.z[j] - T.z[i], dist = Math.hypot(dx, dz); if (dist > H[i] + H[j] + 2 * base + 2) continue;
+      const dx = T.x[j] - T.x[i], dz = T.z[j] - T.z[i], dist = Math.hypot(dx, dz); if (dist > H[i] + H[j] + 2 * most + 2) continue;
       if (Math.abs(dx * T.tx[i] + dz * T.tz[i]) > 12) continue; // only parts of the lap that are abeam of this point
       if ((T.bridge[i] && T.under[j]) || (T.under[i] && T.bridge[j])) continue; // one passes over the other here: they do not get in each other's way
-      const room = dist < H[i] + H[j] + 3 ? 0 : Math.min(base, (dist - H[i] - H[j]) / 2 - 1);
-      if (dx * T.nx[i] + dz * T.nz[i] > 0) L[i] = Math.min(L[i], room); else R[i] = Math.min(R[i], room);
+      const left = dx * T.nx[i] + dz * T.nz[i] > 0, room = dist < H[i] + H[j] + 3 ? 0 : Math.min(left ? wantL[i] : wantR[i], (dist - H[i] - H[j]) / 2 - 1);
+      if (left) L[i] = Math.min(L[i], room); else R[i] = Math.min(R[i], room);
     }
   }
   planPit(T, L, R, base);
@@ -217,8 +250,9 @@ export function pitSpot(T, x, z, o = {}) {
 //   T.side.paintL / paintR = 0..1, how much of a painted band lies along the inner edge of a paved run-off (behind a kerb)
 export const SIDE_GRASS = 0, SIDE_PAVED = 1, SIDE_GRAVEL = 2, SIDE_STRIP = 1.8, SIDE_MIN_ROOM = 6;
 // Gravel traps on every circuit: the plan of the sides with its paved run-offs made gravel too (the newer look, ?look2, keeps both)
-export function gravelTraps(T, line) { planSides(T, line, true); for (const k of [T.side.kindL, T.side.kindR]) for (let i = 0; i < k.length; i++) if (k[i]) k[i] = SIDE_GRAVEL; return T; }
+export function gravelTraps(T, line) { if (T.gravelL) return realSides(T, true); planSides(T, line, true); for (const k of [T.side.kindL, T.side.kindR]) for (let i = 0; i < k.length; i++) if (k[i]) k[i] = SIDE_GRAVEL; return T; }
 export function planSides(T, line, grip = true) {
+  if (T.gravelL) return realSides(T, grip);
   const N = T.N, at = m => Math.round(m / T.ds), wrap = i => ((i % N) + N) % N;
   const S = { grip, gL: new Float32Array(N), gR: new Float32Array(N), kindL: new Uint8Array(N), kindR: new Uint8Array(N), paintL: new Float32Array(N), paintR: new Float32Array(N) };
   const corner = i => Math.abs(T.k[i]) > 0.0035;
@@ -255,6 +289,16 @@ export function planSides(T, line, grip = true) {
     let kb = 0; for (let q = -6; q <= 6; q++) kb += kerb(wrap(i + q), run) ? 1 : 0; kb /= 13;
     const strip = SIDE_STRIP + (1.3 - SIDE_STRIP) * kb;
     g[i] = all + (strip - all) * u; paint[i] = kind[i] === SIDE_PAVED ? kb * u : 0;
+  }
+  T.side = S; return T;
+}
+// The plan of the road's sides from the real gravel traps: grass from the road's edge to where the gravel begins, gravel
+// from there to the barrier (which fitRunoff put just behind the gravel's far edge), grass everywhere else.
+function realSides(T, grip) {
+  const N = T.N, S = { grip, real: true, gL: new Float32Array(N), gR: new Float32Array(N), kindL: new Uint8Array(N), kindR: new Uint8Array(N), paintL: new Float32Array(N), paintR: new Float32Array(N) };
+  for (const [G, run, g, kind] of [[T.gravelL, T.runL, S.gL, S.kindL], [T.gravelR, T.runR, S.gR, S.kindR]]) for (let i = 0; i < N; i++) {
+    const a = G[i * 2], b = G[i * 2 + 1];
+    if (b && a < run[i] - 0.5) { g[i] = a; kind[i] = SIDE_GRAVEL; } else g[i] = run[i] + 1;
   }
   T.side = S; return T;
 }

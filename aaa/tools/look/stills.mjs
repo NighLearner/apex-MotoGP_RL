@@ -7,6 +7,7 @@
 //   GRID=1            also a picture on the grid before the lights
 //   VIEWS='s,d,h,ts,td,th;...'  free-camera pictures: stand at s metres round the lap, d to the left, h up; look at ts, td, th
 //   TOP='760,3050'    pictures from above at those metres round the lap
+//   PLAN='x,z,size;...'  straight down, north up, centred on game x, z, `size` metres across (for laying beside a map)
 //   RUN=1             four frames one after another at the end, as PNG, to look for surfaces that flicker
 //   COVER=1           the nothing-on-or-over-the-road test (the car itself shows up as one item where it stands)
 //   PROBE=1           set the car down 6 m beyond the left edge at 760 m and say what its wheels are on
@@ -71,6 +72,17 @@ if (process.env.RUN) for (let k = 0; k < 4; k++) { await ev('__apx.frames(1); 1'
 const free = (from, to) => ev(`(() => { const T = __apx.S.T, P = (m, o, y) => { const j = ((Math.round(m / T.ds) % T.N) + T.N) % T.N; return [T.x[j] + T.nx[j] * o, T.y[j] + y, T.z[j] + T.nz[j] * o]; }, c = __apx.camera;
   if (!document.getElementById('noHud')) { const st = document.createElement('style'); st.id = 'noHud'; st.textContent = '#hud{display:none!important}'; document.head.append(st); }
   c.position.set(...P(${from})); c.lookAt(...P(${to})); c.updateMatrixWorld(); const t = P(${to}); __apx.S.world.follow(t[0], t[1], t[2]); __apx.composer.render(0); __apx.composer.render(0); return 1; })()`);
+// straight down, north up: PLAN='x,z,size;...' = the middle in the game's x, z and the width of ground shown, in metres
+if (process.env.PLAN) for (const [n, v] of process.env.PLAN.split(';').entries()) {
+  const [x, z, size] = v.split(',').map(Number);
+  await ev(`(() => { const c = __apx.camera, far = c.far, fov = c.fov, up = c.up.clone(), aspect = c.aspect, h = 1500, sc = __apx.S.world.scene, fog = sc.fog;
+    if (!document.getElementById('noPlan')) { const st = document.createElement('style'); st.id = 'noPlan'; st.textContent = '#hud,#s-boot{display:none!important}'; document.head.append(st); }
+    sc.fog = null;
+    c.far = 6000; c.fov = 2 * Math.atan(${size} / 2 / Math.max(1, aspect) / h) * 180 / Math.PI; c.updateProjectionMatrix(); c.up.set(0, 0, -1);
+    c.position.set(${x}, h, ${z}); c.lookAt(${x}, 0, ${z}); c.updateMatrixWorld(); __apx.S.world.follow(${x}, 0, ${z}); __apx.composer.render(0); __apx.composer.render(0);
+    sc.fog = fog; c.far = far; c.fov = fov; c.up.copy(up); c.updateProjectionMatrix(); return 1; })()`);
+  await shot(`${CIRCUIT}-plan${n}.jpg`); console.log('plan', n, v);
+}
 if (process.env.VIEWS) for (const [n, v] of process.env.VIEWS.split(';').entries()) { const a = v.split(',').map(Number); await free(a.slice(0, 3).join(','), a.slice(3).join(',')); await shot(`${CIRCUIT}-view${n}.jpg`); console.log('view', n, v); }
 if (process.env.TOP) for (const m of process.env.TOP.split(',').map(Number)) { await free(`${m - 90}, 30, 95`, `${m + 40}, 0, 0`); await shot(`${CIRCUIT}-top${m}.jpg`); console.log('from above at', m); }
 if (process.env.PROBE) console.log('car set down 6 m beyond the left edge at 760 m, wheels are on:', await ev(`(() => { __apx.auto(false); const S = __apx.S; S.tc.place(760, S.T.halfW + 6); __apx.frames(20); return S.tc.sim.simu.wheel.map(w => w.trkPos.seg ? w.trkPos.seg.name : '?').join(',') + ' | off-road wheels ' + S.car.grassWheels + ' | dirt sound ' + S.car.off; })()`));

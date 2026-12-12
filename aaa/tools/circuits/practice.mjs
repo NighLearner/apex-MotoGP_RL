@@ -45,7 +45,7 @@ for (const id of ids) {
 async function practise(id, HELP) {
   const MU = PRO_GRIP.mu * (HELP && HELP.grip || 1), KD = PRO_GRIP.kDown * (HELP && HELP.fuel !== undefined ? 700 / (600 + HELP.fuel) : 1), VMAX = 120; // a lighter car has more downforce for its weight. VMAX: the plan does not hold the car to a top speed (120 m/s is far above any it reaches): on a straight the plan is only the latest braking allowed, so a car in a slipstream can use the speed it gains and still knows where to brake
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), RUNOFF[id] || 11), line = proLine(T), N = T.N, kap = line.kap;
+  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel }), RUNOFF[id] || 11), line = proLine(T), N = T.N, kap = line.kap;
   const tc = await loadTorcs(T, 11, xml), car = tc.car; tc.works(HELP);
   const v = new Float32Array(N), scale = new Float32Array(N).fill(0.9), lane = { off: 0, cap: Infinity, pro: true };
   // the plan from the scale: the speed each bend allows, then backwards so that every point can be reached under braking,

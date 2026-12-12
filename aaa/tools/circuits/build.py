@@ -749,16 +749,44 @@ def build(c):
     }
     if c.get('figureEight'):
         doc['figureEight'] = True
+    gravel = real_gravel(c, D, frame, cx, cy)
+    if gravel:
+        doc['gravel'] = gravel
+        doc['sourceLicence'] += '; gravel traps: ODbL, OpenStreetMap contributors'
+        rep['gravelAreas'] = len(gravel)
     return doc, rep
+
+
+# The gravel traps beside the lap as mapped in OpenStreetMap (natural=sand / shingle, or a gravel or sand surface), in the
+# game's coordinates (x east, z south, metres from the middle of the circuit), each a closed outline. Only areas that come
+# within 40 m of the lap are kept. Reads cache/osm_gravel_<id>.json (an Overpass answer with geometry); none = no list.
+def real_gravel(c, D, frame, cx, cy):
+    f = os.path.join(CACHE, f"osm_gravel_{c['id']}.json")
+    if not os.path.exists(f):
+        return None
+    lon0, lat0, mx, my = frame
+    near, out = Near(D, cell=40.0), []
+    for e in json.load(open(f))['elements']:
+        t, g = e.get('tags', {}), e.get('geometry')
+        if not g or len(g) < 4 or g[0] != g[-1] or 'highway' in t:
+            continue
+        if not (t.get('natural') in ('sand', 'shingle') or t.get('surface') in ('gravel', 'sand', 'fine_gravel', 'pebblestone')):
+            continue
+        P = [((q['lon'] - lon0) * mx, (q['lat'] - lat0) * my) for q in g[:-1]]
+        if min(near.query(p, reach=2)[0] for p in P) > 40:
+            continue
+        out.append([[round(x - cx, 1), round(-(y - cy), 1)] for x, y in P])
+    return out
 
 
 def write_doc(doc):
     os.makedirs(OUT, exist_ok=True)
-    head = {k: v for k, v in doc.items() if k != 'pts'}
+    head = {k: v for k, v in doc.items() if k not in ('pts', 'gravel')}
     body = json.dumps(head, ensure_ascii=False, indent=1)[:-2]
     rows = ',\n  '.join(json.dumps(p) for p in doc['pts'])
+    gravel = (',\n "gravel": [\n  ' + ',\n  '.join(json.dumps(a, separators=(',', ':')) for a in doc['gravel']) + '\n ]') if doc.get('gravel') else ''
     with open(os.path.join(OUT, doc['id'] + '.json'), 'w', encoding='utf-8') as f:
-        f.write(body + ',\n "pts": [\n  ' + rows + '\n ]\n}\n')
+        f.write(body + ',\n "pts": [\n  ' + rows + '\n ]' + gravel + '\n}\n')
 
 
 def main():
