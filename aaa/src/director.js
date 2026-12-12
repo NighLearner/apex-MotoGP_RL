@@ -1,7 +1,7 @@
 // The replay's director: which car the trackside cameras show, and when to cut. The whole race is on the tape, so the
 // director knows what is coming and cuts to a car a moment before something happens to it, wherever it is in the field:
 // cars touching, an overtake, a car spinning or leaving the road, two cars close together. With nothing going on it
-// stays on a car for a few seconds and then moves on, so the back of the field is seen too.
+// stays on a car for 8 s (12 s on two cars fighting) and then moves on; a shot is never cut for an event inside 4 s, so the back of the field is seen too.
 const STEP = 0.25; // seconds between the moments judged
 // points for what is happening to a car at a moment
 const TOUCH = 10, SPIN = 8, PASS = 7, CLOSE = 3, OWN = 0.6;
@@ -42,8 +42,8 @@ export function planShots(tp, from = 0) {
   cur = pick(s, -1); if (cur < 0) cur = Math.max(0, me);
   for (s = start + 1; s < score.length; s++) {
     const len = (s - start) * STEP, here = ahead[s][cur], k = pick(s, -1);
-    const gone = here < 0, event = k >= 0 && k !== cur && ahead[s][k] >= PASS && ahead[s][k] > here + 2 && len >= 3, done = len >= 7 + (here >= CLOSE ? 3 : 0);
-    if (gone || event || (done && len >= 3)) {
+    const gone = here < 0, event = k >= 0 && k !== cur && ahead[s][k] >= PASS && ahead[s][k] > here + 2 && len >= 4, done = len >= 8 + (here >= CLOSE ? 4 : 0);
+    if (gone || event || done) {
       shots.push({ t0: start * STEP, t1: s * STEP, k: cur, with: near[start][cur] });
       seen[cur] += len; start = s; cur = event || gone ? k : pick(s, cur); if (cur < 0) cur = Math.max(0, me);
     }

@@ -41,6 +41,7 @@ import { makeControls } from './controls.js';
 import { ACTIONS, keysOf, setKey, resetKeys, isDefault, inside, label, caps, keyText, readLayout, kept, keptWhy } from './keymap.js';
 import { makeTape, packToFit, unpackTape, poseAt, smoothTape, shapeOf, HZ as TAPE_HZ } from './replay.js';
 import { planShots, shotAt } from './director.js';
+import { sightMap } from './sight.js';
 import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
 import { makeTicker } from './ticker.js';
 
@@ -2684,8 +2685,10 @@ function replayFrame(dt) {
   else if (trackside(p.cam)) {
     const ahead = s => { let d = s - q.s; if (d < -T.len / 2) d += T.len; if (d > T.len / 2) d -= T.len; return d; };
     // a new spot when the car has gone past or is far off, or when something has stood between camera and car for half a second
-    p.look = (p.look || 0) + dt; if (p.spot && p.look > 0.25) { p.look = 0; p.hidden = sees(p.spot, q.x, q.y + 0.8, q.z) ? 0 : (p.hidden || 0) + 0.25; }
-    if (!p.spot || ahead(p.spot.s) < -35 || ahead(p.spot.s) > 260 || p.hidden >= 0.5) { p.spot = tvSpot(q.idx, p.spot && p.hidden >= 0.5 ? 60 : 110 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; }
+    // a camera is kept at least 2.5 s (a cut sooner reads as the picture flickering); after that a new one when the car
+    // has gone 70 m past it or is far off, or when something has stood between camera and car for a second
+    p.look = (p.look || 0) + dt; p.held = (p.held || 0) + dt; if (p.spot && p.look > 0.25) { p.look = 0; p.hidden = sees(p.spot, q.x, q.y + 0.8, q.z) ? 0 : (p.hidden || 0) + 0.25; }
+    if (!p.spot || (p.held > 2.5 && (ahead(p.spot.s) < -70 || ahead(p.spot.s) > 260 || p.hidden >= 1))) { p.spot = tvSpot(q.idx, p.spot && p.hidden >= 1 ? 70 : 120 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; p.held = 0; }
     cams.tv(p.spot, q, dt, p.snap, rpBeside(p));
   } else { const cam = rpCams().find(x => x.id === p.cam) || rpCams()[1]; cams.drive(cam, q, T, c.v, dt, p.snap); }
   p.snap = false;
@@ -2722,14 +2725,12 @@ function spotAhead(i0, metres, flip = false, up = 4.2) {
   const T = S.T, i = (i0 + Math.round(metres / T.ds)) % T.N, side = (!T.runL || T.runL[i] >= T.runR[i] ? 1 : -1) * (flip ? -1 : 1), run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
   return { x: T.x[i] + T.nx[i] * off, y: T.y[i] + up, z: T.z[i] + T.nz[i] * off, s: i * T.ds };
 }
-// Is the line from a camera spot to a point clear of stands, buildings, fences, walls, boards and trees (not cars,
-// road, kerbs or grass)? The things that can block it are listed once per circuit.
-const SIGHT = /^(stand|building|fence|fence-posts|wall|barrier|trees|adverts|pit|Mesh)$/, sightRay = new THREE.Raycaster(); let sightOf = null, sightList = [];
+// Is the line from a camera spot to a point clear of stands, buildings, fences, walls, boards, trees and hills (not cars,
+// road, kerbs or grass)? A height map of the circuit's surroundings (sight.js), made the first time it is asked.
+const SIGHT = /^(stand|building|fence|fence-posts|wall|barrier|trees|adverts|pit|Mesh)$/; let sightOf = null, sightGrid = null;
 function sees(a, x, y, z) {
-  if (sightOf !== S.world) { sightOf = S.world; sightList = S.world.scene.children.filter(o => o.isMesh && SIGHT.test(o.name || 'Mesh')); }
-  const to = new THREE.Vector3(x - a.x, y - a.y, z - a.z), d = to.length(); if (d < 3) return true;
-  sightRay.set(new THREE.Vector3(a.x, a.y, a.z), to.divideScalar(d)); sightRay.near = 0.3; sightRay.far = d - 1.5;
-  return sightRay.intersectObjects(sightList, false).length === 0;
+  if (sightOf !== S.world) { sightOf = S.world; sightGrid = sightMap(S.world.scene, o => SIGHT.test(o.name || 'Mesh')); }
+  return sightGrid.sees(a, x, y, z);
 }
 // A trackside camera for the stretch the car is about to drive: spots `metres` up the road and a little either side of
 // that, on both sides of the road, at 4.2 m and then 9 m up; the first one that sees the road all the way from where the
