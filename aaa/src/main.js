@@ -322,7 +322,7 @@ let state = 'boot';
 let capture = null, capUp = ''; // capture: the place waiting for a key ({ id, k }); capUp: the key just taken, whose release must not press the button again
 const HINTS = { hub: 'Type to find a player · ↑ ↓ choose · Enter open · Esc back', profile: 'Esc back', replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', keys: '↑ ↓ ← → choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
-const ROOM = ['menu', 'settings', 'more', 'assists', 'keys', 'account', 'news', 'hub', 'profile', 'controls'];
+const ROOM = ['menu', 'board', 'settings', 'more', 'assists', 'keys', 'account', 'news', 'hub', 'profile', 'controls'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
 // The title and the menus over still pictures (landing.js) in place of the 3D garage: nothing is drawn behind them.
 const STILL = Q.has('still'), land = makeLanding($('landing'));
@@ -467,7 +467,7 @@ async function phoneDaily() {
 function menuRoom() {
   if (!S || !view) return;
   if (!studio) studio = makeStudio();
-  if (scenePass.scene === studio.scene) return;
+  if (scenePass.scene === studio.scene) { if (teamView && teamView !== view && state !== 'board') { teamView.root.removeFromParent(); studio.show(view, teamOf(carId), S.world.scene.environment, true); teamView = view; } return; }
   studio.show(view, teamOf(carId), S.world.scene.environment, true); teamView = view; scenePass.scene = studio.scene; lens.uniforms.amt.value = 0;
 }
 
@@ -1851,7 +1851,20 @@ function openBoard(c, back) {
     circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3))).catch(() => { /* the row keeps its name without an outline */ });
   }
   account.boards().then(r => { if (seq === boardSeq) for (const b of nav.children) { const n = (r.boards[b.dataset.c] || {}).of || 0; b.querySelector('em').textContent = n ? n + (n === 1 ? ' driver' : ' drivers') : ''; } }).catch(() => { /* no counts without the shared leaderboard */ });
-  boardFor = null; drawBoard(pick); show('board');
+  boardFor = null; $('s-board').classList.toggle('inroom', inRoom() && !PHONE); drawBoard(pick); show('board');
+}
+// The leader's car in the garage behind the board, as the official game's Time Trial leaderboard, with a banner: place,
+// name, lap time, team. Their own copy of the car (the shared ones may be racing); the player's car comes back on the menu.
+const boardCars = new Map();
+async function boardLeader(c, top) {
+  const el = $('boardLeader'); el.classList.toggle('hidden', !top); if (!top) return;
+  const t = teamOf(top.team) || teamOf(carId);
+  $('blName').textContent = top.handle; $('blTime').textContent = fmtLap(top.time); $('blTeam').textContent = t.name; $('blLogo').src = '/teams/' + t.id + '.png'; el.style.setProperty('--team', t.colour);
+  if (!inRoom() || PHONE) return;
+  let v = boardCars.get(t.id); if (!v) { v = t.id === carId ? view : await loadCar(t.id); boardCars.set(t.id, v); }
+  if (state !== 'board' || boardFor !== c || !inRoom() || teamView === v) return;
+  if (teamView && teamView !== view && teamView !== v) teamView.root.removeFromParent();
+  studio.show(v, t, S.world.scene.environment, true); teamView = v;
 }
 async function drawBoard(c) {
   boardFor = c; const me = account.me, box = $('boardTable'), own = bestLap(c.id);
@@ -1869,6 +1882,7 @@ async function drawBoard(c) {
   const room = cleanName(settings.get('name', '')).replace(/ /g, '_');
   const save = ask ? `<div class="save"><p class="note">Your best lap here, ${fmtLap(own)}, is not saved. Put a name on it and it goes on this board.</p><div class="field"><input id="boardName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your name, 3 to 16 letters, digits or _" aria-label="Your name on the leaderboard" value="${room.length >= 3 ? room : ''}"><button id="boardGo" class="primary">Save lap</button></div><p id="boardMsg" class="note" role="status"></p></div>` : '';
   $('boardSub').textContent = boardSub(data.of); box.innerHTML = save + boardHtml({ rows, extra, teams }); fitScreen();
+  boardLeader(c, data.laps[0]);
   // under the board: what the player needs for the next place, or how to get on it
   $('boardFoot').innerHTML = at >= 0 ? (shown ? 'Not saved yet. ' : `You are ${placeName(at)} of ${data.of}. `) + nextLine(at + 1, rows[at].time, rows[at - 1])
     : extra ? `You are ${placeName(extra.place - 1)} of ${data.of}. ` + nextLine(extra.place, extra.time, data.ahead)
