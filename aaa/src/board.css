@@ -1,5 +1,5 @@
 /* A circuit's leaderboard (boardview.js) as a timing sheet: the game's Leaderboards screen and the page at /leaderboard both use these. */
-.lb .rows{min-height:0}
+.lb{container-type:inline-size}.lb .rows{min-height:0}
 .lb table{width:100%;margin:0;border-collapse:separate;border-spacing:0 3px;font-size:15px}
 .lb th{position:sticky;top:0;z-index:2;padding:4px 10px 8px;background:var(--lb-bg,#0b0c11);border:0;text-align:left;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 .lb th.t,.lb th.s,.lb th.g{text-align:right}
@@ -33,3 +33,6 @@
 .lb .none{margin:0;padding:22px 0;font-size:17px;color:var(--dim)}
 @media (max-width:760px){.lb td.s,.lb th.s{display:none}}
 @media (max-width:520px){.lb td.g,.lb th.g{display:none}.lb .l2 small{display:none}}
+/* a narrow board (the panel over the garage on a small laptop): no sector columns, no 'when' */
+@container (max-width:640px){.lb td.s,.lb th.s,.lb .l2 small{display:none}}
+@container (max-width:460px){.lb td.g,.lb th.g{display:none}}

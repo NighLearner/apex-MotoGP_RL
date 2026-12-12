@@ -421,7 +421,7 @@ const news = { i: 0, t: 0, n: 0, held: false };
 function menuNews() {
   const el = $('menuNews'), items = [...document.querySelectorAll('#newsList dd')].slice(0, 5).map(dd => ({ date: dd.previousElementSibling.textContent, title: dd.querySelector('b').textContent, text: dd.textContent.slice(dd.querySelector('b').textContent.length), img: dd.dataset.img }));
   news.n = items.length;
-  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img data-bg src="/news/${it.img}" alt="" loading="lazy">` : `<u></u>`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
+  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img data-bg src="/news/${it.img}" alt="" loading="lazy">` : `<u></u>`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small data-trim>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
   newsGo(0);
 }
 function newsGo(k) {

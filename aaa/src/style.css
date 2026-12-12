@@ -1214,5 +1214,7 @@ html.phone #menuNews{top:166px;bottom:auto;right:3vw;width:25vw}
 html.phone #menuNews .nTxt small{display:none}
 html.phone #menuDaily{height:auto;grid-template-rows:auto auto auto}html.phone #menuDaily .dJoin{display:none}html.phone #menuDaily svg{grid-row:1/3}
 html.phone #s-menu #menuDaily#menuDaily{bottom:auto} /* beats the news-ticker rule that would pin its bottom too and stretch it */
-html.phone #menuWho{transform:scale(.78);transform-origin:100% 0} /* the player bar takes less of a phone's short screen; its buttons stay about 36 px on the glass */
+/* the player bar on a phone: narrower and smaller text, each button keeping a finger's height (40 px on the glass) */
+html.phone #menuWho{gap:4px;padding:0 6px}html.phone #menuWho button{font-size:12px}html.phone #menuWho b,html.phone #menuWho #menuPlayer{font-size:13px}html.phone #menuWhoTeam{display:none}
+html.phone #menuDev{min-height:52px;padding:0 10px}
 html.phone:has(#s-pause.on) :is(#tower,#lap,#mini,#dial,#camName,#tags,#prox){visibility:hidden} /* the pause menu on a phone: the race's boxes behind it are hidden, not drawn under it */

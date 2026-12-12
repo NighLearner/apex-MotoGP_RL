@@ -45,8 +45,9 @@ const FIND = `(() => {
     const cs = getComputedStyle(el), leaf = ownText(el) || /^(IMG|SVG|CANVAS|INPUT|BUTTON|VIDEO)$/.test(el.tagName), r = el.getBoundingClientRect();
     if (!leaf && !/(auto|scroll)/.test(cs.overflowY + cs.overflowX)) continue;
     // cut by its own box: text longer than the box it sits in, and that box hides the rest
-    if (ownText(el) && /(hidden|clip)/.test(cs.overflowX + cs.overflowY) && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) add(el, 'text cut inside its own box');
-    if (ownText(el) && cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) add(el, 'text shortened with …');
+    const trim = !!el.closest('[data-trim]'); // data-trim: shortened on purpose, the full text is a press away (What's new)
+    if (!trim && ownText(el) && /(hidden|clip)/.test(cs.overflowX + cs.overflowY) && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) add(el, 'text cut inside its own box');
+    if (!trim && ownText(el) && cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) add(el, 'text shortened with …');
     // cut by a box round it (one that does not scroll), or by the window
     // a box that scrolls (a list, the strip of circuit cards) is fine; a whole screen that scrolls is not: past the window is cut
     let clip = null, scroller = null;
