@@ -103,6 +103,16 @@ const GRAVEL_REACH = 70, GRAVEL_STEP = 0.5;
 // far side; the nearest traced wall or fence sets T.wallL / wallR (metres from the edge; 0 = none traced there).
 function realAreas(T, { areas = [], lines = [] }) {
   const N = T.N, H = T.hw, tarmac = areas.filter(a => a.k === 'tarmac').map(a => a.p);
+  // an area marked snap starts right at the kerb's outer edge (or the road's edge where there is no kerb): the photo is
+  // too soft to trace that line to the 30 cm, and a sliver of grass left between them shows at once
+  for (const ar of areas) if (ar.snap && !ar.dense) { const d = []; ar.p.forEach((q, k) => { const r = ar.p[(k + 1) % ar.p.length], n = Math.max(1, Math.ceil(Math.hypot(r[0] - q[0], r[1] - q[1]) / 2)); for (let t = 0; t < n; t++) d.push([q[0] + (r[0] - q[0]) * t / n, q[1] + (r[1] - q[1]) * t / n]); }); ar.p = d; ar.dense = true; } // 2 m steps, so the edge follows the curve
+  for (const ar of areas) if (ar.snap) for (const q of ar.p) {
+    let b = 1e18, i = 0; for (let j = 0; j < N; j++) { const d = (q[0] - T.x[j]) ** 2 + (q[1] - T.z[j]) ** 2; if (d < b) { b = d; i = j; } }
+    const side = (q[0] - T.x[i]) * T.nx[i] + (q[1] - T.z[i]) * T.nz[i], s = Math.sign(side), out = Math.abs(side) - H[i];
+    if (out < -0.5 || out > 5) continue;
+    const edge = H[i] + ((s > 0 ? T.kerbL : T.kerbR)?.[i] === 1 ? 1.3 : 0); // 1.3 = KERB_W (torcsGround.js)
+    q[0] = T.x[i] + T.nx[i] * s * edge; q[1] = T.z[i] + T.nz[i] * s * edge;
+  }
   const inPoly = (p, x, z) => { let c = false; for (let a = 0, b = p.length - 1; a < p.length; b = a++) if ((p[a][1] > z) !== (p[b][1] > z) && x < (p[b][0] - p[a][0]) * (z - p[a][1]) / (p[b][1] - p[a][1]) + p[a][0]) c = !c; return c; };
   if (!T.pavedL) { T.pavedL = new Float32Array(N); T.pavedR = new Float32Array(N); }
   T.wallL = new Float32Array(N); T.wallR = new Float32Array(N);
