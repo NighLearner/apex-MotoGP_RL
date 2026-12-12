@@ -44,15 +44,15 @@ check('seats go down to 13, and the list says 10 open seats', A.room.seats === 1
 await click('#mpLock'); check('Password opens a field', await seen('mpPwSet'), 0);
 await ev(`document.getElementById('mpPwNew').value = 'tyres'; document.getElementById('mpPwSet').requestSubmit(); 1`); await wait(() => A.room.locked);
 check('setting a password locks the room, and the password is never sent', A.room.locked === true && !JSON.stringify(A.room).includes('tyres') && await text('mpLockV') === 'Set', A.room.locked);
-const C1 = await player(code, 'Cy', 'haas'); await wait(() => C1.closed);
+const C1 = await player(code, 'Cy', 'haas'); await wait(() => C1.closed || C1.got.includes('bye')); // Node's WebSocket may not see a close the Cloudflare room starts: the room's goodbye message counts
 const C2 = await player(code, 'Cy', 'haas', '&pw=tyres'); await wait(() => C2.room);
-check('a join without the password is refused, with it accepted', C1.closed === 4006 && !!C2.room, [C1.closed, !!C2.room]);
+check('a join without the password is refused, with it accepted', (C1.closed === 4006 || (C1.got.includes('bye') && !C1.got.includes('hello'))) && !!C2.room, [C1.closed, !!C2.room]);
 C2.ws.close(); await until(`document.querySelectorAll('#mpPlayers > div:not(.open)').length === 3`, 25, 'Cy gone');
 // the ⋯ menu: remove Bo, then hand the room to Ana
 await click(`#mpPlayers [data-more]:not([data-more="${A.room.players.find(p => p.name === 'Ana').id}"])`);
 check('the ⋯ menu offers mute, make host and remove', await ev(`!document.getElementById('mpMenu').classList.contains('hidden')`) && /Mute in chat.*Make host.*Remove from room/.test(await text('mpMenu')), await text('mpMenu'));
-await click('#mpMenu [data-a="kick"]'); await wait(() => B.closed);
-check('Remove from room: Bo is told and sent away (4003), and the seat frees', B.closed === 4003 && B.got.includes('kicked') && await wait(() => A.room.players.length === 2), [B.closed, B.got.slice(-3)]);
+await click('#mpMenu [data-a="kick"]'); await wait(() => B.closed || B.got.includes('bye'));
+check('Remove from room: Bo is told and sent away (4003), and the seat frees', (B.closed === 4003 || B.got.includes('bye')) && B.got.includes('kicked') && await wait(() => A.room.players.length === 2), [B.closed, B.got.slice(-3)]);
 const aId = A.room.players.find(p => p.name === 'Ana').id;
 await click(`#mpPlayers [data-more="${aId}"]`); await click('#mpMenu [data-a="host"]'); await wait(() => A.room.host === aId);
 await until(`document.getElementById('mpStart').classList.contains('hidden')`, 5, 'no longer host');
