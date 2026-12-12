@@ -44,7 +44,7 @@ m = ndi.uniform_filter(L, 5); rough = np.sqrt(np.maximum(ndi.uniform_filter(L * 
 
 # measured at Roggia: grass and trees (80,98,67) rough 12; run-off tarmac (100,101,91) rough 4; pale (186,180,156) rough 3
 green = (g > r + 4) & (g >= b - 2) & (sat > 14) & ~(b > r + 12)   # (light blue painted run-off is not grass)
-paint = (rough < 5) & (v > 110)                        # Monza paints run-off green: smooth and bright, grass is not
+paint = ((rough < 5) & (v > 110)) | (v > 140)          # Monza paints run-off green: bright (grass is 80-100), and mostly smooth
 open_ = ndi.uniform_filter((~green | paint).astype(np.float32), 5) > 0.5   # most of the 2.5 m round the cell
 
 # keep open ground that touches the road and lies in front of the game's barrier: roofs, car parks and paths beyond it
@@ -58,7 +58,7 @@ traced_open = np.array(_o, bool)
 open_ &= band & ((edge < run + 1.5) | traced_open)
 open_ &= edge >= 0.3                                   # the road itself would join every area into one
 lab, n = ndi.label(open_)
-touch = np.unique(lab[(edge < 3) & open_]); touch = touch[touch > 0]
+touch = np.unique(lab[((edge < 3) | traced_open) & open_]); touch = touch[touch > 0]   # (traced open ground counts as joined)
 open_ = np.isin(lab, touch)
 # a narrow open strip along the road (paved shoulder, kerb, verge) joins every area round the lap into one: where the
 # open ground on a side is under 5 m wide it is a shoulder, and only the wider stretches become areas
@@ -117,6 +117,8 @@ if os.path.exists(TR):
     openm &= ~np.array(hand, bool)
 # reach under the road's edge, so the picture's soft edge is hidden by the road and no grass line shows between them
 openm |= (edge < 0.3) & ndi.binary_dilation(openm, iterations=4)
+_h = ndi.binary_fill_holes(openm) & ~openm; _l, _n = ndi.label(_h)   # small holes inside open ground (up to 150 m2) are open ground too
+if _n: _sz = ndi.sum(_h, _l, range(1, _n + 1)); openm |= np.isin(_l, 1 + np.nonzero(_sz <= 600)[0]) & (surf != 255)
 # the photo's kerbs are painted out (the game draws its own kerbs where they are): kerb paint is brighter than the
 # pale run-off (white 230-255 against 195-205), or strongly red; filled from the ground round it
 kerb = (edge < 4) & ((v > 215) | ((r > g + 35) & (r > b + 35)))   # (green and blue painted run-off stays: it is real ground)

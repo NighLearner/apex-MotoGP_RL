@@ -307,7 +307,8 @@ export async function buildWorld(renderer, T, line) {
     }
     strip(scene, T, prof, { worldUV: 5, color: gcol }, grassMat, { receiveShadow: true, name: 'grass' });
     if (GM) { // open ground beside the road as the aerial photo shows it (tools/circuits/ground): its own colour, cut out where it is grass
-      let gp = [0, 0.1, 0.25, 0.5, 1].map(f => ({ d: j => s * (H[j] - 0.05 + (top(j) - H[j] + 0.05) * f), h: -0.012 })); if (s > 0) gp.reverse();
+      // out to 40 m whatever the barrier: the picture's own cut-out decides what shows (open ground traced past the game's barrier included)
+      let gp = [0, 0.05, 0.12, 0.25, 0.5, 1].map(f => ({ d: j => s * (H[j] - 0.05 + 40 * f), h: -0.012 })); if (s > 0) gp.reverse();
       strip(scene, T, gp, {}, GM, { receiveShadow: true, name: 'ground-map' });
     }
   }
