@@ -252,10 +252,11 @@ export async function buildWorld(renderer, T, line) {
     strip(scene, T, prof, { on: j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), uTile: 1.3, vTile: 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
   }
 
-  let groundAt = () => -1e9;
+  let groundAt = () => -1e9; const lateGround = []; // dirt and paths traced beside the track: laid on the ground once its heights exist (below)
   // grass beside the track, then open ground with gentle hills
   const grassMat = pbr('sparse_grass', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }); // the road keeps the sharpest filtering; grass does not need it
-  const gcol = LOOK ? (j, c, x, z) => grass2(x, z) : (j, c, x, z) => { const k = grassTint(x, z); return [k * GR[0], k * GR[1], k * GR[2]]; };
+  const GT = T.sides && T.sides.grassTint, tint = c => GT ? [c[0] * GT[0], c[1] * GT[1], c[2] * GT[2]] : c; // a circuit's own grass, measured off its photo (Monza is green, not straw)
+  const gcol = LOOK ? (j, c, x, z) => tint(grass2(x, z)) : (j, c, x, z) => { const k = grassTint(x, z); return tint([k * GR[0], k * GR[1], k * GR[2]]); };
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.93, metalness: 0 });
   for (const s of [1, -1]) {
     // grass out to the barrier and a step beyond it; narrower where the barrier is close
@@ -294,30 +295,40 @@ export async function buildWorld(renderer, T, line) {
   // run-off areas traced from the aerial photo in their real shape (T.sides, track.js): tarmac and pale run-off, cut at the barrier
   if (T.sides && SIDES) {
     const near = (x, z) => { let b = 1e18, bi = 0; for (let i = 0; i < T.N; i += 2) { const d = (x - T.x[i]) ** 2 + (z - T.z[i]) ** 2; if (d < b) { b = d; bi = i; } } return bi; };
-    const split = new TessellateModifier(3, 8);
+    const split = new TessellateModifier(3, 8), fine = new TessellateModifier(1, 12);
+    // the photo's brightness over the traced corner: old, weathered tarmac and fresh dark strips shaded where they really are
+    const SH = T.sides.shade, shadeAt = SH && (() => { const b = atob(SH.b64), g = new Uint8Array(b.length); for (let q = 0; q < b.length; q++) g[q] = b.charCodeAt(q);
+      return (x, z) => { const fx = (x - SH.x0) / SH.s * SH.n - 0.5, fz = (z - SH.z0) / SH.s * SH.n - 0.5, ix = Math.max(0, Math.min(SH.n - 2, Math.floor(fx))), iz = Math.max(0, Math.min(SH.n - 2, Math.floor(fz))), u = Math.min(1, Math.max(0, fx - ix)), w = Math.min(1, Math.max(0, fz - iz)), at = (c, r) => g[r * SH.n + c];
+        return (at(ix, iz) * (1 - u) + at(ix + 1, iz) * u) * (1 - w) + (at(ix, iz + 1) * (1 - u) + at(ix + 1, iz + 1) * u) * w; }; })();
     let layer = 0, skidAreas = [];
+    const ribbon = (pts, w) => { const S2 = new THREE.Shape(), L = [], R = []; // a path of width w as an outline
+      for (let q = 0; q < pts.length; q++) { const a = pts[Math.max(0, q - 1)], b = pts[Math.min(pts.length - 1, q + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; L.push([pts[q][0] - dz / l * w / 2, pts[q][1] + dx / l * w / 2]); R.push([pts[q][0] + dz / l * w / 2, pts[q][1] - dx / l * w / 2]); }
+      return [...L, ...R.reverse()]; };
     for (const a of T.sides.areas || []) {
       layer++;
-      let g = new THREE.ShapeGeometry(new THREE.Shape(a.p.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2);
-      g = split.modify(g); if (g.index) g = g.toNonIndexed();
+      const outline = a.line ? ribbon(a.line, a.w || 3) : a.p, dirt = a.k === 'dirt';
+      let g = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2);
+      g = (shadeAt && a.k === 'tarmac' ? fine : split).modify(g); if (g.index) g = g.toNonIndexed();
       const P = g.attributes.position, keep = [];
       for (let t = 0; t < P.count; t += 3) {
         const cx = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, cz = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3, i = near(cx, cz);
         const side = (cx - T.x[i]) * T.nx[i] + (cz - T.z[i]) * T.nz[i], run = side > 0 ? T.runL[i] : T.runR[i];
-        if (Math.abs(side) < H[i] + run + 0.1) keep.push(t);
+        if (dirt || Math.abs(side) < H[i] + run + 0.1) keep.push(t); // (dirt and paths lie beyond the barrier: not cut)
       }
       if (!keep.length) continue;
       const pos = new Float32Array(keep.length * 9), uv = new Float32Array(keep.length * 6), col = new Float32Array(keep.length * 9), tile = a.k === 'tarmac' ? 6.5 : 1.7;
       keep.forEach((t, q) => { for (let v = 0; v < 3; v++) {
         const x = P.getX(t + v), z = P.getZ(t + v), o = (q * 3 + v);
-        pos[o * 3] = x; pos[o * 3 + 1] = T.y[near(x, z)] - 0.024 + layer * 0.002; pos[o * 3 + 2] = z; uv[o * 2] = x / tile; uv[o * 2 + 1] = z / tile;
-        const k = (a.tone || 1) * (a.k === 'tarmac' ? 1.25 * (0.8 + 0.4 * fbm(x * 0.05, z * 0.05)) * (0.92 + 0.16 * fbm(x * 0.4 + 7, z * 0.4)) : 0.82 + 0.3 * fbm(x * 0.08, z * 0.08)); // patchy, as a run-off is
-        col[o * 3] = k; col[o * 3 + 1] = a.k === 'tarmac' ? k * 0.99 : k; col[o * 3 + 2] = a.k === 'tarmac' ? k * 0.96 : k;
+        pos[o * 3] = x; pos[o * 3 + 1] = (dirt ? 0 : T.y[near(x, z)] - 0.024) + layer * 0.002; pos[o * 3 + 2] = z; uv[o * 2] = x / tile; uv[o * 2 + 1] = z / tile;
+        if (dirt) { const d = 0.75 + 0.35 * fbm(x * 0.15, z * 0.15); col[o * 3] = 0.42 * d; col[o * 3 + 1] = 0.37 * d; col[o * 3 + 2] = 0.29 * d; continue; } // trodden earth and sand
+        if (shadeAt && a.k === 'tarmac') { const L = Math.min(3, Math.max(0.6, (shadeAt(x, z) / 74) ** 2)), old = Math.min(1, Math.max(0, (L - 1) / 0.9)), k = 1.9 * L * (0.94 + 0.12 * fbm(x * 0.6 + 7, z * 0.6)); col[o * 3] = k * 0.93; col[o * 3 + 1] = k * (1.06 - 0.03 * old); col[o * 3 + 2] = k * (1.18 - 0.06 * old); continue; } // 74 = the photo's fresh dark asphalt
+        const k = (a.tone || 1) * (a.k === 'tarmac' ? 1.25 * (0.8 + 0.4 * fbm(x * 0.05, z * 0.05)) * (0.92 + 0.16 * fbm(x * 0.4 + 7, z * 0.4)) : 0.78 * (0.84 + 0.3 * fbm(x * 0.08, z * 0.08)) * (0.86 + 0.28 * fbm(x * 0.35 + 3, z * 0.35))); // patchy, as a run-off is
+        col[o * 3] = k; col[o * 3 + 1] = a.k === 'tarmac' ? k * (a.tone ? 0.97 : 0.99) : k; col[o * 3 + 2] = a.k === 'tarmac' ? k * (a.tone ? 0.9 : 0.96) : k * 0.97; // the older surface is browner; pale aggregate patchy and a touch cool (photo 197,193,173)
       } });
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-      const mat = a.k === 'tarmac' ? (SIDES.pavedMat || (SIDES.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }))) : (SIDES.gravelMat || (SIDES.gravelMat = gravelMaterial(aniso)));
+      const mat = dirt ? (SIDES.dirtMat || (SIDES.dirtMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))) : a.k === 'tarmac' ? (SIDES.pavedMat || (SIDES.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }))) : (SIDES.gravelMat || (SIDES.gravelMat = gravelMaterial(aniso)));
       const m = new THREE.Mesh(geo, mat); m.name = 'runoff'; m.receiveShadow = true; scene.add(m);
-      if (a.k === 'tarmac') skidAreas.push(geo);
+      if (a.k === 'tarmac') skidAreas.push(geo); if (dirt) lateGround.push([geo, layer * 0.002]);
     }
     // rubber on the run-off: black streaks where cars ran straight on, leaving the road's edge at a shallow angle
     if (skidAreas.length) {
@@ -368,12 +379,12 @@ export async function buildWorld(renderer, T, line) {
   for (const p of T.paint || []) {
     if (!PAINT_COL[p.kind]) continue;
     const inside = j => p.a <= p.b ? j >= p.a && j <= p.b : j >= p.a || j <= p.b, s = p.s;
-    const F4 = [0, 0.06, 0.94, 1]; // the outer columns fade into the tarmac: a painted edge is worn, not cut
+    const F4 = [0, 0.04, 0.18, 0.82, 0.96, 1]; // the outer columns fade into the tarmac: a painted edge is worn, not cut
     let prof = F4.map(f => ({ d: j => s * (H[j] + p.lo + (p.hi - p.lo) * f), h: -0.012 })); if (s > 0) prof.reverse();
     const c = new THREE.Color(PAINT_COL[p.kind]).multiplyScalar(7), tar = 1.25; // painted tarmac: the run-off's own grain shows through the paint
     strip(scene, T, prof, { on: inside, worldUV: 6.5, color: (j, cc, x, z) => {
-      const q = s > 0 ? F4.length - 1 - cc : cc, edge = q === 0 || q === F4.length - 1, ends = Math.min(1, Math.min(((j - p.a + T.N) % T.N), ((p.b - j + T.N) % T.N)) / 3);
-      const k = 0.85 + 0.3 * fbm(x * 0.3, z * 0.3), w = edge ? 0 : ends * (0.75 + 0.25 * fbm(x * 0.5 + 3, z * 0.5)); // worn: patchy, and faded at both ends
+      const q = s > 0 ? F4.length - 1 - cc : cc, edge = q === 0 || q === F4.length - 1, half = q === 1 || q === F4.length - 2, ends = Math.min(1, Math.min(((j - p.a + T.N) % T.N), ((p.b - j + T.N) % T.N)) / 3);
+      const k = 0.85 + 0.3 * fbm(x * 0.3, z * 0.3), w = edge ? 0 : ends * (half ? 0.35 * fbm(x * 0.9 + 5, z * 0.9) + 0.15 : 0.75 + 0.25 * fbm(x * 0.5 + 3, z * 0.5)); // worn: patchy, and faded at both ends
       return [(c.r * w + tar * (1 - w)) * k, (c.g * w + tar * (1 - w)) * k, (c.b * w + tar * (1 - w)) * k]; } },
       SIDES && SIDES.paintMat || ((SIDES || {}).paintMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), { receiveShadow: true, name: 'paint' });
   }
@@ -396,13 +407,15 @@ export async function buildWorld(renderer, T, line) {
       p.setY(v, Math.min(T.y[bi] * (1 - far) + 4 * far - 0.9 + Math.max(hills, -3), cap - 0.9));
       uv.setXY(v, x / 5, z / 5);
       if (LOOK) { const k = grass2(x, z), g = grassTint(x, z) * (1 - 0.12 * far) * 1.25, a = THREE.MathUtils.smoothstep(dist, edge + 30, 260); // away from the circuit the land is greener
-        col[v * 3] = k[0] + (g * GR[0] - k[0]) * a; col[v * 3 + 1] = k[1] + (g * GR[1] - k[1]) * a; col[v * 3 + 2] = k[2] + (g * GR[2] - k[2]) * a; }
-      else { const k = grassTint(x, z) * (1 - 0.12 * far); col[v * 3] = k * GR[0]; col[v * 3 + 1] = k * GR[1]; col[v * 3 + 2] = k * GR[2]; }
+        col[v * 3] = k[0] + (g * GR[0] - k[0]) * a; col[v * 3 + 1] = k[1] + (g * GR[1] - k[1]) * a; col[v * 3 + 2] = k[2] + (g * GR[2] - k[2]) * a;
+        if (GT) { col[v * 3] *= GT[0]; col[v * 3 + 1] *= GT[1]; col[v * 3 + 2] *= GT[2]; } }
+      else { const k = grassTint(x, z) * (1 - 0.12 * far), q = tint([k * GR[0], k * GR[1], k * GR[2]]); col[v * 3] = q[0]; col[v * 3 + 1] = q[1]; col[v * 3 + 2] = q[2]; }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, grassMat); m.receiveShadow = true; scene.add(m);
     // height of the open ground at a point (for checks that it never covers the road)
     groundAt = (x, z) => { const fx = (x - x0) / (x1 - x0) * nx, fz = (z - z0) / (z1 - z0) * nz, ix = Math.max(0, Math.min(nx - 1, Math.floor(fx))), iz = Math.max(0, Math.min(nz - 1, Math.floor(fz))), u = fx - ix, w = fz - iz, y = (a, b) => p.getY(b * (nx + 1) + a); return (y(ix, iz) * (1 - u) + y(ix + 1, iz) * u) * (1 - w) + (y(ix, iz + 1) * (1 - u) + y(ix + 1, iz + 1) * u) * w; };
+    for (const [g, up] of lateGround) { const P = g.attributes.position; for (let v = 0; v < P.count; v++) P.setY(v, groundAt(P.getX(v), P.getZ(v)) + 0.09 + up); P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
   }
 
   // steel barriers both sides, with posts

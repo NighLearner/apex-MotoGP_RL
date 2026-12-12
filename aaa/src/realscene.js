@@ -124,6 +124,9 @@ export function realScene(scene, T, S, { open, groundAt }) {
       if (!on(r, c)) continue;
       const seed = r * 7919 + c * 1.31, x = x0 + (c + 0.2 + 0.6 * rnd(seed)) * dx, z = z0 + (r + 0.2 + 0.6 * rnd(seed + 0.5)) * dz;
       if (open(x, z, 3)) trees.push({ x, z, seed, far: 0 });
+      // near the circuit a wood is seen up close: a second tree in the square, so the canopy closes (real woods are denser than one crown per 10 m)
+      let near = 1e18; for (let i = 0; i < T.N; i += 10) near = Math.min(near, (x - T.x[i]) ** 2 + (z - T.z[i]) ** 2);
+      if (near < 150 * 150) { const x2 = x0 + (c + 0.2 + 0.6 * rnd(seed + 0.9)) * dx, z2 = z0 + (r + 0.2 + 0.6 * rnd(seed + 1.3)) * dz; if (Math.hypot(x2 - x, z2 - z) > 3.5 && open(x2, z2, 3)) trees.push({ x: x2, z: z2, seed: seed + 0.37, far: 0 }); }
     }
   }
   for (const [wi, w] of (cover ? [] : S.woods || []).entries()) {

@@ -78,7 +78,7 @@ function quads() {
 // A grandstand of the newer look, in its own frame (x along the road, z away from it, the front edge at z = 0): real
 // steps, a row of people standing up from each step with stairways between the blocks of seats, a banner along the
 // front, and a roof on columns and beams.
-function newStand(L, D, H, M, seed, out) {
+function newStand(L, D, H, M, seed, out, open) {
   const ROWS = 16, tw = D / ROWS, rh = H / ROWS, y0 = 1.3, x0 = -L / 2 + 0.3, x1 = L / 2 - 0.3, steps = quads(), ppl = quads(), ban = quads();
   const nSec = Math.max(2, Math.round(L / 11.5)), AISLE = 1.3, LEAN = 0.5, ws = (x1 - x0 - (nSec - 1) * AISLE) / nSec;
   for (let r = 0; r < ROWS; r++) {
@@ -95,6 +95,7 @@ function newStand(L, D, H, M, seed, out) {
   ban.add([[x0, 0.22, -0.04], [x1, 0.22, -0.04], [x1, 1.2, -0.04], [x0, 1.2, -0.04]], [0, 0, -1], [[0, 0], [(x1 - x0) / 14, 0], [(x1 - x0) / 14, 1], [0, 1]]);
   out.steps.push(steps.geo().applyMatrix4(M)); out.people.push(ppl.geo().applyMatrix4(M)); out.banners.push(ban.geo().applyMatrix4(M));
   // the roof: a slab that slopes down a little towards the track, a deep beam along its front edge, columns at the back and a beam from each out under the slab
+  if (open) { out.dark.push(new THREE.BoxGeometry(L, 1.1, 0.12).translate(0, y0 + H + 1.1 + 0.55, D + 0.5).applyMatrix4(M)); return; } // open seating: no roof (real Roggia)
   const tilt = -0.09, ry = H + 5.4, rz = D * 0.56, rd = D * 1.0;
   out.roofs.push(new THREE.BoxGeometry(L + 2, 0.3, rd).rotateX(tilt).translate(0, ry, rz).applyMatrix4(M));
   out.dark.push(new THREE.BoxGeometry(L + 2.1, 0.75, 0.3).translate(0, ry - 0.2 + Math.sin(tilt) * rd / 2, rz - Math.cos(tilt) * rd / 2).applyMatrix4(M));
@@ -156,7 +157,7 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
     let prof = [{ d: j => d(j, -0.38), h: 0.0 }, { d: j => d(j, -0.38), h: 1.15 }, { d: j => d(j, -0.2), h: 1.15 }]; if (s < 0) prof.reverse();
     // the lettering is on the road's side only; from behind (across a hairpin, say) a wall is plain grey
     for (const m of strip(scene, T, prof, { on: j => advertOn(s, j), uTile: 1.15, vTile: block }, board, { receiveShadow: true, name: 'adverts' })) { const back = new THREE.Mesh(m.geometry, plain); back.name = 'adverts'; scene.add(back); }
-    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: 0xd6dade, roughness: 0.5, metalness: 0.6, transparent: true, opacity: T.scene ? 0.6 : 1, depthWrite: false, side: THREE.DoubleSide }); // (fainter on real circuits: a full-strength mesh shimmers at a distance)
+    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: T.scene ? 0x3a3e44 : 0xd6dade, roughness: T.scene ? 0.8 : 0.5, metalness: T.scene ? 0.3 : 0.6, transparent: true, opacity: T.scene ? 0.6 : 1, depthWrite: false, side: THREE.DoubleSide }); // (fainter on real circuits: a full-strength mesh shimmers at a distance)
     prof = [{ d: j => d(j, 0.02), h: 1.17 }, { d: j => d(j, 0.02), h: 3.5 }, { d: j => d(j, -0.55), h: 4.25 }]; if (s < 0) prof.reverse();
     strip(scene, T, prof, { on: j => wallOn(s, j), uTile: 0.3, vTile: 0.3 }, mesh, { name: 'fence', renderOrder: 2 });
   }
@@ -175,15 +176,15 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
   {
     const E = new THREE.Euler(), M = new THREE.Matrix4(), startN = Math.round(260 / T.ds), gapN = Math.round(52 / T.ds);
     // one stand: L long, D deep, the top row H up, in the frame M (x along its front, z away from the road, front edge at z = 0)
-    const build = (M, L, D, H, seed) => {
+    const build = (M, L, D, H, seed, open) => {
       const side = new THREE.Shape(); side.moveTo(0, -8); side.lineTo(0, 1.3); side.lineTo(D, H + 1.3); side.lineTo(D + 0.6, H + 1.3); side.lineTo(D + 0.6, -8); side.closePath();
       // the shape is drawn in (z, y) and pushed out along x; turned so its length runs along the road
       body.push(new THREE.ExtrudeGeometry(side, { depth: L, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(L / 2, 0, 0).applyMatrix4(M));
-      if (LOOK) { newStand(L, D, H, M, seed, fresh); return; }
+      if (LOOK) { newStand(L, D, H, M, seed, fresh, open); return; }
       const rake = Math.atan2(H, D), len = Math.hypot(H, D), face = new THREE.PlaneGeometry(L - 0.6, len - 0.5, 1, 1), uv = face.attributes.uv;
       for (let v = 0; v < uv.count; v++) uv.setX(v, uv.getX(v) * L / 46); // the same size of person on every stand
       seats.push(face.rotateX(-(Math.PI / 2 - rake)).rotateY(Math.PI).translate(0, 1.3 + H / 2 + 0.05, D / 2).applyMatrix4(M));
-      roofs.push(new THREE.BoxGeometry(L + 1.5, 0.25, D * 0.8).rotateX(-0.09).translate(0, H + 5.2, D * 0.62).applyMatrix4(M));
+      if (!open) roofs.push(new THREE.BoxGeometry(L + 1.5, 0.25, D * 0.8).rotateX(-0.09).translate(0, H + 5.2, D * 0.62).applyMatrix4(M));
       for (const px of [-L / 2 + 1, 0, L / 2 - 1]) body.push(new THREE.BoxGeometry(0.3, 4.6, 0.3).translate(px, H + 3.2, D + 0.3).applyMatrix4(M));
     };
     for (let j = T.scene ? N : 0; j < N; j += gapN) for (const s of [1, -1]) { // made-up stands only where the real ones are not known
@@ -201,7 +202,7 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
     if (T.scene) for (const r of standRects(T, T.scene)) {
       const y = groundAt(r.fx, r.fz); if (!(y > -1e8)) continue;
       M.makeRotationFromEuler(E.set(0, r.a, 0)).setPosition(r.fx, y + 0.2, r.fz);
-      build(M, r.L, r.D, r.H, r.fx * 0.013 + r.fz * 0.007);
+      build(M, r.L, r.D, r.H, r.fx * 0.013 + r.fz * 0.007, (T.sides?.openStands || []).some(([x, z, R]) => (r.cx - x) ** 2 + (r.cz - z) ** 2 < R * R)); // stands a traced photo shows without a roof
       stands.push({ x: r.cx, z: r.cz, r: Math.hypot(r.L, r.D) / 2 + 3, L: r.L });
     }
     const add = (list, mat, cast) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g)), mat); m.castShadow = cast; m.receiveShadow = true; m.name = 'stand'; scene.add(m); };

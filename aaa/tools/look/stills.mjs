@@ -78,9 +78,9 @@ if (process.env.PLAN) for (const [n, v] of process.env.PLAN.split(';').entries()
   await ev(`(() => { const c = __apx.camera, far = c.far, fov = c.fov, up = c.up.clone(), aspect = c.aspect, h = 1500, sc = __apx.S.world.scene, fog = sc.fog;
     if (!document.getElementById('noPlan')) { const st = document.createElement('style'); st.id = 'noPlan'; st.textContent = '#hud,#s-boot{display:none!important}'; document.head.append(st); }
     sc.fog = null;
-    c.far = 6000; c.fov = 2 * Math.atan(${size} / 2 / Math.max(1, aspect) / h) * 180 / Math.PI; c.updateProjectionMatrix(); c.up.set(0, 0, -1);
+    const near = c.near; c.near = h - 200; c.far = h + 400; c.fov = 2 * Math.atan(${size} / 2 / Math.max(1, aspect) / h) * 180 / Math.PI; c.updateProjectionMatrix(); c.up.set(0, 0, -1);
     c.position.set(${x}, h, ${z}); c.lookAt(${x}, 0, ${z}); c.updateMatrixWorld(); __apx.S.world.follow(${x}, 0, ${z}); __apx.composer.render(0); __apx.composer.render(0);
-    sc.fog = fog; c.far = far; c.fov = fov; c.up.copy(up); c.updateProjectionMatrix(); return 1; })()`);
+    sc.fog = fog; c.near = near; c.far = far; c.fov = fov; c.up.copy(up); c.updateProjectionMatrix(); return 1; })()`);
   await shot(`${CIRCUIT}-plan${n}.jpg`); console.log('plan', n, v);
 }
 if (process.env.VIEWS) for (const [n, v] of process.env.VIEWS.split(';').entries()) { const a = v.split(',').map(Number); await free(a.slice(0, 3).join(','), a.slice(3).join(',')); await shot(`${CIRCUIT}-view${n}.jpg`); console.log('view', n, v); }
