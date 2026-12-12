@@ -75,6 +75,76 @@ function finish(src) {
   src.traverse(q => { if (q.isMesh) q.material = Array.isArray(q.material) ? q.material.map(fix) : fix(q.material); });
 }
 
+// Where a wheel really spins. The car files have most wheels tilted 2-4 degrees (camber) and some centres a millimetre
+// or two off the node, so spun about the node's x axis a tyre's sides sway in and out by up to 35 mm a turn. Found by
+// turns: in 36 slices round the axle guessed so far, the outermost and innermost point across (the side faces' bulges)
+// and the farthest point out (the crown). Side faces that lean with the angle mean a tilt, a crown farther on one side
+// means the centre is off; both are corrected, eight times over. Returns { centre, turn } in the node's frame, or null
+// when within 0.1 degree and 0.5 mm of the node's own axis.
+function axleOf(node) {
+  node.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(node.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3(), all = [];
+  node.traverse(o => { if (!o.isMesh) return; m.multiplyMatrices(inv, o.matrixWorld); const p = o.geometry.attributes.position; for (let k = 0; k < p.count; k++) all.push(v.fromBufferAttribute(p, k).applyMatrix4(m).clone()); });
+  if (all.length < 60) return null;
+  const c = new THREE.Box3().setFromPoints(all).getCenter(new THREE.Vector3()), ax = new THREE.Vector3(1, 0, 0), d = new THREE.Vector3(), N = 36;
+  const fit = vals => { let a = 0, b = 0, n = 0; vals.forEach((x, k) => { if (x == null) return; const t = (k + 0.5) / N * 2 * Math.PI; a += x * Math.cos(t); b += x * Math.sin(t); n++; }); return [2 * a / n, 2 * b / n]; };
+  for (let it = 0; it < 8; it++) {
+    const u = new THREE.Vector3(0, 1, 0).addScaledVector(ax, -ax.y).normalize(), w = ax.clone().cross(u), hi = new Array(N).fill(null), lo = new Array(N).fill(null), far = new Array(N).fill(null);
+    let R = 0; for (const p of all) { d.subVectors(p, c); R = Math.max(R, Math.hypot(d.dot(u), d.dot(w))); }
+    for (const p of all) {
+      d.subVectors(p, c); const a = d.dot(ax), y = d.dot(u), z = d.dot(w), r = Math.hypot(y, z); if (r < 0.82 * R) continue; // the rubber only: on some cars the rim sits at a slightly different tilt, and the tyre is what shows
+      const k = Math.floor((Math.atan2(z, y) + Math.PI) / (2 * Math.PI) * N) % N;
+      if (hi[k] == null || a > hi[k]) hi[k] = a; if (lo[k] == null || a < lo[k]) lo[k] = a; if (far[k] == null || r > far[k]) far[k] = r;
+    }
+    const H = fit(hi), L = fit(lo), F = fit(far), ty = (H[0] + L[0]) / 2, tz = (H[1] + L[1]) / 2, reff = 0.9 * R; // slice t points along -u cos t - w sin t
+    ax.addScaledVector(u, ty / reff).addScaledVector(w, tz / reff).normalize();
+    c.addScaledVector(u, -F[0]).addScaledVector(w, -F[1]);
+  }
+  if (ax.x < 0) ax.negate();
+  const off = ax.x > Math.cos(0.1 * Math.PI / 180) && Math.hypot(c.y, c.z) < 0.0005;
+  return { off, point: c, axis: ax, centre: new THREE.Vector3(0, c.y, c.z), turn: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), ax) };
+}
+
+// The tyres in the car files are not round: 20-40 flat sides, and a tread face a few millimetres higher in places, so a
+// spinning tyre's top steps up and down by up to 7 mm (a flicker of 1-3 pixels at the cockpit camera). The tread face is
+// lifted to one height all the way round, and each triangle of the rubber is cut into 16, with the new corners placed
+// on the curve round the axle (angle, distance out and position across taken halfway), not on the flat side. Only materials named as rubber (tread, tyre, tire, sidewall); everything else is left as it is.
+const RUBBER = /tread|tyre|tire|sidewall/i, ROUND = typeof location === 'undefined' || !new URLSearchParams(location.search).has('flattyres'); // ?flattyres: the files' own tyres, for comparing
+function roundTyres(node, axle) {
+  node.updateWorldMatrix(true, true);
+  const toNode = new THREE.Matrix4().copy(node.matrixWorld).invert(), u = new THREE.Vector3(0, 1, 0).addScaledVector(axle.axis, -axle.axis.y).normalize(), w = axle.axis.clone().cross(u), v = new THREE.Vector3();
+  node.traverse(o => {
+    if (!o.isMesh || Array.isArray(o.material) || !RUBBER.test(o.material.name || '')) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.attributes.position, Nn = g.attributes.normal, UV = g.attributes.uv; if (!P || P.count > 30000) return;
+    const m = new THREE.Matrix4().multiplyMatrices(toNode, o.matrixWorld), mi = m.clone().invert(), nm = new THREE.Matrix3().getNormalMatrix(m), nmi = new THREE.Matrix3().getNormalMatrix(mi);
+    // a corner as (angle, out, across) about the axle, with its normal turned into the same frame and its uv
+    const corner = k => { v.fromBufferAttribute(P, k).applyMatrix4(m).sub(axle.point); const y = v.dot(u), z = v.dot(w), t = Math.atan2(z, y);
+      const n = Nn ? new THREE.Vector3().fromBufferAttribute(Nn, k).applyMatrix3(nm) : null, ct = Math.cos(t), st = Math.sin(t);
+      return { t, r: Math.hypot(y, z), a: v.dot(axle.axis), n: n ? [n.dot(axle.axis), n.dot(u) * ct + n.dot(w) * st, -n.dot(u) * st + n.dot(w) * ct] : null, uv: UV ? [UV.getX(k), UV.getY(k)] : null }; };
+    const half = (p, q) => { let d = q.t - p.t; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+      return { t: p.t + d / 2, r: (p.r + q.r) / 2, a: (p.a + q.a) / 2, n: p.n && q.n ? p.n.map((x, i) => (x + q.n[i]) / 2) : null, uv: p.uv && q.uv ? [(p.uv[0] + q.uv[0]) / 2, (p.uv[1] + q.uv[1]) / 2] : null }; };
+    const split = (A, B, C, depth, out) => { if (!depth) { out.push(A, B, C); return; } const ab = half(A, B), bc = half(B, C), ca = half(C, A); for (const [x, y, z] of [[A, ab, ca], [ab, B, bc], [ca, bc, C], [ab, bc, ca]]) split(x, y, z, depth - 1, out); };
+    const cs = []; for (let k = 0; k < P.count; k++) cs.push(corner(k));
+    // the tread face as one curve across the tyre: distance out = c0 + c2 a^2 + c4 a^4 (a = position across), fitted to
+    // the corners that face outwards near the top. The file's tread is a thin scatter of corners joined by long
+    // triangles, so between corners it dips by several millimetres; every point of it is put back on the curve.
+    let R = 0; for (const q of cs) R = Math.max(R, q.r);
+    const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], rhs = [0, 0, 0]; let lo = 0, hi = 0, nOut = 0;
+    for (const q of cs) if (q.n && q.n[1] > 0.5 && q.r > 0.9 * R) { const f = [1, q.a * q.a, q.a ** 4]; for (let x = 0; x < 3; x++) { rhs[x] += f[x] * q.r; for (let y = 0; y < 3; y++) S[x][y] += f[x] * f[y]; } lo = Math.min(lo, q.a); hi = Math.max(hi, q.a); nOut++; }
+    const M3 = new THREE.Matrix3().set(...S[0], ...S[1], ...S[2]), cf = nOut >= 12 && Math.abs(M3.determinant()) > 1e-30 ? new THREE.Vector3(...rhs).applyMatrix3(M3.invert()) : null;
+    const onCurve = q => { if (!cf || q.a < lo || q.a > hi) return q; const top = cf.x + cf.y * q.a * q.a + cf.z * q.a ** 4; if (Math.abs(top - q.r) < 0.02 && (!q.n || q.n[1] > 0.3)) q.r = top; return q; };
+    const tris = []; for (let k = 0; k < P.count; k += 3) { const A = onCurve(cs[k]), B = onCurve(cs[k + 1]), C = onCurve(cs[k + 2]); if (Math.min(A.r, B.r, C.r) < 0.02) { tris.push(A, B, C); continue; } split(A, B, C, 2, tris); }
+    const pos = new Float32Array(tris.length * 3), nor = Nn ? new Float32Array(tris.length * 3) : null, uvs = UV ? new Float32Array(tris.length * 2) : null, n3 = new THREE.Vector3();
+    tris.forEach((q, i) => {
+      onCurve(q); const ct = Math.cos(q.t), st = Math.sin(q.t);
+      v.copy(axle.point).addScaledVector(axle.axis, q.a).addScaledVector(u, q.r * ct).addScaledVector(w, q.r * st).applyMatrix4(mi); pos.set([v.x, v.y, v.z], i * 3);
+      if (nor) { n3.copy(axle.axis).multiplyScalar(q.n[0]).addScaledVector(u, q.n[1] * ct - q.n[2] * st).addScaledVector(w, q.n[1] * st + q.n[2] * ct).applyMatrix3(nmi).normalize(); nor.set([n3.x, n3.y, n3.z], i * 3); }
+      if (uvs) uvs.set(q.uv, i * 2);
+    });
+    const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (nor) ng.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); if (uvs) ng.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    if (g !== o.geometry) g.dispose(); o.geometry.dispose(); o.geometry = ng;
+  });
+}
+
 function gameCar(src, root, body) {
   const get = n => src.getObjectByName(n), parts = { wheel: KEYS.map(k => get('wheel_' + k)), body: get('body'), sw: get('steering_wheel'), driver: get('driver'), helmet: get('helmet') };
   for (const o of [parts.body, parts.sw, parts.driver, parts.helmet]) if (o) body.add(o);
@@ -83,6 +153,12 @@ function gameCar(src, root, body) {
   return KEYS.map((key, i) => {
     const node = parts.wheel[i], steer = new THREE.Group(), spin = new THREE.Group(), full = new THREE.Group(), box = new THREE.Box3().setFromObject(node);
     steer.position.copy(node.position); node.position.set(0, 0, 0); full.add(node); spin.add(full); steer.add(spin); root.add(steer); // full: the wheel as loaded, hidden when the car is drawn lighter (carlod.js)
+    // spin it about the tyre's own axle (axleOf), not the node's x axis
+    const axle = axleOf(node); if (axle && ROUND) roundTyres(node, axle);
+    if (axle && !axle.off) { // a group at the tyre's centre turned onto its axle; inside spin the wheel is put back where the file has it
+      const g = new THREE.Group(); g.position.copy(axle.centre); g.quaternion.copy(axle.turn); steer.remove(spin); g.add(spin); steer.add(g);
+      full.quaternion.copy(axle.turn).invert(); full.position.copy(axle.centre).negate().applyQuaternion(full.quaternion);
+    }
     node.traverse(o => { if (o.isMesh) o.castShadow = true; });
     return { steer, spin, full, front: key[0] === 'F', radius: (box.max.y - box.min.y) / 2, baseY: steer.position.y };
   });

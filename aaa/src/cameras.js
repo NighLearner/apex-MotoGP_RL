@@ -131,7 +131,7 @@ export function makeCameras(camera, lens) {
   function tv(spot, car, dt, snap) {
     const d = Math.hypot(car.x - spot.x, car.z - spot.z);
     camera.position.set(spot.x, spot.y, spot.z); look.set(car.x, car.y + 0.5, car.z); camera.lookAt(look);
-    setFov(clamp(2 * Math.atan(3.6 / Math.max(d, 4)) * 180 / Math.PI, 4, 48), snap, dt); lens.uniforms.amt.value = 0; st.h = car.h;
+    setFov(clamp(2 * Math.atan(3.6 / Math.max(d, 4)) * 180 / Math.PI, 9, 48), snap, dt); // never narrower than 9 degrees: a long lens flattens the picture lens.uniforms.amt.value = 0; st.h = car.h;
   }
   // Look back (held): from just ahead of the car's nose, above it, facing backwards over the car at the road behind,
   // as the official game's look-back camera

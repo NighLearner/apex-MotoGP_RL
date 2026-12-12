@@ -81,12 +81,43 @@ export async function unpackTape(file) {
   return { head, n, hz: head.hz, data };
 }
 
-// Car k at time t (seconds from the tape's start), written into o: positions and angles in between two samples.
+// Taken out of the samples before playing: the shake. Other players' cars are recorded where the game drew them, which
+// is a guess from their last report corrected as reports arrive, so their path jumps by up to about 0.75 m between
+// samples; the player's own car shakes a little too (a sample is moved back to its exact moment from one frame's
+// speed). Each car's position, heading, lean and steering are averaged over the samples around each one (a bell
+// curve 75 ms wide for the player's own car, 125 ms for the others), never across a jump of more than 15 m (a car put
+// back on the road) or a stretch where the car is not shown. A car on a 100 m bend at 180 km/h is moved inwards by
+// under 0.1 m by this.
+export function smoothTape(tape) {
+  const n = tape.n, hidden = FLAG_HIDDEN, F = IDX.flags;
+  tape.data.forEach((d, k) => {
+    const sd = tape.head.cars[k]?.me ? 1.5 : 2.5, R = Math.ceil(sd * 2.5), wts = []; for (let q = -R; q <= R; q++) wts.push(Math.exp(-q * q / (2 * sd * sd)));
+    // where the car's path is broken: a jump, or shown/hidden changing
+    const cut = new Uint8Array(n); for (let i = 1; i < n; i++) if (Math.hypot(d[0][i] - d[0][i - 1], d[2][i] - d[2][i - 1]) > 15 || ((d[F][i] ^ d[F][i - 1]) & hidden)) cut[i] = 1;
+    for (const c of [0, 1, 2, 3, 4, 5, 6]) {
+      const src = d[c].slice(), out = d[c];
+      for (let i = 0; i < n; i++) {
+        let s = src[i] * wts[R], w = wts[R];
+        for (let q = 1; q <= R && i - q >= 0 && !cut[i - q + 1]; q++) { s += src[i - q] * wts[R - q]; w += wts[R - q]; }
+        for (let q = 1; q <= R && i + q < n && !cut[i + q]; q++) { s += src[i + q] * wts[R + q]; w += wts[R + q]; }
+        out[i] = s / w;
+      }
+    }
+  });
+  tape.smooth = true; return tape;
+}
+
+// Car k at time t (seconds from the tape's start), written into o. Position and heading follow a smooth curve through
+// the samples (Catmull-Rom: it passes through each sample, and its speed does not jump at them as straight lines
+// between samples did, 20 times a second); the rest is taken on a straight line between the two samples.
 const IDX = Object.fromEntries(COLS.map((c, i) => [c[0], i]));
 export function poseAt(tape, k, t, o) {
   const d = tape.data[k], x = Math.max(0, Math.min(tape.n - 1, t * tape.hz)), i = Math.min(tape.n - 2, Math.floor(x)), a = Math.max(0, x - Math.max(0, i));
   const j = Math.max(0, i), j2 = Math.min(tape.n - 1, j + 1), L = c => d[c][j] + (d[c][j2] - d[c][j]) * a;
-  o.x = L(0); o.y = L(1); o.z = L(2); o.h = L(3); o.roll = L(4); o.pitch = L(5); o.delta = L(6); o.v = L(7); o.dist = L(8); o.rpm = L(9); o.thr = L(10);
+  const j0 = Math.max(0, j - 1), j3 = Math.min(tape.n - 1, j2 + 1), a2 = a * a, a3 = a2 * a;
+  const C = c => { const p0 = d[c][j0], p1 = d[c][j], p2 = d[c][j2], p3 = d[c][j3]; return 0.5 * (2 * p1 + (p2 - p0) * a + (2 * p0 - 5 * p1 + 4 * p2 - p3) * a2 + (3 * p1 - p0 - 3 * p2 + p3) * a3); };
+  const far = Math.hypot(d[0][j2] - d[0][j], d[2][j2] - d[2][j]) > 15 || Math.hypot(d[0][j] - d[0][j0], d[2][j] - d[2][j0]) > 15 || Math.hypot(d[0][j3] - d[0][j2], d[2][j3] - d[2][j2]) > 15, P = far ? L : C;
+  o.x = P(0); o.y = P(1); o.z = P(2); o.h = P(3); o.roll = L(4); o.pitch = L(5); o.delta = L(6); o.v = L(7); o.dist = L(8); o.rpm = L(9); o.thr = L(10);
   o.gear = d[IDX.gear][j]; const fl = d[IDX.flags][j]; o.hidden = !!(fl & FLAG_HIDDEN); o.brake = !!(fl & FLAG_BRAKE);
   return o;
 }

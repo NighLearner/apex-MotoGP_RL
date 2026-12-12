@@ -39,7 +39,7 @@ import { makeRec } from './rec.js';
 import { makeTouch } from './touch.js';
 import { makeControls } from './controls.js';
 import { ACTIONS, keysOf, setKey, resetKeys, isDefault, inside, label, caps, keyText, readLayout, kept, keptWhy } from './keymap.js';
-import { makeTape, packToFit, unpackTape, poseAt, shapeOf, HZ as TAPE_HZ } from './replay.js';
+import { makeTape, packToFit, unpackTape, poseAt, smoothTape, shapeOf, HZ as TAPE_HZ } from './replay.js';
 import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
 import { makeTicker } from './ticker.js';
 
@@ -2636,6 +2636,7 @@ function tapeResults() {
 const RP_SPEEDS = [0.25, 0.5, 1, 2, 4];
 async function startReplay(tp, from) {
   if (busy) return;
+  if (!tp.smooth && !Q.has('roughreplay')) smoothTape(tp); // ?roughreplay: the samples as recorded, for comparing
   const own = tp.own, h = tp.head, cars = [], extra = [], used = new Set();
   busy = true;
   try {
@@ -2678,19 +2679,46 @@ function replayFrame(dt) {
   if (p.photo) photoCam(p, q);
   else if (p.cam === 'tv') {
     const ahead = s => { let d = s - q.s; if (d < -T.len / 2) d += T.len; if (d > T.len / 2) d -= T.len; return d; };
-    if (!p.spot || ahead(p.spot.s) < -35 || ahead(p.spot.s) > 260) { p.spot = spotAhead(q.idx, 120 + Math.random() * 80); p.snap = true; }
+    // a new spot when the car has gone past or is far off, or when something has stood between camera and car for half a second
+    p.look = (p.look || 0) + dt; if (p.spot && p.look > 0.25) { p.look = 0; p.hidden = sees(p.spot, q.x, q.y + 0.8, q.z) ? 0 : (p.hidden || 0) + 0.25; }
+    if (!p.spot || ahead(p.spot.s) < -35 || ahead(p.spot.s) > 260 || p.hidden >= 0.5) { p.spot = tvSpot(q.idx, p.spot && p.hidden >= 0.5 ? 60 : 110 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; }
     cams.tv(p.spot, q, dt, p.snap);
   } else { const cam = rpCams().find(x => x.id === p.cam) || rpCams()[1]; cams.drive(cam, q, T, c.v, dt, p.snap); }
   p.snap = false;
   c.v.driver?.showHelmet(p.cam !== 'cockpit');
   if (p.on && p.speed === 1) audio.update(q, dt); else audio.quiet();
-  S.world.follow(q.x, q.y, q.z);
+  // the sun's shadows are drawn in a 200 m box; a trackside camera can stand 150 m from the car, so the box is put halfway
+  // between them (round the car alone, the ground in front of the camera had no shadows and looked flat)
+  if (p.cam === 'tv' && p.spot && !p.photo) S.world.follow((q.x + p.spot.x) / 2, (q.y + p.spot.y) / 2, (q.z + p.spot.z) / 2); else S.world.follow(q.x, q.y, q.z);
   rpDraw();
 }
 // where a trackside camera stands, metres up the road from sample i, on the side with more room, inside the barrier
-function spotAhead(i0, metres) {
-  const T = S.T, i = (i0 + Math.round(metres / T.ds)) % T.N, side = !T.runL || T.runL[i] >= T.runR[i] ? 1 : -1, run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
-  return { x: T.x[i] + T.nx[i] * off, y: T.y[i] + 4.2, z: T.z[i] + T.nz[i] * off, s: i * T.ds };
+function spotAhead(i0, metres, flip = false, up = 4.2) {
+  const T = S.T, i = (i0 + Math.round(metres / T.ds)) % T.N, side = (!T.runL || T.runL[i] >= T.runR[i] ? 1 : -1) * (flip ? -1 : 1), run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
+  return { x: T.x[i] + T.nx[i] * off, y: T.y[i] + up, z: T.z[i] + T.nz[i] * off, s: i * T.ds };
+}
+// Is the line from a camera spot to a point clear of stands, buildings, fences, walls, boards and trees (not cars,
+// road, kerbs or grass)? The things that can block it are listed once per circuit.
+const SIGHT = /^(stand|building|fence|fence-posts|wall|barrier|trees|adverts|pit|Mesh)$/, sightRay = new THREE.Raycaster(); let sightOf = null, sightList = [];
+function sees(a, x, y, z) {
+  if (sightOf !== S.world) { sightOf = S.world; sightList = S.world.scene.children.filter(o => o.isMesh && SIGHT.test(o.name || 'Mesh')); }
+  const to = new THREE.Vector3(x - a.x, y - a.y, z - a.z), d = to.length(); if (d < 3) return true;
+  sightRay.set(new THREE.Vector3(a.x, a.y, a.z), to.divideScalar(d)); sightRay.near = 0.3; sightRay.far = d - 1.5;
+  return sightRay.intersectObjects(sightList, false).length === 0;
+}
+// A trackside camera for the stretch the car is about to drive: spots `metres` up the road and a little either side of
+// that, on both sides of the road, at 4.2 m and then 9 m up; the first one that sees the road all the way from where the
+// car is now to 30 m past the spot is taken (else the one that sees most of it).
+function tvSpot(i0, metres) {
+  const T = S.T, best = { spot: null, seen: -1 };
+  for (const y of [4.2, 9]) for (const m of [metres, metres - 30, metres + 30, metres - 55]) for (const flip of [false, true]) {
+    if (m < 35) continue;
+    const spot = spotAhead(i0, m, flip, y), i1 = (i0 + Math.round(m / T.ds)) % T.N; let seen = 0, all = 0;
+    for (let d = -m; d <= 30; d += 12) { const i = (i1 + Math.round(d / T.ds) + T.N) % T.N; all++; if (sees(spot, T.x[i], T.y[i] + 0.8, T.z[i])) seen++; }
+    if (seen === all) return spot;
+    if (seen / all > best.seen) { best.seen = seen / all; best.spot = spot; }
+  }
+  return best.spot;
 }
 const fmtClock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 let rpTowerAt = 0;
