@@ -391,7 +391,8 @@ export async function buildWorld(renderer, T, line) {
   }
   // painted run-off traced from the aerial photo (T.paint, track.js): the green bands behind the kerbs at the exits, and other patches
   const PAINT_COL = { green: 0x3d8a5f, blue: 0x7aa9c8, red: 0xb5322f, white: 0xe6e4dc };
-  for (const p of T.paint || []) {
+  const handBox = T.sides && T.sides.treeBox, byHand = p => { if (!handBox) return false; const j = Math.round((p.a + ((p.b - p.a + T.N) % T.N) / 2)) % T.N; return T.x[j] >= handBox[0] && T.x[j] <= handBox[0] + handBox[2] && T.z[j] >= handBox[1] && T.z[j] <= handBox[1] + handBox[2]; };
+  for (const p of (T.paint || []).filter(p => !GM || byHand(p))) { // (the photo's ground map holds the paint in its real colour; the corner traced by hand keeps its bands)
     if (!PAINT_COL[p.kind]) continue;
     const inside = j => p.a <= p.b ? j >= p.a && j <= p.b : j >= p.a || j <= p.b, s = p.s;
     const F4 = [0, 0.04, 0.18, 0.82, 0.96, 1]; // the outer columns fade into the tarmac: a painted edge is worn, not cut

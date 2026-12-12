@@ -111,6 +111,19 @@ if os.path.exists(TR):
     openm &= ~np.array(hand, bool)
 # reach under the road's edge, so the picture's soft edge is hidden by the road and no grass line shows between them
 openm |= (edge < 0.3) & ndi.binary_dilation(openm, iterations=4)
+# the photo's kerbs are painted out (the game draws its own kerbs where they are): kerb paint is brighter than the
+# pale run-off (white 230-255 against 195-205), or strongly red; filled from the ground round it
+kerb = (edge < 4) & ((v > 215) | ((r > g + 35) & (r > b + 35)))   # (green and blue painted run-off stays: it is real ground)
+kerb = ndi.binary_dilation(kerb, iterations=1) & (edge < 5)
+fill = rgb.astype(np.float32); ok = openm & ~kerb
+for _ in range(12):   # each pass spreads the colour of good cells one cell into the kerb
+    if not (kerb & openm & ~ok).any(): break
+    wsum = ndi.uniform_filter(ok.astype(np.float32), 3)
+    avg = np.stack([ndi.uniform_filter(fill[..., c] * ok, 3) for c in range(3)], -1) / np.maximum(wsum, 1e-6)[..., None]
+    grow = ~ok & (wsum > 0)
+    fill[grow] = avg[grow]; ok |= grow
+rgb = np.where((kerb & openm)[..., None], fill, rgb).astype(np.uint8)
+print('kerb paint removed over %.0f m2' % ((kerb & openm).sum() * CELL * CELL))
 rgba = np.zeros((H, W, 4), np.uint8); rgba[..., :3] = rgb; rgba[..., 3] = np.where(openm, 255, 0)
 Image.fromarray(rgba).save(os.path.join(CACHE, ID + '-ground.png'))
 Image.fromarray(np.where(openm, surf, 0).astype(np.uint8)).save(os.path.join(CACHE, ID + '-surf.png'), optimize=True)
