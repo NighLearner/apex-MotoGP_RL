@@ -130,7 +130,10 @@ for _ in range(12):   # each pass spreads the colour of good cells one cell into
     fill[grow] = avg[grow]; ok |= grow
 rgb = np.where((kerb & openm)[..., None], fill, rgb).astype(np.uint8)
 print('kerb paint removed over %.0f m2' % ((kerb & openm).sum() * CELL * CELL))
-rgba = np.zeros((H, W, 4), np.uint8); rgba[..., :3] = rgb; rgba[..., 3] = np.where(openm, 255, 0)
+# alpha carries the surface for the game's fine grain: 255 tarmac or paint, 224 pale, 192 gravel, 176 dirt, 0 none
+ALPHA = np.array([0, 255, 224, 192, 176, 255, 0] + [0] * 249, np.uint8)
+sa = ALPHA[np.where(surf == 255, 0, surf)]; sa[openm & (sa == 0)] = 255          # (the strip reached under the road's edge)
+rgba = np.zeros((H, W, 4), np.uint8); rgba[..., :3] = rgb; rgba[..., 3] = np.where(openm, sa, 0)
 Image.fromarray(rgba).save(os.path.join(CACHE, ID + '-ground.png'))
 Image.fromarray(np.where(openm, surf, 0).astype(np.uint8)).save(os.path.join(CACHE, ID + '-surf.png'), optimize=True)
 OUTD = os.path.join(HERE, '../../../public/circuits/ground'); os.makedirs(OUTD, exist_ok=True)

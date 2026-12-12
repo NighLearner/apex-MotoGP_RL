@@ -259,14 +259,18 @@ export async function buildWorld(renderer, T, line) {
   const gcol = LOOK ? (j, c, x, z) => tint(grass2(x, z)) : (j, c, x, z) => { const k = grassTint(x, z); return tint([k * GR[0], k * GR[1], k * GR[2]]); };
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.93, metalness: 0 });
   const GB = T.sides && T.sides.ground, GM = GB && (() => { // the picture covers GB.w x GB.h cells of GB.cell metres from (x0, z0)
-    const tex = new THREE.TextureLoader().load('/circuits/' + GB.file); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso; tex.flipY = false;
-    const m = new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(0.88, 0.84, 0.79), /* lit, the picture came out 5-10% lighter and cooler than the photo */ alphaTest: 0.5, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const gTex = new THREE.TextureLoader().load('/circuits/' + GB.file); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = aniso; gTex.flipY = false;
+    const m = new THREE.MeshStandardMaterial({ map: gTex, color: new THREE.Color(0.88, 0.84, 0.79), /* lit, the picture came out 5-10% lighter and cooler than the photo */ alphaTest: 0.5, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     // the picture is laid by world position, not by the strip's own texture coordinates; a grain finer than the photo's
     // half metre keeps it from looking smeared up close
     m.onBeforeCompile = sh => {
       sh.uniforms.gBox = { value: new THREE.Vector4(GB.x0, GB.z0, GB.w * GB.cell, GB.h * GB.cell) };
+      sh.uniforms.gAsph = { value: tex('asphalt_track_diff.webp', 1, 1, true, aniso) }; sh.uniforms.gGrav = { value: gravelMaterial(aniso).map };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; varying vec2 vGround;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvec4 gw = modelMatrix * vec4(position, 1.0); vGround = (gw.xz - gBox.xy) / gBox.zw;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; varying vec2 vGround;').replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D(map, vGround); diffuseColor *= sampledDiffuseColor; vec2 gq = vGround * gBox.zw; diffuseColor.rgb *= 0.9 + 0.2 * fract(sin(dot(floor(gq * 9.0), vec2(12.9898, 78.233))) * 43758.5453);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; uniform sampler2D gAsph, gGrav; varying vec2 vGround;').replace('#include <map_fragment>', ['vec4 sampledDiffuseColor = texture2D(map, vGround); diffuseColor *= sampledDiffuseColor; vec2 gq = vGround * gBox.zw;',
+        // the photo gives the colour at half a metre; the grain under it comes from the surface: asphalt on tarmac and paint, stones on pale, gravel and dirt
+        'float gw = smoothstep(0.86, 0.97, sampledDiffuseColor.a); vec3 ga = texture2D(gAsph, gq / 3.6).rgb / max(textureLod(gAsph, vec2(0.5), 12.0).rgb, 0.02); vec3 gg = texture2D(gGrav, gq / 1.7).rgb / max(textureLod(gGrav, vec2(0.5), 12.0).rgb, 0.02);',
+        'diffuseColor.rgb *= clamp(mix(mix(vec3(1.0), gg, 0.7), mix(vec3(1.0), ga, 0.8), gw), 0.4, 1.6);'].join('\n'));
     };
     m.map.channel = 0; return m; })();
   for (const s of [1, -1]) {
