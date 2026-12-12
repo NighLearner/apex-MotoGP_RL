@@ -247,6 +247,12 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
           for (let q = 0; q < 4; q++) { L.col.push(cr, tint, cb); L.nor.push(0, 1, 0); }
           L.idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2);
         }
+        // traced circuits: a third card lying flat in the crown (the crown half of the picture), so from above a tree is a crown, not two thin lines
+        if (T.sides) { const tile = kind * 2, u0 = (tile % SHEET) / SHEET, v0 = 1 - (Math.floor(tile / SHEET) + 1) / SHEET, vm = v0 + 0.45 / SHEET, r = hw * 0.6, cy = y + hh * 0.66, c = Math.cos(turn + 0.8) * r, s2 = Math.sin(turn + 0.8) * r, b = L.pos.length / 3;
+          L.pos.push(x - c + s2, cy, z - s2 - c, x + c + s2, cy, z + s2 - c, x + c - s2, cy, z + s2 + c, x - c - s2, cy, z - s2 + c);
+          L.uv.push(u0, vm, u0 + 1 / SHEET, vm, u0 + 1 / SHEET, v0 + 1 / SHEET, u0, v0 + 1 / SHEET);
+          for (let q = 0; q < 4; q++) { L.col.push(cr * 0.9, tint * 0.9, cb * 0.9); L.nor.push(0, 1, 0); }
+          L.idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2); }
         // the dark patch of ground under its crown
         { const r = hw * 0.95, b = L.spos.length / 3, gy = y + 0.02 * K.h * sc + 0.22; L.spos.push(x - r, gy, z - r, x + r, gy, z - r, x + r, gy, z + r, x - r, gy, z + r); L.suv.push(0, 0, 1, 0, 1, 1, 0, 1); L.sidx.push(b, b + 2, b + 1, b, b + 3, b + 2); }
     };

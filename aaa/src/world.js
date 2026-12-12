@@ -316,7 +316,7 @@ export async function buildWorld(renderer, T, line) {
         if (dirt || Math.abs(side) < H[i] + run + 0.1) keep.push(t); // (dirt and paths lie beyond the barrier: not cut)
       }
       if (!keep.length) continue;
-      const pos = new Float32Array(keep.length * 9), uv = new Float32Array(keep.length * 6), col = new Float32Array(keep.length * 9), tile = a.k === 'tarmac' ? 6.5 : 1.7;
+      const pos = new Float32Array(keep.length * 9), uv = new Float32Array(keep.length * 6), col = new Float32Array(keep.length * 9), tile = a.k === 'tarmac' ? (shadeAt ? 3.6 : 6.5) : 1.7; // traced tarmac: finer grain, seen close from the car
       keep.forEach((t, q) => { for (let v = 0; v < 3; v++) {
         const x = P.getX(t + v), z = P.getZ(t + v), o = (q * 3 + v);
         pos[o * 3] = x; pos[o * 3 + 1] = (dirt ? 0 : T.y[near(x, z)] - 0.024) + layer * 0.002; pos[o * 3 + 2] = z; uv[o * 2] = x / tile; uv[o * 2 + 1] = z / tile;
