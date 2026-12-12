@@ -137,27 +137,39 @@ export function roundDriver(body) {
   });
 }
 
-// ── The rear light ──
-// Lit red always; it flashes four times a second while the car is slowing from speed. Returns update(c, seconds), or null.
+// ── The rear lights ──
+// As on the 2026 cars: the centre light on the crash structure and a thin red LED strip on each rear-wing endplate,
+// all flashing together while the car slows from speed (the real ones flash while the car recovers energy, which it does
+// most under braking). Lit dimly otherwise. Clean, solid shapes that read from several lengths back, no glow.
+// The endplates are found from the body's own shape: the rearmost, highest parts, at their widest. Returns update(c, dt), or null.
+const TEST = typeof location !== 'undefined' && /[?&]lighttest/.test(location.search); // the lights held on, for pictures
 export function rearLight(body) {
-  const mats = new Set(), meshes = []; body.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (/^rear_light/i.test(m.name)) { mats.add(m); meshes.push(o); } });
-  if (!mats.size) return null;
+  const mats = new Set(); body.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (/^rear_light/i.test(m.name)) mats.add(m); });
   for (const m of mats) { m.emissive = new THREE.Color(0xff1408); m.emissiveMap = null; m.emissiveIntensity = 1.4; m.needsUpdate = true; }
-  // a soft red glow round the light, so a car ahead can be seen braking from several lengths back (the light itself is a
-  // few centimetres across): drawn over everything near it, bigger and brighter while it flashes
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff2a14, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.35 }));
-  const g = meshes[0]; g.geometry.computeBoundingBox(); g.geometry.boundingBox.getCenter(glow.position); g.add(glow);
-  const k = 1 / (g.getWorldScale(new THREE.Vector3()).x || 1); glow.scale.setScalar(0.35 * k); glow.renderOrder = 5;
+  const strip = new THREE.MeshBasicMaterial({ color: 0x3a0604, toneMapped: false }), plates = endplates(body);
+  for (const p of plates) { const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, 0.012), strip); m.position.copy(p.at); body.add(m); }
+  if (!mats.size && !plates.length) return null;
+  const DIM = new THREE.Color(0x3a0604), ON = new THREE.Color(1, 0.035, 0.02).multiplyScalar(1.7);
   let t = 0;
   return (c, dt) => {
-    t += dt; const slowing = (c.ax || 0) < -3 && Math.abs(c.vx) > 20, on = slowing && !(Math.floor(t * 8) % 2), v = slowing ? (on ? 14 : 0.3) : 1.4;
-    for (const m of mats) m.emissiveIntensity = v;
-    glow.material.opacity = slowing ? (on ? 1 : 0.05) : 0.3; glow.scale.setScalar((on ? 1.4 : 0.35) * k);
+    t += dt; const slowing = TEST || ((c.ax || 0) < -3 && Math.abs(c.vx) > 20), on = TEST || (slowing && !(Math.floor(t * 8) % 2));
+    for (const m of mats) m.emissiveIntensity = slowing ? (on ? 14 : 0.3) : 1.4;
+    strip.color.copy(on ? ON : DIM);
   };
 }
-let glowMap = null;
-function glowTex() {
-  if (glowMap) return glowMap; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-  return (glowMap = new THREE.CanvasTexture(c));
+function endplates(body) {
+  body.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), rel = new THREE.Matrix4(), v = new THREE.Vector3(), pts = [];
+  body.traverse(o => { if (!o.isMesh || /driver|helmet|steering/i.test(o.name)) return; rel.multiplyMatrices(inv, o.matrixWorld); const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 2) pts.push(v.fromBufferAttribute(p, i).applyMatrix4(rel).clone()); });
+  if (!pts.length) return [];
+  let zMin = Infinity, yMax = -Infinity; for (const p of pts) { zMin = Math.min(zMin, p.z); yMax = Math.max(yMax, p.y); }
+  const wing = pts.filter(p => p.z < zMin + 0.45 && p.y > yMax - 0.45); if (wing.length < 20) return [];
+  const out = [];
+  for (const side of [1, -1]) { // each side on its own: the two endplates are not always exact mirror images
+    let xMax = 0; for (const p of wing) if (p.x * side > xMax) xMax = p.x * side; if (xMax < 0.2) continue;
+    const e = wing.filter(p => p.x * side > xMax - 0.03); if (e.length < 4) continue;
+    let y0 = Infinity, y1 = -Infinity, z0 = Infinity; for (const p of e) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); z0 = Math.min(z0, p.z); }
+    const h = Math.min(0.32, Math.max(0.1, (y1 - y0) * 0.55));
+    out.push({ at: new THREE.Vector3(side * (xMax - 0.012), (y0 + y1) / 2, z0 - 0.008), w: 0.022, h });
+  }
+  return out;
 }
