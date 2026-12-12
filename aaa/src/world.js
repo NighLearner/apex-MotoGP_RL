@@ -249,7 +249,7 @@ export async function buildWorld(renderer, T, line) {
   if (LOOK) newKerbs(scene, T, { run, corner, strip, canvasTex, aniso });
   else for (const s of [1, -1]) {
     const prof = s > 0 ? [{ d: j => H[j] + 1.3, h: 0.0 }, { d: j => H[j] + 1.0, h: 0.06 }, { d: j => H[j] + 0.15, h: 0.03 }, { d: j => H[j] - 0.02, h: 0.006 }] : [{ d: j => -H[j] + 0.02, h: 0.006 }, { d: j => -H[j] - 0.15, h: 0.03 }, { d: j => -H[j] - 1.0, h: 0.06 }, { d: j => -H[j] - 1.3, h: 0.0 }];
-    strip(scene, T, prof, { on: j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), uTile: 1.3, vTile: 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
+    strip(scene, T, prof, { on: j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), uTile: 1.3, vTile: T.kerbColours ? 2.4 * T.kerbColours.length : 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
   }
 
   let groundAt = () => -1e9; const lateGround = []; // dirt and paths traced beside the track: laid on the ground once its heights exist (below)
