@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR } from './car.js';
 import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
-import { fitRunoff, gridSlot, pitSpot } from './track.js';
+import { fitRunoff, gridSlot, pitSpot, kerbAt } from './track.js';
 import { buildPit } from './pit.js';
 import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
 import { cacheShadows } from './shadows.js';
@@ -156,7 +156,7 @@ function newKerbs(scene, T, { run, corner, strip, canvasTex, aniso }) {
   map.anisotropy = bump.anisotropy = aniso;
   const mat = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 2.2, roughness: 0.62 });
   for (const s of [1, -1]) {
-    const on = j => corner(j) && run(s, j) > 1.6, w = new Float32Array(N);
+    const on = j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), w = new Float32Array(N);
     for (let j = 0; j < N; j++) { if (!on(j)) continue; let k = 4; for (let q = 1; q <= 3; q++) if (!on((j + q) % N) || !on((j - q + N) % N)) { k = q; break; } w[j] = Math.min(1, k / 3); }
     // from the outer edge in to the road; u runs the same way on both sides, so the rubber is always on the road's half
     const pts = [[1.3, 0.0, 0], [1.0, 0.06, 0.3], [0.15, 0.03, 1.15], [-0.02, 0.006, 1.3]].map(([o, h, u]) => ({ d: j => s * (H[j] + (o > 0 ? o * w[j] : o)), h, hOf: j => h * (o > 0 ? w[j] : 1), u }));
@@ -244,7 +244,7 @@ export async function buildWorld(renderer, T, line) {
   if (LOOK) newKerbs(scene, T, { run, corner, strip, canvasTex, aniso });
   else for (const s of [1, -1]) {
     const prof = s > 0 ? [{ d: j => H[j] + 1.3, h: 0.0 }, { d: j => H[j] + 1.0, h: 0.06 }, { d: j => H[j] + 0.15, h: 0.03 }, { d: j => H[j] - 0.02, h: 0.006 }] : [{ d: j => -H[j] + 0.02, h: 0.006 }, { d: j => -H[j] - 0.15, h: 0.03 }, { d: j => -H[j] - 1.0, h: 0.06 }, { d: j => -H[j] - 1.3, h: 0.0 }];
-    strip(scene, T, prof, { on: j => corner(j) && run(s, j) > 1.6, uTile: 1.3, vTile: 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
+    strip(scene, T, prof, { on: j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), uTile: 1.3, vTile: 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
   }
 
   let groundAt = () => -1e9;
@@ -269,6 +269,11 @@ export async function buildWorld(renderer, T, line) {
       const PAINT = 2.2, cut = [j => end(j), j => end(j) + 0.02, j => Math.min(top(j), end(j) + PAINT), j => Math.min(top(j), end(j) + PAINT + 0.03), j => (end(j) + PAINT + top(j)) / 2 > top(j) ? top(j) : (end(j) + PAINT + top(j)) / 2, j => top(j)];
       let out = cut.map(f => ({ d: j => s * f(j), h: -0.022 })); if (s > 0) out.reverse();
       const col = c => s > 0 ? cut.length - 1 - c : c; // the column counted from the road outwards
+      const pv = s > 0 ? SIDES.pvL : SIDES.pvR;
+      if (pv) { // a paved band along the edge, then what the plan says beyond it
+        let band = [0, 1].map(f => ({ d: j => s * (H[j] + 0.05 + (Math.min(top(j), H[j] + pv[j]) - H[j] - 0.05) * f), h: -0.026 })); if (s > 0) band.reverse();
+        strip(scene, T, band, { on: j => pv[j] > 0, worldUV: 6.5, color: (j, c, x, z) => { const k = 1.25 * (0.86 + 0.28 * fbm(x * 0.05, z * 0.05)); return [k, k * 0.99, k * 0.96]; } }, SIDES.pavedMat || (SIDES.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 })), { receiveShadow: true, name: 'runoff' });
+      }
       for (const K of [1, 2]) {
         if (!kind.some(v => v === K)) continue;
         const on = j => kind[j] === K && top(j) - end(j) > 0.05;
@@ -280,6 +285,14 @@ export async function buildWorld(renderer, T, line) {
       }
     }
     strip(scene, T, prof, { worldUV: 5, color: gcol }, grassMat, { receiveShadow: true, name: 'grass' });
+  }
+  // painted run-off traced from the aerial photo (T.paint, track.js): the green bands behind the kerbs at the exits, and other patches
+  const PAINT_COL = { green: 0x3d8a5f, blue: 0x7aa9c8, red: 0xb5322f, white: 0xe6e4dc };
+  for (const p of T.paint || []) {
+    if (!PAINT_COL[p.kind]) continue;
+    const inside = j => p.a <= p.b ? j >= p.a && j <= p.b : j >= p.a || j <= p.b, s = p.s;
+    let prof = [{ d: j => s * (H[j] + p.lo), h: -0.012 }, { d: j => s * (H[j] + p.hi), h: -0.012 }]; if (s > 0) prof.reverse();
+    strip(scene, T, prof, { on: inside }, new THREE.MeshStandardMaterial({ color: PAINT_COL[p.kind], roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { receiveShadow: true, name: 'paint' });
   }
   {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }

@@ -13,7 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
 const list = async () => (await (await fetch(BASE + 'api/rooms')).json()).rooms;
 const row = async code => (await list()).find(r => r.code === code);
-const c = JSON.parse(readFileSync(new URL('../../public/circuits/monza.json', import.meta.url), 'utf8')), T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel }), 11);
+const c = JSON.parse(readFileSync(new URL('../../public/circuits/monza.json', import.meta.url), 'utf8')), T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved }), 11);
 
 // A scripted connection: a player, or a spectator with watch=1. It keeps every message but car reports (those are counted),
 // says it is ready when a race is called, and while driving reports a car along the middle of the road. relay: send the

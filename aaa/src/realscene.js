@@ -5,6 +5,7 @@
 // (open(x, z, gap) from trackside.js); whatever the map puts there is left out.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 
 const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
 // how high a building stands when the map does not say (metres), and its wall and roof colours
@@ -84,10 +85,12 @@ export function realScene(scene, T, S, { open, groundAt }) {
   }
 
   // the ground: fields, lawns, car parks; under the woods the dark floor of a wood, so the gaps between trees read as wood
-  for (const a of S.land || []) ground.push(tinted(plain(lying(a.p, groundAt, 0.05)), GROUND[a.k] || GROUND.grass));
+  // (cut back where they reach the circuit's own ground, which they would cover: the run-off, gravel and kerbs are lower)
+  const keep = g => clear(g, open);
+  for (const a of S.land || []) { const g = keep(tinted(plain(lying(a.p, groundAt, 0.05)), GROUND[a.k] || GROUND.grass)); if (g) ground.push(g); }
   const cover = S.trees ? treeCover(S.trees) : null;
-  if (cover) ground.push(canopy(cover, groundAt));
-  else for (const w of S.woods || []) ground.push(tinted(plain(lying(w, groundAt, 0.07)), '#34482a'));
+  if (cover) ground.push(canopy(cover, groundAt, open));
+  else for (const w of S.woods || []) { const g = keep(tinted(plain(lying(w, groundAt, 0.07)), '#34482a')); if (g) ground.push(g); }
 
   // roads and the other race roads: ribbons along their points
   for (const l of S.lines || []) {
@@ -149,10 +152,27 @@ function treeCover(g) {
 }
 // The floor of the woods: every run of tree-covered squares along a row as one dark green strip on the ground, so that
 // from further off, where the trees stand apart, the wood still reads as wood
-function canopy(cv, groundAt) {
+// Triangles of a flat fill that lie on the circuit's own ground are left out; big ones are split first so the cut follows it
+const splitter = new TessellateModifier(12, 8);
+function clear(g, open) {
+  g = splitter.modify(g); if (g.index) g = g.toNonIndexed();
+  const p = g.attributes.position.array, keep = [];
+  for (let t = 0; t < p.length; t += 9) {
+    const cx = (p[t] + p[t + 3] + p[t + 6]) / 3, cz = (p[t + 2] + p[t + 5] + p[t + 8]) / 3;
+    if (open(cx, cz, 1) && open(p[t], p[t + 2], 0) && open(p[t + 3], p[t + 5], 0) && open(p[t + 6], p[t + 8], 0)) keep.push(t / 3);
+  }
+  if (!keep.length) return null;
+  const out = new THREE.BufferGeometry();
+  for (const k of Object.keys(g.attributes)) { const a = g.attributes[k], n = a.itemSize, d = new Float32Array(keep.length * 3 * n);
+    keep.forEach((tri, q) => { for (let v = 0; v < 3; v++) for (let c = 0; c < n; c++) d[(q * 3 + v) * n + c] = a.array[(tri + v) * n + c]; });
+    out.setAttribute(k, new THREE.BufferAttribute(d, n)); }
+  return out;
+}
+function canopy(cv, groundAt, open) {
   const { x0, z0, dx, dz, cols, rows, on } = cv, pos = [], col = [], idx = [], base = new THREE.Color('#2e3d24'); // colours here are linear: taken from an sRGB hex
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    if (!on(r, c)) continue; let e = c; while (e + 1 < cols && on(r, e + 1)) e++;
+    const here = (r, c) => on(r, c) && open(x0 + (c + 0.5) * dx, z0 + (r + 0.5) * dz, Math.abs(dx) * 0.75); // not over the circuit's own ground
+    if (!here(r, c)) continue; let e = c; while (e + 1 < cols && here(r, e + 1)) e++;
     const xa = x0 + c * dx, xb = x0 + (e + 1) * dx, za = z0 + r * dz, zb = z0 + (r + 1) * dz, b = pos.length / 3;
     for (const [x, z] of [[xa, za], [xb, za], [xb, zb], [xa, zb]]) { const k = 0.85 + 0.3 * rnd(Math.round(x / 23) * 3.1 + Math.round(z / 19) * 7.7); pos.push(x, groundAt(x, z) + 0.07, z); col.push(base.r * k, base.g * k, base.b * k); }
     // wound so the face looks up whichever way dz points

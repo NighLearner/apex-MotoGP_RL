@@ -72,8 +72,24 @@ export function buildTrack(def) {
   T.k = smooth(raw, 3); // + = turning left
   if (def.gravel) realGravel(T, def.gravel);
   if (def.scene) T.scene = def.scene; // what really stands round it (realscene.js)
+  if (def.kerbs) realKerbs(T, def.kerbs, def.paint || [], def.paved || []);
   return T;
 }
+
+// Kerbs and painted run-off traced from an aerial photo: def.kerbs = [side 'L' | 'R', from, to] in metres round the lap,
+// def.paint = [side, from, to, metres out from the edge where it begins and ends, 'green' | 'blue' | ...]. T.kerbL / kerbR
+// mark the samples with a kerb; T.paint keeps the list in samples. Without them the corner rule decides (kerbAt).
+function realKerbs(T, kerbs, paint, paved) {
+  const N = T.N, at = m => ((Math.round(m / T.ds) % N) + N) % N;
+  T.kerbL = new Uint8Array(N); T.kerbR = new Uint8Array(N);
+  for (const [s, a, b] of kerbs) { const K = s === 'L' ? T.kerbL : T.kerbR; for (let i = at(a); i !== at(b); i = (i + 1) % N) K[i] = 1; }
+  T.paint = paint.map(([s, a, b, lo, hi, kind]) => ({ s: s === 'L' ? 1 : -1, a: at(a), b: at(b), lo, hi, kind }));
+  T.pavedL = new Float32Array(N); T.pavedR = new Float32Array(N); // metres of paved ground out from each edge (def.paved)
+  for (const [s, a, b, w] of paved) { const P = s === 'L' ? T.pavedL : T.pavedR; for (let i = at(a); i !== at(b); i = (i + 1) % N) P[i] = w; }
+}
+// Is there a kerb on side s (1 left, -1 right) at sample j: the traced kerbs where the circuit has them, else the rule
+// (through corners, where there is room for one)
+export function kerbAt(T, s, j, corner, room) { return T.kerbL ? (s > 0 ? T.kerbL : T.kerbR)[j] === 1 : corner && room; }
 
 // The real gravel traps (def.gravel: outlines from the map, in the game's x, z) as seen from the road: for every sample and
 // side, how far from the road's edge the gravel begins and ends along the line square to the road. T.gravelL / gravelR
@@ -168,6 +184,10 @@ export function fitRunoff(T, base = 11) {
   // where real gravel lies beyond the usual run-off, the barrier stands just behind the gravel's far edge
   const wantL = new Float32Array(N).fill(base), wantR = new Float32Array(N).fill(base);
   if (T.gravelL) for (let i = 0; i < N; i++) { wantL[i] = Math.max(base, T.gravelL[i * 2 + 1] + 0.5); wantR[i] = Math.max(base, T.gravelR[i * 2 + 1] + 0.5); L[i] = wantL[i]; R[i] = wantR[i]; }
+  if (T.pavedL) for (let i = 0; i < N; i++) { // and behind paved run-off measured from the photo (to 30 m: further out it is often a service road)
+    if (T.pavedL[i] >= 4) { wantL[i] = Math.max(wantL[i], Math.min(30, T.pavedL[i] + 0.5)); L[i] = wantL[i]; }
+    if (T.pavedR[i] >= 4) { wantR[i] = Math.max(wantR[i], Math.min(30, T.pavedR[i] + 0.5)); R[i] = wantR[i]; }
+  }
   let most = base; for (let i = 0; i < N; i++) most = Math.max(most, wantL[i], wantR[i]);
   for (let i = 0; i < N; i++) {
     const r = Math.abs(T.k[i]) > 1e-4 ? 1 / Math.abs(T.k[i]) : 1e9, inside = Math.max(0.6, r - H[i] - 1.5);
@@ -301,6 +321,13 @@ function realSides(T, grip) {
     const a = G[i * 2], b = G[i * 2 + 1];
     if (b && a < run[i] - 0.5) { g[i] = a; kind[i] = SIDE_GRAVEL; } else g[i] = run[i] + 1;
   }
+  // paved ground from the photo: to the barrier = a paved run-off; shorter = a paved band along the edge, then grass or gravel
+  if (T.pavedL) { S.pvL = new Float32Array(N); S.pvR = new Float32Array(N);
+    for (const [P, run, g, kind, pv] of [[T.pavedL, T.runL, S.gL, S.kindL, S.pvL], [T.pavedR, T.runR, S.gR, S.kindR, S.pvR]]) for (let i = 0; i < N; i++) {
+      const w = Math.min(P[i], kind[i] ? g[i] : run[i]);
+      if (w < 1.5) continue;
+      if (!kind[i] && w >= run[i] - 2) { kind[i] = SIDE_PAVED; g[i] = 0; } else pv[i] = w;
+    } }
   T.side = S; return T;
 }
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;

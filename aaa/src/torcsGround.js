@@ -1,6 +1,6 @@
 // The game's track, answered in the form the ported TORCS physics asks for it (see src/torcs/index.js).
 // Axes: TORCS X = game z, TORCS Y = game x, TORCS Z = game y. TORCS yaw is the same angle as the game's heading.
-import { locate, fitRunoff } from './track.js';
+import { locate, fitRunoff, kerbAt } from './track.js';
 import { TR_STR, TR_LFT, TR_RGT, TR_LPOS_MAIN, TR_LPOS_TRACK, TR_SIDE_LFT, TR_SIDE_RGT } from './torcs/interfaces.js';
 
 // Surface values of TORCS's e-track-3, as its track module loads them (tools/torcs-ref/js/surfaces-dump.mjs prints them).
@@ -26,7 +26,7 @@ export function makeGround(T, runoff) {
   const wallL = i => T.runL[i] > 0.3 ? H[i] + T.runL[i] - 0.15 : NOWALL, wallR = i => T.runR[i] > 0.3 ? H[i] + T.runR[i] - 0.15 : NOWALL;
   const corner = new Uint8Array(N); // same rule as the kerbs drawn in world.js: through corners, where there is room for one
   for (let i = 0; i < N; i++) corner[i] = Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % N]) > 0.0035 || Math.abs(T.k[(i + N - 12) % N]) > 0.0035 ? 1 : 0;
-  const kerbL = i => corner[i] && T.runL[i] > KERB_W + 0.3, kerbR = i => corner[i] && T.runR[i] > KERB_W + 0.3;
+  const kerbL = i => kerbAt(T, 1, i, corner[i], T.runL[i] > KERB_W + 0.3), kerbR = i => kerbAt(T, -1, i, corner[i], T.runR[i] > KERB_W + 0.3);
 
   const band = (name, surface) => ({ name, type: TR_STR, surface, width: 0, side: [null, null] });
   const road = band('road', ROAD), segKerbL = band('kerb', KERB), segKerbR = band('kerb', KERB), grassL = band('grass', GRASS), grassR = band('grass', GRASS);
@@ -53,8 +53,11 @@ export function makeGround(T, runoff) {
       const eL = SD.kindL[i] ? W + Math.max(kl, SD.gL[i]) : FAR, eR = SD.kindR[i] ? W + Math.max(kr, SD.gR[i]) : FAR; // where each side's run-off begins
       if (d > eL) { out.seg = outer(outL, SD.kindL[i]); out.lo = eL; out.hi = FAR; return out; }
       if (d < -eR) { out.seg = outer(outR, SD.kindR[i]); out.lo = -FAR; out.hi = -eR; return out; }
-      if (d > W + kl) { out.seg = grassL; out.lo = W + kl; out.hi = eL; return out; }
-      if (d < -W - kr) { out.seg = grassR; out.lo = -eR; out.hi = -W - kr; return out; }
+      const pL = SD.pvL ? W + Math.max(kl, SD.pvL[i]) : 0, pR = SD.pvR ? W + Math.max(kr, SD.pvR[i]) : 0; // a paved band along the edge (real circuits)
+      if (d > W + kl && d < pL) { out.seg = outL[1]; out.lo = W + kl; out.hi = Math.min(pL, eL); return out; }
+      if (d < -W - kr && d > -pR) { out.seg = outR[1]; out.lo = -Math.min(pR, eR); out.hi = -W - kr; return out; }
+      if (d > W + kl) { out.seg = grassL; out.lo = Math.max(W + kl, pL); out.hi = eL; return out; }
+      if (d < -W - kr) { out.seg = grassR; out.lo = -eR; out.hi = Math.min(-W - kr, -pR); return out; }
     }
     if (d > W + kl) { out.seg = grassL; out.lo = W + kl; out.hi = FAR; }
     else if (d > W) { out.seg = segKerbL; out.lo = W; out.hi = W + kl; }
@@ -102,11 +105,12 @@ export function makeGround(T, runoff) {
     RtTrackSideTgAngleL: p => T.th[p._i],
     RtTrackGetSideNeighbourSeg(mainSeg, cur, side) {
       const left = side === TR_SIDE_LFT;
-      if (SD && (SD.kindL[lastI] || SD.kindR[lastI])) { // the strips in order from the right-hand barrier to the left-hand one, as they lie at the last place asked about
+      const pvl = SD && SD.pvL ? SD.pvL[lastI] : 0, pvr = SD && SD.pvR ? SD.pvR[lastI] : 0;
+      if (SD && (SD.kindL[lastI] || SD.kindR[lastI] || pvl || pvr)) { // the strips in order from the right-hand barrier to the left-hand one, as they lie at the last place asked about
         const i = lastI, kl = lastKL ? KERB_W : 0, kr = lastKR ? KERB_W : 0, row = [];
-        if (SD.kindR[i]) row.push(outer(outR, SD.kindR[i])); if (!SD.kindR[i] || SD.gR[i] > kr + 1e-3) row.push(grassR); if (kr) row.push(segKerbR);
+        if (SD.kindR[i]) row.push(outer(outR, SD.kindR[i])); if (!SD.kindR[i] || SD.gR[i] > Math.max(kr, pvr) + 1e-3) row.push(grassR); if (pvr && row[row.length - 1] !== outR[1]) row.push(outR[1]); if (kr) row.push(segKerbR);
         row.push(road);
-        if (kl) row.push(segKerbL); if (!SD.kindL[i] || SD.gL[i] > kl + 1e-3) row.push(grassL); if (SD.kindL[i]) row.push(outer(outL, SD.kindL[i]));
+        if (kl) row.push(segKerbL); if (pvl) row.push(outL[1]); if (!SD.kindL[i] || SD.gL[i] > Math.max(kl, pvl) + 1e-3) row.push(grassL); if (SD.kindL[i] && row[row.length - 1] !== outer(outL, SD.kindL[i])) row.push(outer(outL, SD.kindL[i]));
         const at = row.indexOf(cur); return at < 0 ? null : row[at + (left ? 1 : -1)] || null;
       }
       if (cur === road) return left ? (lastKL ? segKerbL : grassL) : (lastKR ? segKerbR : grassR);
