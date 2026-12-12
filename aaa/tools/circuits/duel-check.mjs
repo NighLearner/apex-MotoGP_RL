@@ -24,7 +24,7 @@ let head = null; const rows = [];
 for (const l of fs.readFileSync(file, 'utf8').split('\n')) { if (!l) continue; let j; try { j = JSON.parse(l); } catch { continue; } if (Array.isArray(j)) { if (j[0] !== 'ai') rows.push(j); } else if (j.k === 'head') head = j; }
 const C = Object.fromEntries(head.cols.map((c, i) => [c, i])), id = head.circuit, fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0'), kmh = v => Math.round(v * 3.6);
 const read = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8'), xml = read('public/torcs/apex-f1.xml'), c = id === 'harbor' ? null : JSON.parse(read('public/circuits/' + id + '.json'));
-const T = fitRunoff(buildTrack(c ? { name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved } : HARBOR), id === 'monaco' ? 1.8 : 11), N = T.N, line = raceLine(T);
+const T = fitRunoff(buildTrack(c ? { name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides } : HARBOR), id === 'monaco' ? 1.8 : 11), N = T.N, line = raceLine(T);
 const plan = proFrom(T, JSON.parse(read('public/circuits/pro/' + id + '.json'))); if (!plan) { console.log(id + ': no Pro plan that fits'); process.exit(1); }
 const rec = rows.filter(r => r[C.phase] === 1), recEnd = rec[rec.length - 1][C.raceT];
 console.log(`${file.split('/').pop()}: ${id}. The recorded player raced ${fmt(recEnd)} (driving level ${head.drive}); the Pro car's plan laps in ${fmt(plan.lap)}.`);

@@ -9,7 +9,7 @@ import { buildTrack, fitRunoff } from '../../src/track.js';
 import { loadTorcs } from '../../src/torcsCar.js';
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
 const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/monza.json', import.meta.url), 'utf8'));
-const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved }), 11);
+const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides }), 11);
 const KEY = [['Very slow', 0.5], ['Slow', 0.7], ['Normal', 1], ['Fast', 1.4], ['Very fast', 2]], STICK = [['Very gentle', 2], ['Gentle', 1.6], ['Normal', 1.25], ['Sharp', 1], ['Very sharp', 0.8]];
 const tc = await loadTorcs(T, 11, xml), blank = () => ({ wheel: undefined, steer: undefined, accelAxis: undefined, brakeAxis: undefined, accel: false, brake: true, left: false, right: false, help: null });
 const lock = set => { if (set) tc.setSens(...set); tc.place(T.len - 26, 0); const inp = blank(); inp.left = true; let t = 0; while (t < 5 && tc.sim.car.ctrl.steer < 0.999) { tc.step(inp); t += tc.H; } return t; };

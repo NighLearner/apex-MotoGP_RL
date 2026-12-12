@@ -758,6 +758,7 @@ def build(c):
     if os.path.exists(traced):  # kerbs and paint traced by hand from an aerial photo (traced/<id>.json says which)
         t = json.load(open(traced))
         doc['kerbs'], doc['paint'], doc['paved'] = t.get('kerbs', []), t.get('paint', []), t.get('paved', [])
+        if t.get('sides'): doc['sides'] = t['sides']
         doc['sourceLicence'] += '; kerbs and painted areas: traced from Ortofoto AgEA 2024 (CC BY 4.0 as reported, confirmation pending)'
     gravel = real_gravel(c, D, frame, cx, cy)
     if gravel:
@@ -886,13 +887,13 @@ def real_gravel(c, D, frame, cx, cy):
 
 def write_doc(doc):
     os.makedirs(OUT, exist_ok=True)
-    head = {k: v for k, v in doc.items() if k not in ('pts', 'gravel', 'scene', 'kerbs', 'paint', 'paved')}
+    head = {k: v for k, v in doc.items() if k not in ('pts', 'gravel', 'scene', 'kerbs', 'paint', 'paved', 'sides')}
     body = json.dumps(head, ensure_ascii=False, indent=1)[:-2]
     rows = ',\n  '.join(json.dumps(p) for p in doc['pts'])
     gravel = (',\n "gravel": [\n  ' + ',\n  '.join(json.dumps(a, separators=(',', ':')) for a in doc['gravel']) + '\n ]') if doc.get('gravel') else ''
     scene = (',\n "scene": {\n' + ',\n'.join(f'  "{k}": ' + (json.dumps(v, separators=(',', ':')) if isinstance(v, dict) else '[\n   ' + ',\n   '.join(json.dumps(a, separators=(',', ':')) for a in v) + '\n  ]') for k, v in doc['scene'].items()) + '\n }') if doc.get('scene') else ''
     with open(os.path.join(OUT, doc['id'] + '.json'), 'w', encoding='utf-8') as f:
-        small = ''.join(f',\n "{k}": ' + json.dumps(doc[k], separators=(',', ':')) for k in ('kerbs', 'paint', 'paved') if doc.get(k))
+        small = ''.join(f',\n "{k}": ' + json.dumps(doc[k], separators=(',', ':')) for k in ('kerbs', 'paint', 'paved', 'sides') if doc.get(k))
         f.write(body + ',\n "pts": [\n  ' + rows + '\n ]' + small + gravel + scene + '\n}\n')
 
 

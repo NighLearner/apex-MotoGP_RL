@@ -248,7 +248,7 @@ async function loadCircuitList() {
   } catch { /* no real circuits installed yet: the test circuit is still there */ }
 }
 async function circuitDef(c) {
-  if (!c.def) { const d = await (await fetch('/circuits/' + c.id + '.json')).json(); Object.assign(c, d, { def: { name: d.name, width: d.width || 12, pts: d.pts, gravel: d.gravel, scene: d.scene, kerbs: d.kerbs, paint: d.paint, paved: d.paved } }); }
+  if (!c.def) { const d = await (await fetch('/circuits/' + c.id + '.json')).json(); Object.assign(c, d, { def: { name: d.name, width: d.width || 12, pts: d.pts, gravel: d.gravel, scene: d.scene, kerbs: d.kerbs, paint: d.paint, paved: d.paved, sides: d.sides } }); }
   return c.def;
 }
 

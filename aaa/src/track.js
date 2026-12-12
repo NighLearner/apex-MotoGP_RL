@@ -73,6 +73,7 @@ export function buildTrack(def) {
   if (def.gravel) realGravel(T, def.gravel);
   if (def.scene) T.scene = def.scene; // what really stands round it (realscene.js)
   if (def.kerbs) realKerbs(T, def.kerbs, def.paint || [], def.paved || []);
+  if (def.sides) { T.sides = def.sides; realAreas(T, def.sides); }
   return T;
 }
 
@@ -96,6 +97,32 @@ export function kerbAt(T, s, j, corner, room) { return T.kerbL ? (s > 0 ? T.kerb
 // hold [begin, end] pairs in metres (end 0 = no gravel there). fitRunoff puts the barrier just behind the gravel's end,
 // and the plan of the road's sides lays gravel exactly there in place of the corner rule.
 const GRAVEL_REACH = 70, GRAVEL_STEP = 0.5;
+// Traced from the aerial photo beside the road (def.sides): areas of tarmac run-off, and the lines where tyre walls and
+// fences stand. Along each sample's sideways line: tarmac that starts at the road's edge widens T.pavedL / pavedR to its
+// far side; the nearest traced wall or fence sets T.wallL / wallR (metres from the edge; 0 = none traced there).
+function realAreas(T, { areas = [], lines = [] }) {
+  const N = T.N, H = T.hw, tarmac = areas.filter(a => a.k === 'tarmac').map(a => a.p);
+  const inPoly = (p, x, z) => { let c = false; for (let a = 0, b = p.length - 1; a < p.length; b = a++) if ((p[a][1] > z) !== (p[b][1] > z) && x < (p[b][0] - p[a][0]) * (z - p[a][1]) / (p[b][1] - p[a][1]) + p[a][0]) c = !c; return c; };
+  if (!T.pavedL) { T.pavedL = new Float32Array(N); T.pavedR = new Float32Array(N); }
+  T.wallL = new Float32Array(N); T.wallR = new Float32Array(N);
+  T.onTarmac = (x, z) => tarmac.some(p => inPoly(p, x, z)); // one open area shared by two stretches: no barrier between them
+  for (const [s, P, Wl] of [[1, T.pavedL, T.wallL], [-1, T.pavedR, T.wallR]]) for (let i = 0; i < N; i++) {
+    const ox = T.x[i] + T.nx[i] * s * H[i], oz = T.z[i] + T.nz[i] * s * H[i], dx = T.nx[i] * s, dz = T.nz[i] * s;
+    for (const p of tarmac) {
+      let e = 0; while (e < 3 && !inPoly(p, ox + dx * e, oz + dz * e)) e += 0.5; if (e >= 3) continue;
+      while (e < 80 && inPoly(p, ox + dx * e, oz + dz * e)) e += 0.5;
+      if (e > P[i]) P[i] = e;
+    }
+    let best = 0;
+    for (const { p } of lines) for (let k = 0; k + 1 < p.length; k++) { // where the sideways line crosses each piece of the wall
+      const ax = p[k][0], az = p[k][1], bx = p[k + 1][0] - ax, bz = p[k + 1][1] - az, den = dx * bz - dz * bx; if (Math.abs(den) < 1e-9) continue;
+      const t = ((ax - ox) * bz - (az - oz) * bx) / den, u = ((ax - ox) * dz - (az - oz) * dx) / den;
+      if (u >= 0 && u <= 1 && t > 4 && t < 80 && (!best || t < best)) best = t; // nearer than 4 m is a wall seen across another stretch
+    }
+    Wl[i] = best;
+  }
+}
+
 function realGravel(T, polys) {
   const N = T.N, H = T.hw, box = polys.map(p => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [x0, x1, z0, z1]; });
   const inside = (x, z) => { for (let k = 0; k < polys.length; k++) { const b = box[k]; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue; const p = polys[k]; let c = false; for (let a = 0, q = p.length - 1; a < p.length; q = a++) { const [xa, za] = p[a], [xq, zq] = p[q]; if ((za > z) !== (zq > z) && x < (xq - xa) * (z - za) / (zq - za) + xa) c = !c; } if (c) return true; } return false; };
@@ -185,8 +212,12 @@ export function fitRunoff(T, base = 11) {
   const wantL = new Float32Array(N).fill(base), wantR = new Float32Array(N).fill(base);
   if (T.gravelL) for (let i = 0; i < N; i++) { wantL[i] = Math.max(base, T.gravelL[i * 2 + 1] + 0.5); wantR[i] = Math.max(base, T.gravelR[i * 2 + 1] + 0.5); L[i] = wantL[i]; R[i] = wantR[i]; }
   if (T.pavedL) for (let i = 0; i < N; i++) { // and behind paved run-off measured from the photo (to 30 m: further out it is often a service road)
-    if (T.pavedL[i] >= 4) { wantL[i] = Math.max(wantL[i], Math.min(30, T.pavedL[i] + 0.5)); L[i] = wantL[i]; }
-    if (T.pavedR[i] >= 4) { wantR[i] = Math.max(wantR[i], Math.min(30, T.pavedR[i] + 0.5)); R[i] = wantR[i]; }
+    if (T.pavedL[i] >= 4) { wantL[i] = Math.max(wantL[i], Math.min(T.wallL && T.wallL[i] ? 80 : 30, T.pavedL[i] + 0.5)); L[i] = wantL[i]; }
+    if (T.pavedR[i] >= 4) { wantR[i] = Math.max(wantR[i], Math.min(T.wallR && T.wallR[i] ? 80 : 30, T.pavedR[i] + 0.5)); R[i] = wantR[i]; }
+  }
+  if (T.wallL) for (let i = 0; i < N; i++) { // a traced wall or fence is where the barrier really stands
+    if (T.wallL[i]) { wantL[i] = L[i] = T.wallL[i] - 0.3; }
+    if (T.wallR[i]) { wantR[i] = R[i] = T.wallR[i] - 0.3; }
   }
   let most = base; for (let i = 0; i < N; i++) most = Math.max(most, wantL[i], wantR[i]);
   for (let i = 0; i < N; i++) {
@@ -197,7 +228,10 @@ export function fitRunoff(T, base = 11) {
       const dx = T.x[j] - T.x[i], dz = T.z[j] - T.z[i], dist = Math.hypot(dx, dz); if (dist > H[i] + H[j] + 2 * most + 2) continue;
       if (Math.abs(dx * T.tx[i] + dz * T.tz[i]) > 12) continue; // only parts of the lap that are abeam of this point
       if ((T.bridge[i] && T.under[j]) || (T.under[i] && T.bridge[j])) continue; // one passes over the other here: they do not get in each other's way
-      const left = dx * T.nx[i] + dz * T.nz[i] > 0, room = dist < H[i] + H[j] + 3 ? 0 : Math.min(left ? wantL[i] : wantR[i], (dist - H[i] - H[j]) / 2 - 1);
+      const left = dx * T.nx[i] + dz * T.nz[i] > 0, traced = T.wallL ? (left ? T.wallL[i] : T.wallR[i]) : 0;
+      if (traced && traced < dist - H[i] - H[j] - 1) continue; // a traced wall stands between the two
+      if (T.onTarmac && T.onTarmac((T.x[i] + T.x[j]) / 2, (T.z[i] + T.z[j]) / 2)) continue;
+      const room = dist < H[i] + H[j] + 3 ? 0 : Math.min(left ? wantL[i] : wantR[i], (dist - H[i] - H[j]) / 2 - 1);
       if (left) L[i] = Math.min(L[i], room); else R[i] = Math.min(R[i], room);
     }
   }
@@ -207,6 +241,13 @@ export function fitRunoff(T, base = 11) {
   // on a bridge the barrier is a parapet at the deck's edge; under it the lower road keeps a narrow verge
   for (let i = 0; i < N; i++) { if (T.bridge[i]) { L[i] = Math.min(L[i], 1); R[i] = Math.min(R[i], 1); } else if (T.under[i]) { L[i] = Math.min(L[i], 2.5); R[i] = Math.min(R[i], 2.5); } }
   T.runL = settle(L); T.runR = settle(R);
+  if (T.onTarmac) { // where the barrier would stand inside traced open tarmac: the real wall is further out, and nothing stands here
+    T.openL = new Uint8Array(N); T.openR = new Uint8Array(N);
+    for (const [s, run, wall, open] of [[1, T.runL, T.wallL, T.openL], [-1, T.runR, T.wallR, T.openR]]) for (let i = 0; i < N; i++) {
+      const d = s * (H[i] + run[i]);
+      if (wall[i] && run[i] < wall[i] - 1 && T.onTarmac(T.x[i] + T.nx[i] * d, T.z[i] + T.nz[i] * d)) { open[i] = Math.max(1, Math.min(255, Math.round(run[i]))); run[i] = wall[i] - 0.3; } // open[i] keeps the drawn sides' width
+    }
+  }
   return T;
 }
 

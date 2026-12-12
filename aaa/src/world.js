@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { CAR } from './car.js';
 import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
@@ -226,7 +227,8 @@ export async function buildWorld(renderer, T, line) {
   if (!T.runL) fitRunoff(T, CAR.runoff);
   const W = T.halfW, H = T.hw, edge = W + CAR.runoff; // W: the circuit's usual half width; H[j]: the real half width at sample j
   // room between the road's edge and the barrier on side s (1 = left, -1 = right) at sample j; 0 = no barrier there
-  const run = (s, j) => s > 0 ? T.runL[j] : T.runR[j], hasWall = (s, j) => run(s, j) > 0.3;
+  const opened = (s, j) => T.openL ? (s > 0 ? T.openL : T.openR)[j] : 0; // open tarmac (track.js): the sides are drawn only to where the barrier was, the traced area covers the rest
+  const run = (s, j) => opened(s, j) || (s > 0 ? T.runL[j] : T.runR[j]), hasWall = (s, j) => run(s, j) > 0.3 && !(T.openL && (s > 0 ? T.openL : T.openR)[j]);
   const corner = i => Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % T.N]) > 0.0035 || Math.abs(T.k[(i + T.N - 12) % T.N]) > 0.0035;
 
   // the road's surface: asphalt, rubber, tyre marks and seams (road.js)
@@ -260,7 +262,7 @@ export async function buildWorld(renderer, T, line) {
     // It stays on this stretch's own side of the midway line to its neighbour; at a crossover (no room at all) it is only a lip.
     const top = j => H[j] + run(s, j) + Math.min(0.5, 0.2 + run(s, j) * 0.1), wall = [{ d: j => s * top(j), h: -0.03 }, { d: j => s * (top(j) + 0.25), h: 0, hOf: j => run(s, j) < 0.3 ? -0.3 : T.bridge[j] ? -1.0 : -45 }]; // on a bridge the wall is only the deck's edge
     if (s > 0) wall.reverse();
-    strip(scene, T, wall, { uTile: 6, vTile: 6 }, wallMat, { receiveShadow: true, castShadow: true, name: 'wall' });
+    strip(scene, T, wall, { uTile: 6, vTile: 6, on: j => !(T.openL && (s > 0 ? T.openL : T.openR)[j]) }, wallMat, { receiveShadow: true, castShadow: true, name: 'wall' });
     if (SIDES) {
       // The grass is a strip along the road's edge, and beyond it lies what the plan says: more grass, a paved run-off or gravel.
       const g = s > 0 ? SIDES.gL : SIDES.gR, kind = s > 0 ? SIDES.kindL : SIDES.kindR, paint = s > 0 ? SIDES.paintL : SIDES.paintR;
@@ -286,13 +288,55 @@ export async function buildWorld(renderer, T, line) {
     }
     strip(scene, T, prof, { worldUV: 5, color: gcol }, grassMat, { receiveShadow: true, name: 'grass' });
   }
+  // run-off areas traced from the aerial photo in their real shape (T.sides, track.js): tarmac and pale run-off, cut at the barrier
+  if (T.sides && SIDES) {
+    const near = (x, z) => { let b = 1e18, bi = 0; for (let i = 0; i < T.N; i += 2) { const d = (x - T.x[i]) ** 2 + (z - T.z[i]) ** 2; if (d < b) { b = d; bi = i; } } return bi; };
+    const split = new TessellateModifier(3, 8);
+    for (const a of T.sides.areas || []) {
+      let g = new THREE.ShapeGeometry(new THREE.Shape(a.p.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2);
+      g = split.modify(g); if (g.index) g = g.toNonIndexed();
+      const P = g.attributes.position, keep = [];
+      for (let t = 0; t < P.count; t += 3) {
+        const cx = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, cz = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3, i = near(cx, cz);
+        const side = (cx - T.x[i]) * T.nx[i] + (cz - T.z[i]) * T.nz[i], run = side > 0 ? T.runL[i] : T.runR[i];
+        if (Math.abs(side) < H[i] + run + 0.1) keep.push(t);
+      }
+      if (!keep.length) continue;
+      const pos = new Float32Array(keep.length * 9), uv = new Float32Array(keep.length * 6), col = new Float32Array(keep.length * 9), tile = a.k === 'tarmac' ? 6.5 : 1.7;
+      keep.forEach((t, q) => { for (let v = 0; v < 3; v++) {
+        const x = P.getX(t + v), z = P.getZ(t + v), o = (q * 3 + v);
+        pos[o * 3] = x; pos[o * 3 + 1] = T.y[near(x, z)] - 0.024; pos[o * 3 + 2] = z; uv[o * 2] = x / tile; uv[o * 2 + 1] = z / tile;
+        const k = a.k === 'tarmac' ? 1.25 * (0.86 + 0.28 * fbm(x * 0.05, z * 0.05)) : 0.82 + 0.3 * fbm(x * 0.08, z * 0.08);
+        col[o * 3] = k; col[o * 3 + 1] = a.k === 'tarmac' ? k * 0.99 : k; col[o * 3 + 2] = a.k === 'tarmac' ? k * 0.96 : k;
+      } });
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+      const mat = a.k === 'tarmac' ? (SIDES.pavedMat || (SIDES.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }))) : (SIDES.gravelMat || (SIDES.gravelMat = gravelMaterial(aniso)));
+      const m = new THREE.Mesh(geo, mat); m.name = 'runoff'; m.receiveShadow = true; scene.add(m);
+    }
+  }
+  // tyre walls traced from the photo: stacks of tyres, banded red and white, along their real line
+  if (T.sides) {
+    const tyres = (T.sides.lines || []).filter(l => l.k === 'tyres'), list = [];
+    const near = (x, z) => { let b = 1e18, bi = 0; for (let i = 0; i < T.N; i += 2) { const d = (x - T.x[i]) ** 2 + (z - T.z[i]) ** 2; if (d < b) { b = d; bi = i; } } return bi; };
+    for (const { p } of tyres) for (let k = 0; k + 1 < p.length; k++) {
+      const [ax, az] = p[k], [bx, bz] = p[k + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 0.62));
+      for (let q = 0; q < n; q++) { const x = ax + (bx - ax) * (q + 0.5) / n, z = az + (bz - az) * (q + 0.5) / n; list.push([x, z, Math.floor((list.length) / 3) % 2]); }
+    }
+    if (list.length) {
+      const g = new THREE.CylinderGeometry(0.31, 0.31, 0.24, 14), m = new THREE.MeshStandardMaterial({ roughness: 0.85 }), I = new THREE.InstancedMesh(g, m, list.length * 4), o = new THREE.Object3D(), red = new THREE.Color(0xb3241f), white = new THREE.Color(0xd8d6cf);
+      list.forEach(([x, z, band], q) => { const y = T.y[near(x, z)]; for (let h = 0; h < 4; h++) { o.position.set(x, y + 0.12 + h * 0.24, z); o.updateMatrix(); I.setMatrixAt(q * 4 + h, o.matrix); I.setColorAt(q * 4 + h, band ? red : white); } });
+      I.name = 'barrier'; I.castShadow = I.receiveShadow = true; scene.add(I);
+    }
+  }
   // painted run-off traced from the aerial photo (T.paint, track.js): the green bands behind the kerbs at the exits, and other patches
   const PAINT_COL = { green: 0x3d8a5f, blue: 0x7aa9c8, red: 0xb5322f, white: 0xe6e4dc };
   for (const p of T.paint || []) {
     if (!PAINT_COL[p.kind]) continue;
     const inside = j => p.a <= p.b ? j >= p.a && j <= p.b : j >= p.a || j <= p.b, s = p.s;
     let prof = [{ d: j => s * (H[j] + p.lo), h: -0.012 }, { d: j => s * (H[j] + p.hi), h: -0.012 }]; if (s > 0) prof.reverse();
-    strip(scene, T, prof, { on: inside }, new THREE.MeshStandardMaterial({ color: PAINT_COL[p.kind], roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { receiveShadow: true, name: 'paint' });
+    const c = new THREE.Color(PAINT_COL[p.kind]).multiplyScalar(7); // painted tarmac: the run-off's own grain shows through the paint
+    strip(scene, T, prof, { on: inside, worldUV: 6.5, color: (j, cc, x, z) => { const k = 0.9 + 0.2 * fbm(x * 0.05, z * 0.05); return [c.r * k, c.g * k, c.b * k]; } },
+      SIDES && SIDES.paintMat || ((SIDES || {}).paintMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), { receiveShadow: true, name: 'paint' });
   }
   {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }

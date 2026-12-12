@@ -12,7 +12,7 @@ const RUNOFF = { monaco: 1.8 };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 for (const id of ids) {
   const c = id === 'harbor' ? null : JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-  const T = fitRunoff(buildTrack(c ? { name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved } : HARBOR), RUNOFF[id] || 11), tc = await loadTorcs(T, 11, xml), car = tc.car, line = raceLine(T), inp = {};
+  const T = fitRunoff(buildTrack(c ? { name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides } : HARBOR), RUNOFF[id] || 11), tc = await loadTorcs(T, 11, xml), car = tc.car, line = raceLine(T), inp = {};
   const fails = []; let pass = 0, total = 0, worst = 0, sum = 0;
   for (let p = 0; p < 10; p++) {
     const s = (p + 0.37) / 10 * T.len, i = Math.round(s / T.ds) % T.N, wl = T.halfW + T.runL[i] - 1.3, wr = T.halfW + T.runR[i] - 1.3;

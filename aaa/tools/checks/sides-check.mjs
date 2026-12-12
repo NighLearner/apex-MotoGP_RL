@@ -9,7 +9,7 @@ import { raceLine } from '../../src/raceline.js';
 const id = process.argv[2] || 'suzuka';
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
 const c = JSON.parse(fs.readFileSync(new URL(`../../public/circuits/${id}.json`, import.meta.url), 'utf8'));
-const make = plan => { const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved }), 11), line = raceLine(T); if (plan) planSides(T, line); return { T, line }; };
+const make = plan => { const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides }), 11), line = raceLine(T); if (plan) planSides(T, line); return { T, line }; };
 let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  -> ' + JSON.stringify(got))); if (!ok) bad++; };
 const { T, line } = make(true), S = T.side, at = m => Math.round(m / T.ds);
 // the middle of the first long zone of a kind on either side: { j, side (1 = left) }
