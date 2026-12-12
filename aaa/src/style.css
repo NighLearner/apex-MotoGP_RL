@@ -1277,3 +1277,5 @@ html.phone .mpGrp .row em{width:8.2em}
 #mpDrivers{display:flex;flex-direction:column;min-height:0}#mpPlayers{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
 #mpPlayers.many>div{height:32px}#mpPlayers.many p>b{font-size:14px}
 html.phone #mpPlayers{overflow:visible}
+/* a finger's height on a phone: the page is laid out at 1040 wide and shown smaller (about 0.8), so 50 here is 40 on the glass */
+html.phone #mpTabs button{min-height:50px}html.phone .mpGrp .row{min-height:50px}html.phone #mpPick{min-height:50px}
