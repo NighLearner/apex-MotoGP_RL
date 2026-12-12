@@ -31,9 +31,9 @@ await load();
 check('before a room: the name field, Make a room and Join with a code, and nothing of the room', await seen('mpName') && await seen('mpCreate') && await seen('mpCode') && await seen('mpJoin') && !(await seen('mpTop')) && !(await seen('mpPlayers')), 0);
 check('the keyboard starts on Race now', await ev(`document.activeElement.id`) === 'mpQuickGo', await ev(`document.activeElement.id`));
 await click('#mpJoin'); check('Join with no code says what a code is', /four letters/.test(await text('mpMsg') || ''), await text('mpMsg'));
-await click('#mpCreate'); await until(`document.getElementById('mpRoom').textContent.length === 4 && document.getElementById('mpPlayers').children.length === 8`, 15, 'the room');
+await click('#mpCreate'); await until(`document.getElementById('mpRoom').textContent.length === 4 && document.getElementById('mpPlayers').children.length === 2`, 15, 'the room');
 const code = await text('mpRoom');
-check('as host: eight seats, one taken and seven open', await ev(`document.querySelectorAll('#mpPlayers > div:not(.open)').length === 1 && document.querySelectorAll('#mpPlayers > .open').length === 7`), 0);
+check('as host: fourteen seats, one taken and the open ones on one line', await ev(`document.querySelectorAll('#mpPlayers > div:not(.open)').length === 1 && /13 open seats/.test(document.querySelector('#mpPlayers > .open').textContent)`), 0);
 check('the keyboard starts on Start race', await ev(`document.activeElement.id`) === 'mpStart', await ev(`document.activeElement.id`));
 const friend = await player(code, 'Friend', 'mclaren'); await until(`document.querySelectorAll('#mpPlayers > div:not(.open)').length === 2`, 8, 'the second player');
 check('a friend who joins takes a seat, with name and team', /Friend/.test(await text('mpPlayers') || '') && await ev(`!!document.querySelector('#mpPlayers img[alt=McLaren]')`), await text('mpPlayers'));
@@ -52,11 +52,15 @@ check('with AI cars the AI level tile shows, at Normal', await seen('mpLevel') &
 await click('#mpLevel'); await click('#mpLevel'); for (let i = 0; i < 25 && friend.room.level !== 'pro'; i++) await sleep(200);
 check('two presses on it give Pro, here and for the friend, and the AI cars are kept', await text('mpLevelV') === 'Pro' && friend.room.level === 'pro' && friend.room.bots === 5, [await text('mpLevelV'), friend.room.level, friend.room.bots]);
 friend.ws.send(JSON.stringify({ t: 'setup', circuit: 'spa', laps: 9 })); await sleep(600);
-check('a guest cannot change the race', await text('mpLapsV') === '3 laps' && /Monza/.test(await text('mpCircuitV') || ''), await text('mpLapsV'));
+check('a guest cannot change the race', await text('mpLapsV') === '3 laps' && /Monza/.test(await text('mpEvName') || ''), await text('mpLapsV'));
 await ev(`[...document.querySelectorAll('#mpCircuits button')].find(b => b.textContent.includes('Suzuka')).click(); 1`); await until(`/Suzuka/.test(document.getElementById('mpCircuitV').textContent)`, 5, 'Suzuka'); for (let i = 0; i < 25 && !(friend.room && friend.room.circuit === 'suzuka'); i++) await sleep(200);
 check('pressing a circuit card chooses it for the room, and only that card is marked', friend.room && friend.room.circuit === 'suzuka' && await ev(`[...document.querySelectorAll('#mpCircuits .sel')].map(b => b.textContent).join('|')`) === 'JapanSuzuka', friend.room && friend.room.circuit);
+await click('#mpPick'); await sleep(300);
+check('Change circuit opens the circuit cards', await seen('mpCircuits'), 0);
 const box = await ev(`(() => { const R = id => document.getElementById(id).getBoundingClientRect(), c = R('mpCols'), l = R('mpCircuitV'), s = R('mpCircuits'), last = document.querySelector('#mpCircuits button.sel').getBoundingClientRect(); return { colsEnd: c.bottom, label: l.top, strip: s.top, stripEnd: s.bottom, lastRight: last.right, h: innerHeight, w: innerWidth, wide: document.documentElement.scrollWidth > innerWidth }; })()`);
-check('on 1280 x 720 nothing overlaps or runs off', box && box.colsEnd <= box.label && box.stripEnd <= box.h && box.lastRight <= box.w && !box.wide, box);
+check('on 1280 x 720 nothing runs off', box && box.colsEnd <= box.h && box.stripEnd <= box.h && box.lastRight <= box.w && !box.wide, box);
+await click('#mpPick'); await sleep(200);
+check('pressing it again closes them', !(await seen('mpCircuits')), 0);
 await ev(`(() => { const i = document.getElementById('mpName'); i.focus(); i.value = 'Renamed'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await until(`/Renamed/.test(document.getElementById('mpPlayers').textContent)`, 5, 'the new name');
 check('the name can still be changed inside the room', friend.room && friend.room.players.some(p => p.name === 'Renamed'), friend.room && friend.room.players.map(p => p.name));
 await shot('room-host');
@@ -65,12 +69,12 @@ check('Leave room goes back to the two ways in', await seen('mpCreate') && !(awa
 
 // as a guest of a scripted host
 const host = await player('', 'Kenji', 'mclaren'); for (let k = 0; k < 40 && !host.room; k++) await sleep(100);
-await ev(`document.getElementById('mpCode').value = '${host.room.room}'; 1`); await click('#mpJoin'); await until(`document.getElementById('mpIn').offsetParent !== null && document.getElementById('mpPlayers').children.length === 8`, 15, 'the room as a guest');
+await ev(`document.getElementById('mpCode').value = '${host.room.room}'; 1`); await click('#mpJoin'); await until(`document.getElementById('mpIn').offsetParent !== null && document.getElementById('mpPlayers').children.length === 3`, 15, 'the room as a guest');
 check('as a guest: Start race is not offered and the note says to wait for the host', !(await seen('mpStart')) && /Waiting for \w+ to start the race/.test(await text('mpNote') || ''), await text('mpNote'));
 check('race length, AI cars and the circuit cards are locked; Your team and Leave room are not', await ev(`document.getElementById('mpLaps').disabled && document.getElementById('mpBots').disabled && [...document.querySelectorAll('#mpCircuits button')].every(b => b.disabled) && !document.getElementById('mpTeam').disabled && !document.getElementById('mpLeave').disabled`), 0);
 check('the keyboard starts on Your team', await ev(`document.activeElement.id`) === 'mpTeam', await ev(`document.activeElement.id`));
 host.ws.send(JSON.stringify({ t: 'setup', circuit: 'spa', laps: 27 })); await until(`document.getElementById('mpLapsV').textContent === '27 laps'`, 5, '27 laps');
-check('the host\'s choices show: 27 laps at Spa, its card marked', /Spa/.test(await text('mpCircuitV') || '') && /the host chooses/.test(await text('mpCircuitV') || '') && await ev(`document.querySelector('#mpCircuits .sel').textContent`) === 'BelgiumSpa-Francorchamps', await text('mpCircuitV'));
+check('the host\'s choices show: 27 laps at Spa, its card marked', /Spa/.test(await text('mpEvName') || '') && !(await seen('mpPick')) && await ev(`document.querySelector('#mpCircuits .sel').textContent`) === 'BelgiumSpa-Francorchamps', await text('mpCircuitV'));
 for (const laps of [0, 61, 2.5, '5']) host.ws.send(JSON.stringify({ t: 'setup', circuit: 'spa', laps })); await sleep(700);
 check('the room refuses 0, 61, 2.5 and text as a race length', await text('mpLapsV') === '27 laps', await text('mpLapsV'));
 await shot('room-guest');

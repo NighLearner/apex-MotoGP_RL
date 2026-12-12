@@ -179,7 +179,7 @@
         </div>
         <div id="mpWays">
           <div class="way"><b>Make a room</b><p>You are the host. A public room is on the list for anyone. A private room is for people with your code.</p><div class="pair"><button id="mpPublic">Public</button><button id="mpCreate">Private</button></div></div>
-          <div class="way"><b>Have a code?</b><p>Type the four letters your friend sent you.</p><div class="field"><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="Room code"><button id="mpJoin" class="primary">Join</button></div></div>
+          <div class="way"><b>Have a code?</b><p>Type the four letters your friend sent you.</p><div class="field"><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="Room code"><button id="mpJoin" class="primary">Join</button></div><div id="mpPwRow" class="field hidden"><input id="mpPw" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Room password" aria-label="Room password"></div></div>
         </div>
         <p id="mpMsg" class="note" role="status"></p>
       </div>
@@ -189,21 +189,35 @@
   </div>
   <div id="mpIn" class="hidden">
     <div id="mpTop" class="hidden"><h3 id="mpTitle"></h3><div class="meta"><b id="mpMeta"></b><span><i>Room</i><b id="mpRoom" title="Copy the invite link"></b><button id="mpInvite" class="ghost">Copy invite link</button><button id="mpLeave" class="ghost">Leave room</button><span id="mpInviteMsg" role="status"></span></span></div></div>
+    <nav id="mpTabs" aria-label="Room"><button data-tab="drivers">Drivers <em id="mpTabN"></em></button><button data-tab="side">Settings</button><button data-tab="chat">Chat <i id="mpTabChat"></i></button></nav>
     <div id="mpCols">
-      <div class="mpP" id="mpDrivers"><h4>Drivers <em id="mpCount"></em></h4><div id="mpPlayers"></div></div>
+      <div class="mpP" id="mpDrivers"><h4>Drivers <em id="mpCount"></em></h4><div id="mpPlayers"></div><div class="grp" id="mpFr"><h4>Invite friends</h4><div id="mpFrList"></div></div></div>
       <div class="mpP" id="mpSide">
-        <div id="mpTiles">
-          <div class="grp" id="mpRaceGrp"><h4>Race</h4>
-            <button id="mpLaps"><b>Race length</b><em id="mpLapsV"></em><span class="step"><i data-step="-1" aria-label="One less">−</i><i data-step="1" aria-label="One more">+</i></span></button>
-            <button id="mpRules"><b>Rules</b><em id="mpRulesV"></em><span class="step"><i data-d="-1" aria-label="Previous">‹</i><i data-d="1" aria-label="Next">›</i></span></button>
-            <button id="mpOpen"><b>Room</b><em id="mpOpenV"></em><span class="step"><i data-d="-1" aria-label="Previous">‹</i><i data-d="1" aria-label="Next">›</i></span></button>
-            <button id="mpBots"><b>AI cars</b><em id="mpBotsV"></em><span class="step"><i data-d="-1" aria-label="Previous">‹</i><i data-d="1" aria-label="Next">›</i></span></button>
-            <button id="mpLevel"><b>AI level</b><em id="mpLevelV"></em><span class="step"><i data-d="-1" aria-label="Previous">‹</i><i data-d="1" aria-label="Next">›</i></span></button>
+        <div id="mpEvent"><svg id="mpEvMap" viewBox="0 0 64 44" aria-hidden="true"><path/></svg><div class="ev"><h4 id="mpEvName"></h4><p id="mpEvSub"></p><div id="mpEvFacts"></div></div><button id="mpPick" class="ghost">Change circuit</button></div>
+        <div id="mpSets">
+          <div class="mpGrp"><h4>Race</h4>
+            <button id="mpLaps" class="row"><b>Race length</b><span class="step"><i data-step="-1" aria-label="One less">−</i><em id="mpLapsV"></em><i data-step="1" aria-label="One more">+</i></span></button>
+            <button id="mpGrid" class="row"><b>Grid order</b><span class="step"><i data-d="-1" aria-label="Previous">‹</i><em id="mpGridV"></em><i data-d="1" aria-label="Next">›</i></span></button>
           </div>
-          <div class="grp" id="mpFr"><h4>Invite friends</h4><div id="mpFrList"></div></div>
-          <div class="grp" id="mpYou"><button id="mpTeam"><b>Your team</b><em id="mpTeamV"></em></button></div>
+          <div class="mpGrp"><h4>Rules</h4>
+            <button id="mpContact" class="row"><b>Contact</b><span class="step"><i data-d="-1" aria-label="Previous">‹</i><em id="mpContactV"></em><i data-d="1" aria-label="Next">›</i></span></button>
+            <button id="mpRules" class="row"><b>Assists</b><span class="step"><i data-d="-1" aria-label="Previous">‹</i><em id="mpRulesV"></em><i data-d="1" aria-label="Next">›</i></span></button>
+            <button id="mpLine" class="row"><b>Racing line</b><span class="step"><i data-d="-1" aria-label="Previous">‹</i><em id="mpLineV"></em><i data-d="1" aria-label="Next">›</i></span></button>
+          </div>
+          <div class="mpGrp" id="mpField"><h4>Field</h4>
+            <button id="mpBots" class="row"><b>AI cars</b><span class="step"><i data-d="-1" aria-label="Previous">‹</i><em id="mpBotsV"></em><i data-d="1" aria-label="Next">›</i></span></button>
+            <button id="mpLevel" class="row"><b>AI level</b><span class="step"><i data-d="-1" aria-label="Previous">‹</i><em id="mpLevelV"></em><i data-d="1" aria-label="Next">›</i></span></button>
+            <button id="mpSeats" class="row"><b>Seats</b><span class="step"><i data-step="-1" aria-label="One less">−</i><em id="mpSeatsV"></em><i data-step="1" aria-label="One more">+</i></span></button>
+          </div>
+          <div class="mpGrp"><h4>Room</h4>
+            <button id="mpOpen" class="row"><b>Joining</b><span class="step"><i data-d="-1" aria-label="Previous">‹</i><em id="mpOpenV"></em><i data-d="1" aria-label="Next">›</i></span></button>
+            <button id="mpLock" class="row"><b>Password</b><span class="step"><i class="sp"></i><em id="mpLockV"></em><i class="sp"></i></span></button>
+            <button id="mpSpec" class="row"><b>Spectators</b><span class="step"><i data-d="-1" aria-label="Previous">‹</i><em id="mpSpecV"></em><i data-d="1" aria-label="Next">›</i></span></button>
+          </div>
         </div>
-        <div id="mpGo"><button id="mpStart" class="primary">Start race</button></div>
+        <form id="mpPwSet" class="field hidden"><input id="mpPwNew" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Room password (empty for none)" aria-label="Room password"><button class="primary">Set</button></form>
+        <div id="mpFoot"><button id="mpTeam"><b>Your car</b><em id="mpTeamV"></em></button>
+          <div id="mpGo"><button id="mpStart" class="primary">Start race<small id="mpStartSub"></small></button><button id="mpReady" class="primary">Ready<small id="mpReadySub"></small></button></div></div>
         <p id="mpNote" class="note"></p>
       </div>
       <div class="mpP" id="mpChat"><h4>Room chat</h4>
@@ -213,6 +227,7 @@
         <p id="mpChatNote" class="note"></p>
       </div>
     </div>
+    <div id="mpMenu" class="hidden" role="menu"></div>
     <p id="mpCircuitV"></p>
     <nav id="mpCircuits" class="cstrip" aria-label="Circuit"></nav>
   </div>

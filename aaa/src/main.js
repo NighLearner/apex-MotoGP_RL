@@ -1238,7 +1238,11 @@ $('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) 
 // carries the room's clock time, its speed and how fast it is turning, and the car is moved on from there (mpWhere).
 // That is what lets cars touch: both players see the two cars in nearly the same places.
 let mp = null;
-const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], MP_SEATS = 8, STALE = 0.4, GONE = 1.5, COAST = 1; // a car whose newest report is older than 0.4 s cannot be touched; it is carried on along the road (mpLate) until 1.5 s, then rolls to a stop over one more second (a paused player, a dropped connection)
+const GRIDS = ['random', 'best', 'reverse'], CONTACTS = ['on', 'lap1', 'off'];
+const cmode = d => (CONTACTS.includes(d.contactMode) ? d.contactMode : d.contact === false ? 'off' : 'on'); // older room servers send contact as true/false
+// Each player tells the room their best lap on the room's circuit, so the host can line the grid up by pace.
+const mpBest = m => { m.bestFor = m.circuit; const t = bestLap(m.circuit); if (t > 0 && m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: 'best', circuit: m.circuit, ms: Math.round(t * 1000) })); };
+const MP_LAPS = [1, 3, 5, 10], MP_BOTS = [0, 3, 5, 10], MP_SEATS = 14, STALE = 0.4, GONE = 1.5, COAST = 1; // a car whose newest report is older than 0.4 s cannot be touched; it is carried on along the road (mpLate) until 1.5 s, then rolls to a stop over one more second (a paused player, a dropped connection)
 const clock = () => performance.timeOrigin + performance.now(); // this browser's clock in ms; clock() + mp.offset = the room's clock
 // For measuring only (?lag=150&jit=20&loss=5): every message from the room or from another player reaches the game late,
 // by lag ms plus up to jit ms (three times that for 3 messages in 100), and loss percent of the messages on the direct
@@ -1343,8 +1347,8 @@ function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a n
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
   if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }
   $('mpMsg').textContent = 'Connecting';
-  const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
-  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', drive: '', reset: true, contact: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
+  const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); const pw = $('mpPw').value.trim(); if (code && pw) q.set('pw', pw); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
+  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', drive: '', reset: true, contact: 'on', line: 'free', grid: 'random', seats: MP_SEATS, locked: false, spectators: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
   m.ws = mpSocket(m, q);
 }
 // A connection to the room. The first one makes or joins it. If it drops (a moment without internet is enough), the
@@ -1358,7 +1362,7 @@ function mpWatch(code) {
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
   if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }
   $('mpMsg').textContent = 'Connecting';
-  const m = { watching: true, fail: null, chat: [], muted: new Set(), open: true, level: 'normal', drive: '', reset: true, contact: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: 'watch', back: null, watchers: 0 };
+  const m = { watching: true, fail: null, chat: [], muted: new Set(), open: true, level: 'normal', drive: '', reset: true, contact: 'on', line: 'free', grid: 'random', seats: MP_SEATS, locked: false, spectators: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: 'watch', back: null, watchers: 0 };
   m.ws = mpSocket(m, new URLSearchParams({ room: code, watch: '1' }));
 }
 function spectate() { after = { why: 'watch', t: MOMENT, spot: null, rest: [], watch: null, snap: true }; view.root.visible = false; $('miniCar').style.display = 'none'; tape = null; for (const k in keys) keys[k] = false; }
@@ -1370,7 +1374,7 @@ function mpSocket(m, q) {
   ws.onmessage = e => (NET ? netLate(got, e, late) : got(e));
   ws.onclose = () => {
     if (m.left) return;
-    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (!m.why) askServer(); if (m.fail) m.fail(); return; } // never got in
+    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (/password/i.test(m.why)) { $('mpPwRow').classList.remove('hidden'); $('mpCode').value = q.get('room') || $('mpCode').value; $('mpPw').focus(); } if (!m.why) askServer(); if (m.fail) m.fail(); return; } // never got in
     if (ws === m.ws) { if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
     else if (m.back) { if (m.why) mpEnd(m, m.why); else setTimeout(() => mpRetry(m), 1000); } // a try that failed: the room said no for good, or try again
   };
@@ -1385,6 +1389,7 @@ const mpEnd = (m, msg) => { for (const id of [...m.links.keys()]) mpDrop(m, id);
 const mpAway = on => { $('mpAway').classList.toggle('hidden', !on); };
 function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
+  if (d.t === 'kicked') { m.why = 'The host removed you from this room.'; return; }
   if (d.t === 'hello') { m.id = d.id; m.key = d.key; m.offset = d.now - clock(); mp = m; mpPing(m, 8); if (!d.back && !m.watching) stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
   // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
   if (d.t === 'pong') {
@@ -1399,9 +1404,11 @@ function mpGot(m, d) {
       for (const [id, n] of was) if (!now.has(id)) mpLine(m, { sys: n + ' left' }); for (const [id, n] of now) if (!was.has(id)) mpLine(m, { sys: n + ' joined' });
     }
     Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, level: own || m.racing ? m.level : AI_LEVELS[d.level] ? d.level : 'normal', open: own ? m.open : !!d.open, lobby: d.state === 'lobby',
-      drive: m.racing || own ? m.drive : roomDrive(d.drive), reset: m.racing || own ? m.reset : d.reset !== false, contact: m.racing || own ? m.contact : d.contact !== false, wait: own ? m.wait : d.wait === 'host' ? 'host' : 'auto' });
+      drive: m.racing || own ? m.drive : roomDrive(d.drive), reset: m.racing || own ? m.reset : d.reset !== false, contact: m.racing || own ? m.contact : cmode(d), line: m.racing || own ? m.line : d.line === 'off' ? 'off' : 'free', grid: own ? m.grid : GRIDS.includes(d.grid) ? d.grid : 'random',
+      seats: own ? m.seats : clamp(d.seats | 0 || MP_SEATS, 2, MP_SEATS), locked: !!d.locked, spectators: own ? m.spectators : d.spectators !== false, wait: own ? m.wait : d.wait === 'host' ? 'host' : 'auto' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
     if (Number.isFinite(d.watchers)) m.watchers = d.watchers;
+    if (!m.watching && (d.t === 'hello' || m.bestFor !== m.circuit)) mpBest(m);
     mpLinks(m); drawLobby(); $('s-multi').classList.toggle('watching', !!m.watching); if (d.t === 'hello' && m.watching && m.back) { // a spectator back after a dropped connection (an update of the server drops every one): catch up
       m.back = null; mpAway(false);
       if (d.start && (!m.racing || (d.start.at || 0) !== m.startAt)) { m.goAt = 0; mpStart(d.start); } else if (!d.start && m.racing && d.state !== 'race') mpToRoom();
@@ -1467,7 +1474,7 @@ function openMulti() { drawLobby(); show('multi'); mpFocus(); mpPoll(); }
 // room message does not take the keyboard off the card it is on.
 function mpStrip(host) {
   const h = $('mpCircuits');
-  if (h.children.length !== circuits.length) circuitCards(h, mp.circuit, null, c => { if (mp && mp.lobby) mpSet({ circuit: c.id }); });
+  if (h.children.length !== circuits.length) circuitCards(h, mp.circuit, null, c => { if (mp && mp.lobby) { mpSet({ circuit: c.id }); $('mpIn').classList.remove('picking'); $('mpPick').textContent = 'Change circuit'; } });
   [...h.children].forEach((b, i) => { const on = circuits[i].id === mp.circuit; if (on && !b.classList.contains('sel')) requestAnimationFrame(() => cardInView(b)); b.classList.toggle('sel', on); b.disabled = !host || !mp.lobby; }); // a newly chosen circuit is brought into view for everyone in the room
 }
 // Before a room: Quick race and the list of open rooms. The list is asked for every few seconds while this screen is up.
@@ -1519,7 +1526,7 @@ function mpHere() { const m = mp; m.idle = false; if (m.ws.readyState === 1) m.w
 for (const t of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(t, () => { inputAt = performance.now(); if (mp && mp.idle) mpHere(); }, { passive: true, capture: true });
 function mpLine(m, line) { m.chat.push(line); if (m.chat.length > 80) m.chat.shift(); if (mp === m) drawChat(); }
 function mpSaid(m, d) {
-  const p = m.players.find(q => q.id === d.id); if (!p || m.muted.has(d.id)) return;
+  const p = m.players.find(q => q.id === d.id); if (!p || m.muted.has(d.id)) return; if ($('mpIn').dataset.tab !== 'chat' && d.id !== m.id) $('mpTabChat').textContent = ++mpUnread;
   const text = Number.isInteger(d.q) ? QUICK[d.q] : typeof d.text === 'string' ? d.text.slice(0, 120) : ''; if (text) mpLine(m, { id: p.id, name: p.name, colour: teamOf(p.team).colour, text });
 }
 function drawChat() {
@@ -1553,18 +1560,40 @@ function drawLobby() {
   if (mp) drawFrInvite();
   const nm = $('mpName'); if (document.activeElement !== nm) nm.value = cleanName(settings.get('name', '')); nm.placeholder = (mp && (mp.players.find(q => q.id === mp.id) || {}).name) || (account.me ? account.me.handle : 'Player'); // not while it is being typed in
   $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); $('mpTop').classList.toggle('hidden', !mp); if (!mp) { mpRowsDrawn = ''; return void drawFind(); }
-  const host = mp.host === mp.id, c = circuitOf(mp.circuit), hostName = (mp.players.find(p => p.id === mp.host) || {}).name || 'the host';
+  const host = mp.host === mp.id, c = circuitOf(mp.circuit), hostName = (mp.players.find(p => p.id === mp.host) || {}).name || 'the host', lock = !host || !mp.lobby;
   $('mpRoom').textContent = mp.room; $('mpTitle').textContent = c ? c.name || c.id : mp.circuit;
-  $('mpMeta').innerHTML = lapsText(mp.laps) + ' · ' + (mp.open ? '<i>Open to everyone</i>' : 'Invite only');
-  const seat = p => { const t = teamOf(p.team); return `<div${p.id === mp.id ? ' class="me"' : ''}><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${p.name}</b>${p.id === mp.host ? '<em>Host</em>' : ''}${p.id === mp.id ? '<em>You</em>' : ''}<span><i class="ping" data-ping="${p.id}"></i></span></p></div>`; };
-  const taken = mp.players.length;
-  $('mpPlayers').innerHTML = mp.players.map(seat).join('') + '<div class="open">Open seat</div>'.repeat(Math.max(0, MP_SEATS - taken)); mpNet();
-  $('mpCount').textContent = taken + ' of ' + MP_SEATS;
+  $('mpMeta').innerHTML = lapsText(mp.laps) + ' · ' + MP_CONTACT[mp.contact].short + ' · ' + (mp.open ? '<i>Open to everyone</i>' : mp.locked ? 'Invite only, password' : 'Invite only');
+  const others = mp.players.filter(p => p.id !== mp.host), ready = others.filter(p => p.ready), bestOf = p => (p.best ? fmtLap(p.best / 1000) : '');
+  const seat = p => { const t = teamOf(p.team), st = !mp.lobby || p.id === mp.host ? '' : `<i class="st${p.ready ? ' ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</i>`;
+    const tags = [st, p.id === mp.host ? 'Host' : '', p.id === mp.id ? 'You' : '', p.best ? 'Best ' + bestOf(p) : ''].filter(Boolean).join(' · ');
+    return `<div class="${p.id === mp.id ? 'me' : ''}" data-id="${p.id}"><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${esc(p.name)}</b><small>${tags}</small></p><span class="pg"><i class="ping" data-ping="${p.id}"></i></span>${p.id !== mp.id ? `<button class="more" data-more="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : '<span></span>'}</div>`; };
+  const taken = mp.players.length, free = Math.max(0, mp.seats - taken), botsIn = mp.open ? 0 : Math.min(mp.bots, MP_SEATS);
+  $('mpPlayers').classList.toggle('many', taken > 8); $('mpPlayers').innerHTML = mp.players.map(seat).join('') + (free ? `<div class="open">${free === 1 ? 'One open seat' : free + ' open seats'}${botsIn ? ` · ${botsIn} AI cars join the grid` : ''}</div>` : ''); mpNet();
+  $('mpCount').textContent = taken + ' of ' + mp.seats + (mp.lobby && others.length ? ' · ' + ready.length + ' ready' : ''); $('mpTabN').textContent = taken;
+  $('mpFr').classList.toggle('hidden', !$('mpFrList').querySelector('.frRow'));
+  // the event: the circuit's outline, name and what the race will be
+  const evPath = $('mpEvMap').querySelector('path'); evPath.setAttribute('d', c && c.def ? outline(c.def.pts, 64, 44, 3) : ''); if (c && !c.def) circuitDef(c).then(() => { if (mp && mp.circuit === c.id) evPath.setAttribute('d', outline(c.def.pts, 64, 44, 3)); }).catch(() => {}); $('mpEvName').textContent = c ? c.fullName || c.name : mp.circuit;
+  $('mpEvSub').textContent = c ? [c.country, c.lengthKm ? c.lengthKm.toFixed(2) + ' km' : ''].filter(Boolean).join(' · ') : '';
+  const best = Math.min(...mp.players.map(p => p.best || 1e9)), mins = c && c.lengthKm ? Math.max(1, Math.round(mp.laps * c.lengthKm / 3.2)) : 0; // about 190 km/h a lap on average
+  $('mpEvFacts').innerHTML = `<span><b>${lapsText(mp.laps)}</b>race length</span>${mins ? `<span><b>~${mins} min</b>race time</span>` : ''}${best < 1e9 ? `<span><b>${fmtLap(best / 1000)}</b>best in this room</span>` : ''}`;
+  $('mpPick').classList.toggle('hidden', lock);
   $('mpCircuitV').textContent = 'Circuit · ' + (c ? c.fullName || c.name : mp.circuit) + (host ? '' : ' · the host chooses');
-  $('mpLapsV').textContent = lapsText(mp.laps); $('mpTeamV').textContent = teamName(carId); $('mpTeam').style.setProperty('--team', teamOf(carId).colour || ''); $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None'; $('mpLevelV').textContent = AI_LEVELS[mp.level][0]; $('mpLevel').classList.toggle('hidden', mp.open || !mp.bots); /* how hard the AI cars drive: shown only where the host chose to have them */ $('mpOpenV').textContent = mp.open ? 'Open to everyone' : 'Invite only';
-  $('mpBots').classList.toggle('hidden', mp.open); // an open room is players only
-  $('mpRulesV').textContent = (mpRule() || { name: (mp.drive ? 'Set assists' : 'Driver\'s choice') + (mp.reset ? '' : ', no reset') }).name; $('mpRules').disabled = !host || !mp.lobby;
-  $('mpLaps').disabled = $('mpBots').disabled = $('mpLevel').disabled = $('mpOpen').disabled = $('mpStart').disabled = !host || !mp.lobby; $('mpStart').classList.toggle('hidden', !host); mpStrip(host);
+  // the settings, as rows; a guest reads them, only the host can press them
+  $('mpLapsV').textContent = lapsText(mp.laps); $('mpGridV').textContent = MP_GRID[mp.grid].name; $('mpContactV').textContent = MP_CONTACT[mp.contact].name;
+  $('mpRulesV').textContent = (mpRule() || { short: (mp.drive ? 'Set' : 'Own settings') + (mp.reset ? '' : ', no reset') }).short; $('mpRulesV').title = (mpRule() || {}).name || ''; $('mpLineV').textContent = mp.line === 'off' ? 'Off for all' : 'Own settings';
+  $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None'; $('mpLevelV').textContent = AI_LEVELS[mp.level][0]; $('mpSeatsV').textContent = mp.seats;
+  $('mpOpenV').textContent = mp.open ? 'Anyone' : 'Invite only'; $('mpLockV').textContent = mp.open ? 'Only for invite-only rooms' : mp.locked ? 'Set' : 'None'; $('mpSpecV').textContent = mp.spectators ? 'Allowed' : 'Not allowed';
+  $('mpBots').classList.toggle('hidden', mp.open); $('mpLevel').classList.toggle('hidden', mp.open || !mp.bots); $('mpLock').classList.toggle('hidden', !host && !mp.locked); // an open room is players only, and has no password
+  for (const id of ['mpLaps', 'mpGrid', 'mpContact', 'mpRules', 'mpLine', 'mpBots', 'mpLevel', 'mpSeats', 'mpOpen', 'mpSpec']) $(id).disabled = lock;
+  $('mpLock').disabled = lock || mp.open; if (lock || mp.open) $('mpPwSet').classList.add('hidden');
+  $('mpTeamV').textContent = teamName(carId); $('mpTeam').style.setProperty('--team', teamOf(carId).colour || '');
+  // Start for the host (it says who is not ready yet); Ready for everyone else
+  const notYet = others.filter(p => !p.ready).map(p => p.name);
+  $('mpStart').disabled = lock; $('mpStart').classList.toggle('hidden', !host);
+  $('mpStartSub').textContent = !others.length ? 'Or wait for others to join' : notYet.length ? `${ready.length} of ${others.length} ready · waiting for ${notYet.slice(0, 2).join(', ')}${notYet.length > 2 ? ' and ' + (notYet.length - 2) + ' more' : ''}` : 'Everyone is ready';
+  const meP = mp.players.find(p => p.id === mp.id) || {}; $('mpReady').classList.toggle('hidden', host || !mp.lobby || !!mp.watching); $('mpReady').classList.toggle('on', !!meP.ready);
+  $('mpReady').firstChild.textContent = meP.ready ? 'Ready' : 'Ready up'; $('mpReadySub').textContent = meP.ready ? 'Press again if you are not' : `Tell ${hostName} you are set (R)`;
+  mpStrip(host); $('s-multi').classList.toggle('mpGuest', !host);
   const help = mpHelp && MP_HELP[mpHelp]; $('mpNote').classList.toggle('help', !!help);
   $('mpNote').textContent = help ? help() : !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : '';
   drawChat();
@@ -1585,7 +1614,7 @@ $('mpDiscord').onclick = () => openDiscord($('mpMsg'));
 $('mpJoin').onclick = () => { const code = $('mpCode').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('mpMsg').textContent = 'A room code is four letters.'; return; } mpConnect(code); };
 // Race length: a press steps through the usual lengths, minus and plus set any number of laps from 1 to LAP_MAX
 // The host changes the room: shown at once, then sent. Each press builds on the last press, not on the server's last answer.
-function mpSet(o) { if (mp.host !== mp.id) return; Object.assign(mp, o); mp.setAt = performance.now(); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: mp.bots, level: mp.level, open: mp.open, drive: mp.drive || 'free', reset: mp.reset, contact: mp.contact, wait: mp.wait })); drawLobby(); }
+function mpSet(o) { if (mp.host !== mp.id) return; const { password, ...keep } = o; Object.assign(mp, keep); if (password !== undefined) mp.locked = !!password; mp.setAt = performance.now(); mp.ws.send(JSON.stringify({ t: 'setup', circuit: mp.circuit, laps: mp.laps, bots: mp.bots, level: mp.level, open: mp.open, drive: mp.drive || 'free', reset: mp.reset, contact: mp.contact, line: mp.line, grid: mp.grid, seats: mp.seats, spectators: mp.spectators, wait: mp.wait, ...(o.password !== undefined ? { password: o.password } : {}) })); drawLobby(); }
 $('mpLaps').onclick = e => { const st = e.target.closest('[data-step]'); mpSet({ laps: st ? clamp(mp.laps + +st.dataset.step, 1, LAP_MAX) : next(MP_LAPS, mp.laps) }); };
 // a tile steps to the next choice; its two arrows step back and forward
 const stepTo = (list, v, e) => { const st = e.target.closest('[data-d]'), n = list.length; return list[(list.indexOf(v) + (st ? +st.dataset.d : 1) + n) % n]; };
@@ -1595,13 +1624,41 @@ $('mpOpen').onclick = () => mpSet({ open: !mp.open, bots: 0 });
 // The room's rules, as one choice for the host: which driving level everyone uses, and whether a car may be put back on
 // the road. (The room servers keep these as separate settings, with contact and how the race starts: server/open.mjs.)
 const MP_RULES = [
-  { name: 'Driver\'s choice', drive: '', reset: true, help: 'Each driver uses the assists from their own settings.' },
-  { name: 'Full assists for all', drive: 'beginner', reset: true, help: 'Everyone drives with every assist on: the car brakes early for corners, the steering is steadied and a stuck car is put back.' },
-  { name: 'Light assists for all', drive: 'standard', reset: true, help: 'Everyone drives with steadied steering, anti-lock brakes, traction control and a late braking assist.' },
-  { name: 'No assists, no reset', drive: 'pro', reset: false, help: 'Only anti-lock brakes and traction control, and no putting the car back on the road.' },
+  { name: 'Driver\'s choice', short: 'Own settings', drive: '', reset: true, help: 'Each driver uses the assists from their own settings.' },
+  { name: 'Full assists for all', short: 'Full for all', drive: 'beginner', reset: true, help: 'Everyone drives with every assist on: the car brakes early for corners, the steering is steadied and a stuck car is put back.' },
+  { name: 'Light assists for all', short: 'Light for all', drive: 'standard', reset: true, help: 'Everyone drives with steadied steering, anti-lock brakes, traction control and a late braking assist.' },
+  { name: 'No assists, no reset', short: 'None, no reset', drive: 'pro', reset: false, help: 'Only anti-lock brakes and traction control, and no putting the car back on the road.' },
 ];
 const mpRule = () => MP_RULES.find(r => r.drive === (mp.drive || '') && r.reset === (mp.reset !== false));
 $('mpRules').onclick = e => { const r = stepTo(MP_RULES, mpRule() || MP_RULES[0], e); mpSet({ drive: r.drive, reset: r.reset }); };
+const MP_CONTACT = { on: { name: 'On', short: 'Contact on', help: 'Cars touch and bump each other all race.' }, lap1: { name: 'Off on lap 1', short: 'No contact on lap 1', help: 'Cars pass through each other on the opening lap, so the first corner is not a pile-up. After that they touch.' }, off: { name: 'Off', short: 'No contact', help: 'Cars pass through each other all race.' } };
+const MP_GRID = { random: { name: 'Random', help: 'The grid is drawn at random.' }, best: { name: 'Fastest first', help: 'Drivers start in the order of their best lap on this circuit, fastest at the front. Drivers with no lap here start after them.' }, reverse: { name: 'Fastest last', help: 'The fastest drivers on this circuit start at the back and have to come through.' } };
+$('mpGrid').onclick = e => mpSet({ grid: stepTo(GRIDS, mp.grid, e) });
+$('mpContact').onclick = e => mpSet({ contact: stepTo(CONTACTS, mp.contact, e) });
+$('mpLine').onclick = () => mpSet({ line: mp.line === 'off' ? 'free' : 'off' });
+$('mpSeats').onclick = e => { const st = e.target.closest('[data-step]'); mpSet({ seats: clamp(mp.seats + (st ? +st.dataset.step : -1), Math.max(2, mp.players.length), MP_SEATS) }); };
+$('mpSpec').onclick = () => mpSet({ spectators: !mp.spectators });
+$('mpLock').onclick = () => { const f = $('mpPwSet'); f.classList.toggle('hidden'); if (!f.classList.contains('hidden')) $('mpPwNew').focus(); };
+$('mpPwSet').onsubmit = e => { e.preventDefault(); const v = $('mpPwNew').value.trim().slice(0, 20); mpSet({ password: v }); $('mpPwNew').value = ''; $('mpPwSet').classList.add('hidden'); chatNote(v ? 'Password set. Share it with the people you invite.' : 'Password removed.'); };
+$('mpPick').onclick = () => { const on = $('mpIn').classList.toggle('picking'); $('mpPick').textContent = on ? 'Done' : 'Change circuit'; const b = $('mpCircuits').querySelector('.sel') || $('mpCircuits').firstElementChild; if (on && b) requestAnimationFrame(() => { cardInView(b); b.focus(); }); };
+const mpReadyNow = on => { if (mp && mp.lobby && mp.host !== mp.id && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'ready', on })); };
+$('mpReady').onclick = () => { const me = mp && mp.players.find(p => p.id === mp.id); mpReadyNow(!(me && me.ready)); };
+// the ⋯ beside a driver: mute for anyone; make host and remove for the host
+$('mpPlayers').onclick = e => {
+  const b = e.target.closest('[data-more]'), menu = $('mpMenu'); if (!b || !mp) return; const id = +b.dataset.more, p = mp.players.find(q => q.id === id); if (!p) return;
+  const host = mp.host === mp.id, r = b.getBoundingClientRect();
+  menu.innerHTML = `<b>${esc(p.name)}</b><button data-a="mute">${mp.muted.has(id) ? 'Unmute in chat' : 'Mute in chat'}</button>` + (host ? `<button data-a="host">Make host</button><button data-a="kick" class="bad">Remove from room</button>` : '');
+  menu.style.left = Math.min(innerWidth - 200, r.left) + 'px'; menu.style.top = (r.bottom + 4) + 'px'; menu.dataset.id = id; menu.classList.remove('hidden'); e.stopPropagation();
+};
+$('mpMenu').onclick = e => {
+  const a = e.target.closest('[data-a]'), id = +$('mpMenu').dataset.id; if (!a || !mp) return; $('mpMenu').classList.add('hidden');
+  if (a.dataset.a === 'mute') { if (mp.muted.has(id)) mp.muted.delete(id); else mp.muted.add(id); drawChat(); }
+  else if (mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: a.dataset.a, id }));
+};
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#mpMenu, [data-more]')) $('mpMenu').classList.add('hidden'); });
+// on a phone the room is three tabs: drivers, settings, chat
+$('mpTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; $('mpIn').dataset.tab = b.dataset.tab; if (b.dataset.tab === 'chat') { mpUnread = 0; $('mpTabChat').textContent = ''; } };
+let mpUnread = 0;
 $('mpTeam').onclick = () => openTeam('multi');
 const MP_HELP = {
   mpLaps: () => 'How many laps the race runs.',
@@ -1609,6 +1666,12 @@ const MP_HELP = {
   mpOpen: () => (mp.open ? 'Anyone can join from the list of open rooms.' : 'Only people with the code or the link can join.'),
   mpBots: () => (mp.bots ? `${mp.bots} computer-driven cars join the grid.` : 'No computer-driven cars: players only.'),
   mpLevel: () => 'How fast the computer-driven cars are.',
+  mpGrid: () => MP_GRID[mp.grid].help,
+  mpContact: () => MP_CONTACT[mp.contact].help,
+  mpLine: () => (mp.line === 'off' ? 'Nobody sees the racing line on the road.' : 'Each driver shows the racing line or not, as in their own settings.'),
+  mpSeats: () => `At most ${mp.seats} drivers can join.`,
+  mpLock: () => (mp.locked ? 'People joining with the code need the password too.' : 'Set a password so only people you tell can join.'),
+  mpSpec: () => (mp.spectators ? 'People can watch the race without driving.' : 'Nobody can join just to watch.'),
   mpTeam: () => 'Choose your car and its paint.',
 };
 let mpHelp = '';
@@ -1624,7 +1687,7 @@ async function mpStart(d) {
   if (state === 'team') show('multi');
   // d.at is missing while the room is in its warm-up (the race has been called, the lights have no time yet: mpGo sets it)
   if (!d.at && m.goAt) d = { ...d, at: m.goAt };
-  Object.assign(m, { warm: !d.at, warmBy: d.by || 0, ready: new Set(), drive: roomDrive(d.drive), reset: d.reset !== false, contact: d.contact !== false, wait: d.wait === 'host' ? 'host' : 'auto' });
+  Object.assign(m, { warm: !d.at, warmBy: d.by || 0, ready: new Set(), drive: roomDrive(d.drive), reset: d.reset !== false, contact: cmode(d), line: d.line === 'off' ? 'off' : 'free', wait: d.wait === 'host' ? 'host' : 'auto' });
   Object.assign(m, { racing: true, lobby: false, startAt: d.at || 0, laps: d.laps, level: AI_LEVELS[d.level] ? d.level : m.level, circuit: d.circuit, driver: d.driver || 0, slot: Math.max(0, d.grid.indexOf(m.id)), startLocal: d.at ? performance.now() + (d.at - (clock() + m.offset)) : 0, over: false, endAt: 0, dnf: null }); m.finish.clear(); auto = false;
   const c = circuitOf(d.circuit) || S.c;
   // AI cars: numbers above 100 on the grid. The browser of the player named as "driver" (the host) runs them, on the full
@@ -1843,10 +1906,11 @@ let mpTs = 0, mpBack = 0; const mpCars = [];
 function mpTouch(dt) {
   mpBack -= dt; const ts = mpTs - mpBack * 1000, me = S.car, mine = S.tc.sim.simu.DynGCg.pos, rv = S.rivals; mpCars.length = 0;
   if (after && !rv) return; // out of the race, with no AI cars to look after: nothing here touches anything
-  if (!after) mpCars.push(S.tc); // a car that has finished, retired or run out of time touches nobody
-  if (rv) for (const r of rv.list) mpCars.push(r.tc); // AI cars driven here are real cars: they bump this car, each other and the other players' stand-ins
+  const lap1 = mp.contact === 'lap1', past = n => !lap1 || n >= 2; // 'lap1': no contact for a car still on the opening lap, so the first corner is not a pile-up
+  if (!after && past(race.crossings)) mpCars.push(S.tc); // a car that has finished, retired or run out of time touches nobody
+  if (rv) for (const r of rv.list) if (past(r.crossings)) mpCars.push(r.tc); // AI cars driven here are real cars: they bump this car, each other and the other players' stand-ins
   for (const r of mp.remotes.values()) {
-    if (!r.last || r.out || mp.finish.has(r.id)) continue; const w = mpWhere(r, ts, W); if (!w.live) continue;
+    if (!r.last || r.out || mp.finish.has(r.id) || !past(r.crossings)) continue; const w = mpWhere(r, ts, W); if (!w.live) continue;
     const x = w.x + r.ex, z = w.z + r.ez; if (!rv && (Math.abs(x - me.x) > 8 || Math.abs(z - me.z) > 8)) continue;
     (r.solid || (r.solid = makeStandIn(S.tc))).set(z, x, mine.z + w.y + r.ey - me.y, w.h + r.eh, w.vZ, w.vX, w.yaw); mpCars.push(r.solid);
   }
@@ -2077,7 +2141,7 @@ function simStep(dt) {
   raceT += dt; if (!gone) S.tc.step(input());
   const warm = !!(mp && mp.warm); // a room's warm-up: the AI cars wait on the grid, nothing touches, no lap is timed
   if (S.rivals) { if (warm) S.rivals.step(car, true, 0); else S.rivals.step(gone ? null : car, false, raceT); if (opts.contact && !(mp && mp.racing)) collideCars(after ? after.rest : S.everyone); } // in a room, mpTouch does the contact
-  if (mp && mp.racing && !warm && mp.contact !== false) mpTouch(dt);
+  if (mp && mp.racing && !warm && mp.contact !== 'off') mpTouch(dt);
   if (after) return; // this player's race is run: no more laps are timed
   rec.step(raceT, 1, car, T, tin, auto, S.rivals && S.rivals.list, race ? race.crossings : 0, S.tc.sim.simu.towK);
   // Back on the road (automatic): a car that has been trying to move and going nowhere for 3 s (against a barrier, beached), or that has
@@ -2256,6 +2320,7 @@ function key(code, e) {
   if (capture) { if (code === 'Escape') endCapture(''); return; } // a controller's B while the Keys screen waits for a key
   if (driveAsk()) { askKey(code); return; } // the drive choice is open over the menu
   if (state === 'replay') { rpKey(code, e); return; }
+  if (code === 'KeyR' && state === 'multi' && mp && mp.lobby && !mp.watching && mp.host !== mp.id) { $('mpReady').click(); return; } // a guest readies up
   if (mp && mp.watching && mp.racing && (state === 'drive' || state === 'grid')) { // a spectator: change car, see the result once it is over, or go
     if (code === 'Escape') mpLeave(); else if (code === 'ArrowLeft' || code === 'ArrowRight') watchStep(code === 'ArrowLeft' ? -1 : 1); else if ((code === 'Enter' || code === 'Space') && state === 'drive') toResults(); else if (code === 'KeyM') toggleSound();
     return;
@@ -2505,7 +2570,7 @@ function frame(now) {
     acc += dt; if (mp && mp.racing) { mpTs = clock() + mp.offset; mpBack = acc; }
     let n = 0; while (acc >= H && n++ < MAXN) { simStep(H); acc -= H; } if (acc > H) acc = 0;
     car = renderCar(car, acc / H);
-    view.update(car, T, dt); towShow(car, dt); drawGhost(); S.lineView.update(S.car, opts.line && !after);
+    view.update(car, T, dt); towShow(car, dt); drawGhost(); S.lineView.update(S.car, opts.line && !after && !(mp && mp.racing && mp.line === 'off'));
     if (S.rivals) { const far = STEPS[level].plainFar; for (const r of S.rivals.list) { r.view.update(between(r.car, acc / H, r.R), T, dt); r.view.plain(far > 0 && camera.position.distanceToSquared(r.view.root.position) > far * far); } }
     if (mp && mp.racing) mpFrame(now, dt);
     tapeStep(dt);

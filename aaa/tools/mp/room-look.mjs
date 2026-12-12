@@ -42,6 +42,7 @@ await ev(`document.getElementById('mpBots').click(); 1`); await sleep(500); awai
 if (!PHONE) { await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y: 345 }); await sleep(400); }
 await shot('2-host-ai-and-rules');
 if (PHONE) { await ev(`document.getElementById('s-multi').scrollTop = 260; 1`); await shot('2b-host-scrolled'); await ev(`document.getElementById('s-multi').scrollTop = 0; 1`); }
+if (PHONE) { for (const tab of ['drivers', 'chat']) { await ev(`document.querySelector('#mpTabs [data-tab=${tab}]').click(); 1`); await shot('2c-tab-' + tab); } await ev(`document.querySelector('#mpTabs [data-tab=side]').click(); 1`); }
 // the warm-up as the host: nobody else has loaded
 await ev(`document.getElementById('mpStart').click(); 1`); await until(`__apx.warm && __apx.state === 'drive'`, 90, 'the warm-up'); others[0].send({ t: 'ready' }); others[2].send({ t: 'ready' }); await sleep(1500);
 await shot('3-warm-host');

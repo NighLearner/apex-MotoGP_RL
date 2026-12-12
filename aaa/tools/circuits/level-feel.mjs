@@ -14,6 +14,7 @@ import { buildTrack, fitRunoff, planSides, gravelTraps } from '../../src/track.j
 import { loadTorcs } from '../../src/torcsCar.js';
 import { raceLine } from '../../src/raceline.js';
 const xml = fs.readFileSync(new URL('../../public/torcs/' + (process.env.CAR_XML || 'apex-f1.xml'), import.meta.url), 'utf8');
+const FLICK = !!process.env.FLICK; // FLICK=1: also count front-wheel flicks, the wobble (12 Dec)
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['monza', 'suzuka'];
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
 const HELPS = [['no help (Pro)', false, 0, 0.9, false], ['Beginner now: brakes at 0.82', true, 1, 0.82, true], ['Standard now: brakes at 0.90', true, 1, 0.9, false], ['brakes at 0.86, easy grass', true, 1, 0.86, true], ['brakes at 1.00, steadied', true, 1, 1.0, false], ['steadied steering only', false, 1, 0.9, false]];
@@ -26,6 +27,7 @@ for (const id of ids) {
     for (const who of (process.env.WHO || 'good,careless,keys').split(',')) {
       const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}, own = {}; tc.easyGrass(grass); tc.place(T.len - 26, 0);
       let offs = 0, wasOff = false, offT = 0, stuckT = 0, puts = 0; let t = 0, laps = [], lapStart = -1, off = 0, still = 0, back = 0, cut = 0, spins = 0, spun = false; // cut = seconds the help had the brake on while the driver wanted throttle
+      let fa = 0, fb = 0; const fN = [0, 0, 0], fF = [0, 0, 0];
       let press = 0; const KEYS2 = process.env.OLDKEYS !== '1'; // the game's own steering and braking on keys (torcsCar.js keySteer); OLDKEYS=1: TORCS's // press = the steering key a hold-the-key driver has down
       for (let n = 0; n < 300 / tc.H; n++) {
         inp.wheel = inp.steer = inp.accelAxis = inp.brakeAxis = undefined; inp.accel = inp.brake = inp.left = inp.right = false;
@@ -52,6 +54,7 @@ for (const id of ids) {
         const wanted = who === 'good' ? (inp.accelAxis || 0) > 0.3 : inp.accel;
         inp.help = brake || steer ? { line, brake, steer, pace, keys: KEYS2 && steer === 1 } : null;
         tc.step(inp); t += tc.H;
+        if (FLICK && Math.round(t / tc.H) % 8 === 0) { const now = car.wsteer[0], band = car.vx < 20 ? 0 : car.vx < 40 ? 1 : 2; fN[band]++; if ((fb - fa) * (now - fb) < 0 && Math.abs(fb - fa) > 0.003) fF[band]++; fa = fb; fb = now; } // the front wheel turning one way then back (as race-check FLICK=1)
         if (wanted && brake && (inp.brakeAxis || 0) > 0 && !(inp.accelAxis > 0)) cut += tc.H;
         if (car.grassWheels === 4) { if (!wasOff) offs++; wasOff = true; off += tc.H; offT += tc.H; } else { wasOff = false; offT = 0; }
         stuckT = Math.hypot(car.vx, car.vy) < 2 ? stuckT + tc.H : 0;
@@ -59,6 +62,7 @@ for (const id of ids) {
         const turned = Math.abs(wrap(car.h - T.th[car.idx])) > 1.6; if (turned && !spun) spins++; spun = turned;
         if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) { if (lapStart >= 0) laps.push(t - lapStart); lapStart = t; }
       }
+      if (FLICK) out.push(`${who} flicks/100 frames <72 ${(100 * fF[0] / Math.max(1, fN[0])).toFixed(2)} 72-144 ${(100 * fF[1] / Math.max(1, fN[1])).toFixed(2)} >144 ${(100 * fF[2] / Math.max(1, fN[2])).toFixed(2)}`);
       out.push(`${who}: ${laps.length ? 'best ' + fmt(Math.min(...laps)) : 'no lap    '} ${String(laps.length).padStart(2)} laps, offs ${String(offs).padStart(2)}, spins ${String(spins).padStart(2)}, put back ${String(puts).padStart(2)}, held back ${cut.toFixed(0).padStart(3)} s`);
     }
     console.log('  ' + name.padEnd(30) + out.join('  |  '));

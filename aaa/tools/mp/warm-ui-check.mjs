@@ -57,7 +57,7 @@ const rows = P => P.ev(`[...document.querySelectorAll('#mpWarmList li')].map(li 
 const A = await open(9641, 'a');
 await click(A, 'mpCreate'); await A.until(`__apx.mp && __apx.mp.room`, 20, 'a room'); const code = await A.ev(`__apx.mp.room`);
 check('a new room: the rules are the driver\'s choice, and the race starts by itself when everyone is in',
-  await txt(A, 'mpRulesV') === 'Driver\'s choice' && await A.ev(`__apx.mp.wait === 'auto' && __apx.mp.contact === true && __apx.mp.reset === true && !__apx.mp.drive`), await txt(A, 'mpRulesV'));
+  await txt(A, 'mpRulesV') === 'Own settings' && await A.ev(`__apx.mp.wait === 'auto' && __apx.mp.contact === 'on' && __apx.mp.reset === true && !__apx.mp.drive`), await txt(A, 'mpRulesV'));
 // the room's "still there?" (server/open.mjs), as if it had just arrived
 await A.ev(`window.__sent = []; const s = __apx.mp.ws.send.bind(__apx.mp.ws); __apx.mp.ws.send = x => { __sent.push(x); s(x); }; __apx.press('KeyC'); __apx.mp.ws.onmessage({ data: JSON.stringify({ t: 'idle', secs: 60 }) }); 1`);
 check('asked "still there?" just after a key press: the game answers for the player', await A.ev(`__sent.filter(x => /"here"/.test(x)).length`) === 1, await A.ev(`__sent`));
@@ -109,8 +109,8 @@ await A.until(`__apx.mp.players.length === 2`, 30, 'the second copy'); await sle
 // decides the start, no contact) are sent as the host's browser would send them.
 await A.ev(`document.querySelector('#mpRules [data-d="-1"]').click(); 1`); await sleep(400);
 await A.ev(`__apx.mp.ws.send(JSON.stringify({ t: 'setup', wait: 'host', contact: false })); 1`); await sleep(1200);
-check('the host sets the rules', await txt(A, 'mpRulesV') === 'No assists, no reset', await txt(A, 'mpRulesV'));
-check('the guest reads the same rules', await txt(B, 'mpRulesV') === 'No assists, no reset', await txt(B, 'mpRulesV'));
+check('the host sets the rules', await txt(A, 'mpRulesV') === 'None, no reset', await txt(A, 'mpRulesV'));
+check('the guest reads the same rules', await txt(B, 'mpRulesV') === 'None, no reset', await txt(B, 'mpRulesV'));
 check('and cannot change them', await B.ev(`['mpRules', 'mpLaps', 'mpOpen'].every(i => document.getElementById(i).disabled)`));
 await A.shot('2-room-host'); await B.shot('2-room-guest');
 check('the guest\'s own assists are still all on', await B.ev(`__apx.astNow`) === '{"steer":1,"brake":3,"abs":1,"tc":1,"back":1,"grass":1}', await B.ev(`__apx.astNow`));

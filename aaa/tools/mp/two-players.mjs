@@ -45,6 +45,9 @@ if (watcher) { watcher.onmessage = e => { const m = JSON.parse(e.data); if (m.t 
 // OPEN=1: a public room instead: players only, no AI cars (server/open.mjs)
 const BOTS = process.env.OPEN === '1' ? 0 : +(process.env.BOTS || 0); if (process.env.OPEN !== '1') for (let k = 0; k < [0, 3, 5, 10].indexOf(BOTS); k++) { await A.ev(`document.getElementById('mpBots').click(); 1`); await sleep(500); }
 if (BOTS && process.env.LEVEL && process.env.OPEN !== '1') for (let k = 0; k < ['normal', 'hard', 'pro', 'easy'].indexOf(process.env.LEVEL); k++) { await A.ev(`document.getElementById('mpLevel').click(); 1`); await sleep(500); }
+// CONTACT=lap1|off and LINE=off: the host sets the room's new rules before the start (12 Dec)
+if (process.env.CONTACT) for (let k = 0; k < 4 && await A.ev(`__apx.mp.contact`) !== process.env.CONTACT; k++) { await A.ev(`document.getElementById('mpContact').click(); 1`); await sleep(400); }
+if (process.env.LINE === 'off') { await A.ev(`__apx.settings && 1; document.getElementById('mpLine').click(); 1`); await sleep(400); }
 await A.ev(`document.getElementById('mpStart').click(); 1`);
 await Promise.all([A.until(`__apx.state === 'drive' && !__apx.warm`, 60, 'the lights'), B.until(`__apx.state === 'drive' && !__apx.warm`, 60, 'the lights')]);
 // every drawn frame: this Mac's clock, own car (x, z, heading, forward speed, bumps so far, distance round the lap, across the road), the other car as drawn
@@ -98,6 +101,7 @@ await sleep(SECS * 1000);
   logs.picture = { a, b }; if (OUT) writeFileSync(OUT, JSON.stringify({ res, logs }));
 }
 if (watcher) { res.spectatorHeard = Object.fromEntries(saw); res.spectatorHeardBoth = saw.size === 2 && [...saw.values()].every(n => n > 100); watcher.close(); }
+res.rules = { contact: await B.ev(`__apx.mp.contact`), line: await B.ev(`__apx.mp.line`), lineDrawnA: await A.ev(`__apx.S.lineView.mesh.visible`), lineDrawnB: await B.ev(`__apx.S.lineView.mesh.visible`), lapA: await A.ev(`__apx.race && __apx.race.crossings`) };
 res.directLinksAtEnd = await links(); res.onScreen = await A.ev(`document.getElementById('towerNet').innerText`);
 res.errors = [...A.errors, ...B.errors];
 { const n = await Promise.all([A.ev('window.__roomSent'), B.ev('window.__roomSent')]), secs = (Date.now() - sentT0) / 1000; res.roomMessagesPerSecond = { host: +((n[0] - sent0[0]) / secs).toFixed(1), guest: +((n[1] - sent0[1]) / secs).toFixed(1), seconds: Math.round(secs) }; }

@@ -125,7 +125,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     const grip = 1.5 * (9.81 + 0.0035 * v * v), most = Math.min(1, 1.5 * wheelbase() * grip / (v * v) / steerLock()); // the lock that corners at the tyres' limit, and half as much again
     ctrl.steer *= Math.max(0.07, most);
     const slide = Math.atan2(car.vy, v);
-    if (Math.abs(slide) > 0.05) { ctrl.steer = clamp(ctrl.steer + slide * 1.1 / steerLock(), -1, 1); ctrl.accelCmd = Math.min(ctrl.accelCmd, Math.max(0.15, 1 - Math.abs(slide) * 5)); }
+    catchSlide(ctrl, slide);
   }
 
   // Steering and braking on keys, at the driving levels that steady the steering (help.keys). TORCS's own keyboard steering winds the wheel on
@@ -142,7 +142,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     if (!dir) { kHeld = 0; kDir = 0; ks *= Math.exp(-dt / 0.05); if (Math.abs(ks) < 0.002) ks = 0; }
     else {
       kHeld = dir === kDir ? kHeld + dt : 0; kDir = dir;
-      const j = (car.idx + Math.round((4 + v * 0.25) / T.ds)) % T.N, need = Math.atan(wheelbase() * T.k[j]) / steerLock(); // the lock that follows the road a quarter of a second ahead
+      const at = (car.s + 4 + v * 0.25) / T.ds, j0 = ((Math.floor(at) % T.N) + T.N) % T.N, fr = at - Math.floor(at), need = Math.atan(wheelbase() * (T.k[j0] * (1 - fr) + T.k[(j0 + 1) % T.N] * fr)) / steerLock(); // the lock that follows the road a quarter of a second ahead
       let target = Math.max(need * dir > 0 ? Math.min(most, Math.abs(need) * KEY_ROAD) : 0, Math.min(0.7, KEY_GENTLE * f) * most);
       if (kHeld > KEY_WAIT / f) target += (most - target) * Math.min(1, (kHeld - KEY_WAIT / f) * f / KEY_WIND);
       ks += clamp(dir * target - ks, -most * dt * f / 0.09, most * dt * f / 0.09);
@@ -152,7 +152,13 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     // key gives only the braking the tyres have left over (never less than a third). A brake the driving level's help asks for stands.
     if (input.brake && v >= 6) { const use = Math.min(1, v * v * Math.abs(Math.tan(ks * steerLock())) / wheelbase() / (grip / 1.5)); ctrl.brakeCmd = Math.min(ctrl.brakeCmd, Math.max(KEY_BRAKE, Math.sqrt(1 - use * use), input.brakeAxis || 0)); }
     const slide = Math.atan2(car.vy, v);
-    if (v >= 6 && Math.abs(slide) > 0.05) { ctrl.steer = clamp(ctrl.steer + slide * 1.1 / steerLock(), -1, 1); ctrl.accelCmd = Math.min(ctrl.accelCmd, Math.max(0.15, 1 - Math.abs(slide) * 5)); }
+    if (v >= 6) catchSlide(ctrl, slide);
+  }
+  // A slide caught with a little opposite lock and less throttle. It fades in between 0.03 and 0.07 rad of slide; it used
+  // to switch on whole at 0.05, and a car near the limit crossed that line every few frames, so the front wheels flicked.
+  function catchSlide(ctrl, slide) {
+    const into = clamp((Math.abs(slide) - 0.03) / 0.04, 0, 1); if (!into) return;
+    ctrl.steer = clamp(ctrl.steer + slide * 1.1 / steerLock() * into, -1, 1); ctrl.accelCmd = Math.min(ctrl.accelCmd, 1 - into * (1 - Math.max(0.15, 1 - Math.abs(slide) * 5)));
   }
   const KEY_ROAD = 1.15, KEY_GENTLE = 0.3, KEY_WAIT = 0.45, KEY_WIND = 0.9, KEY_BRAKE = 0.33; // share of the road's own lock; the gentle lock as a share of the most usable; seconds held before winding on, and seconds it takes
 

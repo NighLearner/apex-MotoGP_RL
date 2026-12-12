@@ -39,7 +39,7 @@ export const cleanPose = (m, id, host, bots) => {
   if (m.l !== undefined) { if (!host || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + bots && okPose(e[1]))) return null; out.l = m.l; }
   return out.p || out.l ? out : null;
 };
-export const QUIET = new Set(['ping', 'pose', 'bots', 'sig', 'ready', 'finish', 'retire']); // messages that do not show a player is there
+export const QUIET = new Set(['ping', 'pose', 'bots', 'sig', 'ready', 'finish', 'retire', 'best']); // messages that do not show a player is there
 export const idleFor = R => (R.state !== 'race' ? IDLE.lobby : R.over ? IDLE.after : IDLE.race);
 export const QUICK = ['Ready', 'Good luck', 'Starting soon', 'Wait for me', 'Good race', 'One more?'];
 // How hard a private room's AI cars drive: the host chooses (the levels of the game's "Opponents' level").
@@ -53,6 +53,54 @@ export const AI_LEVELS = ['easy', 'normal', 'hard', 'pro'], AI_LEVEL = 'normal';
 // warm-up ends when every player still connected is ready, or after WARM_MS at the latest; with 'host' it ends only
 // when the host says go (the host may say go in 'auto' too). The lights go out LEAD_MS after the warm-up ends.
 export const DRIVES = ['free', 'beginner', 'standard', 'pro'], WAITS = ['auto', 'host'], WARM_MS = 30000, LEAD_MS = 12000; // 12 s: the starting grid cards (about 6 s), then the grid and the lights (6 s)
+// More of the host's rules (setupMore below):
+//   contact     'on' | 'lap1' (no contact on the opening lap) | 'off'. Old pages send true / false; they are told
+//               contact as true / false (true unless 'off') and new pages read contactMode for the string
+//   line        the racing line: 'free' (each driver's own choice) | 'off' (off for everyone)
+//   grid        'random' (drawn, AI cars mixed in) | 'best' (players by their best lap on this circuit, fastest first, then
+//               players with no lap in a drawn order, then the AI cars) | 'reverse' (the 'best' grid turned round)
+//   seats       how many players the room takes, SEATS_MIN..SEATS_MAX; lowering it removes nobody
+//   password    a private room only (making it open clears it), up to PW_MAX letters, '' = none. Never sent to anyone:
+//               rooms say locked: true / false. Joining a locked room needs ?pw=; a player coming back to a seat does not
+//   spectators  whether people may join to watch (those watching already stay)
+export const CONTACTS = ['on', 'lap1', 'off'], LINES = ['free', 'off'], GRIDS = ['random', 'reverse', 'best'], SEATS_MIN = 2, SEATS_MAX = 14, PW_MAX = 20, BEST_MIN = 20000, BEST_MAX = 900000;
+export const KICK_CODE = 4003, KICK_WHY = 'The host removed you from this room.', PW_CODE = 4006, PW_NEED = 'This room needs a password.', PW_WRONG = 'That password is wrong.', NO_WATCH = 'This room does not take spectators.';
+export const cleanContact = v => (v === true ? 'on' : v === false ? 'off' : CONTACTS.includes(v) ? v : null);
+// a room as kept, with every rule it may not have had (a room made by an older version of the server)
+export function fillRoom(R) {
+  R.contact = cleanContact(R.contact) || 'on';
+  if (!LINES.includes(R.line)) R.line = 'free';
+  if (!GRIDS.includes(R.grid)) R.grid = 'random';
+  if (!(Number.isInteger(R.seats) && R.seats >= SEATS_MIN && R.seats <= SEATS_MAX)) R.seats = SEATS_MAX;
+  if (typeof R.password !== 'string' || R.open) R.password = '';
+  if (typeof R.spectators !== 'boolean') R.spectators = true;
+  if (!Array.isArray(R.kicked)) R.kicked = [];
+  return R;
+}
+// the newer rules of a host's 'setup' (after open has been applied): contact, line, grid, seats, password, spectators
+export function setupMore(R, m) {
+  const c = cleanContact(m.contact); if (c) R.contact = c;
+  if (LINES.includes(m.line)) R.line = m.line;
+  if (GRIDS.includes(m.grid)) R.grid = m.grid;
+  if (Number.isInteger(m.seats) && m.seats >= SEATS_MIN && m.seats <= SEATS_MAX) R.seats = m.seats;
+  if (R.open) R.password = '';
+  else if (typeof m.password === 'string' && m.password.trim().length <= PW_MAX) R.password = m.password.trim();
+  if (typeof m.spectators === 'boolean') R.spectators = m.spectators;
+}
+// what the room says of its newer rules, in 'room' and 'hello' (never the password)
+export const moreInfo = R => ({ contact: R.contact !== 'off', contactMode: R.contact, line: R.line, grid: R.grid, seats: R.seats, locked: !!R.password, spectators: R.spectators });
+// one player as the room shows them: best = their best lap on this circuit in ms (0 = none); ready = ready in the lobby
+export const playerRow = (R, p) => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '', best: p.best || 0, ready: R.state === 'lobby' && !!p.lobbyReady });
+// a player's best lap as told in { t: 'best', circuit, ms }, or 0 when it is not one to keep
+export const cleanBest = (R, m) => (Number.isInteger(m.ms) && m.ms >= BEST_MIN && m.ms <= BEST_MAX && m.circuit === R.circuit ? m.ms : 0);
+// the grid for a start: seats = the players in the order they joined, bots = how many AI cars (numbers 101 up)
+export function makeGrid(how, seats, bots) {
+  const draw = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const ai = []; for (let k = 1; k <= bots; k++) ai.push(100 + k);
+  if (how !== 'best' && how !== 'reverse') return draw([...seats.map(p => p.id), ...ai]);
+  const g = [...seats.filter(p => p.best > 0).sort((a, b) => a.best - b.best).map(p => p.id), ...draw(seats.filter(p => !(p.best > 0)).map(p => p.id)), ...ai];
+  return how === 'reverse' ? g.reverse() : g;
+}
 
 // Rude words (English, and Hindi written in English letters): whole words only, any letter case.
 const RUDE = new RegExp('\\b(?:' + ('fuck fucks fucked fucker fuckers fucking fuckin fck fuk motherfucker motherfuckers mofo stfu shit shits shitty bullshit bitch bitches asshole assholes arsehole bastard bastards dick dicks dickhead cock cocks cunt cunts pussy slut sluts whore whores wanker twat prick porn boobs tits rape rapist kys ' +
@@ -65,7 +113,7 @@ export function cleanChat(s) {
   return t.replace(RUDE, w => '*'.repeat(w.length));
 }
 // one open room as the list shows it. players = [{ name, team }]; seats = their teams
-export const listRow = (code, R, players, hostName) => ({ code, circuit: R.circuit, laps: R.laps, state: R.state, host: hostName, players: players.length, seats: players.map(p => p.team), of: 8 });
+export const listRow = (code, R, players, hostName) => ({ code, circuit: R.circuit, laps: R.laps, state: R.state, host: hostName, players: players.length, seats: players.map(p => p.team), of: R.seats || 8 });
 // the list in the order it is shown: rooms that are waiting first, the fullest first
 export const listOrder = rows => rows.sort((a, b) => (a.state === 'lobby' ? 0 : 1) - (b.state === 'lobby' ? 0 : 1) || b.seats.length - a.seats.length || (a.code < b.code ? -1 : 1));
 

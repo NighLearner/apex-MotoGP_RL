@@ -14,9 +14,9 @@
 // to come back, so a room lives through an update.
 import { DurableObject } from 'cloudflare:workers';
 import { statsOf } from './stats.js';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint, cleanPose } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint, cleanPose, fillRoom, setupMore, moreInfo, playerRow, cleanBest, makeGrid, KICK_CODE, KICK_WHY, PW_CODE, PW_NEED, PW_WRONG, NO_WATCH } from '../server/open.mjs';
 
-export const WATCH_MAX = 8, MAX = 8, LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
+export const WATCH_MAX = 8, MAX = 14, LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 export const SLUG = /^[a-z0-9-]{2,24}$/;
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
 const named = (s, id) => { const n = clean(s); return n === 'Player' ? 'Player ' + id : n; }; // no name of their own: told apart by their number in the room
@@ -34,7 +34,7 @@ export class Room extends DurableObject {
   // FORGET=1 (only ever set for the checks): the room is read back before every event, as if the object had slept
   wake() {
     if (this.R !== undefined && this.env.FORGET !== '1') return this.R;
-    const row = [...this.sql.exec('SELECT v FROM room WHERE k = 1')][0]; this.R = row ? JSON.parse(row.v) : null;
+    const row = [...this.sql.exec('SELECT v FROM room WHERE k = 1')][0]; this.R = row ? fillRoom(JSON.parse(row.v)) : null; // fillRoom: a room kept by an older version lacks the newer rules
     const R = this.R; if (!R) return null;
     const socks = this.socks(), now = Date.now(); let changed = false;
     for (const p of this.seats()) if (!socks.has(p.id) && !p.awayUntil) { p.awayUntil = now + GRACE; changed = true; }
@@ -59,12 +59,13 @@ export class Room extends DurableObject {
     const R = this.wake(), bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
     if (!R) return bye('There is no room with that code.');
     if (!R.open) return bye('Only public rooms can be watched.');
+    if (!R.spectators) return bye(NO_WATCH);
     if (this.watchers(ws).length >= WATCH_MAX) return bye('That room has as many people watching as it can take.');
     ws.serializeAttachment({ watch: 1 });
     send(ws, { t: 'hello', id: 0, watch: true, now: Date.now(), start: R.state === 'race' && !R.over ? R.last : undefined, ...this.info() }); this.tellWatchers();
   }
   pings() { const out = []; const socks = this.socks(); for (const p of this.seats()) { const ws = socks.get(p.id), a = ws && att(ws); out.push([p.id, a && Number.isFinite(a.ping) ? a.ping : -1]); } return out; }
-  info() { const R = this.R; return { room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait, watchers: this.watchers().length, players: this.seats().map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '' })) }; }
+  info() { const R = this.R; return { room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, wait: R.wait, ...moreInfo(R), watchers: this.watchers().length, players: this.seats().map(p => playerRow(R, p)) }; }
   // the admin page's list of rooms (worker/stats.js): only counts, never names
   note(kind) { const R = this.R; this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, open: !!R.open, players: this.seats().length }).catch(() => {})); }
   // the list of open rooms (kept by the Board object): told of every change, and every LIST_BEAT for as long as the room is open
@@ -115,8 +116,8 @@ export class Room extends DurableObject {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   join(ws, q, fresh, country) {
-    const bye = why => { send(ws, { t: 'bye', why }); try { ws.close(1000, 'bye'); } catch { /* closed already */ } };
-    if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: {}, host: 0, next: 1, conns: 0, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: true, wait: 'auto', warm: false, last: null, botDone: [], endAt: 0, over: false, alarm: 0, due: { warm: 0, clock: 0, idle: 0, idleEnd: 0, list: 0 } };
+    const bye = (why, c) => { send(ws, { t: 'bye', why }); try { ws.close(c || 1000, c ? why : 'bye'); } catch { /* closed already */ } }; // c: a close code the game can tell apart (open.mjs)
+    if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: {}, host: 0, next: 1, conns: 0, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: 'on', wait: 'auto', warm: false, last: null, botDone: [], endAt: 0, over: false, alarm: 0, due: { warm: 0, clock: 0, idle: 0, idleEnd: 0, list: 0 } }; if (fresh) fillRoom(this.R);
     const R = fresh ? this.R : this.wake();
     if (!R) { // no such room: if the list of open rooms still shows it (a room that ended without saying so), it comes off now
       this.ctx.waitUntil(this.env.BOARD.get(this.env.BOARD.idFromName('board')).openRoom(q.get('room'), null).catch(() => {}));
@@ -125,10 +126,12 @@ export class Room extends DurableObject {
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
     // a player whose connection dropped comes back with the seat's number and its key
     const back = +q.get('back') || 0, old = back ? R.players[back] : null;
+    if (back && R.kicked.includes(back)) return bye(KICK_WHY, KICK_CODE);
     if (back && !(old && old.key === q.get('key'))) return bye('Your seat in that room is gone.');
-    if (!old && this.seats().length >= MAX) return bye('That room is full.');
+    if (!old && R.password && q.get('pw') !== R.password) return bye(q.get('pw') ? PW_WRONG : PW_NEED, PW_CODE);
+    if (!old && this.seats().length >= Math.min(MAX, R.seats)) return bye('That room is full.');
     if (!old && R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
-    const id = old ? old.id : R.next++, me = old || { id, name: named(q.get('name'), id), team, paint: cleanPaint(q.get('paint')), done: 0, out: false, ready: false, key: newKey(), conn: 0, awayUntil: 0, left: false, said: 0 };
+    const id = old ? old.id : R.next++, me = old || { id, name: named(q.get('name'), id), team, paint: cleanPaint(q.get('paint')), done: 0, out: false, ready: false, lobbyReady: false, best: 0, key: newKey(), conn: 0, awayUntil: 0, left: false, said: 0 };
     const was = old ? this.socks().get(id) : null;
     me.conn = ++R.conns; me.awayUntil = 0; ws.serializeAttachment({ id, conn: me.conn, ping: -1 });
     if (was) { try { was.close(1000, 'replaced'); } catch { /* closed already */ } }
@@ -171,19 +174,29 @@ export class Room extends DurableObject {
     if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; me.paint = cleanPaint(m.paint); this.all({ t: 'room', ...this.info() }); this.pub(); }
     else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = named(m.name, id); this.all({ t: 'room', ...this.info() }); this.pub(); }
     else if (m.t === 'setup' && host && R.state === 'lobby') {
+      const was = { circuit: R.circuit, laps: R.laps };
       if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps;
       if (typeof m.open === 'boolean' && m.open !== R.open) { R.open = m.open; R.bots = 0; } if (!R.open && BOTS.includes(m.bots)) R.bots = m.bots; if (AI_LEVELS.includes(m.level)) R.level = m.level;
-      if (DRIVES.includes(m.drive)) R.drive = m.drive; if (typeof m.reset === 'boolean') R.reset = m.reset; if (typeof m.contact === 'boolean') R.contact = m.contact; if (WAITS.includes(m.wait)) R.wait = m.wait;
+      if (DRIVES.includes(m.drive)) R.drive = m.drive; if (typeof m.reset === 'boolean') R.reset = m.reset; if (WAITS.includes(m.wait)) R.wait = m.wait; setupMore(R, m);
+      for (const p of this.seats()) { if (R.circuit !== was.circuit) p.best = 0; if (R.circuit !== was.circuit || R.laps !== was.laps) p.lobbyReady = false; } // a new circuit forgets everyone's best lap; a new circuit or race length asks everyone to say ready again
       this.all({ t: 'room', ...this.info() }); this.note('setup'); this.pub();
     }
     else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone
-      R.state = 'race'; for (const p of this.seats()) { p.done = 0; p.out = false; p.ready = false; } R.botDone = []; R.endAt = 0; R.over = false; R.due.clock = 0;
-      const grid = this.seats().map(p => p.id); for (let k = 1; k <= R.bots; k++) grid.push(100 + k); for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
+      R.state = 'race'; for (const p of this.seats()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone = []; R.endAt = 0; R.over = false; R.due.clock = 0;
+      const grid = makeGrid(R.grid, this.seats(), R.bots);
       // the warm-up begins: no time for the lights yet ('go' brings it). by = when it ends by itself; 0 = only when the host says go
-      R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + WARM_MS : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact, wait: R.wait };
+      R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + WARM_MS : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact !== 'off', contactMode: R.contact, line: R.line, wait: R.wait };
       R.due.warm = R.last.by; this.all(R.last); this.note('start'); this.pub(); this.rest();
     }
     else if (m.t === 'ready' && R.state === 'race') { me.ready = true; this.all({ t: 'ready', ids: this.readyIds() }); this.goIfReady(); }
+    else if (m.t === 'ready' && R.state === 'lobby' && typeof m.on === 'boolean') { this.rest(); if (me.lobbyReady !== m.on) { me.lobbyReady = m.on; this.all({ t: 'room', ...this.info() }); } } // ready in the lobby: starts nothing
+    else if (m.t === 'best' && R.state === 'lobby') { const ms = cleanBest(R, m); if (ms && me.best !== ms) { me.best = ms; this.all({ t: 'room', ...this.info() }); } }
+    else if (m.t === 'kick' && host && Number.isInteger(m.id) && m.id !== id && R.players[m.id]) { // the host removes a player: the seat is free at once and cannot be taken back
+      const t = R.players[m.id], w = this.socks().get(t.id); R.kicked.push(t.id); t.left = true;
+      if (w) { send(w, { t: 'kicked' }); send(w, { t: 'bye', why: KICK_WHY }); try { w.close(KICK_CODE, KICK_WHY); } catch { /* closed already */ } }
+      this.leave(t);
+    }
+    else if (m.t === 'host' && host && (R.state === 'lobby' || !R.bots) && Number.isInteger(m.id) && m.id !== id && R.players[m.id] && !R.players[m.id].awayUntil) { R.host = m.id; this.all({ t: 'room', ...this.info() }); this.pub(); } // the host hands the room to another player (not during a race with AI cars: the host's browser drives them)
     else if (m.t === 'go' && host && R.warm) this.go();
     else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && !R.warm && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.includes(m.b) && m.time > 0 && m.time < 36000) { R.botDone.push(m.b); this.all({ t: 'finish', id: m.b, time: +m.time }, id); } }
     else if (m.t === 'finish' && R.state === 'race' && !R.warm && !R.over && !me.done && !me.out && m.time > 0 && m.time < 36000) {
