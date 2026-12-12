@@ -145,7 +145,10 @@ export function realScene(scene, T, S, { open, groundAt }) {
     const inBox = t => t.x > TB[0] && t.x < TB[0] + TB[2] && t.z > TB[1] && t.z < TB[1] + TB[2];
     for (let k = trees.length - 1; k >= 0; k--) if (inBox(trees[k])) trees.splice(k, 1);
     const offRoad = (x, z) => (T.sides.roads || []).every(r => r.p.every((q, i) => { if (!i) return true; const a = r.p[i - 1], dx = q[0] - a[0], dz = q[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) > r.w / 2 + 2.5; }));
-    for (const [x, z] of T.sides.trees || []) if (open(x, z, 3) && offRoad(x, z)) trees.push({ x, z, seed: x * 1.31 + z * 0.77, far: 0 });
+    const inPoly = (P, x, z) => { let c = false; for (let a = 0, b = P.length - 1; a < P.length; b = a++) if ((P[a][1] > z) !== (P[b][1] > z) && x < (P[b][0] - P[a][0]) * (z - P[a][1]) / (P[b][1] - P[a][1]) + P[a][0]) c = !c; return c; };
+    const clear = (x, z) => { let b = 1e18, i = 0; for (let j = 0; j < T.N; j++) { const d = (x - T.x[j]) ** 2 + (z - T.z[j]) ** 2; if (d < b) { b = d; i = j; } } // the photo already says where trees are: only keep them off the road, its kerbs and the traced surfaces
+      return Math.sqrt(b) > T.hw[i] + 6 && !(T.sides.areas || []).some(a => a.p && a.k !== 'dirt' && inPoly(a.p, x, z)); };
+    for (const [x, z] of T.sides.trees || []) if (clear(x, z) && offRoad(x, z)) trees.push({ x, z, seed: x * 1.31 + z * 0.77, far: 0 });
   }
   // more than the budget: keep the ones nearest the circuit first (the far ones are seen from far, where the wood's floor reads as wood anyway)
   if (trees.length > MAX) {

@@ -201,6 +201,7 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
     // the real grandstands (realscene.js): each one built as a stand inside its own outline, its front towards the road
     if (T.scene) for (const r of standRects(T, T.scene)) {
       const y = groundAt(r.fx, r.fz); if (!(y > -1e8)) continue;
+      if ((T.sides?.hideStands || []).some(([x, z, R]) => (r.cx - x) ** 2 + (r.cz - z) ** 2 < R * R)) continue; // the map has a stand the traced photo does not show
       M.makeRotationFromEuler(E.set(0, r.a, 0)).setPosition(r.fx, y + 0.2, r.fz);
       build(M, r.L, r.D, r.H, r.fx * 0.013 + r.fz * 0.007, (T.sides?.openStands || []).some(([x, z, R]) => (r.cx - x) ** 2 + (r.cz - z) ** 2 < R * R)); // stands a traced photo shows without a roof
       stands.push({ x: r.cx, z: r.cz, r: Math.hypot(r.L, r.D) / 2 + 3, L: r.L });
