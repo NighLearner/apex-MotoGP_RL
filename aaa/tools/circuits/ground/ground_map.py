@@ -49,7 +49,13 @@ open_ = ndi.uniform_filter((~green | paint).astype(np.float32), 5) > 0.5   # mos
 
 # keep open ground that touches the road and lies in front of the game's barrier: roofs, car parks and paths beyond it
 # are not run-off
-open_ &= band & (edge < run + 1.5)
+# ground traced as 'open' (traced/<id>.json: no barrier stands in it) is kept whatever the game's barrier says
+from PIL import Image as _I, ImageDraw as _D
+_o = _I.new('L', (W, H), 0); _d = _D.Draw(_o)
+for _a in json.load(open(os.path.join(HERE, '../traced', ID + '.json'))).get('sides', {}).get('areas', []):
+    if _a['k'] == 'open': _d.polygon([((q[0] - X0) / CELL, (q[1] - Z0) / CELL) for q in _a['p']], fill=1)
+traced_open = np.array(_o, bool)
+open_ &= band & ((edge < run + 1.5) | traced_open)
 open_ &= edge >= 0.3                                   # the road itself would join every area into one
 lab, n = ndi.label(open_)
 touch = np.unique(lab[(edge < 3) & open_]); touch = touch[touch > 0]
@@ -105,7 +111,7 @@ openm = (surf > 0) & (surf < 255)
 TR = os.path.join(HERE, '../traced', ID + '.json')
 if os.path.exists(TR):
     hand = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(hand); px = lambda q: ((q[0] - X0) / CELL, (q[1] - Z0) / CELL)
-    for a in json.load(open(TR)).get('sides', {}).get('areas', []):
+    for a in [a for a in json.load(open(TR)).get('sides', {}).get('areas', []) if a['k'] != 'open']:
         if 'line' in a: dr.line([px(q) for q in a['line']], fill=1, width=max(1, int(a.get('w', 3) / CELL)))
         else: dr.polygon([px(q) for q in a['p']], fill=1)
     openm &= ~np.array(hand, bool)

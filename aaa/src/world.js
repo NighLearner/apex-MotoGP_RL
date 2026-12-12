@@ -319,7 +319,7 @@ export async function buildWorld(renderer, T, line) {
     const ribbon = (pts, w) => { const S2 = new THREE.Shape(), L = [], R = []; // a path of width w as an outline
       for (let q = 0; q < pts.length; q++) { const a = pts[Math.max(0, q - 1)], b = pts[Math.min(pts.length - 1, q + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; L.push([pts[q][0] - dz / l * w / 2, pts[q][1] + dx / l * w / 2]); R.push([pts[q][0] + dz / l * w / 2, pts[q][1] - dx / l * w / 2]); }
       return [...L, ...R.reverse()]; };
-    for (const a of T.sides.areas || []) {
+    for (const a of (T.sides.areas || []).filter(a => a.k !== 'open')) {
       layer++;
       const outline = a.line ? ribbon(a.line, a.w || 3) : a.p, dirt = a.k === 'dirt';
       let g = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2);

@@ -98,7 +98,8 @@ export function kerbAt(T, s, j, corner, room) { return T.kerbL ? (s > 0 ? T.kerb
 // hold [begin, end] pairs in metres (end 0 = no gravel there). fitRunoff puts the barrier just behind the gravel's end,
 // and the plan of the road's sides lays gravel exactly there in place of the corner rule.
 const GRAVEL_REACH = 70, GRAVEL_STEP = 0.5;
-// Traced from the aerial photo beside the road (def.sides): areas of tarmac run-off, and the lines where tyre walls and
+// Traced from the aerial photo beside the road (def.sides): areas of tarmac run-off (and 'open' ground the barrier keeps
+// out of), and the lines where tyre walls and
 // fences stand. Along each sample's sideways line: tarmac that starts at the road's edge widens T.pavedL / pavedR to its
 // far side; the nearest traced wall or fence sets T.wallL / wallR (metres from the edge; 0 = none traced there).
 function realAreas(T, { areas = [], lines = [] }) {
@@ -116,7 +117,8 @@ function realAreas(T, { areas = [], lines = [] }) {
   const inPoly = (p, x, z) => { let c = false; for (let a = 0, b = p.length - 1; a < p.length; b = a++) if ((p[a][1] > z) !== (p[b][1] > z) && x < (p[b][0] - p[a][0]) * (z - p[a][1]) / (p[b][1] - p[a][1]) + p[a][0]) c = !c; return c; };
   if (!T.pavedL) { T.pavedL = new Float32Array(N); T.pavedR = new Float32Array(N); }
   T.wallL = new Float32Array(N); T.wallR = new Float32Array(N);
-  T.onTarmac = (x, z) => tarmac.some(p => inPoly(p, x, z)); // one open area shared by two stretches: no barrier between them
+  const open = areas.filter(a => a.k === 'open').map(a => a.p); // 'open': ground with no barrier in it, drawn by the ground map, its grip left as it was
+  T.onTarmac = (x, z) => tarmac.some(p => inPoly(p, x, z)) || open.some(p => inPoly(p, x, z)); // one open area shared by two stretches: no barrier between them
   for (const [s, P, Wl] of [[1, T.pavedL, T.wallL], [-1, T.pavedR, T.wallR]]) for (let i = 0; i < N; i++) {
     const ox = T.x[i] + T.nx[i] * s * H[i], oz = T.z[i] + T.nz[i] * s * H[i], dx = T.nx[i] * s, dz = T.nz[i] * s;
     for (const p of tarmac) {
