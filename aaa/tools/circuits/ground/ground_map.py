@@ -109,6 +109,8 @@ if os.path.exists(TR):
         if 'line' in a: dr.line([px(q) for q in a['line']], fill=1, width=max(1, int(a.get('w', 3) / CELL)))
         else: dr.polygon([px(q) for q in a['p']], fill=1)
     openm &= ~np.array(hand, bool)
+# reach under the road's edge, so the picture's soft edge is hidden by the road and no grass line shows between them
+openm |= (edge < 0.3) & ndi.binary_dilation(openm, iterations=4)
 rgba = np.zeros((H, W, 4), np.uint8); rgba[..., :3] = rgb; rgba[..., 3] = np.where(openm, 255, 0)
 Image.fromarray(rgba).save(os.path.join(CACHE, ID + '-ground.png'))
 Image.fromarray(np.where(openm, surf, 0).astype(np.uint8)).save(os.path.join(CACHE, ID + '-surf.png'), optimize=True)
