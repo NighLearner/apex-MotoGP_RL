@@ -164,7 +164,9 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   // backs away if it is stopped against something, turns round if it faces the wrong way, crosses grass gently.
   // lane (opponents in a race use it): { off } = metres to the left of the path to drive at, to go round another car;
   // { cap } = a speed in m/s not to go above, to follow one.
-  const bot = { still: 0, back: 0 };
+  const bot = { still: 0, back: 0, hand: 0 };
+  const HAND = 0.07; // s: how quickly the AI driver's hands follow what it wants on the wheel (a person cannot correct 15 times a second)
+  const hands = (out, now) => { bot.hand = now ? out.wheel : bot.hand + (out.wheel - bot.hand) * (1 - Math.exp(-DT / HAND)); out.wheel = bot.hand; return out; };
   function autoInput(prof, out, pace = 0.85, path = T, lane = null) {
     // v = speed along the car, below zero when it is rolling backwards. In TORCS's controls the brake pedal becomes the
     // throttle of reverse gear whenever the car is not moving forwards, so the brake is only ever used while v is well above zero.
@@ -180,21 +182,26 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
       bot.back -= DT;
       out.wheel = clamp(rel * 1.5, -1, 1) * (v < -0.5 ? 1 : 0); // while rolling backwards, steering this way swings the nose towards the track's direction
       if (bot.back > 0.3) out.brakeAxis = v > -6 ? 0.7 : 0; else out.accelAxis = 0.5; // reverse with the brake pedal, then stop with the throttle
-      return out;
+      return hands(out);
     }
     // rolling backwards without meaning to (after a spin, or taking over from a driver who was reversing): the throttle stops it
-    if (v < -1) { out.accelAxis = 0.8; out.wheel = clamp(rel * 1.5, -1, 1); return out; }
+    if (v < -1) { out.accelAxis = 0.8; out.wheel = clamp(rel * 1.5, -1, 1); return hands(out); }
     // facing the wrong way: turn round at low speed, swinging the nose across the road rather than at the nearer barrier
     if (Math.abs(rel) > 1.75) {
       out.wheel = Math.abs(rel) > 2.7 ? (car.d > 0 ? -1 : 1) : -Math.sign(rel);
       if (v > 9) out.brakeAxis = 0.5; else out.accelAxis = car.grassWheels >= 2 ? 0.3 : 0.45;
-      return out;
+      return hands(out);
     }
     const sp = Math.max(v, 0);
-    if (lane && lane.pro && !offRoad) return proHands(prof, out, pace, path, lane, sp);
-    const ld = (offRoad ? 16 : 8) + sp * 0.28, j = (car.idx + Math.round(ld / T.ds)) % T.N;
-    const off = lane ? lane.off : 0, home = off && path.d ? path.d[j] : 0, dj = off ? clamp(home + off, 1.15 - T.halfW, T.halfW - 1.15) - home : 0; // beside another car, the point aimed at is held on the road (the line may cross the road faster than the car's place beside the other is looked at again)
-    const px = path.x[j] + T.nx[j] * dj - car.x, pz = path.z[j] + T.nz[j] * dj - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
+    if (lane && lane.pro && !offRoad) return hands(proHands(prof, out, pace, path, lane, sp), true); // the top level keeps its own hands (its plan was practised with them)
+    // The point aimed at, ld metres ahead, slides smoothly along the line: taken between the two samples either side of
+    // it, not the nearest one (at low speed it is only about 8 m ahead, and jumping a sample at a time made the wheel
+    // flick from side to side).
+    const ld = (offRoad ? 16 : 8) + sp * 0.28, at = (car.s + ld) / T.ds, j0 = ((Math.floor(at) % T.N) + T.N) % T.N, j1 = (j0 + 1) % T.N, fr = at - Math.floor(at);
+    const off = lane ? lane.off : 0;
+    const aim = q => { const home = off && path.d ? path.d[q] : 0, dq = off ? clamp(home + off, 1.15 - T.halfW, T.halfW - 1.15) - home : 0; return [path.x[q] + T.nx[q] * dq, path.z[q] + T.nz[q] * dq]; }; // beside another car, the point aimed at is held on the road (the line may cross the road faster than the car's place beside the other is looked at again)
+    const A0 = aim(j0), A1 = aim(j1);
+    const px = A0[0] + (A1[0] - A0[0]) * fr - car.x, pz = A0[1] + (A1[1] - A0[1]) * fr - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
     out.wheel = clamp(Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) / steerLock(), -1, 1);
     let vt = prof[(car.idx + 3 + Math.round(sp * 0.12 / T.ds)) % T.N] * pace, top = 1;
     if (offRoad) { vt = Math.min(vt, 17); top = 0.4; } // on the grass: no more than about 60 km/h and a light foot, or the car spins
@@ -207,9 +214,11 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     if (lane) { const ahead = path.kap ? Math.max(bend, path.kap[(car.idx + Math.round(sp * 0.9 / T.ds)) % T.N]) : bend; vt *= 1 - Math.min(2.5, Math.abs(off)) * Math.min(0.09, ahead * 12); if (lane.cap < vt) vt = lane.cap; } // nothing is given up on a straight, or a car could never get past another at top speed
     // sliding sideways: ease off and steer into the slide, as a driver does
     const slide = sp > 4 ? Math.atan2(car.vy, sp) : 0;
-    if (Math.abs(slide) > 0.06) { top = Math.min(top, 0.18); out.wheel = clamp(out.wheel + slide * 1.2 / steerLock(), -1, 1); }
+    if (Math.abs(slide) > 0.06) top = Math.min(top, 0.18);
+    const into = clamp((Math.abs(slide) - 0.04) / 0.04, 0, 1); // the opposite lock comes in over a range of slide angles, not all at once at one angle (it flickered on and off there)
+    if (into > 0) out.wheel = clamp(out.wheel + into * slide * 1.2 / steerLock(), -1, 1);
     if (sp > vt + 0.5) { if (v > 2.5) out.brakeAxis = clamp((sp - vt) / 6, 0.1, 1); } else out.accelAxis = clamp((vt - sp) / 3, Math.min(0.15, top), top);
-    return out;
+    return hands(out);
   }
 
   // The hands of the top level of opponents (lane.pro; rivals.js). The same car on the same physics: what differs is that

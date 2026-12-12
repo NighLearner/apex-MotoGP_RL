@@ -3,6 +3,7 @@
 //   HUMAN=1: the rivals drive like people (an open multiplayer room's AI cars: rivals.js); LEVEL=0.9: their level
 //   PRO=1: the rivals drive as the top level (the plan practised for this circuit: tools/circuits/practice.mjs)
 //   ME=0.93: the stand-in player's pace
+//   FLICK=1: also counts how often front wheels flick from one side to the other (the wobble seen at low speed)
 //   TOW=1: every car is told of the others, as in the game (main.js, linkWake), so a car behind another meets less air
 // One more car, the "player", starts last and is driven by the same driver at a middling pace.
 import fs from 'node:fs';
@@ -28,9 +29,15 @@ let at10 = null; const meInp = {}; const spun = new Set(); let meCross = 0, t = 
 const cars = () => [...rivals.list.map(r => r.car), me.car], laps = rivals.list.map(() => []), lastX = rivals.list.map(() => 0);
 const w0 = performance.now();
 for (let k = 0; k < 500; k++) { rivals.step(me.car, true, 0); me.step({}, true); } // a second on the grid
+const FLICK = !!process.env.FLICK, flick = new Map(), flickN = [0, 0, 0], flickF = [0, 0, 0];
 while (t < 900 && (meCross < LAPS + 1 || rivals.list.some(r => r.crossings < LAPS + 1))) {
   t += me.H; rivals.step(me.car, false, t); me.step(me.autoInput(line.v, meInp, +(process.env.ME || 0.93), line));
   if (CONTACT) touches += collideCars(everyone);
+  if (FLICK && Math.round(t / me.H) % 8 === 0) for (const c of cars()) { // every 0.016 s, as a frame would show it: the front wheel turning one way, then back
+    const f = flick.get(c) || { a: c.wsteer[0], b: c.wsteer[0] }, now = c.wsteer[0], band = c.vx < 20 ? 0 : c.vx < 40 ? 1 : 2;
+    flickN[band]++; if ((f.b - f.a) * (now - f.b) < 0 && Math.abs(f.b - f.a) > 0.003) flickF[band]++;
+    f.a = f.b; f.b = now; flick.set(c, f);
+  }
   if (me.car.prevS > T.len * 0.75 && me.car.s < T.len * 0.25 && me.car.vx > 0) meCross++;
   rivals.list.forEach((r, i) => { if (r.lastCross === t) { if (r.crossings > 1) laps[i].push(t - lastX[i]); lastX[i] = t; } });
   if (Math.round(t / me.H) % 10 === 0) { // every 0.02 s: cars inside each other, cars off the road
@@ -50,3 +57,4 @@ console.log(`  two cars inside each other (their 5.2 x 1.9 m boxes overlap): ${o
 console.log(`  contact ${CONTACT ? 'on' : 'off'}: ${(touches * me.H).toFixed(1)} car-pair seconds of touching; spun round (facing backwards at some point): ${spun.size} cars`);
 console.log(`  speeds 10 s after the lights, pole first: ${at10.join(' ')} km/h`);
 console.log(`  all four wheels off the road: ${off.toFixed(1)} car seconds | barrier touches: ${hits} | order at the end: ${order.join(' ')}`);
+if (FLICK) console.log('  front wheel flicks (turn one way then back by more than 0.17 degrees within 0.03 s), per 100 frames: under 72 km/h ' + (100 * flickF[0] / Math.max(1, flickN[0])).toFixed(2) + ', 72-144 km/h ' + (100 * flickF[1] / Math.max(1, flickN[1])).toFixed(2) + ', above ' + (100 * flickF[2] / Math.max(1, flickN[2])).toFixed(2));

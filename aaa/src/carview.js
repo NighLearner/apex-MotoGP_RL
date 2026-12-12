@@ -135,6 +135,7 @@ export async function loadCar(id, data) {
 
   const TORCS_WHEEL = [1, 0, 3, 2]; // our wheels are FL, FR, RL, RR; TORCS orders them FR, FL, RR, RL
   const sw = body.userData.steeringWheel, turn = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  let delta = null; const EASE = 0.05; // s: the drawn steering (wheels, steering wheel, hands) eases this long after the physics
   let size = 0;
   // c = the car's state from the physics (torcsCar.js). The model's wheels are a different size from the physics car's,
   // so they are turned by the distance rolled, not by the physics wheel's own angle.
@@ -147,16 +148,18 @@ export async function loadCar(id, data) {
     for (let i = 0; i < 4; i++) {
       const w = wheels[i], k = TORCS_WHEEL[i];
       w.spin.rotation.x = c.wrot[k] * (c.wradius ? c.wradius[k] / (w.radius * size) : 1);
-      // the front wheels' steering as drawn: eased over about 0.12 s, so a driver's (or the AI's) rapid little corrections,
-      // up to 15 a second at low speed, do not make the wheels flick from side to side; the physics is untouched
-      if (w.front) { const t = c.wsteer[k]; w.shown = dt > 0 && w.shown != null && Math.abs(t - w.shown) < 0.6 ? w.shown + (t - w.shown) * (1 - Math.exp(-dt / 0.12)) : t; w.steer.rotation.y = w.shown; }
+      // the front wheels' steering as drawn: the physics' own angle (each wheel its own: the inner one turns more), eased
+      // over 0.05 s only to take out what a frame's timing adds; the AI's hands are smooth themselves (torcsCar.js hands)
+      if (w.front) { const t = c.wsteer[k]; w.shown = dt > 0 && w.shown != null && Math.abs(t - w.shown) < 0.6 ? w.shown + (t - w.shown) * (1 - Math.exp(-dt / EASE)) : t; w.steer.rotation.y = w.shown; }
       w.steer.position.y = w.baseY + c.wz[k] / size;
     }
     // the steering wheel and the driver are only seen at the near level (carlod.js)
     if (lod) { lod.speed = Math.abs(c.vx); lod.warmUp(RENDERER); }
     if (!lod || lod.level === 0) {
-      if (sw) sw.node.quaternion.copy(sw.rest).multiply(turn.setFromAxisAngle(Y, c.delta * 7)); // about 150 degrees of wheel at full lock
-      if (driver) driver.update(c, c.delta * 7, dt);
+      // the steering wheel and the driver's hands turn with the front wheels, eased the same way, so all three move as one
+      delta = dt > 0 && delta != null && Math.abs(c.delta - delta) < 0.6 ? delta + (c.delta - delta) * (1 - Math.exp(-dt / EASE)) : c.delta;
+      if (sw) sw.node.quaternion.copy(sw.rest).multiply(turn.setFromAxisAngle(Y, delta * 7)); // about 150 degrees of wheel at full lock
+      if (driver) driver.update(c, delta * 7, dt);
     }
     if (blur) blur(c.vx); if (light) light(c, dt);
   }
