@@ -22,6 +22,8 @@ async function open(port, tag, extra = '') { // extra: more of the address, e.g.
   const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(tag + ': ' + expr.slice(0, 90) + ' -> ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text)); return r.result?.result?.value; };
   const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error(tag + ': timed out waiting for ' + what + (errors.length ? '\n' + errors.join('\n') : '')); };
   await cmd('Runtime.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
+  // messages this browser sends to the room server (each is billed): counted, for roomMessagesPerSecond below
+  await cmd('Page.enable'); await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{ const s = WebSocket.prototype.send; window.__roomSent = 0; WebSocket.prototype.send = function (d) { if (/\\/mp\\b/.test(this.url)) window.__roomSent++; return s.call(this, d); }; }` });
   await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&circuit=monza&pr=0.5' + (process.env.RELAY ? '&relay' : '') + extra }); // RELAY=1: no direct links, everything through the room
   await until(`window.__apx && (window.__apx.state === 'title' || window.__apx.state === 'multi')`, 180, 'the game to load');
   return { ev, until, errors, tag };
@@ -48,6 +50,7 @@ await Promise.all([A.until(`__apx.state === 'drive' && !__apx.warm`, 60, 'the li
 // every drawn frame: this Mac's clock, own car (x, z, heading, forward speed, bumps so far, distance round the lap, across the road), the other car as drawn
 const LOG = `(() => { const L = window.__log = []; const f = () => { const c = __apx.car, r = [...__apx.mp.remotes.values()][0], o = r ? r.car : c; L.push([performance.timeOrigin + performance.now(), c.x, c.z, c.h, c.vx, c.bumped || 0, c.s, c.d, o.x, o.z]); requestAnimationFrame(f); }; f(); return 1; })()`;
 await A.ev(LOG); await B.ev(LOG);
+const sent0 = await Promise.all([A.ev('window.__roomSent'), B.ev('window.__roomSent')]), sentT0 = Date.now();
 const take = async P => { const l = await P.ev(`(() => { const l = window.__log.slice(); window.__log.length = 0; return l; })()`); return l; };
 const both = f => Promise.all([f(A), f(B)]);
 const clocks = await both(P => P.ev(`({ offset: +__apx.mp.offset.toFixed(1), thereAndBack: +__apx.mp.rtt.toFixed(1) })`));
@@ -97,5 +100,6 @@ await sleep(SECS * 1000);
 if (watcher) { res.spectatorHeard = Object.fromEntries(saw); res.spectatorHeardBoth = saw.size === 2 && [...saw.values()].every(n => n > 100); watcher.close(); }
 res.directLinksAtEnd = await links(); res.onScreen = await A.ev(`document.getElementById('towerNet').innerText`);
 res.errors = [...A.errors, ...B.errors];
+{ const n = await Promise.all([A.ev('window.__roomSent'), B.ev('window.__roomSent')]), secs = (Date.now() - sentT0) / 1000; res.roomMessagesPerSecond = { host: +((n[0] - sent0[0]) / secs).toFixed(1), guest: +((n[1] - sent0[1]) / secs).toFixed(1), seconds: Math.round(secs) }; }
 console.log(JSON.stringify(res, null, 1));
 process.exit(0);

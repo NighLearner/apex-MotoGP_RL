@@ -45,7 +45,7 @@ if (process.env.NOCLAIM) { check('no page errors', errs.length === 0, errs.slice
 const name = 't_' +Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, 'x').padEnd(6, 'x');
 await type(name); await until(`__apx.state === 'account'`, 8, 'the Player screen');
 check('a good name is claimed and the Player screen shows the name and its code', await ev(`document.getElementById('accName').textContent`) === name && /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(await ev(`document.getElementById('accCode').textContent`) || ''), await ev(`document.getElementById('accName').textContent`));
-const live = await ev(`fetch('/api/board?circuit=monza').then(r => r.json())`), mine = live && live.laps.find(l => l.handle === name);
+const live = await ev(`fetch('/api/board?circuit=monza&fresh=1').then(r => r.json())`), mine = live && live.laps.find(l => l.handle === name);
 check('the lap is on the Monza leaderboard under the name', !!mine && mine.time === 99.123, mine);
 await ev(`document.getElementById('accDone').click(); 1`); text = await board();
 check('back on the board: the row is marked as the player, nothing is unsaved, no field', await ev(`!document.querySelector('#boardTable .unsaved') && !document.getElementById('boardGo') && [...document.querySelectorAll('#boardTable .me')].some(r => r.textContent.includes(${JSON.stringify(name)}))`), text);

@@ -5,9 +5,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import ADMIN_HTML from './admin.html';
 
-const ONLINE_MS = 250000;     // pages check in every 2 minutes
+const ONLINE_MS = 330000;     // pages check in every 5 minutes
 const ROOM_QUIET_MS = 6 * 3600000; // a live room with no news for this long is taken as gone
-const MAX_BODY = 1024;
+const MAX_BODY = 1024, HB_BODY = 16384, HB_EVENTS = 40, AGO_MAX = 900000; // a check-in carries up to 40 waiting events, each up to 15 minutes old
 const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave', 'replay', 'drive_pick'];
 const SCREENS = ['boot', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'grid', 'drive', 'pause', 'results', 'replay'];
 const DEVICES = ['phone', 'tablet', 'desktop'], MODES = ['solo', 'ai', 'room'], CTLS = ['keys', 'pad', 'touch'];
@@ -43,23 +43,29 @@ export async function intake(req, env, ctx, kind) {
   const done = status => new Response(null, { status });
   if (req.method !== 'POST') return done(405);
   if (limited(req, kind, kind === 'hb' ? 30 : 120)) return done(429);
-  let b; try { const text = await req.text(); if (text.length > MAX_BODY) return done(400); b = JSON.parse(text); } catch { return done(400); }
+  let b; try { const text = await req.text(); if (text.length > (kind === 'hb' ? HB_BODY : MAX_BODY)) return done(400); b = JSON.parse(text); } catch { return done(400); }
   if (!b || typeof b !== 'object') return done(400);
   const vid = id(b.vid), sid = id(b.sid); if (!vid || !sid) return done(400);
+  const now = Date.now();
   if (kind === 'hb') { // the answer says whether an update has been announced (x-bgp-soon: seconds until it; src/busy.js)
-    let soon = 0, on = 0; try { ({ soon, on } = await statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) })); } catch (e) { console.error('hb', e); }
+    const rows = Array.isArray(b.ev) ? b.ev.slice(0, HB_EVENTS).map(e => e && typeof e === 'object' ? rowOf({ ...e, vid, sid, device: b.device }, req, now - (int(e.ago, 0, AGO_MAX) ?? 0)) : null).filter(Boolean) : [];
+    let soon = 0, on = 0; try { ({ soon, on } = await statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) }, rows)); } catch (e) { console.error('hb', e); if (FULL.test(String(e && e.message))) return full(); }
     return new Response(null, { status: 204, headers: { ...(soon > 0 ? { 'x-bgp-soon': String(soon) } : {}), ...(on > 0 ? { 'x-bgp-on': String(on) } : {}) } });
   }
-  const type = pick(b.type, EVENTS); if (!type) return done(400);
-  const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
-  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : null;
-  const row = [Date.now(), type, vid, sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
-    roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)];
+  const row = rowOf({ ...b, vid, sid }, req, now); if (!row) return done(400);
   // A visit's report is waited for: it is the first thing a visitor's page asks of the server, so on a day when the
   // stores are over their allowance this answer is how the page learns of it at once (src/busy.js).
-  if (type === 'visit') { try { await statsOf(env).event(row); } catch (e) { console.error('event', e); if (FULL.test(String(e && e.message))) return full(); } return done(204); }
+  if (row[1] === 'visit') { try { await statsOf(env).event(row); } catch (e) { console.error('event', e); if (FULL.test(String(e && e.message))) return full(); } return done(204); }
   ctx.waitUntil(statsOf(env).event(row).catch(e => console.error('event', e)));
   return done(204);
+}
+// one event as a row of the events table, or null when its kind is unknown
+function rowOf(b, req, ts) {
+  const type = pick(b.type, EVENTS); if (!type) return null;
+  const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
+  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : null;
+  return [ts, type, b.vid, b.sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
+    roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)];
 }
 
 const enc = new TextEncoder();
@@ -133,7 +139,8 @@ export class Stats extends DurableObject {
       races: this.all("SELECT ts, circuit FROM events WHERE type = 'finish' AND mode = 'room' AND n = 1 AND ts > ? ORDER BY id DESC LIMIT 4", since) };
   }
   event(row) { this.sql.exec(`INSERT INTO events (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...row); }
-  hb(p) { // answers with the seconds until an announced update (0 = none) and how many players have the game open
+  hb(p, rows) { // answers with the seconds until an announced update (0 = none) and how many players have the game open; rows = events that came with it
+    if (Array.isArray(rows)) for (const r of rows) this.event(r);
     const now = Date.now(); if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });
     const vids = new Set(); for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) vids.add(q.vid);
     return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), on: vids.size };

@@ -80,6 +80,6 @@ function heads(r) {
 const real = window.fetch.bind(window);
 window.fetch = (u, o) => { const p = real(u, o); if (mine(u)) p.then(r => { if (!on && refused(r)) set(); heads(r); }, () => { /* no internet is not a full server */ }); return p; };
 // after something fetch cannot see went wrong (a room connection that never opened): one plain question to the server
-export const ask = () => { if (!on) real('/api/rooms').then(r => { if (refused(r)) set(); }).catch(() => {}); };
+export const ask = () => { if (!on) real('/api/rooms?fresh=1').then(r => { if (refused(r)) set(); }).catch(() => {}); };
 
 if (new URLSearchParams(location.search).has('limited')) { if (document.body) set(); else addEventListener('DOMContentLoaded', set); }
