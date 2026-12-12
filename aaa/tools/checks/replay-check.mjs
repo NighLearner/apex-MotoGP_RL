@@ -57,6 +57,15 @@ for (const m of marks) {
   worst = Math.max(worst, Math.hypot(got.me[0] - m.me[0], got.me[1] - m.me[1]), Math.hypot(got.ai[0] - m.ai[0], got.ai[1] - m.ai[1]));
 }
 check('the replay puts the cars where they really were (within 30 cm)', worst < 0.3, worst.toFixed(3) + ' m');
+// the Director camera: never inside anything, and the car it shows in view (not behind a stand, building, fence or
+// tree) nearly all the time; 25 s of the race judged every 0.1 s
+{
+  await ev(`(() => { const p = __apx.play; p.cam = 'dir'; p.t = ${marks[0].t}; p.on = true; p.speed = 1; p.snap = true; p.spot = null; return 1; })()`);
+  const rows = []; for (let f = 0; f < 250; f++) rows.push(await ev(`(() => { __apx.frames(6); const p = __apx.play, q = p.cars[p.k].q, s = p.spot; if (!s || p.t >= p.len) return null; return [s.roof || __apx.sees(s, q.x, q.y + 0.8, q.z) ? 1 : 0, s.roof || __apx.sightGrid.tallest(s.x, s.z, 2) < s.y - 1 ? 1 : 0]; })()`));
+  const ok = rows.filter(Boolean), hid = ok.filter(r => !r[0]).length, inside = ok.filter(r => !r[1]).length; let run = 0, longest = 0; for (const r of ok) { run = r[0] ? 0 : run + 1; longest = Math.max(longest, run); }
+  check('the Director camera is never inside a stand, building, fence or tree', ok.length > 50 && inside === 0, { moments: ok.length, inside });
+  check('the Director camera sees the car it shows (hidden under 8% of the time, never over 0.6 s)', ok.length > 50 && hid / ok.length < 0.08 && longest <= 6, { moments: ok.length, hidden: hid, longest: longest / 10 + ' s' });
+}
 await ev(`(() => { const p = __apx.play; p.t = ${marks[1].t}; p.on = true; p.snap = true; return 1; })()`); await ev('__apx.frames(20); 1'); await shot('replay-2-tv');
 const camsSeen = [];
 for (let k = 0; k < 4; k++) { await ev(`__apx.press('KeyC'); __apx.frames(20); 1`); camsSeen.push(await ev(`__apx.play.cam`)); await shot('replay-3-cam-' + camsSeen.at(-1)); }

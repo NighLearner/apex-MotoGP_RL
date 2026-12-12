@@ -2680,15 +2680,17 @@ function replayFrame(dt) {
     c.v.root.visible = !o.hidden; c.v.update(q, T, p.on ? dt : 0);
   }
   if (p.cam === 'dir' && !p.photo) { const sh = shotAt(p.shots, p.t); if (sh.k !== p.k && !p.cars[sh.k].pose.hidden) { p.k = sh.k; p.spot = null; p.snap = true; } } // a cut
-  const c = p.cars[p.k], q = c.q; locate(T, q.x, q.z, q.idx, q);
+  const c = p.cars[p.k], q = c.q; locate(T, q.x, q.z, p.snap || q.idx < 0 ? -1 : q.idx, q); // after a cut or a jump the whole road is searched: the car may be anywhere since it was last followed
   if (p.photo) photoCam(p, q);
   else if (trackside(p.cam)) {
     const ahead = s => { let d = s - q.s; if (d < -T.len / 2) d += T.len; if (d > T.len / 2) d -= T.len; return d; };
     // a new spot when the car has gone past or is far off, or when something has stood between camera and car for half a second
     // a camera is kept at least 2.5 s (a cut sooner reads as the picture flickering); after that a new one when the car
     // has gone 70 m past it or is far off, or when something has stood between camera and car for a second
-    p.look = (p.look || 0) + dt; p.held = (p.held || 0) + dt; if (p.spot && p.look > 0.25) { p.look = 0; p.hidden = sees(p.spot, q.x, q.y + 0.8, q.z) ? 0 : (p.hidden || 0) + 0.25; }
-    if (!p.spot || (p.held > 2.5 && (ahead(p.spot.s) < -70 || ahead(p.spot.s) > 260 || p.hidden >= 1))) { p.spot = tvSpot(q.idx, p.spot && p.hidden >= 1 ? 70 : 120 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; p.held = 0; }
+    // after that a new one when the car has gone 70 m past it or is far off; at once when something has stood between
+    // camera and car for a third of a second (a blocked view is worse than an early cut)
+    p.look = (p.look || 0) + dt; p.held = (p.held || 0) + dt; if (p.spot && p.look > 0.1) { p.hidden = (p.spot.roof ? roofed(q) : sees(p.spot, q.x, q.y + 0.8, q.z)) ? 0 : (p.hidden || 0) + p.look; p.look = 0; }
+    if (!p.spot || p.hidden >= 0.33 || (p.held > 2.5 && (ahead(p.spot.s) < -70 || ahead(p.spot.s) > 260))) { p.spot = tvSpot(q.idx, p.hidden >= 0.33 ? 70 : 120 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; p.held = 0; }
     cams.tv(p.spot, q, dt, p.snap, rpBeside(p));
   } else { const cam = rpCams().find(x => x.id === p.cam) || rpCams()[1]; cams.drive(cam, q, T, c.v, dt, p.snap); }
   p.snap = false;
@@ -2722,29 +2724,42 @@ function rpTags() {
 function rpBeside(p) { const q = p.cars[p.k].q; let best = null, g = 25; p.cars.forEach((c, k) => { if (k === p.k || c.pose.hidden) return; const d = Math.hypot(c.q.x - q.x, c.q.z - q.z); if (d < g) { g = d; best = c.q; } }); return best; }
 // where a trackside camera stands, metres up the road from sample i, on the side with more room, inside the barrier
 function spotAhead(i0, metres, flip = false, up = 4.2) {
-  const T = S.T, i = (i0 + Math.round(metres / T.ds)) % T.N, side = (!T.runL || T.runL[i] >= T.runR[i] ? 1 : -1) * (flip ? -1 : 1), run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
+  const T = S.T, i = ((i0 + Math.round(metres / T.ds)) % T.N + T.N) % T.N, side = (!T.runL || T.runL[i] >= T.runR[i] ? 1 : -1) * (flip ? -1 : 1), run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
   return { x: T.x[i] + T.nx[i] * off, y: T.y[i] + up, z: T.z[i] + T.nz[i] * off, s: i * T.ds };
 }
 // Is the line from a camera spot to a point clear of stands, buildings, fences, walls, boards, trees and hills (not cars,
 // road, kerbs or grass)? A height map of the circuit's surroundings (sight.js), made the first time it is asked.
 const SIGHT = /^(stand|building|fence|fence-posts|wall|barrier|trees|adverts|pit|Mesh)$/; let sightOf = null, sightGrid = null;
+// a car with something more than 3 m above it: in a tunnel
+const roofed = q => sightGrid && sightGrid.tallest(q.x, q.z, 1) > q.y + 3;
 function sees(a, x, y, z) {
   if (sightOf !== S.world) { sightOf = S.world; sightGrid = sightMap(S.world.scene, o => SIGHT.test(o.name || 'Mesh')); }
-  return sightGrid.sees(a, x, y, z);
+  return a ? sightGrid.sees(a, x, y, z) : true;
 }
-// A trackside camera for the stretch the car is about to drive: spots `metres` up the road and a little either side of
-// that, on both sides of the road, at 4.2 m and then 9 m up; the first one that sees the road all the way from where the
-// car is now to 30 m past the spot is taken (else the one that sees most of it).
+// A trackside camera for the car about to be shown. Spots are tried in this order: 6, 9, 13 and 20 m up, `metres` up the
+// road and a little either side of that, both sides of the road. A spot is only taken if it stands in open air (1 m clear
+// above anything within 2 m: never inside a stand, building or tree) and sees the car now; the first that also sees the
+// car all through the next 4 s of the replay is taken, else the one that sees it most. If none sees the car, a crane
+// 30-45 m up, 35 m behind the car. Under a roof (a tunnel) a low camera in it.
 function tvSpot(i0, metres) {
-  const T = S.T, best = { spot: null, seen: -1 };
-  for (const y of [4.2, 9]) for (const m of [metres, metres - 30, metres + 30, metres - 55]) for (const flip of [false, true]) {
+  const T = S.T, q = play && play.cars[play.k].q, best = { spot: null, seen: -1 }; sees(null); // builds the map if needed
+  const open = sp => sightGrid.tallest(sp.x, sp.z, 2) < sp.y - 1;
+  // under a roof (a tunnel): a low camera in it, 45 m up the road, looking along it (the map cannot see under roofs)
+  if (q && roofed(q)) { const spot = spotAhead(i0, 45, false, 2.4); spot.roof = true; return spot; }
+  const carSeen = sp => !q || sees(sp, q.x, q.y + 0.8, q.z);
+  for (const y of [6, 9, 13, 20]) for (const m of [metres, metres - 30, metres + 30, metres - 60, 45]) for (const flip of [false, true]) {
     if (m < 35) continue;
-    const spot = spotAhead(i0, m, flip, y), i1 = (i0 + Math.round(m / T.ds)) % T.N; let seen = 0, all = 0;
-    for (let d = -m; d <= 30; d += 12) { const i = (i1 + Math.round(d / T.ds) + T.N) % T.N; all++; if (sees(spot, T.x[i], T.y[i] + 0.8, T.z[i])) seen++; }
+    const spot = spotAhead(i0, m, flip, y); if (!open(spot) || !carSeen(spot)) continue;
+    // where the car will really be over the next 4 s (the replay knows), else the middle of the road up to 30 m past
+    let seen = 0, all = 0;
+    if (play) for (let dt = 0.25; dt <= 4; dt += 0.25) { const o = poseAt(play.tp, play.k, Math.min(play.len, play.t + dt), {}); all++; if (sees(spot, o.x, o.y + 0.8, o.z)) seen++; }
+    else { const i1 = (i0 + Math.round(m / T.ds)) % T.N; for (let d = -m; d <= 30; d += 12) { const i = (i1 + Math.round(d / T.ds) + T.N) % T.N; all++; if (sees(spot, T.x[i], T.y[i] + 0.8, T.z[i])) seen++; } }
     if (seen === all) return spot;
     if (seen / all > best.seen) { best.seen = seen / all; best.spot = spot; }
   }
-  return best.spot;
+  if (best.spot) return best.spot;
+  for (const y of [30, 45]) for (const flip of [false, true]) { const spot = spotAhead(i0, -35, flip, y); if (open(spot) && carSeen(spot)) return spot; }
+  return spotAhead(i0, -35, false, 45);
 }
 const fmtClock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 let rpTowerAt = 0;
@@ -2954,7 +2969,7 @@ window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('w
   get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, badOfLast5: perf.bad.filter(Boolean).length }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; },
-  get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
+  sees: (...a) => sees(...a), tvSpot: (...a) => tvSpot(...a), get sightGrid() { return sightGrid; }, get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
   get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
   // at up to five places across the road:
