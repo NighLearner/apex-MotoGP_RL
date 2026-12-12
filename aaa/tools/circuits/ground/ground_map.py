@@ -43,7 +43,7 @@ L = (rgb @ [0.299, 0.587, 0.114]).astype(np.float32)
 m = ndi.uniform_filter(L, 5); rough = np.sqrt(np.maximum(ndi.uniform_filter(L * L, 5) - m * m, 0))   # over 2.5 m
 
 # measured at Roggia: grass and trees (80,98,67) rough 12; run-off tarmac (100,101,91) rough 4; pale (186,180,156) rough 3
-green = (g > r + 4) & (g >= b - 2) & (sat > 14)
+green = (g > r + 4) & (g >= b - 2) & (sat > 14) & ~(b > r + 12)   # (light blue painted run-off is not grass)
 paint = (rough < 5) & (v > 110)                        # Monza paints run-off green: smooth and bright, grass is not
 open_ = ndi.uniform_filter((~green | paint).astype(np.float32), 5) > 0.5   # most of the 2.5 m round the cell
 

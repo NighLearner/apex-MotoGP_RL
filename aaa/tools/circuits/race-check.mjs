@@ -4,6 +4,7 @@
 //   PRO=1: the rivals drive as the top level (the plan practised for this circuit: tools/circuits/practice.mjs)
 //   ME=0.93: the stand-in player's pace
 //   FLICK=1: also counts how often front wheels flick from one side to the other (the wobble seen at low speed)
+//   HITS=1: where the barrier touches happen
 //   TOW=1: every car is told of the others, as in the game (main.js, linkWake), so a car behind another meets less air
 // One more car, the "player", starts last and is driven by the same driver at a middling pace.
 import fs from 'node:fs';
@@ -29,6 +30,7 @@ let at10 = null; const meInp = {}; const spun = new Set(); let meCross = 0, t = 
 const cars = () => [...rivals.list.map(r => r.car), me.car], laps = rivals.list.map(() => []), lastX = rivals.list.map(() => 0);
 const w0 = performance.now();
 for (let k = 0; k < 500; k++) { rivals.step(me.car, true, 0); me.step({}, true); } // a second on the grid
+const hitAt = new Map(); // HITS=1: where the barrier touches happen (metres round the lap, to 50 m)
 const FLICK = !!process.env.FLICK, flick = new Map(), flickN = [0, 0, 0], flickF = [0, 0, 0];
 while (t < 900 && (meCross < LAPS + 1 || rivals.list.some(r => r.crossings < LAPS + 1))) {
   t += me.H; rivals.step(me.car, false, t); me.step(me.autoInput(line.v, meInp, +(process.env.ME || 0.93), line));
@@ -42,7 +44,7 @@ while (t < 900 && (meCross < LAPS + 1 || rivals.list.some(r => r.crossings < LAP
   rivals.list.forEach((r, i) => { if (r.lastCross === t) { if (r.crossings > 1) laps[i].push(t - lastX[i]); lastX[i] = t; } });
   if (Math.round(t / me.H) % 10 === 0) { // every 0.02 s: cars inside each other, cars off the road
     const C = cars(); let pairs = 0;
-    for (let a = 0; a < C.length; a++) { if (!Number.isFinite(C[a].x + C[a].vx)) nan = true; if (Math.abs(Math.atan2(Math.sin(C[a].h - T.th[C[a].idx]), Math.cos(C[a].h - T.th[C[a].idx]))) > 2) spun.add(a); if (C[a].grassWheels === 4) { off += 0.02; if (process.env.EV && !C[a].wasOff) { const r = rivals.list[a]; console.log(`    off: car ${a + 1} at s=${C[a].s.toFixed(0)} m, t=${t.toFixed(0)} s, ${(C[a].vx * 3.6).toFixed(0)} km/h, line allows ${(line.v[C[a].idx] * 3.6).toFixed(0)}, offset ${r ? r.off.toFixed(1) : 'player'}, cap ${r && r.cap < 1e9 ? (r.cap * 3.6).toFixed(0) : '-'}`); } } C[a].wasOff = C[a].grassWheels === 4; if (C[a].hit > 0.3) hits++;
+    for (let a = 0; a < C.length; a++) { if (!Number.isFinite(C[a].x + C[a].vx)) nan = true; if (Math.abs(Math.atan2(Math.sin(C[a].h - T.th[C[a].idx]), Math.cos(C[a].h - T.th[C[a].idx]))) > 2) spun.add(a); if (C[a].grassWheels === 4) { off += 0.02; if (process.env.EV && !C[a].wasOff) { const r = rivals.list[a]; console.log(`    off: car ${a + 1} at s=${C[a].s.toFixed(0)} m, t=${t.toFixed(0)} s, ${(C[a].vx * 3.6).toFixed(0)} km/h, line allows ${(line.v[C[a].idx] * 3.6).toFixed(0)}, offset ${r ? r.off.toFixed(1) : 'player'}, cap ${r && r.cap < 1e9 ? (r.cap * 3.6).toFixed(0) : '-'}`); } } C[a].wasOff = C[a].grassWheels === 4; if (C[a].hit > 0.3) { hits++; if (process.env.HITS) { const k = Math.round(C[a].s / 50) * 50; hitAt.set(k, (hitAt.get(k) || 0) + 1); } }
       for (let b = a + 1; b < C.length; b++) { let g = Math.abs(C[a].s - C[b].s); g = Math.min(g, T.len - g); if (g < 5.2 && Math.abs(C[a].d - C[b].d) < 1.9) { pairs++; if (t > 12) late += 0.02; if (b < C.length - 1) own += 0.02; } } }
     overlap += pairs * 0.02; worstPair = Math.max(worstPair, pairs);
   }
@@ -56,5 +58,6 @@ const order = [...rivals.list.map(r => ({ id: r.id, d: raceDistance(T, r.crossin
 console.log(`  two cars inside each other (their 5.2 x 1.9 m boxes overlap): ${overlap.toFixed(1)} car-pair seconds in all, ${late.toFixed(1)} after the first 12 s, ${own.toFixed(1)} between two rivals (the rest is the stand-in player, who drives straight through them), at most ${worstPair} pairs at once`);
 console.log(`  contact ${CONTACT ? 'on' : 'off'}: ${(touches * me.H).toFixed(1)} car-pair seconds of touching; spun round (facing backwards at some point): ${spun.size} cars`);
 console.log(`  speeds 10 s after the lights, pole first: ${at10.join(' ')} km/h`);
+if (process.env.HITS) console.log('  barrier touches by place: ' + [...hitAt].sort((p, q) => q[1] - p[1]).map(([k, n]) => k + ' m ' + n).join(', '));
 console.log(`  all four wheels off the road: ${off.toFixed(1)} car seconds | barrier touches: ${hits} | order at the end: ${order.join(' ')}`);
 if (FLICK) console.log('  front wheel flicks (turn one way then back by more than 0.17 degrees within 0.03 s), per 100 frames: under 72 km/h ' + (100 * flickF[0] / Math.max(1, flickN[0])).toFixed(2) + ', 72-144 km/h ' + (100 * flickF[1] / Math.max(1, flickN[1])).toFixed(2) + ', above ' + (100 * flickF[2] / Math.max(1, flickN[2])).toFixed(2));
