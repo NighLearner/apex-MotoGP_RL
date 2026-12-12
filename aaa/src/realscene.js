@@ -1,0 +1,164 @@
+// What really stands round a circuit, from the map (OpenStreetMap, ODbL), where the circuit file carries it (def.scene,
+// written by tools/circuits/build.py): buildings and grandstands at their real place, size and height, the ground of
+// fields, lawns, car parks and sports pitches, the roads and the other race roads round it (the old banked oval at Monza),
+// and the woods, as the points where trees stand. Everything keeps clear of the road, its run-off and its barriers
+// (open(x, z, gap) from trackside.js); whatever the map puts there is left out.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
+// how high a building stands when the map does not say (metres), and its wall and roof colours
+const KIND = {
+  grandstand: [11, '#a7a9a6', '#d9dcde'], stadium: [11, '#a7a9a6', '#d9dcde'], roof: [6, '#8f9396', '#c9cdd0'],
+  house: [7, '#e3d2b0', '#a65b3d'], detached: [7, '#e3d2b0', '#a65b3d'], villa: [8, '#e8dcc1', '#a65b3d'], farm: [7, '#d8c49e', '#9d5a3c'],
+  residential: [13, '#ddcbb0', '#9a5b40'], apartments: [16, '#d7c7ad', '#8e5a43'], terrace: [10, '#dccab0', '#9a5b40'],
+  industrial: [9, '#b9bcbd', '#8b9095'], commercial: [9, '#c9c6bf', '#8b9095'], service: [4, '#c9c3b6', '#7d8186'],
+  garage: [3, '#cfc8ba', '#7d8186'], shed: [3, '#b7a98f', '#6e655a'], school: [11, '#d9c7a5', '#9a5b40'],
+  hospital: [18, '#dfdcd3', '#9a9ea2'], chapel: [9, '#e6dcc8', '#a65b3d'], tower: [24, '#c8c4bb', '#8b9095'],
+  yes: [6, '#d3c7b2', '#8f6a55'],
+};
+const GROUND = { grass: '#5f7f3a', meadow: '#7a8444', farmland: '#93874f', orchard: '#5d7338', residential: '#76785c', industrial: '#7d7c74',
+  commercial: '#807d75', retail: '#807d75', railway: '#6d665b', cemetery: '#5e7240', pitch: '#4f8a3a', park: '#5b7d38', golf_course: '#5a8a3c',
+  sports_centre: '#6d7f52', parking: '#3a3b3d', paved: '#8a8984', scrub: '#4e6332', heath: '#6f7340', grassland: '#6c8440', garden: '#5f7f3a' };
+const ROAD = { raceway: '#9c9b95', secondary: '#38393b', tertiary: '#3b3c3e', residential: '#424345', unclassified: '#424345', living_street: '#45464a', service: '#4a4b4d', track: '#8c7f68',
+  pedestrian: '#8d8a83', cycleway: '#6a5f55', footway: '#a49a86', path: '#a49a86', bridleway: '#9a8a70' };
+
+// a flat shape of the given outline, lying on the ground (each corner at the ground's height there, `lift` above it)
+function lying(poly, groundAt, lift) {
+  const sh = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const g = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, groundAt(p.getX(i), p.getZ(i)) + lift);
+  return g;
+}
+const tinted = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+const plain = g => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); return g; };
+
+const STAND_KIND = new Set(['grandstand', 'stadium']);
+// The real grandstands as rectangles a stand can be built in: the smallest rectangle round each outline, its front the long
+// side towards the road. fx, fz = the middle of the front edge, a = the turn that points the stand's depth away from the
+// road, L long, D deep, H = height of the top row of seats.
+export function standRects(T, S) {
+  const out = [];
+  for (const b of S.buildings || []) {
+    if (!STAND_KIND.has(b.k)) continue;
+    const p = b.p; let best = null;
+    for (let i = 0; i < p.length; i++) {
+      const q = p[(i + 1) % p.length], ex = q[0] - p[i][0], ez = q[1] - p[i][1], l = Math.hypot(ex, ez); if (l < 0.5) continue;
+      const ux = ex / l, uz = ez / l; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+      for (const [x, z] of p) { const a = x * ux + z * uz, c = -x * uz + z * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, c); b1 = Math.max(b1, c); }
+      if (!best || (a1 - a0) * (b1 - b0) < best.area) best = { area: (a1 - a0) * (b1 - b0), ux, uz, a0, a1, b0, b1 };
+    }
+    if (!best) continue;
+    let { ux, uz, a0, a1, b0, b1 } = best;
+    if (a1 - a0 < b1 - b0) { [ux, uz] = [-uz, ux]; [a0, a1, b0, b1] = [b0, b1, -a1, -a0]; } // u along the long side
+    const am = (a0 + a1) / 2, bm = (b0 + b1) / 2, cx = am * ux - bm * uz, cz = am * uz + bm * ux, L = a1 - a0, D = b1 - b0;
+    let vx = -uz, vz = ux, near = 0, nd = 1e18; for (let i = 0; i < T.N; i += 2) { const d = (T.x[i] - cx) ** 2 + (T.z[i] - cz) ** 2; if (d < nd) { nd = d; near = i; } }
+    if (vx * (cx - T.x[near]) + vz * (cz - T.z[near]) < 0) { vx = -vx; vz = -vz; }
+    if (L < 4 || D < 2) continue;
+    const H = b.h ? Math.max(3, b.h - 5) : Math.min(14, Math.max(3, D * 0.6));
+    out.push({ fx: cx - vx * D / 2, fz: cz - vz * D / 2, cx, cz, a: Math.atan2(vx, vz), L, D, H });
+  }
+  return out;
+}
+
+// Returns { taken: circles [{ x, z, r }] the trees keep off, trees: points [{ x, z, seed }] where trees stand in the woods }
+export function realScene(scene, T, S, { open, groundAt }) {
+  const taken = [], walls = [], roofs = [], stands = [], ground = [], roads = [];
+  const centre = p => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
+  let dropped = 0;
+
+  // buildings: the outline pushed up to its height, a roof of its own colour
+  for (const b of S.buildings || []) {
+    if (STAND_KIND.has(b.k)) continue; // grandstands are built as stands (standRects, trackside.js)
+    const [k, wallC, roofC] = [b.k, ...(KIND[b.k] || KIND.yes).slice(1)], h = b.h || (KIND[b.k] || KIND.yes)[0] * (0.85 + rnd(b.p[0][0] + b.p[0][1]) * 0.3);
+    if (!b.p.every(([x, z]) => open(x, z, 1)) || !open(...centre(b.p), 1)) { dropped++; continue; }
+    let y = 1e9; for (const [x, z] of b.p) y = Math.min(y, groundAt(x, z)); if (!(y > -1e8)) continue;
+    const sh = new THREE.Shape(b.p.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const g = new THREE.ExtrudeGeometry(sh, { depth: h + 0.6, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y - 0.6, 0);
+    // ExtrudeGeometry: group 0 = the two ends (the roof and the floor), group 1 = the walls
+    const ng = g.toNonIndexed(), [roof, wall] = [0, 1].map(q => { const gr = g.groups[q], out = new THREE.BufferGeometry(); for (const key of ['position', 'normal']) { const a = ng.attributes[key]; out.setAttribute(key, new THREE.BufferAttribute(a.array.slice(gr.start * 3, (gr.start + gr.count) * 3), 3)); } return out; });
+    const shade = 0.9 + rnd(b.p[0][0] * 1.3) * 0.2, wc = new THREE.Color(wallC).multiplyScalar(shade).getHexString();
+    (k === 'grandstand' || k === 'stadium' ? stands : walls).push(tinted(wall, '#' + wc));
+    roofs.push(tinted(roof, roofC));
+    const [cx, cz] = centre(b.p); let r = 0; for (const [x, z] of b.p) r = Math.max(r, Math.hypot(x - cx, z - cz)); taken.push({ x: cx, z: cz, r: r + 1.5 });
+  }
+
+  // the ground: fields, lawns, car parks; under the woods the dark floor of a wood, so the gaps between trees read as wood
+  for (const a of S.land || []) ground.push(tinted(plain(lying(a.p, groundAt, 0.05)), GROUND[a.k] || GROUND.grass));
+  const cover = S.trees ? treeCover(S.trees) : null;
+  if (cover) ground.push(canopy(cover, groundAt));
+  else for (const w of S.woods || []) ground.push(tinted(plain(lying(w, groundAt, 0.07)), '#34482a'));
+
+  // roads and the other race roads: ribbons along their points
+  for (const l of S.lines || []) {
+    const P = l.p, hw = l.w / 2, pos = [], idx = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L * hw, nz = dx / L * hw;
+      for (const s of [1, -1]) { const x = P[i][0] + nx * s, z = P[i][1] + nz * s; pos.push(x, groundAt(x, z) + 0.1, z); }
+      if (i) { const q = (i - 1) * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+    }
+    // a stretch that would run on the circuit's own ground (inside its run-off) is left out
+    const keep = []; for (let q = 0; q < idx.length; q += 3) { const v = idx.slice(q, q + 3); if (v.every(n => open(pos[n * 3], pos[n * 3 + 2], 0.5))) keep.push(...v); }
+    if (!keep.length) continue;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(keep); g.computeVertexNormals();
+    roads.push(tinted(plain(g), ROAD[l.k] || ROAD.residential));
+  }
+
+  const add = (list, name, opts, shadow) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...opts })); m.name = name; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); };
+  add(walls, 'building', {}, true); add(stands, 'stand', {}, true); add(roofs, 'building', { roughness: 0.8 }, true);
+  add(ground, 'real-ground', { roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }, false);
+  add(roads, 'real-roads', { roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, false);
+
+  // trees: a jittered grid over every wood, closer near the circuit and wider apart further out
+  const trees = [], inside = (p, x, z) => { let c = false; for (let a = 0, q = p.length - 1; a < p.length; q = a++) { const [xa, za] = p[a], [xq, zq] = p[q]; if ((za > z) !== (zq > z) && x < (xq - xa) * (z - za) / (zq - za) + xa) c = !c; } return c; };
+  const MAX = 15000, REACH = 450;
+  // with the tree cover map: one tree on every tree-covered square within REACH of the circuit
+  if (cover) {
+    const { x0, z0, dx, dz, cols, rows, on } = cover;
+    let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9; for (let i = 0; i < T.N; i++) { bx0 = Math.min(bx0, T.x[i]); bx1 = Math.max(bx1, T.x[i]); bz0 = Math.min(bz0, T.z[i]); bz1 = Math.max(bz1, T.z[i]); }
+    const c0 = Math.max(0, Math.floor((bx0 - REACH - x0) / dx)), c1 = Math.min(cols - 1, Math.ceil((bx1 + REACH - x0) / dx)), r0 = Math.max(0, Math.floor((bz0 - REACH - z0) / dz)), r1 = Math.min(rows - 1, Math.ceil((bz1 + REACH - z0) / dz));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      if (!on(r, c)) continue;
+      const seed = r * 7919 + c * 1.31, x = x0 + (c + 0.2 + 0.6 * rnd(seed)) * dx, z = z0 + (r + 0.2 + 0.6 * rnd(seed + 0.5)) * dz;
+      if (open(x, z, 3)) trees.push({ x, z, seed, far: 0 });
+    }
+  }
+  for (const [wi, w] of (cover ? [] : S.woods || []).entries()) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of w) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    for (let x = x0; x < x1; x += 7) for (let z = z0; z < z1; z += 7) {
+      const seed = wi * 7919 + x * 1.31 + z * 0.77, px = x + (rnd(seed) - 0.5) * 6, pz = z + (rnd(seed + 0.5) - 0.5) * 6;
+      if (!inside(w, px, pz) || !open(px, pz, 3)) continue;
+      trees.push({ x: px, z: pz, seed, far: 0 });
+    }
+  }
+  // more than the budget: keep the ones nearest the circuit first (the far ones are seen from far, where the wood's floor reads as wood anyway)
+  if (trees.length > MAX) {
+    for (const t of trees) { let d = 1e9; for (let i = 0; i < T.N; i += 8) d = Math.min(d, (t.x - T.x[i]) ** 2 + (t.z - T.z[i]) ** 2); t.far = d; }
+    trees.sort((a, b) => a.far - b.far); trees.length = MAX;
+  }
+  { for (const t of trees) { if (!t.far) { let d = 1e9; for (let i = 0; i < T.N; i += 8) d = Math.min(d, (t.x - T.x[i]) ** 2 + (t.z - T.z[i]) ** 2); t.far = d; } } }
+  for (let k = trees.length - 1; k >= 0; k--) if (trees[k].far > REACH * REACH) trees.splice(k, 1);
+  console.info('real scene:', (S.buildings || []).length - dropped, 'buildings,', dropped, 'left out (on the circuit\'s ground),', trees.length, 'trees');
+  return { taken, trees };
+}
+
+// The tree cover grid (scene.trees: one bit per square of about 9 x 6.5 m, ESA WorldCover) unpacked
+function treeCover(g) {
+  const raw = atob(g.bits), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return { ...g, on: (r, c) => { const n = r * g.cols + c; return (bytes[n >> 3] >> (7 - (n & 7))) & 1; } };
+}
+// The floor of the woods: every run of tree-covered squares along a row as one dark green strip on the ground, so that
+// from further off, where the trees stand apart, the wood still reads as wood
+function canopy(cv, groundAt) {
+  const { x0, z0, dx, dz, cols, rows, on } = cv, pos = [], col = [], idx = [], base = new THREE.Color('#2e3d24'); // colours here are linear: taken from an sRGB hex
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (!on(r, c)) continue; let e = c; while (e + 1 < cols && on(r, e + 1)) e++;
+    const xa = x0 + c * dx, xb = x0 + (e + 1) * dx, za = z0 + r * dz, zb = z0 + (r + 1) * dz, b = pos.length / 3;
+    for (const [x, z] of [[xa, za], [xb, za], [xb, zb], [xa, zb]]) { const k = 0.85 + 0.3 * rnd(Math.round(x / 23) * 3.1 + Math.round(z / 19) * 7.7); pos.push(x, groundAt(x, z) + 0.07, z); col.push(base.r * k, base.g * k, base.b * k); }
+    // wound so the face looks up whichever way dz points
+    if (dz > 0) idx.push(b, b + 2, b + 1, b, b + 3, b + 2); else idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    c = e;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return plain(g);
+}

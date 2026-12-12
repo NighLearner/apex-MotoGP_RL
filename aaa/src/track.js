@@ -71,6 +71,7 @@ export function buildTrack(def) {
   for (let i = 0; i < N; i++) raw[i] = wrapPi(T.th[(i + 1) % N] - T.th[(i - 1 + N) % N]) / (2 * ds);
   T.k = smooth(raw, 3); // + = turning left
   if (def.gravel) realGravel(T, def.gravel);
+  if (def.scene) T.scene = def.scene; // what really stands round it (realscene.js)
   return T;
 }
 

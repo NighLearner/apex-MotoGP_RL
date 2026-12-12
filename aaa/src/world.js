@@ -296,7 +296,7 @@ export async function buildWorld(renderer, T, line) {
       for (let i = 0; i < T.N; i += 3) { const dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } if (d < 6400) { const c = T.y[i] + 0.5 * Math.max(0, Math.sqrt(d) - H[i] - 14); if (c < cap) cap = c; } }
       const dist = Math.sqrt(best), far = THREE.MathUtils.smoothstep(dist, edge + 20, 420);
       const level = T.pit && dist < 140 ? 1 - THREE.MathUtils.smoothstep(pitSpot(T, x, z, PS).out, 0, 30) : 0; // the ground is level under the pit lane and its buildings
-      const hills = (fbm(x * 0.0022 + 5, z * 0.0022) - 0.38) * 150 * far * far + (noise(x * 0.01, z * 0.01) - 0.5) * 5 * THREE.MathUtils.smoothstep(dist, edge + 8, 90) * (1 - level);
+      const hills = T.scene ? 0 : ((fbm(x * 0.0022 + 5, z * 0.0022) - 0.38) * 150 * far * far + (noise(x * 0.01, z * 0.01) - 0.5) * 5 * THREE.MathUtils.smoothstep(dist, edge + 8, 90) * (1 - level));
       p.setY(v, Math.min(T.y[bi] * (1 - far) + 4 * far - 0.9 + Math.max(hills, -3), cap - 0.9));
       uv.setXY(v, x / 5, z / 5);
       if (LOOK) { const k = grass2(x, z), g = grassTint(x, z) * (1 - 0.12 * far) * 1.25, a = THREE.MathUtils.smoothstep(dist, edge + 30, 260); // away from the circuit the land is greener

@@ -121,7 +121,7 @@ export function addBuildings(scene, T, { run, hasWall, canvasTex, groundAt, free
     put('plain', tint(new THREE.ExtrudeGeometry(sh, { depth: d + 0.6, bevelEnabled: false }).translate(0, 2.4, -0.3), '#fbfbf9'), M);
   };
   const town = TOWN.has(T.id);
-  for (const s of [1, -1]) {
+  if (!T.scene) for (const s of [1, -1]) { // a circuit with its real surroundings (realscene.js) gets none of these made-up ones
     let j = Math.floor(rnd(s + 3) * n(60)), seed = s * 1000;
     while (j < N) {
       seed += 7.31; const bw = town ? 16 + Math.floor(rnd(seed) * 5) * BAYW : 14 + rnd(seed) * 16, d = town ? 12 + rnd(seed + 1) * 9 : 9 + rnd(seed + 1) * 5, back = town ? 6 + rnd(seed + 2) * 5 : 9 + rnd(seed + 2) * 30;
@@ -142,7 +142,7 @@ export function addBuildings(scene, T, { run, hasWall, canvasTex, groundAt, free
     }
   }
   // ── a far skyline: towers a kilometre or so off, all to one side ──
-  if (SKYLINE.has(T.id)) {
+  if (SKYLINE.has(T.id) && !T.scene) {
     let cx = 0, cz = 0, R = 0; for (let i = 0; i < N; i++) { cx += T.x[i] / N; cz += T.z[i] / N; } for (let i = 0; i < N; i++) R = Math.max(R, Math.hypot(T.x[i] - cx, T.z[i] - cz));
     const a0 = rnd(T.len) * 6.283, M = new THREE.Matrix4();
     for (let q = 0; q < 46; q++) {

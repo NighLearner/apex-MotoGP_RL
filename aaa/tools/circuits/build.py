@@ -749,12 +749,112 @@ def build(c):
     }
     if c.get('figureEight'):
         doc['figureEight'] = True
+    scn = real_scene(c, D, frame, cx, cy)
+    if scn:
+        doc['scene'] = scn
+        doc['sourceLicence'] += '; buildings, woods, land use and roads beside the circuit: ODbL, OpenStreetMap contributors' + ('; tree cover: CC BY 4.0, ESA WorldCover 2021' if 'trees' in scn else '')
+        rep['scene'] = {k: len(v) for k, v in scn.items() if isinstance(v, list)}
     gravel = real_gravel(c, D, frame, cx, cy)
     if gravel:
         doc['gravel'] = gravel
         doc['sourceLicence'] += '; gravel traps: ODbL, OpenStreetMap contributors'
         rep['gravelAreas'] = len(gravel)
     return doc, rep
+
+
+def simplify(P, tol, closed):
+    # Douglas-Peucker: drop points that lie within `tol` metres of the line through their neighbours
+    if len(P) < 4:
+        return P
+    def dp(a, b):
+        (ax, ay), (bx, by) = P[a], P[b]
+        L = math.hypot(bx - ax, by - ay) or 1e-9
+        k, best = -1, tol
+        for i in range(a + 1, b):
+            d = abs((bx - ax) * (ay - P[i][1]) - (ax - P[i][0]) * (by - ay)) / L
+            if d > best:
+                k, best = i, d
+        return [P[a]] if k < 0 else dp(a, k) + dp(k, b)
+    if closed:
+        m = max(range(len(P)), key=lambda i: (P[i][0] - P[0][0]) ** 2 + (P[i][1] - P[0][1]) ** 2)
+        return dp(0, m) + dp(m, len(P) - 1) + [P[-1]]
+    return dp(0, len(P) - 1) + [P[-1]]
+
+
+def osm_height(t, kind):
+    for k in ('height', 'building:height'):
+        try:
+            return round(float(str(t[k]).split()[0].replace(',', '.')), 1)
+        except (KeyError, ValueError):
+            pass
+    try:
+        return round(float(t['building:levels']) * 3.2 + 1, 1)
+    except (KeyError, ValueError):
+        return 0
+
+
+# What stands round the circuit, from OpenStreetMap (cache/osm_scene_<id>.json, an Overpass answer with geometry, plus the
+# race roads in cache/osm_gravel_<id>.json), in the game's coordinates:
+#   buildings [{p: outline, h: metres (0 = not mapped), k: kind}]  within 450 m of the lap (grandstands included, k 'grandstand')
+#   woods     [outline]                                           any part within 450 m
+#   land      [{p: outline, k: grass | farmland | meadow | residential | industrial | parking | pitch | park ...}]  within 450 m
+#   lines     [{p: points, k: road kind or 'raceway', w: metres wide}]  roads and the other race roads (the old banked oval, the
+#             junior circuit) within 450 m, leaving out whatever runs along this lap
+def real_scene(c, D, frame, cx, cy, reach=450):
+    f = os.path.join(CACHE, f"osm_scene_{c['id']}.json")
+    if not os.path.exists(f):
+        return None
+    lon0, lat0, mx, my = frame
+    near = Near(D, cell=60.0)
+    to = lambda q: ((q['lon'] - lon0) * mx, (q['lat'] - lat0) * my)
+    game = lambda P: [[round(x - cx, 1), round(-(y - cy), 1)] for x, y in P]
+    dmin = lambda P: min(near.query(p, reach=1 + int(reach // 60))[0] for p in P[::max(1, len(P) // 40)] + [P[-1]])
+    els, seen = [], set()
+    for path in (f, os.path.join(CACHE, f"osm_scene2_{c['id']}.json"), os.path.join(CACHE, f"osm_gravel_{c['id']}.json")):
+        if os.path.exists(path):
+            for e in json.load(open(path))['elements']:
+                if (e['type'], e['id']) not in seen:
+                    seen.add((e['type'], e['id']))
+                    els.append(e)
+    out = dict(buildings=[], woods=[], land=[], lines=[])
+    LAND = ('grass', 'farmland', 'meadow', 'residential', 'industrial', 'commercial', 'retail', 'orchard', 'cemetery', 'railway')
+    ROADW = {'motorway': 14, 'trunk': 12, 'primary': 9, 'secondary': 8, 'tertiary': 7, 'residential': 5.5, 'unclassified': 5.5, 'living_street': 5, 'service': 4, 'track': 3,
+             'raceway': 10, 'pedestrian': 4, 'cycleway': 2.5, 'footway': 2, 'path': 1.8, 'bridleway': 2}
+    for e in els:
+        t = e.get('tags', {})
+        rings = [e['geometry']] if e.get('geometry') else [m['geometry'] for m in e.get('members', []) if m.get('role') == 'outer' and m.get('geometry')]
+        for g in rings:
+            P = [to(q) for q in g]
+            closed = len(g) > 3 and g[0] == g[-1]
+            if len(P) < 2:
+                continue
+            d = dmin(P)
+            if d > reach:
+                continue
+            if 'building' in t and closed:
+                out['buildings'].append(dict(p=game(simplify(P[:-1], 0.4, True)), h=osm_height(t, t['building']), k=t['building']))
+            elif closed and (t.get('natural') == 'wood' or t.get('landuse') == 'forest'):
+                out['woods'].append(game(simplify(P[:-1], 2.0, True)))
+            elif closed and t.get('amenity') == 'parking':
+                out['land'].append(dict(p=game(simplify(P[:-1], 0.6, True)), k='parking'))
+            elif closed and (t.get('leisure') == 'track' or t.get('sport') == 'karting' or t.get('highway') == 'raceway' or t.get('area:highway')):
+                out['land'].append(dict(p=game(simplify(P[:-1], 0.4, True)), k='paved'))
+            elif closed and t.get('natural') in ('scrub', 'heath', 'grassland'):
+                out['land'].append(dict(p=game(simplify(P[:-1], 1.0, True)), k=t['natural']))
+            elif closed and (t.get('landuse') in LAND or t.get('leisure') in ('pitch', 'golf_course', 'sports_centre', 'garden')):
+                out['land'].append(dict(p=game(simplify(P[:-1], 1.0, True)), k=t.get('landuse') or t.get('leisure')))
+            elif t.get('highway') in ROADW and not closed:
+                # a race road that runs along this lap is this lap: keep only what lies away from it
+                if t['highway'] == 'raceway' and sum(1 for p in P if near.query(p, reach=1)[0] < 9) > 0.5 * len(P):
+                    continue
+                out['lines'].append(dict(p=game(simplify(P, 0.5, False)), k=t['highway'], w=ROADW[t['highway']]))
+    # tree cover (treecover.py): the grid of 10 m squares turned into the game's x, z (x = x0 + col * dx, z = z0 + row * dz)
+    tc = os.path.join(CACHE, f"treecover_{c['id']}.json")
+    if os.path.exists(tc):
+        g = json.load(open(tc))
+        out['trees'] = dict(x0=round((g['lon0'] - lon0) * mx - cx, 2), z0=round(-((g['lat0'] - lat0) * my - cy), 2), dx=round(g['dlon'] * mx, 4), dz=round(-g['dlat'] * my, 4),
+                            cols=g['cols'], rows=g['rows'], bits=g['bits'], source=g['source'])
+    return {k: v for k, v in out.items() if v}
 
 
 # The gravel traps beside the lap as mapped in OpenStreetMap (natural=sand / shingle, or a gravel or sand surface), in the
@@ -781,12 +881,13 @@ def real_gravel(c, D, frame, cx, cy):
 
 def write_doc(doc):
     os.makedirs(OUT, exist_ok=True)
-    head = {k: v for k, v in doc.items() if k not in ('pts', 'gravel')}
+    head = {k: v for k, v in doc.items() if k not in ('pts', 'gravel', 'scene')}
     body = json.dumps(head, ensure_ascii=False, indent=1)[:-2]
     rows = ',\n  '.join(json.dumps(p) for p in doc['pts'])
     gravel = (',\n "gravel": [\n  ' + ',\n  '.join(json.dumps(a, separators=(',', ':')) for a in doc['gravel']) + '\n ]') if doc.get('gravel') else ''
+    scene = (',\n "scene": {\n' + ',\n'.join(f'  "{k}": ' + (json.dumps(v, separators=(',', ':')) if isinstance(v, dict) else '[\n   ' + ',\n   '.join(json.dumps(a, separators=(',', ':')) for a in v) + '\n  ]') for k, v in doc['scene'].items()) + '\n }') if doc.get('scene') else ''
     with open(os.path.join(OUT, doc['id'] + '.json'), 'w', encoding='utf-8') as f:
-        f.write(body + ',\n "pts": [\n  ' + rows + '\n ]' + gravel + '\n}\n')
+        f.write(body + ',\n "pts": [\n  ' + rows + '\n ]' + gravel + scene + '\n}\n')
 
 
 def main():
