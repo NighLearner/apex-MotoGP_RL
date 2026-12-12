@@ -419,7 +419,8 @@ export async function buildWorld(renderer, T, line) {
   }
 
   // steel barriers both sides, with posts
-  const steel = new THREE.MeshStandardMaterial({ color: 0xb4b9bd, metalness: 1, roughness: 0.42, roughnessMap: tex('metal_plate_rough.webp', 1, 1, false, aniso), side: THREE.DoubleSide });
+  const dull = !!T.sides, steel = new THREE.MeshStandardMaterial({ color: dull ? 0xa3a8ab : 0xb4b9bd, metalness: dull ? 0.75 : 1, roughness: dull ? 0.62 : 0.42, // traced circuits: weathered galvanised rail, not a mirror (Monza photo)
+    roughnessMap: tex('metal_plate_rough.webp', 1, 1, false, aniso), side: THREE.DoubleSide });
   const wave = s => [0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92].map((h, q) => ({ d: j => s * (H[j] + run(s, j) - (q % 2 ? 0.07 : 0) - (q === 2 || q === 6 ? 0.03 : 0)), h }));
   const advertOn = advertStretches(T, { run, hasWall }); // along these stretches an advert wall stands in place of the steel (trackside.js)
   // the newer look: along a paved run-off or a gravel trap the barrier is a wall of painted blocks, not steel

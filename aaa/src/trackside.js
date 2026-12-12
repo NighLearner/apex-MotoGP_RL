@@ -93,7 +93,7 @@ function newStand(L, D, H, M, seed, out, open) {
     }
   }
   ban.add([[x0, 0.22, -0.04], [x1, 0.22, -0.04], [x1, 1.2, -0.04], [x0, 1.2, -0.04]], [0, 0, -1], [[0, 0], [(x1 - x0) / 14, 0], [(x1 - x0) / 14, 1], [0, 1]]);
-  out.steps.push(steps.geo().applyMatrix4(M)); out.people.push(ppl.geo().applyMatrix4(M)); out.banners.push(ban.geo().applyMatrix4(M));
+  out.steps.push(steps.geo().applyMatrix4(M)); if (!open) out.people.push(ppl.geo().applyMatrix4(M)); // open (traced) stands: empty seats, as the photo shows them out.banners.push(ban.geo().applyMatrix4(M));
   // the roof: a slab that slopes down a little towards the track, a deep beam along its front edge, columns at the back and a beam from each out under the slab
   if (open) { out.dark.push(new THREE.BoxGeometry(L, 1.1, 0.12).translate(0, y0 + H + 1.1 + 0.55, D + 0.5).applyMatrix4(M)); return; } // open seating: no roof (real Roggia)
   const tilt = -0.09, ry = H + 5.4, rz = D * 0.56, rd = D * 1.0;
@@ -183,7 +183,7 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
       if (LOOK) { newStand(L, D, H, M, seed, fresh, open); return; }
       const rake = Math.atan2(H, D), len = Math.hypot(H, D), face = new THREE.PlaneGeometry(L - 0.6, len - 0.5, 1, 1), uv = face.attributes.uv;
       for (let v = 0; v < uv.count; v++) uv.setX(v, uv.getX(v) * L / 46); // the same size of person on every stand
-      seats.push(face.rotateX(-(Math.PI / 2 - rake)).rotateY(Math.PI).translate(0, 1.3 + H / 2 + 0.05, D / 2).applyMatrix4(M));
+      if (!open) seats.push(face.rotateX(-(Math.PI / 2 - rake)).rotateY(Math.PI).translate(0, 1.3 + H / 2 + 0.05, D / 2).applyMatrix4(M));
       if (!open) roofs.push(new THREE.BoxGeometry(L + 1.5, 0.25, D * 0.8).rotateX(-0.09).translate(0, H + 5.2, D * 0.62).applyMatrix4(M));
       for (const px of [-L / 2 + 1, 0, L / 2 - 1]) body.push(new THREE.BoxGeometry(0.3, 4.6, 0.3).translate(px, H + 3.2, D + 0.3).applyMatrix4(M));
     };

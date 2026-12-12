@@ -93,7 +93,9 @@ export function realScene(scene, T, S, { open, groundAt }) {
   else for (const w of S.woods || []) { const g = keep(tinted(plain(lying(w, groundAt, 0.07)), '#34482a')); if (g) ground.push(g); }
 
   // roads and the other race roads: ribbons along their points
-  for (const l of S.lines || []) {
+  // a corner traced from its photo brings its own roads; the map's roads inside that square are left out (the map has them metres off)
+  const RB = T.sides && T.sides.roads && T.sides.treeBox, inRB = (x, z) => RB && x > RB[0] && x < RB[0] + RB[2] && z > RB[1] && z < RB[1] + RB[2];
+  for (const l of [...(S.lines || []), ...(RB ? T.sides.roads.map(r => ({ ...r, traced: true })) : [])]) {
     const P = l.p, hw = l.w / 2, pos = [], idx = [];
     for (let i = 0; i < P.length; i++) {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L * hw, nz = dx / L * hw;
@@ -101,10 +103,10 @@ export function realScene(scene, T, S, { open, groundAt }) {
       if (i) { const q = (i - 1) * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
     }
     // a stretch that would run on the circuit's own ground (inside its run-off) is left out
-    const keep = []; for (let q = 0; q < idx.length; q += 3) { const v = idx.slice(q, q + 3); if (v.every(n => open(pos[n * 3], pos[n * 3 + 2], 0.5))) keep.push(...v); }
+    const keep = []; for (let q = 0; q < idx.length; q += 3) { const v = idx.slice(q, q + 3); if ((l.traced || v.every(n => open(pos[n * 3], pos[n * 3 + 2], 0.5))) && (l.traced || !v.some(n => inRB(pos[n * 3], pos[n * 3 + 2])))) keep.push(...v); }
     if (!keep.length) continue;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(keep); g.computeVertexNormals();
-    roads.push(tinted(plain(g), ROAD[l.k] || ROAD.residential));
+    roads.push(tinted(plain(g), l.c || ROAD[l.k] || ROAD.residential));
   }
 
   const add = (list, name, opts, shadow) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...opts })); m.name = name; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); };
@@ -136,6 +138,14 @@ export function realScene(scene, T, S, { open, groundAt }) {
       if (!inside(w, px, pz) || !open(px, pz, 3)) continue;
       trees.push({ x: px, z: pz, seed, far: 0 });
     }
+  }
+  // where a corner was traced from its aerial photo, its trees stand where the photo shows crowns, in place of the cover map's
+  const TB = T.sides && T.sides.treeBox;
+  if (TB) {
+    const inBox = t => t.x > TB[0] && t.x < TB[0] + TB[2] && t.z > TB[1] && t.z < TB[1] + TB[2];
+    for (let k = trees.length - 1; k >= 0; k--) if (inBox(trees[k])) trees.splice(k, 1);
+    const offRoad = (x, z) => (T.sides.roads || []).every(r => r.p.every((q, i) => { if (!i) return true; const a = r.p[i - 1], dx = q[0] - a[0], dz = q[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) > r.w / 2 + 2.5; }));
+    for (const [x, z] of T.sides.trees || []) if (open(x, z, 3) && offRoad(x, z)) trees.push({ x, z, seed: x * 1.31 + z * 0.77, far: 0 });
   }
   // more than the budget: keep the ones nearest the circuit first (the far ones are seen from far, where the wood's floor reads as wood anyway)
   if (trees.length > MAX) {
