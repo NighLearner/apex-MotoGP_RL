@@ -40,6 +40,7 @@ import { makeTouch } from './touch.js';
 import { makeControls } from './controls.js';
 import { ACTIONS, keysOf, setKey, resetKeys, isDefault, inside, label, caps, keyText, readLayout, kept, keptWhy } from './keymap.js';
 import { makeTape, packToFit, unpackTape, poseAt, smoothTape, shapeOf, HZ as TAPE_HZ } from './replay.js';
+import { planShots, shotAt } from './director.js';
 import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
 import { makeTicker } from './ticker.js';
 
@@ -2651,7 +2652,7 @@ async function startReplay(tp, from) {
   } finally { busy = false; }
   ghostView.root.visible = false; S.lineView.update(S.car, false);
   const me = Math.max(0, h.cars.findIndex(c => c.me));
-  play = { tp, cars, extra, t: from ?? Math.max(0, (+h.lights || 0) - 3), len: (tp.n - 1) / tp.hz, speed: 1, on: true, k: me, cam: 'tv', spot: null, snap: true, from: state };
+  play = { tp, cars, extra, t: from ?? Math.max(0, (+h.lights || 0) - 3), len: (tp.n - 1) / tp.hz, speed: 1, on: true, k: me, cam: 'dir', spot: null, snap: true, from: state, shots: planShots(tp) };
   $('rpCircuit').textContent = (h.name || '') + (h.laps ? ' · ' + h.laps + ' laps' : '');
   show('replay'); rpDraw(); stat('replay', { why: own ? 'watch' : 'link', circuit: h.circuit });
 }
@@ -2665,7 +2666,9 @@ function endReplay() {
   if (p.tp.own && p.from === 'results') { view.update(S.car, S.T, 0); if (S.rivals) for (const r of S.rivals.list) r.view.update(r.car, S.T, 0); toResults(); }
   else { toGrid(); show('menu'); }
 }
-const rpCams = () => { const c = play.cars[play.k]; return [{ id: 'tv', name: 'TV' }, ...driveCams(c.v.info)]; };
+// Director: trackside cameras, and the director picks the car (director.js); TV: the same cameras on the car chosen
+const rpCams = () => { const c = play.cars[play.k]; return [{ id: 'dir', name: 'Director' }, { id: 'tv', name: 'TV' }, ...driveCams(c.v.info)]; };
+const trackside = cam => cam === 'dir' || cam === 'tv';
 function replayFrame(dt) {
   const p = play, T = S.T; if (p.on) p.t = Math.min(p.len, p.t + dt * p.speed); if (p.t >= p.len) p.on = false;
   const step = p.on ? dt * p.speed : 0;
@@ -2675,23 +2678,45 @@ function replayFrame(dt) {
     const turn = q.vx * step / 0.358; for (let i = 0; i < 4; i++) q.wrot[i] += turn; q.wsteer[0] = q.wsteer[1] = q.delta;
     c.v.root.visible = !o.hidden; c.v.update(q, T, p.on ? dt : 0);
   }
+  if (p.cam === 'dir' && !p.photo) { const sh = shotAt(p.shots, p.t); if (sh.k !== p.k && !p.cars[sh.k].pose.hidden) { p.k = sh.k; p.spot = null; p.snap = true; } } // a cut
   const c = p.cars[p.k], q = c.q; locate(T, q.x, q.z, q.idx, q);
   if (p.photo) photoCam(p, q);
-  else if (p.cam === 'tv') {
+  else if (trackside(p.cam)) {
     const ahead = s => { let d = s - q.s; if (d < -T.len / 2) d += T.len; if (d > T.len / 2) d -= T.len; return d; };
     // a new spot when the car has gone past or is far off, or when something has stood between camera and car for half a second
     p.look = (p.look || 0) + dt; if (p.spot && p.look > 0.25) { p.look = 0; p.hidden = sees(p.spot, q.x, q.y + 0.8, q.z) ? 0 : (p.hidden || 0) + 0.25; }
     if (!p.spot || ahead(p.spot.s) < -35 || ahead(p.spot.s) > 260 || p.hidden >= 0.5) { p.spot = tvSpot(q.idx, p.spot && p.hidden >= 0.5 ? 60 : 110 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; }
-    cams.tv(p.spot, q, dt, p.snap);
+    cams.tv(p.spot, q, dt, p.snap, rpBeside(p));
   } else { const cam = rpCams().find(x => x.id === p.cam) || rpCams()[1]; cams.drive(cam, q, T, c.v, dt, p.snap); }
   p.snap = false;
   c.v.driver?.showHelmet(p.cam !== 'cockpit');
   if (p.on && p.speed === 1) audio.update(q, dt); else audio.quiet();
   // the sun's shadows are drawn in a 200 m box; a trackside camera can stand 150 m from the car, so the box is put halfway
   // between them (round the car alone, the ground in front of the camera had no shadows and looked flat)
-  if (p.cam === 'tv' && p.spot && !p.photo) S.world.follow((q.x + p.spot.x) / 2, (q.y + p.spot.y) / 2, (q.z + p.spot.z) / 2); else S.world.follow(q.x, q.y, q.z);
+  if (trackside(p.cam) && p.spot && !p.photo) S.world.follow((q.x + p.spot.x) / 2, (q.y + p.spot.y) / 2, (q.z + p.spot.z) / 2); else S.world.follow(q.x, q.y, q.z);
+  rpTags();
   rpDraw();
 }
+// every driver's name over his car (nearest first; a tag that would lie over a nearer car's tag is left out), the car
+// being followed marked
+function rpTags() {
+  const p = play, box = $('rpTags'), list = []; camera.updateMatrixWorld();
+  p.cars.forEach((c, k) => {
+    if (c.pose.hidden || !c.v.root.visible) return;
+    tagAt.set(c.q.x, c.q.y + TAG_UP, c.q.z); const far = tagAt.distanceTo(camera.position); if (far > 260) return;
+    tagAt.applyMatrix4(camera.matrixWorldInverse); if (tagAt.z > -1) return; tagAt.applyMatrix4(camera.projectionMatrix); if (Math.abs(tagAt.x) > 1 || Math.abs(tagAt.y) > 1.1) return;
+    list.push({ name: c.name, colour: c.team.colour, on: k === p.k, far, x: (tagAt.x + 1) / 2 * innerWidth, y: (1 - tagAt.y) / 2 * innerHeight, w: c.name.length * 8 + 22 });
+  });
+  list.sort((a, b) => a.far - b.far); let n = 0;
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i]; if (list.slice(0, i).some(o => o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 22)) continue; t.shown = true;
+    const el = box.children[n++] || box.appendChild(document.createElement('i')); if (el.textContent !== t.name) el.textContent = t.name;
+    el.className = t.on ? 'on' : ''; el.style.cssText = `border-color:${t.colour};transform:translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;
+  }
+  for (let i = n; i < box.children.length; i++) box.children[i].style.cssText = 'display:none';
+}
+// the car nearest the one shown, if within 25 m, so the trackside camera frames the two together
+function rpBeside(p) { const q = p.cars[p.k].q; let best = null, g = 25; p.cars.forEach((c, k) => { if (k === p.k || c.pose.hidden) return; const d = Math.hypot(c.q.x - q.x, c.q.z - q.z); if (d < g) { g = d; best = c.q; } }); return best; }
 // where a trackside camera stands, metres up the road from sample i, on the side with more room, inside the barrier
 function spotAhead(i0, metres, flip = false, up = 4.2) {
   const T = S.T, i = (i0 + Math.round(metres / T.ds)) % T.N, side = (!T.runL || T.runL[i] >= T.runR[i] ? 1 : -1) * (flip ? -1 : 1), run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
@@ -2728,7 +2753,7 @@ function rpDraw() {
   if (document.activeElement !== $('rpSeek')) $('rpSeek').value = Math.round(p.t / Math.max(0.001, p.len) * 1000);
   $('rpTime').textContent = fmtClock(p.t) + ' / ' + fmtClock(p.len);
   $('rpSpeed').textContent = (p.speed < 1 ? p.speed : p.speed + '') + '×';
-  $('rpCam').textContent = p.cam === 'tv' ? 'TV' : CAM_NAMES[p.cam] || p.cam;
+  $('rpCam').textContent = p.cam === 'dir' ? 'Director' : p.cam === 'tv' ? 'TV' : CAM_NAMES[p.cam] || p.cam;
   $('rpWho').textContent = c.name; $('rpWho').style.borderColor = c.team.colour;
   const now = performance.now(); if (now - rpTowerAt < 250) return; rpTowerAt = now;
   const order = p.cars.map((x, k) => ({ x, k, d: x.pose.dist || 0 })).filter(e => !e.x.pose.hidden).sort((a, b) => b.d - a.d);
@@ -2750,7 +2775,9 @@ function rpKey(code, e) {
   else if (code === 'Escape') endReplay();
 }
 function rpToggle() { if (clipRec) return; audio.start(); audio.setOn(soundOn); const p = play; if (p.t >= p.len) { p.t = 0; p.snap = true; p.spot = null; } p.on = !p.on; rpDraw(); }
-function rpCar(d) { const p = play, ord = p.cars.map((x, k) => ({ k, d: x.pose.dist || 0, hid: x.pose.hidden })).filter(e => !e.hid).sort((a, b) => b.d - a.d), i = ord.findIndex(e => e.k === p.k); p.k = ord[(Math.max(0, i) + d + ord.length) % ord.length].k; p.snap = true; p.spot = null; rpDraw(); }
+function rpCar(d) { const p = play; if (p.cam === 'dir') p.cam = 'tv'; // picking a car by hand: the director stops choosing
+  rpPick(d); }
+function rpPick(d) { const p = play, ord = p.cars.map((x, k) => ({ k, d: x.pose.dist || 0, hid: x.pose.hidden })).filter(e => !e.hid).sort((a, b) => b.d - a.d), i = ord.findIndex(e => e.k === p.k); p.k = ord[(Math.max(0, i) + d + ord.length) % ord.length].k; p.snap = true; p.spot = null; rpDraw(); }
 function rpCamStep() { const p = play, L = rpCams(), i = L.findIndex(c => c.id === p.cam); p.cam = L[(i + 1) % L.length].id; p.snap = true; p.spot = null; rpDraw(); }
 $('rpPlay').onclick = rpToggle; $('rpBack').onclick = () => rpSeek(play.t - 10); $('rpFwd').onclick = () => rpSeek(play.t + 10);
 $('rpSeek').oninput = e => rpSeek(e.target.value / 1000 * play.len);

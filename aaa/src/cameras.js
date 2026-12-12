@@ -128,10 +128,18 @@ export function makeCameras(camera, lens) {
     st.h = car.h;
   }
   // a fixed trackside camera that turns to follow a car and zooms to keep it about the same size: the TV picture of a car taking the flag
-  function tv(spot, car, dt, snap) {
-    const d = Math.hypot(car.x - spot.x, car.z - spot.z);
-    camera.position.set(spot.x, spot.y, spot.z); look.set(car.x, car.y + 0.5, car.z); camera.lookAt(look);
-    setFov(clamp(2 * Math.atan(3.6 / Math.max(d, 4)) * 180 / Math.PI, 9, 48), snap, dt); // never narrower than 9 degrees: a long lens flattens the picture lens.uniforms.amt.value = 0; st.h = car.h;
+  // with = a second car to keep in the picture (the director's battles): the camera looks between them and widens to fit both
+  function tv(spot, car, dt, snap, with_) {
+    let mx = car.x, my = car.y, mz = car.z, half = 3.6;
+    if (with_) { mx = (car.x + with_.x) / 2; my = (car.y + with_.y) / 2; mz = (car.z + with_.z) / 2; half = Math.hypot(car.x - with_.x, car.z - with_.z) / 2 + 3.6; }
+    // where it looks, as an offset from the car shown, eases over about a fifth of a second, so a second car coming into
+    // the picture or leaving it is a smooth turn of the camera, never a jump (and the car itself is never lagged behind)
+    const ox = mx - car.x, oy = my - car.y, oz = mz - car.z;
+    if (snap || !st.tvOff) st.tvOff = { x: ox, y: oy, z: oz }; else { const e = 1 - Math.exp(-dt / 0.2); st.tvOff.x += (ox - st.tvOff.x) * e; st.tvOff.y += (oy - st.tvOff.y) * e; st.tvOff.z += (oz - st.tvOff.z) * e; }
+    st.tvAim = { x: car.x + st.tvOff.x, y: car.y + st.tvOff.y, z: car.z + st.tvOff.z };
+    const d = Math.hypot(st.tvAim.x - spot.x, st.tvAim.z - spot.z);
+    camera.position.set(spot.x, spot.y, spot.z); look.set(st.tvAim.x, st.tvAim.y + 0.5, st.tvAim.z); camera.lookAt(look);
+    setFov(clamp(2 * Math.atan(half / Math.max(d, 4)) * 180 / Math.PI, 9, 48), snap, dt); // never narrower than 9 degrees: a long lens flattens the picture lens.uniforms.amt.value = 0; st.h = car.h;
   }
   // Look back (held): from just ahead of the car's nose, above it, facing backwards over the car at the road behind,
   // as the official game's look-back camera
