@@ -54,7 +54,7 @@ export function spinBlur(wheels, renderer) {
       w.spin.updateWorldMatrix(true, true); inv.copy(w.spin.matrixWorld).invert();
       const parts = []; w.spin.traverse(o => { if (o.isMesh) parts.push({ mesh: o, toWheel: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) }); });
       if (!parts.length) continue;
-      const rings = ringStrip(renderer, parts, w.radius);
+      const rings = ringStrip(renderer, parts, w.radius); w.rings = rings; // also the far wheels' rings (carlod.js)
       for (const { mesh, toWheel } of parts) {
         const axle = new THREE.Vector3(1, 0, 0).transformDirection(new THREE.Matrix4().copy(toWheel).invert()); // the axle, as this mesh sees it
         const u = { uSpin, uWheelR: { value: w.radius }, uRings: { value: rings }, uToWheel: { value: toWheel }, uAxle: { value: axle } };
@@ -63,6 +63,24 @@ export function spinBlur(wheels, renderer) {
     }
   } catch { return null; }
   return v => { uSpin.value = smooth(Math.abs(v), 5, 28); }; // sharp at walking pace, all rings from about 100 km/h
+}
+// A whole wheel as one mesh showing only its rings: what spinning() shows at full speed, for a car a little way off
+// (carlod.js). The mesh is in the wheel's own frame, axle along x. base = one of the wheel's own materials.
+export function ringWheel(rings, R, base) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: base ? base.side : THREE.FrontSide }); m.name = 'lod-ring-wheel';
+  if (base && base.emissiveMap) { m.emissive.setScalar(1); m.emissiveIntensity = base.emissiveIntensity; }
+  const u = { uRings: { value: rings }, uWheelR: { value: R } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWheel;\nvarying vec3 vAxle;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWheel = position;\nvAxle = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWheelR;\nuniform sampler2D uRings;\nvarying vec3 vWheel;\nvarying vec3 vAxle;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat wr = clamp(length(vWheel.yz) / uWheelR, 0.0, 1.0);\nvec3 wring = texture2D(uRings, vec2(wr, vWheel.x > 0.0 ? 0.25 : 0.75)).rgb;\nfloat wface = 1.0 - smoothstep(0.5, 0.66, wr);\ndiffuseColor.rgb = wring;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.8, wface);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, vAxle * (dot(vAxle, vViewPosition) < 0.0 ? -1.0 : 1.0), wface));')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = emissive * wring;');
+  };
+  m.customProgramCacheKey = () => 'ring-wheel'; return m;
 }
 
 // ── The steering wheel's screen ──
@@ -147,7 +165,7 @@ export function rearLight(body) {
   const mats = new Set(); body.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (/^rear_light/i.test(m.name)) mats.add(m); });
   for (const m of mats) { m.emissive = new THREE.Color(0xff1408); m.emissiveMap = null; m.emissiveIntensity = 1.4; m.needsUpdate = true; }
   const strip = new THREE.MeshBasicMaterial({ color: 0x3a0604, toneMapped: false }), plates = endplates(body);
-  for (const p of plates) { const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, 0.012), strip); m.position.copy(p.at); body.add(m); }
+  for (const p of plates) { const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, 0.012), strip); m.position.copy(p.at); m.userData.strip = true; body.add(m); }
   if (!mats.size && !plates.length) return null;
   const DIM = new THREE.Color(0x3a0604), ON = new THREE.Color(1, 0.035, 0.02).multiplyScalar(1.7);
   let t = 0;

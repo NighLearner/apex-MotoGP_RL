@@ -8,6 +8,8 @@ import { paintRoad } from './road.js';
 import { fitRunoff, gridSlot, pitSpot } from './track.js';
 import { buildPit } from './pit.js';
 import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
+import { cacheShadows } from './shadows.js';
+import { device } from './stats.js';
 
 const TL = new THREE.TextureLoader(), texCache = new Map();
 // Every file a circuit needs from the server. The loading screen downloads these first so it can show real progress;
@@ -400,21 +402,31 @@ export async function buildWorld(renderer, T, line) {
     }
   }
 
-  // keep the shadow box around the car, snapped to whole shadow pixels so shadows do not shimmer
-  const tmp = new THREE.Vector3();
+  // Keep the shadow box around the car. It moves in steps of STEP metres across the sun's view (a whole number of shadow
+  // pixels at every shadow size, so still shadows land on the same pixels after a step and do not shimmer), and between
+  // steps the circuit's part of the shadow is kept, not drawn again (shadows.js; not on phones and tablets, where the kept
+  // copy's memory matters more than the few draws it saves). ?shadowcache=0 keeps the steps but draws everything every
+  // frame, =1 keeps the copy on a phone too; =old is the old way (box moved by one shadow pixel at a time, all drawn every frame).
+  const Qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams(), tmp = new THREE.Vector3();
+  const SHADOW = Qs.get('shadowcache') || (!Qs.has('nophone') && (Qs.has('phone') || device !== 'desktop') ? '0' : null);
+  const STEP = 200 / 1024 * (+Qs.get('shadowstep') || 64); // 12.5 m
+  const lz = sunDir.clone().normalize(), lx = new THREE.Vector3(0, 1, 0).cross(lz).normalize(), ly = lz.clone().cross(lx); // the shadow camera's own axes (it looks down -lz with y up)
+  const snap = v => Math.round(v / STEP) * STEP;
   function follow(x, y, z) {
-    const px = 200 / 4096; tmp.set(Math.round(x / px) * px, y, Math.round(z / px) * px);
+    if (SHADOW === 'old') { const px = 200 / 4096; tmp.set(Math.round(x / px) * px, y, Math.round(z / px) * px); }
+    else { tmp.set(x, y, z); const a = snap(tmp.dot(lx)), b = snap(tmp.dot(ly)), c = snap(tmp.dot(lz)); tmp.set(0, 0, 0).addScaledVector(lx, a).addScaledVector(ly, b).addScaledVector(lz, c); }
     sun.target.position.copy(tmp); sun.position.copy(tmp).addScaledVector(sunDir, 220);
   }
   buildPit(scene, T, { W, strip, canvasTex, pbr, aniso, noise });
   dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, groundAt: (x, z) => groundAt(x, z) });
+  const shadows = SHADOW === '0' || SHADOW === 'old' ? null : cacheShadows(renderer, scene, sun); // everything in the scene now stands still
   const startLights = n => lamps.forEach((m, q) => { m.emissiveIntensity = q < n ? 9 : 0; });
   function dispose() {
     scene.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       for (const m of [].concat(o.material || [])) { for (const k in m) { const v = m[k]; if (v && v.isTexture && !v.userData.shared) v.dispose(); } m.dispose(); }
     });
-    sun.shadow.map && sun.shadow.map.dispose();
+    sun.shadow.map && sun.shadow.map.dispose(); if (shadows) shadows.dispose();
   }
-  return { scene, sun, sunDir, follow, startLights, dispose, groundAt: (x, z) => groundAt(x, z) };
+  return { scene, sun, sunDir, follow, startLights, dispose, shadows, groundAt: (x, z) => groundAt(x, z) };
 }

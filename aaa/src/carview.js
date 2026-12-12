@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { makeDriver } from './driver.js';
 import { spinBlur, wheelScreen, roundDriver, rearLight } from './carlook.js';
+import { makeLod } from './carlod.js';
+export { lodCamera } from './carlod.js';
 
 // The game's renderer, handed over once (main.js): a car's wheels are drawn with it once, when the car is loaded, to work
 // out how they look spinning. ?plaincar leaves all of carlook.js out (to time the game with and without it).
@@ -79,10 +81,10 @@ function gameCar(src, root, body) {
   if (parts.sw) body.userData.steeringWheel = { node: parts.sw, rest: parts.sw.quaternion.clone() }; // its column runs along the node's own Y axis
   body.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
   return KEYS.map((key, i) => {
-    const node = parts.wheel[i], steer = new THREE.Group(), spin = new THREE.Group(), box = new THREE.Box3().setFromObject(node);
-    steer.position.copy(node.position); node.position.set(0, 0, 0); spin.add(node); steer.add(spin); root.add(steer);
+    const node = parts.wheel[i], steer = new THREE.Group(), spin = new THREE.Group(), full = new THREE.Group(), box = new THREE.Box3().setFromObject(node);
+    steer.position.copy(node.position); node.position.set(0, 0, 0); full.add(node); spin.add(full); steer.add(spin); root.add(steer); // full: the wheel as loaded, hidden when the car is drawn lighter (carlod.js)
     node.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    return { steer, spin, front: key[0] === 'F', radius: (box.max.y - box.min.y) / 2, baseY: steer.position.y };
+    return { steer, spin, full, front: key[0] === 'F', radius: (box.max.y - box.min.y) / 2, baseY: steer.position.y };
   });
 }
 
@@ -108,7 +110,12 @@ function measure(body, wheels) {
 // data = that car's file if it has already been downloaded (the team select screen does, to show its progress).
 export async function loadCar(id, data) {
   // root follows the physics car's position (its centre of gravity); rig slides the model along it so the model's axles sit on the physics axles
-  const root = new THREE.Group(), rig = new THREE.Group(), body = new THREE.Group(); root.add(rig); rig.add(body); root.rotation.order = 'YXZ';
+  const root = new THREE.Group(), rig = new THREE.Group(), body = new THREE.Group(); root.rotation.order = 'YXZ';
+  root.userData.dynamicShadow = true; // it moves: its shadow is drawn every frame
+  // Three.js asks anything marked isLOD which level to show, with the camera of the picture being drawn, before it looks
+  // at the thing's own parts: the hook is the car's first child, so the lighter levels are picked before the car is drawn.
+  const hook = new THREE.Object3D(); hook.name = 'lod-hook'; hook.isLOD = true; hook.autoUpdate = true; hook.update = cam => { if (lod) lod.pick(cam); };
+  root.add(hook, rig); rig.add(body); let lod = null;
   const loader = new GLTFLoader(); let src = null, game = false;
   if (id) try { src = (data ? await loader.parseAsync(data, '/cars/') : await loader.loadAsync('/cars/' + id + '.glb')).scene; game = !!src.getObjectByName('wheel_FL'); } catch { src = null; }
   if (!src) src = (await loader.loadAsync('/car.glb')).scene;
@@ -117,6 +124,7 @@ export async function loadCar(id, data) {
   const driver = game ? makeDriver(body, body.userData.steeringWheel?.node) : null; // null for a car with no rigged driver
   const look = game && !PLAIN; if (look) roundDriver(body);
   const blur = look && RENDERER ? spinBlur(wheels, RENDERER) : null, light = look ? rearLight(body) : null; let screen = null;
+  if (game) lod = makeLod({ root, rig, body, wheels, driver, sw: body.userData.steeringWheel?.node }, id);
   if (driver?.eye) { body.updateWorldMatrix(true, true); info.eye = driver.eye.getWorldPosition(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().copy(body.matrixWorld).invert()).toArray(); }
   // soft dark patch under the car so it sits on the road even where the sun shadow is thin
   // (the shape of the car seen from above, dark under the floor and soft at its edge)
@@ -144,8 +152,12 @@ export async function loadCar(id, data) {
       if (w.front) { const t = c.wsteer[k]; w.shown = dt > 0 && w.shown != null && Math.abs(t - w.shown) < 0.6 ? w.shown + (t - w.shown) * (1 - Math.exp(-dt / 0.12)) : t; w.steer.rotation.y = w.shown; }
       w.steer.position.y = w.baseY + c.wz[k] / size;
     }
-    if (sw) sw.node.quaternion.copy(sw.rest).multiply(turn.setFromAxisAngle(Y, c.delta * 7)); // about 150 degrees of wheel at full lock
-    if (driver) driver.update(c, c.delta * 7, dt);
+    // the steering wheel and the driver are only seen at the near level (carlod.js)
+    if (lod) { lod.speed = Math.abs(c.vx); lod.warmUp(RENDERER); }
+    if (!lod || lod.level === 0) {
+      if (sw) sw.node.quaternion.copy(sw.rest).multiply(turn.setFromAxisAngle(Y, c.delta * 7)); // about 150 degrees of wheel at full lock
+      if (driver) driver.update(c, c.delta * 7, dt);
+    }
     if (blur) blur(c.vx); if (light) light(c, dt);
   }
   // the steering wheel's screen, for the player's own car: made the first time it is given something to show
@@ -155,6 +167,7 @@ export async function loadCar(id, data) {
   // are left out; whatever was hidden for another reason stays hidden when they come back.
   let small = null, plainNow = false;
   const plain = on => {
+    if (lod) { lod.plain = on; return; } // the middle level already leaves the small parts and the driver out
     if (on === plainNow) return; plainNow = on;
     if (!small) {
       small = []; const inWheel = new Set(); for (const w of wheels) w.spin.traverse(o => inWheel.add(o));
@@ -163,5 +176,5 @@ export async function loadCar(id, data) {
     }
     for (const s of small) if (on) { s.was = s.o.visible; s.o.visible = false; } else s.o.visible = s.was;
   };
-  return { root, rig, body, wheels, info, driver, update, screen: show, plain };
+  return { root, rig, body, wheels, info, driver, update, screen: show, plain, lod };
 }

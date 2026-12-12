@@ -220,7 +220,12 @@ const loader = (() => {
       // once with nothing left out of the sun's shadow, so every shadow program is built now and not the first time a
       // car or tree comes into the shadow's reach during the race (seen: one built at lights out)
       const all = []; scene.traverse(o => { if (o.isMesh && o.castShadow && o.frustumCulled) { o.frustumCulled = false; all.push(o); } });
-      if (S.world.sun) S.world.sun.shadow.needsUpdate = true; composer.render(0); for (const o of all) o.frustumCulled = true;
+      if (S.world.sun) S.world.sun.shadow.needsUpdate = true; composer.render(0);
+      // and each car's lighter versions (carlod.js) drawn once, so their meshes are on the graphics card before the first
+      // car goes far away mid-race
+      const cars = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && /^lod-/.test(o.name)) { o.frustumCulled = false; cars.push(o); } });
+      for (const L of [1, 2]) { globalThis.__lodForce = L; composer.render(0); } delete globalThis.__lodForce;
+      for (const o of all.concat(cars)) o.frustumCulled = true;
       if (S.world.sun) S.world.sun.shadow.needsUpdate = true; composer.render(0);
       set(100, 'Ready'); await wait(120);
     }
