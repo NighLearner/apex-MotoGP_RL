@@ -5,7 +5,10 @@
   "scripts": {
     "assets": "node tools/fetch-assets.mjs",
     "dev": "vite --port 5391 --strictPort",
-    "build": "vite build"
+    "build": "vite build",
+    "gate": "sh tools/deploy/gate.sh",
+    "deploy:staging": "sh tools/deploy/gate.sh && npx wrangler@4 deploy --env staging",
+    "deploy": "sh tools/deploy/gate.sh && npx wrangler@4 deploy"
   },
   "dependencies": {
     "three": "^0.180.0"

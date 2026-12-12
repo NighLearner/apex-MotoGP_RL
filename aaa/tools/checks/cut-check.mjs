@@ -4,11 +4,14 @@
 // is judged against the box. Pictures of every screen with a cut go to the folder given.
 //   node tools/checks/cut-check.mjs [picture folder] [screen,screen] [size,size]       dev server on 5391 (or BASE)
 //   sizes as 1280x720; default: the usual laptop and desktop sizes, small to large
+//   PHONE=1: the game as a phone (phone browser, touch, landscape), at phone sizes with the browser's bars taken off
+// Also: every button and link must be the thing a tap or click on its middle reaches (nothing laid over it).
 import { spawn } from 'node:child_process';
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
 const PORT = 9665, PROF = '/tmp/browser-gp-cut-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
 const SCREENS = (process.argv[3] || 'menu,world,news,settings,more,keys,single,setup,team,board,multi,hub,account,drive,pause').split(',');
-const SIZES = (process.argv[4] || '1024x640,1280x720,1366x768,1440x900,1536x864,1920x1080,2560x1440,1100x1000').split(',').map(s => s.split('x').map(Number));
+const PHONE = !!process.env.PHONE;
+const SIZES = (process.argv[4] || (PHONE ? '844x344,667x320,740x360,915x412,932x430' : '1024x640,1280x720,1366x768,1440x900,1536x864,1920x1080,2560x1440,1100x1000')).split(',').map(s => s.split('x').map(Number));
 if (OUT) mkdirSync(OUT, { recursive: true });
 rmSync(PROF, { recursive: true, force: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -23,13 +26,15 @@ const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.
 const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { errs.push(expr.slice(0, 60) + ' -> ' + (r.result.exceptionDetails.exception?.description || '')); return null; } return r.result?.result?.value; };
 const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error('timed out waiting for ' + what + ' | ' + errs.slice(0, 3).join(' | ') + ' | state ' + await ev('window.__apx && __apx.state')); };
 await cmd('Runtime.enable'); await cmd('Page.enable');
-const size = async (w, h) => { await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await ev(`dispatchEvent(new Event('resize')); 1`); };
+const size = async (w, h) => { await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: PHONE ? 2 : 1, mobile: PHONE, ...(PHONE ? { screenOrientation: { type: 'landscapePrimary', angle: 90 } } : {}) }); await ev(`dispatchEvent(new Event('resize')); 1`); };
+if (PHONE) { await cmd('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); await cmd('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await size(SIZES[0][0], SIZES[0][1]); }
 
 // In the page: every cut piece on the screen that is showing. Leaves = elements with text of their own, pictures, inputs and buttons.
 const FIND = `(() => {
   const W = innerWidth, H = innerHeight, out = [], seen = new Set();
   const roots = [...document.querySelectorAll('.screen.on')]; const hud = document.getElementById('hud'); if (hud && hud.checkVisibility && hud.checkVisibility()) roots.push(hud);
-  const shown = el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
+  const faded = el => { for (let p = el; p && p !== document.body; p = p.parentElement) if (+getComputedStyle(p).opacity < 0.5) return true; return false; }; // fading in or out (a slide of a carousel)
+  const shown = el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1 && !faded(el) && !el.closest('[data-bg]'); // data-bg: a picture behind text on purpose
   const label = el => { const parts = []; for (let e = el; e && parts.length < 3; e = e.parentElement) { parts.unshift(e.id ? '#' + e.id : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '')); if (e.id) break; } return parts.join(' > '); };
   const text = el => (el.innerText || el.value || el.getAttribute('alt') || el.tagName).trim().replace(/\\s+/g, ' ').slice(0, 40);
   const ownText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
@@ -45,12 +50,12 @@ const FIND = `(() => {
     // cut by a box round it (one that does not scroll), or by the window
     // a box that scrolls (a list, the strip of circuit cards) is fine; a whole screen that scrolls is not: past the window is cut
     let clip = null, scroller = null;
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const ps = getComputedStyle(p), ox = ps.overflowX + ' ' + ps.overflowY; if (/(auto|scroll)/.test(ox) && !p.classList.contains('screen')) { scroller = p; break; } if (!clip && /(hidden|clip)/.test(ox)) clip = p; }
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const ps = getComputedStyle(p), ox = ps.overflowX + ' ' + ps.overflowY; if (/(auto|scroll)/.test(ox) && (!p.classList.contains('screen') || window.__phoneScroll)) { scroller = p; break; } if (!clip && /(hidden|clip)/.test(ox)) clip = p; }
     const edge = (b, who) => { const over = Math.max(r.right - b.right, b.left - r.left, r.bottom - b.bottom, b.top - r.top); if (over > 2) add(el, who + ' by ' + Math.round(over) + ' px'); };
     if (clip) edge(clip.getBoundingClientRect(), 'cut by the edge of ' + label(clip));
     const box = scroller, scrolls = !!scroller;
     if (!scrolls) edge({ left: 0, top: 0, right: W, bottom: H }, 'past the edge of the window');
-    else { const b = box.getBoundingClientRect(); if (b.right > W + 2 || b.bottom > H + 2 || b.left < -2 || b.top < -2) add(box, 'a scrolling box past the edge of the window'); }
+    else if (!(window.__phoneScroll && box.closest('.screen') && box.closest('.screen').scrollHeight > box.closest('.screen').clientHeight)) { const b = box.getBoundingClientRect(); if (b.right > W + 2 || b.bottom > H + 2 || b.left < -2 || b.top < -2) add(box, 'a scrolling box past the edge of the window'); } // on a phone, inside a screen that scrolls: reached by scrolling the screen
   }
   // one thing on top of another: text over text, or text over a picture or icon (each pair once)
   const leaves = [];
@@ -60,6 +65,15 @@ const FIND = `(() => {
     const a = leaves[i], b = leaves[j]; if (!a.txt && !b.txt) continue; if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
     const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (w > 4 && h > 4) { const sa = hidden(a.el), sb = hidden(b.el); if (sa && sa !== sb) continue; if (sb && sa !== sb) continue; add(a.el, 'on top of ' + label(b.el) + ' "' + text(b.el) + '"'); }
+  }
+  // a button or link something else lies over: a tap or click on its middle reaches the other thing instead
+  for (const root of roots) for (const el of root.querySelectorAll('button, a[href], input, select, [role=button]')) {
+    if (!shown(el) || el.disabled) continue;
+    const r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+    if (x < 0 || y < 0 || x > W || y > H) continue; // past the window: reported above
+    const sc = hidden(el); if (sc) { const b = sc.getBoundingClientRect(); if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue; } // scrolled out of its list: fine
+    const top = document.elementFromPoint(x, y); if (!top || top === el || el.contains(top) || top.contains(el)) continue;
+    add(el, 'covered by ' + label(top) + ' "' + text(top) + '" (a tap on it reaches that instead)');
   }
   return out;
 })()`;
@@ -76,6 +90,7 @@ const open = async name => {
 };
 
 await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor' });
+if (PHONE) { await until(`!!window.__apx`, 180, 'the game'); } // on a phone a screen taller than the window scrolls with a finger (html.phone .screen.panel), so what is below is reachable
 await until(`window.__apx && __apx.state === 'title'`, 180, 'the title');
 await ev(`__apx.show('menu'); 1`); await sleep(1500);
 const found = new Map(); let shots = 0;
@@ -84,6 +99,7 @@ for (const name of SCREENS) {
   for (const [w, h] of SIZES) {
     await size(w, h); await sleep(700);
     if (process.env.CANARY) await ev(`(() => { const d = document.createElement('b'); d.textContent = 'CANARY LABEL THAT IS FAR TOO LONG'; d.style.cssText = 'display:block;width:40px;overflow:hidden;white-space:nowrap'; document.querySelector('.screen.on').append(d); return 1; })()`); // CANARY=1: one cut label put in on purpose, to prove the check still finds cuts
+    if (PHONE) await ev(`window.__phoneScroll = 1`);
     const cuts = await ev(FIND); if (!Array.isArray(cuts)) { console.log('the check itself failed on ' + name + ': ' + errs.slice(-1)[0]); process.exit(2); }
     for (const c of cuts) { const k = name + '|' + c.what + '|' + c.why.replace(/ by \d+ px$/, ''); const f = found.get(k) || { name, ...c, sizes: [] }; f.sizes.push(w + 'x' + h); found.set(k, f); }
     if ((cuts.length || process.env.ALL) && OUT) { const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 70 }); writeFileSync(`${OUT}/${name}-${w}x${h}.jpg`, Buffer.from(r.result.data, 'base64')); shots++; }

@@ -421,7 +421,7 @@ const news = { i: 0, t: 0, n: 0, held: false };
 function menuNews() {
   const el = $('menuNews'), items = [...document.querySelectorAll('#newsList dd')].slice(0, 5).map(dd => ({ date: dd.previousElementSibling.textContent, title: dd.querySelector('b').textContent, text: dd.textContent.slice(dd.querySelector('b').textContent.length), img: dd.dataset.img }));
   news.n = items.length;
-  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img src="/news/${it.img}" alt="" loading="lazy">` : `<u></u>`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
+  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img data-bg src="/news/${it.img}" alt="" loading="lazy">` : `<u></u>`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
   newsGo(0);
 }
 function newsGo(k) {
@@ -956,7 +956,7 @@ const optText = () => {
 };
 drawTiles($('setupTiles'), ['assists', 'team', 'rivals', 'level', 'laps']);
 drawTiles($('settingsTiles'), ['assists', 'camera', 'map', 'gfx', 'sound', 'more']);
-drawTiles($('moreTiles'), ['keySens', 'stickSens', 'mirrors', 'apex', 'contact', 'ghost', 'tags', 'padView', 'keys']);
+drawTiles($('moreTiles'), PHONE ? ['apex', 'contact', 'ghost', 'tags'] : ['keySens', 'stickSens', 'mirrors', 'apex', 'contact', 'ghost', 'tags', 'padView', 'keys']); // a phone has no keys, stick or mirrors
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
 function circuitButtons(holder, onPick) {
