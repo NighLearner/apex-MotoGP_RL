@@ -139,7 +139,10 @@ export async function loadCar(id, data) {
     for (let i = 0; i < 4; i++) {
       const w = wheels[i], k = TORCS_WHEEL[i];
       w.spin.rotation.x = c.wrot[k] * (c.wradius ? c.wradius[k] / (w.radius * size) : 1);
-      if (w.front) w.steer.rotation.y = c.wsteer[k]; w.steer.position.y = w.baseY + c.wz[k] / size;
+      // the front wheels' steering as drawn: eased over about 0.12 s, so a driver's (or the AI's) rapid little corrections,
+      // up to 15 a second at low speed, do not make the wheels flick from side to side; the physics is untouched
+      if (w.front) { const t = c.wsteer[k]; w.shown = dt > 0 && w.shown != null && Math.abs(t - w.shown) < 0.6 ? w.shown + (t - w.shown) * (1 - Math.exp(-dt / 0.12)) : t; w.steer.rotation.y = w.shown; }
+      w.steer.position.y = w.baseY + c.wz[k] / size;
     }
     if (sw) sw.node.quaternion.copy(sw.rest).multiply(turn.setFromAxisAngle(Y, c.delta * 7)); // about 150 degrees of wheel at full lock
     if (driver) driver.update(c, c.delta * 7, dt);
