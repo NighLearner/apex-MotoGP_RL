@@ -35,6 +35,7 @@ const st = () => ev('__apx.state');
 await load({});
 check(await st() !== 'news', 'first visit: no What\'s new (state ' + await st() + ')');
 check(await ev(`localStorage.getItem('apex.set.newsSeen')`) !== null, 'first visit: the newest entry counts as seen');
+const newest = await ev(`JSON.parse(localStorage.getItem('apex.set.newsSeen'))`); // the newest entry's id, as the game itself stores it (the built copy the gate serves has no /src to import)
 // 2. a returning player who saw an older entry: What's new first, with the count, then Skip goes to the menu
 await load({ 'apex.set.tutored': 'true', 'apex.set.newsSeen': '"gravel"', 'apex.set.awd': '1' });
 check(await st() === 'news', 'returning player: What\'s new after the title (state ' + await st() + ')');
@@ -73,7 +74,6 @@ await ev(`document.getElementById('wnGo').click(); 1`); await sleep(800); check(
 await load({ 'apex.set.tutored': 'true', 'apex.set.newsSeen': '"daily"' }, '&nonews');
 check(await st() === 'menu', '?nonews: straight to the menu');
 // 7. the online scoreboard on the menu (numbers fed in; the real ones come with the check-in, worker/stats.js)
-const newest = await ev(`import('/src/news.js').then(m => m.NEWS[0].id)`);
 await load({ 'apex.set.tutored': 'true', 'apex.set.newsSeen': JSON.stringify(newest) });
 check(await st() === 'menu', 'scoreboard: on the menu');
 check(await ev(`document.getElementById('menuOnline').classList.contains('hidden')`), 'scoreboard: hidden until the server has given a number');
