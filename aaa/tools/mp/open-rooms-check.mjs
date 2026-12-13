@@ -90,20 +90,20 @@ await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nodaily&nolineup
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleGo').click(); 1`); await sleep(300); await click('#menuList [data-go=multi]'); await until(`__apx.state === 'multi'`, 10, 'the Multiplayer screen');
 await ev(`(() => { const i = document.getElementById('mpName'); i.value = 'Tester'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(500);
-check('before a room: Race now, Public, Private, the code field and the list, which says no room is waiting', await seen('mpQuickGo') && await seen('mpPublic') && await seen('mpCreate') && await seen('mpCode') && /No room is waiting/.test(await text('mpRooms') || ''), await text('mpRooms'));
-check('with no room waiting, Quick race names the circuit it would open', /monza/i.test(await text('mpQuickName') || '') && /3 laps/.test(await text('mpQuickSub') || ''), [await text('mpQuickName'), await text('mpQuickSub')]);
+check('before a room: Find match, Public, Private, the code field and the list, which says no room is waiting', await seen('mpQuickGo') && await seen('mpPublic') && await seen('mpCreate') && await seen('mpCode') && /No public rooms yet/.test(await text('mpRooms') || ''), await text('mpRooms'));
+check('with no room waiting, Quick Match names its circuit', /[a-z]/i.test(await text('mpQuickName') || '') && /3 laps/.test(await text('mpQuickSub') || ''), [await text('mpQuickName'), await text('mpQuickSub')]);
 await shot('find-empty');
 
 const h2 = await player('name=Kazu27&team=mercedes&open=1&circuit=suzuka'), code2 = h2.room.room;
 const g2 = await player(`room=${code2}&name=Mika&team=williams`);
 await until(`document.querySelectorAll('#mpRooms .mpR').length === 1`, 16, 'the room on the list');
 check('an open room shows on the list within a few seconds: circuit, host, seats', /Suzuka/i.test(await text('mpRooms') || '') && /host Kazu27/.test(await text('mpRooms') || '') && /2 of 14/.test(await text('mpRooms') || '') && await ev(`document.querySelectorAll('#mpRooms .mpR .dots i[style]').length === 2`), await text('mpRooms'));
-check('Quick race shows that room: its circuit and two drivers on the grid', /suzuka/i.test(await text('mpQuickName') || '') && /2 drivers on the grid/.test(await text('mpQuickSub') || ''), [await text('mpQuickName'), await text('mpQuickSub')]);
+check('Quick Match stays separate from public rooms', /10 cars/.test(await text('mpQuickSub')), await text('mpQuickSub'));
 await until(`!!document.querySelector('#mpRooms .mpR path[d]') && !!document.querySelector('#mpQuickMap path[d]')`, 8, 'the outlines');
 check('the circuit\'s outline is drawn on the card and on the row', await ev(`!!document.querySelector('#mpRooms .mpR path[d]') && !!document.querySelector('#mpQuickMap path[d]')`), 0);
 await shot('find-list');
-await click('#mpQuickGo'); await until(`__apx.mp && __apx.mp.room === '${code2}'`, 15, 'joining the room');
-check('Race now joins that room', await ev(`__apx.mp && __apx.mp.room`) === code2, await ev(`__apx.mp && __apx.mp.room`));
+await click('#mpRooms .mpR'); await until(`__apx.mp && __apx.mp.room === '${code2}'`, 15, 'joining the room');
+check('The room row joins that room', await ev(`__apx.mp && __apx.mp.room`) === code2, await ev(`__apx.mp && __apx.mp.room`));
 await sleep(400);
 const seats = await ev(`({ all: document.getElementById('mpPlayers').children.length, open: document.querySelectorAll('#mpPlayers > .open').length, pings: document.querySelectorAll('#mpPlayers [data-ping]').length, tags: document.getElementById('mpPlayers').textContent })`);
 check('the room: the three players and nobody else, the 11 open seats on one line', seats && seats.all === 4 && seats.open === 1 && /11 open seats/.test(seats.tags) && seats.pings === 3 && /Kazu27/.test(seats.tags) && /Mika/.test(seats.tags) && /Tester/.test(seats.tags), seats);
@@ -126,12 +126,12 @@ const box = await ev(`(() => { const R = el => document.getElementById(el).getBo
 check('on 1280 x 720 the room fits: nothing below the window, nothing off the side', box && box.colsEnd <= 720 && box.chatRight <= box.w && !box.wide, box);
 await shot('room-open');
 await click('#mpLeave'); await until(`!__apx.mp`, 5, 'leaving'); await h2.leave(); await sleep(400);
-await until(`/No room is waiting/.test(document.getElementById('mpRooms').textContent)`, 18, 'the empty list');
-check('back out, the list empties when that room closes', /No room is waiting/.test(await text('mpRooms') || ''), await text('mpRooms'));
+await until(`/No public rooms yet/.test(document.getElementById('mpRooms').textContent)`, 18, 'the empty list');
+check('back out, the list empties when that room closes', /No public rooms yet/.test(await text('mpRooms') || ''), await text('mpRooms'));
 
-await click('#mpQuickGo'); await until(`__apx.mp && __apx.mp.room && __apx.mp.host === __apx.mp.id`, 15, 'a room of its own');
+await click('#mpPublic'); await until(`__apx.mp && __apx.mp.room && __apx.mp.host === __apx.mp.id`, 15, 'a room of its own');
 const own = await ev(`({ open: __apx.mp.open, bots: __apx.mp.bots, drivers: document.querySelectorAll('#mpPlayers > div:not(.open)').length, circuit: __apx.mp.circuit })`), mine = await row(await ev(`__apx.mp.room`));
-check('with no room waiting, Race now opens a public room of its own with the player alone in it, and it is on the list', own && own.open === true && own.bots === 0 && own.drivers === 1 && own.circuit === 'monza' && mine && mine.host === 'Tester' && mine.seats.length === 1, [own, mine]);
+check('with no room waiting, Public opens a room of its own with the player alone in it, and it is on the list', own && own.open === true && own.bots === 0 && own.drivers === 1 && own.circuit === 'monza' && mine && mine.host === 'Tester' && mine.seats.length === 1, [own, mine]);
 await click('#mpOpen'); await until(`__apx.mp.open === false && /Invite only/.test(document.getElementById('mpMeta').textContent)`, 5, 'private');
 check('the Room setting makes it invite only: off the list, the AI cars setting comes back, the typing field stays', /Invite only/.test(await text('mpMeta') || '') && await seen('mpBots') && await seen('mpText') && !(await row(await ev(`__apx.mp.room`))), await text('mpMeta'));
 await ev(`(() => { const i = document.getElementById('mpText'); i.value = 'see you at turn one'; document.getElementById('mpSay').requestSubmit(); })()`); await until(`/see you at turn one/.test(document.getElementById('mpLog').textContent)`, 5, 'the typed message');

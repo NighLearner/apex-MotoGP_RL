@@ -33,7 +33,7 @@ import { stat, presence, device, onlineNow } from './stats.js';
 import { liveScreen, drawScreen } from './buildings.js';
 import { makeLanding } from './landing.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
-import { QUICK, CHAT_GAP, CARS_MAX, cleanChat, cleanPaint, cleanPaints, readPaint, SCHED_MS, SCHED_ROOMS, SCHED_FULL, SCHED_GONE, SCHED_ALONE, schedNext, schedCircuit } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, CARS_MAX, cleanChat, cleanPaint, cleanPaints, readPaint, QM_WAIT, QM_SIZE, matchTrack } from '../server/open.mjs';
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
 import { makeTouch } from './touch.js';
@@ -313,36 +313,62 @@ function setMap() {
 }
 // The dash, bottom middle: Classic (a bar of revs over speed, gear and rpm) or Round (style.css, end), chosen in Settings.
 const DASH = { classic: 'Classic', round: 'Round' };
-let dashKind = DASH[settings.get('dash', 'classic')] ? settings.get('dash', 'classic') : 'classic';
+let dashKind = settings.get('dash', 'round') === 'classic' ? 'classic' : 'round';
 const setDash = () => document.documentElement.classList.toggle('rdash', dashKind === 'round');
 function nextDash() { dashKind = next(Object.keys(DASH), dashKind); settings.set('dash', dashKind); setDash(); }
-// The Round dash's drawn parts, in its own 460 x 192 units, measured off EA's updated F1 25 dash: two dials of the same
-// size joined by a panel whose top steps down to a shelf over the shift lights and whose bottom rim, a little below the
-// dials, carries the pedal bars. Left dial: a green rim up to the revs where all seven shift lights are on (RD.rim) and a
-// grey one after it, a ring of ticks inside, and the revs band filling over the ticks (fb). Right dial: a faint rim,
-// brightest at the top right. An arc is a circle whose dash is the filled part, turned to start at RD.from (degrees
-// clockwise from the top). The panel and dials are one shape, drawn at once so they do not darken where they overlap,
-// with the same shape cut out of the blurred glass behind (#rdGlass).
-const RD = { l: [78, 86, 78], r: [382, 86, 78], from: 225, sweep: 270, rim: 0.91 };
+// Round is drawn in 540 × 224 units. The glass continues past the 90-unit instruments.
+// Keeping the glass separate from the moving arcs lets the browser cache its soft edges.
+const RD = { sweep: 270, rim: .91, pedal: 109 };
 function drawRoundDash() {
-  const [lx, ly] = RD.l, [rx, ry] = RD.r, turn = (x, y) => `transform="rotate(${RD.from - 90} ${x} ${y})"`;
-  const at = (x, y, r, d) => { const a = (RD.from + d - 90) * Math.PI / 180; return (x + r * Math.cos(a)).toFixed(1) + ' ' + (y + r * Math.sin(a)).toFixed(1); };
-  const arc = (cls, x, y, r, part = 0) => `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}" pathLength="360" stroke-dasharray="${(part * RD.sweep).toFixed(1)} 360" ${turn(x, y)}/>`;
-  const shell = 'M120 22H166.500L178.500 34H281.500L293.500 22H340L382 86L384 160L363 186H97L76 160L78 86Z';
-  const disc = x => `M${x - 78} 86a78 78 0 1 1 156 0a78 78 0 1 1 -156 0Z`;
-  let ticks = ''; for (let d = 0; d <= RD.sweep; d += 3) ticks += `M${at(lx, ly, 63, d)}L${at(lx, ly, 72.500, d)}`;
-  let dots = ''; for (let k = -7; k <= 7; k++) dots += `M${230 + k * 11.500} 42h0`;
-  const tail = `<circle class="tail" cx="${lx}" cy="${ly}" r="75.500" pathLength="360" stroke-dasharray="0 ${(RD.rim * RD.sweep).toFixed(1)} ${((1 - RD.rim) * RD.sweep).toFixed(1)} 360" ${turn(lx, ly)}/>`;
-  $('rdBack').innerHTML = `<defs><linearGradient id="rdBand" gradientUnits="userSpaceOnUse" x1="20" y1="150" x2="150" y2="20"><stop offset="0" stop-color="#f2ff4a"/><stop offset=".45" stop-color="#e2fb42"/><stop offset="1" stop-color="#86dc3a"/></linearGradient>`
-    + `<linearGradient id="rdRimR" gradientUnits="userSpaceOnUse" x1="304" y1="130" x2="440" y2="20"><stop offset="0" stop-color="#aeb6c0" stop-opacity="0"/><stop offset=".55" stop-color="#aeb6c0" stop-opacity=".22"/><stop offset="1" stop-color="#c8d0da" stop-opacity=".6"/></linearGradient></defs>`
-    + `<g class="shell"><path class="slab" d="${shell}"/><path class="disc" d="${disc(lx)}"/><path class="disc" d="${disc(rx)}"/></g>`
-    + `<path class="edge" d="M122 22H166.500L178.500 34H281.500L293.500 22H338M148 52H312M79 167L97 186H363L381 167"/><path class="strip" d="${dots}"/>`
-    + `<path class="ticks" d="${ticks}"/>${tail}` + arc('fa', lx, ly, 75.500, RD.rim) + arc('fb', lx, ly, 68.750)
-    + `<circle class="rimR" cx="${rx}" cy="${ry}" r="76.500"/><path class="inR" d="M${at(rx, ry, 67, 10)}A67 67 0 0 1 ${at(rx, ry, 67, 78)}"/>`
-    + `<g class="up"><circle cx="${lx}" cy="155" r="11"/><path class="rim" d="M${lx + 12.500 * Math.sin(3.1)} ${155 - 12.500 * Math.cos(3.1)}A12.500 12.500 0 0 1 ${lx + 12.500 * Math.sin(5.6)} ${155 - 12.500 * Math.cos(5.6)}"/><path class="ch" d="M${lx - 4.500} 157.500l4.500-4.500 4.500 4.500"/></g>`;
-  $('rdGlass').style.clipPath = `path('${shell}${disc(lx)}${disc(rx)}')`;
+  const hull = 'M166 32H204Q207 32 209 34L218 43Q220 45 223 45H322Q325 45 327 43L336 34Q338 32 341 32H374A108 108 0 0 1 547 156Q517 216 435 207L423 220Q421 222 418 222H324Q321 222 319 220L308 209H233L222 220Q220 222 217 222H121Q118 222 116 220L103 207Q23 216 -7 156A108 108 0 0 1 166 32Z';
+  const point = (r, deg) => {
+    const a = deg * Math.PI / 180;
+    return (90 + r * Math.sin(a)).toFixed(2) + ' ' + (109 - r * Math.cos(a)).toFixed(2);
+  };
+  const row = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('');
+  const ticks = row(91, i => `M${point(73.5, i * 3 - 135)}L${point(84, i * 3 - 135)}`);
+  const dots = row(11, i => `M${point(97, i * 27 - 135)}h0`);
+  const strip = row(15, i => `M${179 + i * 13.25} 58h0`);
+  const arc = (cls, x, r, length = 0) => `<circle class="${cls}" cx="${x}" cy="109" r="${r}" pathLength="360" stroke-dasharray="${length} 360" transform="rotate(135 ${x} 109)"/>`;
+  $('rdGlass').style.clipPath = `path('${hull}')`;
+  $('rdBack').innerHTML = `
+    <defs>
+      <linearGradient id="rdFace" x2="0" y2="1">
+        <stop stop-color="#151423" stop-opacity=".78"/><stop offset=".3" stop-color="#0a0b17" stop-opacity=".79"/>
+        <stop offset=".72" stop-color="#0a0915" stop-opacity=".8"/><stop offset="1" stop-color="#232331" stop-opacity=".41"/>
+      </linearGradient>
+      <radialGradient id="rdShade"><stop offset=".60" stop-color="#0c0b17" stop-opacity=".61"/><stop offset="1" stop-color="#141421" stop-opacity="0"/></radialGradient>
+      <radialGradient id="rdBoost"><stop stop-color="#fffcb2"/><stop offset=".48" stop-color="#fff866"/><stop offset=".78" stop-color="#efdd45" stop-opacity=".8"/><stop offset="1" stop-color="#e2dc56" stop-opacity="0"/></radialGradient>
+      <linearGradient id="rdBand" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#f9ff5d"/><stop offset=".6" stop-color="#f7ff65"/><stop offset="1" stop-color="#e4f95e"/></linearGradient>
+      <linearGradient id="rdRim" x1="1" y1="1" x2="0" y2="0"><stop stop-color="#d5d2e5" stop-opacity=".34"/><stop offset=".58" stop-color="#b5adce" stop-opacity=".22"/><stop offset="1" stop-color="#cfcbd7" stop-opacity=".29"/></linearGradient>
+      <linearGradient id="rdInner" x2="0" y2="1"><stop stop-color="#d7d7f5" stop-opacity="0"/><stop offset=".55" stop-color="#d7d7f5" stop-opacity=".16"/><stop offset="1" stop-color="#d7d7f5" stop-opacity="0"/></linearGradient>
+    </defs>
+    <g class="glass">
+      <path class="haze" d="${hull}"/>
+      <path class="face" d="${hull}"/>
+      <path class="slab" d="M121 49H415V196L379 221H121Z"/>
+      <circle class="disc" cx="90" cy="109" r="90"/><circle class="disc" cx="450" cy="109" r="90"/>
+      <path class="bevel" d="${hull}"/>
+      <path class="lip" d="M209 69H326L332 72H345"/>
+      <path class="strip" d="${strip}"/>
+    </g>
+    <g class="rings">
+      ${arc('rimR', 450, 89)}
+      <path class="inR" d="M383 137A73 73 0 0 1 383 80M517 137A73 73 0 0 0 517 80"/>
+      <path class="inL" d="M34 165A79 79 0 0 0 146 165"/>
+      <path class="glint" pathLength="100" d="M90 188A79 79 0 0 1 34 165M90 188A79 79 0 0 0 146 165"/>
+      <path class="dots" d="${dots}"/><path class="ticks" d="${ticks}"/>
+      ${arc('tail', 90, 87.5, RD.sweep)}${arc('fa', 90, 87.5)}${arc('fb', 90, 78.5)}
+      <circle class="boost" cx="90" cy="109" r="79"/>
+      <g class="up" transform="translate(90 190)">
+        <circle r="16"/><path class="rim" d="M0 17A17 17 0 0 1 -5 -16"/>
+        <circle class="hub" r="11"/><path class="ch" d="M-5 2L0 -3L5 2"/>
+      </g>
+      <path class="arrows" d="M315 106L326 95L337 106ZM315 140L326 151L337 140Z"/>
+    </g>`;
 }
 drawRoundDash(); setDash();
+const rdBack = $('rdBack'), rdBand = rdBack.querySelector('.fb'), rdRim = rdBack.querySelector('.fa'), rdTach = rdBack.querySelector('.rimR');
 function nextMap() { mapKind = next(Object.keys(MAPS), mapKind); settings.set('map', mapKind); setMap(); $('camName').textContent = 'Track map: ' + MAPS[mapKind]; $('camName').classList.add('on'); camToastT = performance.now() + 1400; }
 // each frame: your car's arrow, and for the mini-map the whole map moved (and turned) so the car stays in one place
 function drawMap(car) {
@@ -515,7 +541,7 @@ function drawOnline() {
   const el = $('menuOnline'), n = onlineNow.n, fresh = n > 0 && Date.now() - onlineNow.at < 15 * 60000;
   if (state !== 'menu' || !fresh) { el.classList.add('hidden'); return; }
   $('onNow').textContent = n.toLocaleString('en'); $('onTrack').textContent = Math.min(onlineNow.d, n).toLocaleString('en'); el.classList.remove('hidden');
-  if (PHONE) { el.style.setProperty('--onL', ($('menuList').getBoundingClientRect().left - $('s-menu').getBoundingClientRect().left) + 'px'); return; } // a phone: bottom left, beside the Open race card (style.css)
+  if (PHONE) { el.style.setProperty('--onL', ($('menuList').getBoundingClientRect().left - $('s-menu').getBoundingClientRect().left) + 'px'); return; } // a phone: bottom left, beside the Quick Match card (style.css)
   const r = $('menuNews').getBoundingClientRect(), box = $('s-menu').getBoundingClientRect(), bar = $('menuWho').getBoundingClientRect(), gap = PHONE ? 8 : 12;
   el.style.width = r.width + 'px'; el.style.left = (r.left - box.left) + 'px'; const top = r.top - el.offsetHeight - gap;
   el.style.top = (top - box.top) + 'px'; el.classList.toggle('hidden', top < Math.max(bar.bottom, $('menuOpen').classList.contains('hidden') ? 0 : $('menuOpen').getBoundingClientRect().bottom) + 4);
@@ -1114,7 +1140,7 @@ $('startRace').onclick = async () => { if (busy) return; await setupRivals(); st
 
 // ── the other cars in a race (rivals.js): one per other team, in the order of TEAMS ──
 // How hard the rivals drive (AI_LEVELS): in a race against AI the player's own setting, in a private room what the host
-// chose for the room. An open room's AI cars drive like people at the level of the player whose browser runs them.
+// chose for the room. Quick Match assigns each driver a pace of its own.
 const aiLevel = () => mp && mp.racing && !mp.open && AI_LEVELS[mp.level] ? mp.level : opts.level;
 // Give the rivals their level. Pro needs the circuit's practised plan (pro.js), fetched the first time it is asked for;
 // a circuit that has none is driven as on Hard.
@@ -1122,7 +1148,7 @@ async function applyLevel() {
   const s = S, rv = s && s.rivals; if (!rv) return;
   if (aiLevel() === 'pro' && !rv.human && s.pro === undefined) s.pro = await loadPro(s.T, s.c.id);
   if (S !== s || s.rivals !== rv) return;
-  const lv = aiLevel(); rv.level = AI_LEVELS[lv][1]; rv.setPro(lv === 'pro' && !rv.human ? s.pro || null : null);
+  const lv = aiLevel(); rv.level = rv.mixed ? 1 : AI_LEVELS[lv][1]; rv.setPro(lv === 'pro' && !rv.human ? s.pro || null : null);
 }
 async function setupRivals() {
   const ids = opts.rivals ? TEAMS.filter(t => t !== carId).slice(0, opts.rivals) : [];
@@ -1299,18 +1325,21 @@ function podiumCard(k) {
 }
 function drawResults() {
   const st = standings(), me = st.findIndex(e => e.me), first = st[0], online = !!(mp && mp.racing), live = online && !mp.over;
+  const quick = online && !!mp.sched;
+  $('resultsBox').classList.toggle('quick', quick);
+  $('resultsBox').querySelector('h2').textContent = quick ? 'Quick Match' : 'Race result';
   $('resultsLine').textContent = me < 0 ? `You watched room ${mp ? mp.room : ''}` : st[me].out === 'retire' ? 'You retired from the race' : st[me].out ? 'You did not finish in time' : `You finished ${placeName(me)} of ${st.length} at ${S.c.name || S.c.id}`;
   // a car's time: the winner's in full, the rest behind it. A car that has not finished: a player retired or ran out of
   // time; an AI car is given the time it was on course for.
   const cell = (e, k) => e.finish ? (k === 0 ? fmtLap(e.finish) : '+' + (e.finish - first.finish).toFixed(3)) : e.out === 'retire' ? 'Retired' : e.out ? 'Did not finish' : live ? 'Still racing'
     : first.finish && (e.bot || !online) ? '+' + (Math.max(0, raceT - first.finish) + (raceLaps() * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3) : 'Did not finish';
   $('resultsTable').innerHTML = '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Time</th></tr>' + st.map((e, k) =>
-    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${who(e)}${e.me ? ' (you)' : ''}</td><td>${e.team.name}</td><td>${cell(e, k)}${e.me && race && race.pen ? ` <small class="pen">incl. ${race.pen} s penalty</small>` : ''}</td></tr>`).join('') + '</table>';
-  const shown = { watch: live && !!after, replay: !live && !!tape && tape.n > TAPE_HZ * 5, room: online, again: !online || mp.host === mp.id, menu: !online }; // in a room Race again is the host's: it restarts the race for everyone
+    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${who(e)}${e.me ? ' (you)' : ''}${quick && e.bot ? '<small class="aidriver">AI</small>' : ''}</td><td>${e.team.name}</td><td>${cell(e, k)}${e.me && race && race.pen ? ` <small class="pen">incl. ${race.pen} s penalty</small>` : ''}</td></tr>`).join('') + '</table>';
+  const shown = { watch: live && !!after, replay: !live && !!tape && tape.n > TAPE_HZ * 5, room: online && !quick, quick: quick && !live, again: !online || mp.host === mp.id, menu: !online || quick }; // in a room Race again is the host's: it restarts the race for everyone
   for (const b of $('resultsList').children) b.classList.toggle('hidden', !shown[b.dataset.result]);
   clockText();
 }
-$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'again') { if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'restart' })); else startIntro(); } else if (b.dataset.result === 'watch') { show('drive'); last = performance.now(); } else if (b.dataset.result === 'replay') { ownTape().then(tp => { if (tp) { endPodium(); startReplay(tp); } }); } else if (b.dataset.result === 'room') mpToRoom(); else { toGrid(); show('menu'); } };
+$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'quick') { mpLeave(); mpQuickRace(); } else if (b.dataset.result === 'menu' && mp?.sched) { mpLeave(); show('menu'); } else if (b.dataset.result === 'again') { if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'restart' })); else startIntro(); } else if (b.dataset.result === 'watch') { show('drive'); last = performance.now(); } else if (b.dataset.result === 'replay') { ownTape().then(tp => { if (tp) { endPodium(); startReplay(tp); } }); } else if (b.dataset.result === 'room') mpToRoom(); else { toGrid(); show('menu'); } };
 
 // ── multiplayer (server/rooms.mjs): a room of up to 8, every player driving their own car in their own browser ──
 // mp = the room this player is in: { ws, id, room, host, players, circuit, laps, offset (the server's clock minus this one's),
@@ -1346,7 +1375,7 @@ function mpPing(m, n, run) { // called with no `run`: a new round of pings begin
 const pingClass = ms => !(ms >= 0) ? '' : ms < 150 ? 'good' : ms < 350 ? 'fair' : 'poor';
 // How long a message takes to another player and back: [ms, direct?]. Over the direct link when it is up; otherwise both
 // players' pings to the room added together, since the message goes through the room.
-const linkMs = (m, id) => { const L = m.links.get(id); if (L && L.open && L.ping >= 0) return [Math.round(L.ping), true]; const b = m.pings.get(id); return [m.ping >= 0 && b >= 0 ? Math.round(m.ping + b) : -1, false]; };
+const linkMs = (m, id) => { const L = m.links.get(id); if (L && L.open && !L.relay && L.ping >= 0) return [Math.round(L.ping), true]; const b = m.pings.get(id); return [m.ping >= 0 && b >= 0 ? Math.round(m.ping + b) : -1, false]; };
 // ping on screen: beside each player in the room, and under the race tower
 function mpNet() {
   const m = mp; if (!m) return;
@@ -1393,6 +1422,18 @@ function mpWire(m, id, L, ch) {
     else if (d.t === 'pq') {
       const rtt = clock() - d.c; if (!(rtt >= 0 && rtt < 5000)) return;
       L.ping = L.ping < 0 ? rtt : L.ping + (rtt - L.ping) * 0.3;
+      if (m.sched) {
+        // Relay updates are less frequent. Switch only for a sustained advantage
+        // large enough to cover the extra wait, and keep probing both paths.
+        const peer = m.pings.get(id), via = m.ping + peer;
+        if (!(peer >= 0 && m.ping >= 0) || L.ping < via + 55) {
+          L.relay = false;
+          L.slow = 0;
+        } else if (L.ping > via + 110) {
+          L.slow = (L.slow || 0) + 1;
+          if (L.slow >= 3) L.relay = true;
+        } else L.slow = 0;
+      }
       // the two players' clocks, read over the direct link: far more exact than each reading the room's clock from far away
       if (Number.isFinite(d.now)) { L.sync.push([rtt, d.now + rtt / 2 - clock()]); if (L.sync.length > 12) L.sync.shift(); L.dc = L.sync.reduce((a, b) => b[0] < a[0] ? b : a)[1]; }
     }
@@ -1424,14 +1465,16 @@ function mpLinks(m) {
   for (const id of [...m.links.keys()]) if (!m.players.some(p => p.id === id)) mpDrop(m, id);
   for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
+let quickPending = null;
 function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return;
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
   if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }
   $('mpMsg').textContent = 'Connecting';
-  const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); const pw = $('mpPw').value.trim(); if (o.sched) { q.set('sched', o.sched[0]); q.set('k', o.sched[1]); } else if (code && pw) q.set('pw', pw); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
-  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', drive: '', reset: true, contact: 'on', line: 'free', grid: 'random', seats: MP_SEATS, locked: false, spectators: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code || o.sched ? how : '', note: o.note || '', back: null };
+  const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); const pw = $('mpPw').value.trim(); if (o.quick) q.set('quick', '1'); else if (code && pw) q.set('pw', pw); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
+  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', drive: '', reset: true, contact: 'on', line: 'free', grid: 'random', seats: MP_SEATS, locked: false, spectators: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code || o.quick ? how : '', note: o.note || '', back: null };
   m.ws = mpSocket(m, q);
+  if (o.quick) quickPending = m;
 }
 // A connection to the room. The first one makes or joins it. If it drops (a moment without internet is enough), the
 // room keeps the seat for 20 s and the game tries again every second with the seat's number and key: the race goes on
@@ -1455,9 +1498,10 @@ function mpSocket(m, q) {
   const got = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t === 'hello') m.ws = ws; if (ws === m.ws || d.t === 'bye') mpGot(m, d); }, late = { kept: true };
   ws.onmessage = e => (NET ? netLate(got, e, late) : got(e));
   ws.onclose = () => {
+    if (quickPending === m) quickPending = null;
     if (m.left) return;
     if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (/password/i.test(m.why)) { $('mpPwRow').classList.remove('hidden'); $('mpCode').value = q.get('room') || $('mpCode').value; $('mpPw').focus(); } if (!m.why) askServer(); if (m.fail) m.fail(m.why); return; } // never got in
-    if (ws === m.ws) { if (m.moved) { const at = m.moved; mpEnd(m, ''); return mpSched(at, 0, SCHED_ALONE); } if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
+    if (ws === m.ws) { if (m.sched && m.lobby) return mpEnd(m, 'Disconnected from Quick Match. Try again.'); if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
     else if (m.back) { if (m.why) mpEnd(m, m.why); else setTimeout(() => mpRetry(m), 1000); } // a try that failed: the room said no for good, or try again
   };
   return ws;
@@ -1471,9 +1515,13 @@ const mpEnd = (m, msg) => { for (const id of [...m.links.keys()]) mpDrop(m, id);
 const mpAway = on => { $('mpAway').classList.toggle('hidden', !on); };
 function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
-  if (d.t === 'moved') { m.moved = d.at; return; } // a scheduled race nobody else came to: on to the next one (mpSched)
   if (d.t === 'kicked') { m.why = 'The host removed you from this room.'; return; }
-  if (d.t === 'hello') { m.id = d.id; m.key = d.key; m.offset = d.now - clock(); mp = m; mpPing(m, 8); if (m.note && !d.back) { mpLine(m, { sys: m.note }); m.note = ''; } if (!d.back && !m.watching) stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
+  if (d.t === 'hello') {
+    if (quickPending === m) {
+      quickPending = null;
+      if (state !== 'multi' || mp) { m.left = true; m.ws.close(); return; }
+    }
+    m.id = d.id; m.key = d.key; m.offset = d.now - clock(); mp = m; mpPing(m, 8); if (m.note && !d.back) { mpLine(m, { sys: m.note }); m.note = ''; } if (!d.back && !m.watching) stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
   // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
   if (d.t === 'pong') {
     // the room's clock: of the last dozen there-and-back messages, the quickest gives the best reading (the last dozen, not ever: two computers' clocks drift apart over an hour)
@@ -1551,7 +1599,7 @@ $('mpInvite').onclick = async () => {
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Browser GP', text: 'Race me in Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
   try { await navigator.clipboard.writeText(url); say('Send it to your friends.'); const b = $('mpInvite'); b.textContent = 'Copied ✓'; b.classList.add('ok'); setTimeout(() => { b.textContent = 'Copy invite link'; b.classList.remove('ok'); }, 2000); } catch { say(url); }
 };
-const mpFocus = () => (!mp ? $('mpQuickGo') : mp.watching ? $('mpLeave') : mp.host === mp.id ? $('mpStart') : $('mpTeam')).focus(); // where the keyboard starts: Make a room, or in a room Start race (the host) or Your team (a guest)
+const mpFocus = () => (!mp ? $('mpQuickGo') : mp.sched ? $(mp.players.length === 1 ? 'qmNow' : 'qmLeave') : mp.watching ? $('mpLeave') : mp.host === mp.id ? $('mpStart') : $('mpTeam')).focus(); // where the keyboard starts: Make a room, or in a room Start race (the host) or Your team (a guest)
 function openMulti() { drawLobby(); show('multi'); mpFocus(); mpPoll(); }
 // the room's circuit strip: the host presses a card to choose; everyone sees the chosen one marked. Built once, so a
 // room message does not take the keyboard off the card it is on.
@@ -1563,25 +1611,25 @@ function mpStrip(host) {
 // Before a room: Quick race and the list of open rooms. The list is asked for every few seconds while this screen is up.
 let mpRows = [], mpRowsDrawn = '', mpKnown = false; // mpKnown: the rooms list has come back (or failed) at least once
 const circuitOf = id => circuits.find(x => x.id === id) || everyCircuit.find(x => x.id === id) || null;
-const quickCircuit = () => { const c = dailyCircuit(); return c ? c.id : 'monza'; }; // a room that Quick race opens runs today's track
+let quickInfo = {};
+const searching = () => quickInfo.deadline > Date.now() ? quickInfo.players : 0;
 const seatDots = (seats, n = MP_SEATS) => Array.from({ length: n }, (_, i) => { const t = seats[i] && teamOf(seats[i]); return t ? `<i style="background:${t.colour};border-color:${t.colour}"></i>` : '<i></i>'; }).join('');
 const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
-const waiting = () => mpRows.filter(r => r.state === 'lobby' && r.players < MP_SEATS);
 onBusy(() => { if (!mp) $('mpMsg').textContent = roomsOff(); }); // the server is full for the day (busy.js)
-async function mpPoll(now) { if (state !== 'multi' || mp || serverFull()) return; try { const r = await account.rooms(now === true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true; if (state === 'multi' && !mp) drawFind(); }
+async function mpPoll(now) { if (!['menu', 'multi'].includes(state) || mp || serverFull()) return; try { const r = await account.rooms(now === true); quickInfo = r.quick || {}; if (state === 'menu') menuOpen(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true; if (state === 'multi' && !mp) drawFind(); }
 setInterval(mpPoll, 8000);
 function drawFind() {
-  const best = waiting()[0], id = best ? best.circuit : quickCircuit(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id, mpKnown]);
+  const n = searching(), id = n ? quickInfo.circuit : matchTrack(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id, mpKnown, n]);
   if (key === mpRowsDrawn) return; mpRowsDrawn = key;
   $('mpQuickName').textContent = name; $('mpQuickName').classList.toggle('long', name.length > 9);
-  $('mpQuickSub').textContent = best ? `${lapsText(best.laps)} · ${best.seats.length} drivers on the grid` : `${lapsText(3)} · ${DAILY && daily.circuit === id ? "today's track" : 'a new room'}`;
-  $('mpQuickDots').innerHTML = best ? seatDots(best.seats) : '';
+  $('mpQuickSub').textContent = '3 laps · 10 cars · ' + (n ? n + ' searching' : 'AI fills empty seats');
+  $('mpQuickDots').innerHTML = '';
   const qp = $('mpQuickMap').firstElementChild; if (qp.dataset.c !== id) { qp.dataset.c = id; mapInto(qp, id, 150, 110, 8); }
   const at = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.mpR, .mpW') : null, atCode = at ? at.dataset.code : '', atW = !!at && at.classList.contains('mpW'), wait = mpRows.filter(r => r.state === 'lobby').length, race = mpRows.length - wait;
   $('mpListN').innerHTML = mpRows.length ? `<b>${wait} waiting</b>${race ? ' · ' + race + ' racing' : ''}` : '';
   const h = $('mpRooms'); h.innerHTML = '';
   if (!mpKnown) { h.innerHTML = waitHtml('Looking for open rooms'); return; }
-  if (!mpRows.length) { h.innerHTML = '<p>No room is waiting right now. Press Race now and yours opens here for others to join.</p>'; return; }
+  if (!mpRows.length) { h.innerHTML = '<p>No public rooms yet. Create a room or try Quick Match.</p>'; return; }
   for (const r of mpRows) {
     const rc = circuitOf(r.circuit), busy = r.state !== 'lobby', full = r.players >= MP_SEATS, b = document.createElement('button'); b.className = 'mpR'; b.dataset.code = r.code; b.disabled = busy || full;
     b.innerHTML = `<svg viewBox="0 0 64 44" aria-hidden="true"><path data-c="${r.circuit}"/></svg><span class="what"><b></b><span></span></span><span class="seats"><span class="dots">${seatDots(r.seats)}</span><em>${busy ? 'Racing now' : full ? 'Full' : r.seats.length + ' of ' + MP_SEATS + ' · waiting'}</em></span><span class="j">${busy ? 'After this race' : full ? 'Full' : 'Join'}</span>`;
@@ -1593,33 +1641,48 @@ function drawFind() {
   if (atCode) { const b = h.querySelector(`${atW ? '.mpW' : '.mpR'}[data-code="${atCode}"]:not([disabled])`); (b || $('mpQuickGo')).focus(); }
 }
 // Quick race: the fullest open room that is waiting; if it has just filled or started, the next one; with none, a new open room
-// Scheduled open races (server/open.mjs): one every 10 minutes for everyone, at the same moment; no host, it starts by
-// itself. Joining asks the room server for the next one; a full room sends the player to that race's next room, and a
-// race that has just started to the race after it. ?schedms= (this computer only) for the checks: races a minute apart.
-const SCHED = Q.has('schedms') && /^(localhost|127\.)/.test(location.hostname) ? +Q.get('schedms') : SCHED_MS;
-const openNext = () => { const now = Date.now(), at = schedNext(now, SCHED); return at - now < 8000 ? at + SCHED : at; }; // too close to its start to load in time: the one after
-function mpSched(at, k = 0, note = '', tries = 0) {
-  if (mp) return; show('multi');
-  mpConnect('', 'sched', { sched: [at, k], note, fail: why => {
-    if (why === SCHED_FULL && k + 1 < SCHED_ROOMS) mpSched(at, k + 1, note, tries);
-    else if (why === SCHED_GONE && tries < 2) mpSched(openNext(), 0, note, tries + 1);
-  } });
-}
-const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-// the main menu's card for the next open race: its circuit and a countdown
 function menuOpen() {
-  const el = $('menuOpen'); el.classList.toggle('hidden', !!mp); if (mp) return;
-  const at = openNext(), c = circuitOf(schedCircuit(at, SCHED)), html = `<i class="live"></i><b>Open race</b><span>${esc(c ? c.name || c.id : schedCircuit(at, SCHED))} · 3 laps</span><u>starts in <time>${mmss(at - Date.now())}</time></u><em>Join</em>`;
-  if (el.dataset.at !== String(at)) { el.dataset.at = at; el.innerHTML = html; } else el.querySelector('time').textContent = mmss(at - Date.now());
+  $('menuOpen').classList.toggle('hidden', !!mp);
+  $('qmCount').textContent = searching() ? searching() + ' searching' : 'Find match';
 }
-const schedNote = () => (mp.lobby ? `The race starts by itself in ${mmss(mp.sched - (clock() + (mp.offset || 0)))}. Others can join until then.` : 'This open race has started. The next one is on the main menu.');
-setInterval(() => { if (state === 'menu') menuOpen(); if (mp && mp.sched && state === 'multi' && !$('mpNote').classList.contains('help')) $('mpNote').textContent = schedNote(); }, 1000);
-$('menuOpen').onclick = () => { if (!mp && !busy) mpSched(openNext()); };
-async function mpQuickRace() {
-  if (mp) return; $('mpMsg').textContent = 'Finding a race';
-  try { const r = await account.rooms(true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true;
-  const codes = waiting().map(r => r.code), go = () => { if (mp) return; const code = codes.shift(); if (code) mpConnect(code, 'quick', { fail: go }); else mpConnect('', 'quick', { open: true, circuit: quickCircuit() }); };
-  go();
+function mpQuickRace() {
+  if (mp || busy || quickPending) return;
+  openMulti();
+  mpConnect('', 'quick', { quick: true });
+}
+$('menuOpen').onclick = mpQuickRace;
+$('qmLeave').onclick = () => { if (mp?.lobby) { mpLeave(); mpFocus(); } };
+$('qmNow').onclick = () => {
+  if (mp?.sched && mp.lobby && mp.players.length === 1 && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'raceNow' }));
+};
+function queueClock() {
+  if (!mp?.sched || !mp.lobby) return;
+  const ms = Math.max(0, Math.min(QM_WAIT, mp.sched - clock() - mp.offset));
+  $('qmTime').textContent = '0:' + String(Math.ceil(ms / 1000)).padStart(2, '0');
+  $('qmProgress').style.width = ms * 100 / QM_WAIT + '%';
+  $('qmPing').textContent = mp.ping >= 0 ? Math.round(mp.ping) + ' ms' : '';
+}
+setInterval(queueClock, 200);
+function drawQueue() {
+  const n = mp.players.length, ai = QM_SIZE - n, solo = n === 1;
+  const c = circuitOf(mp.circuit), path = $('qmPath');
+  if (path.dataset.c !== mp.circuit) {
+    path.dataset.c = mp.circuit;
+    mapInto(path, mp.circuit, 180, 98, 5);
+    $('qmCountry').textContent = c?.country || 'Test circuit';
+    $('qmName').textContent = c?.name || mp.circuit;
+    $('qmName').classList.toggle('long', $('qmName').textContent.length > 10);
+  }
+  $('qmSummary').innerHTML = n + (solo ? ' player' : ' players') + ' <b>+ ' + ai + (ai === 1 ? ' AI driver' : ' AI drivers') + '</b>';
+  const helmet = '<svg viewBox="0 0 32 30" width="26" height="24" fill="currentColor"><path d="M4 22C-2 6 12 0 21 4c4 2 6 4 7 8H14l2 5h13l1 7-22 3z"/><path d="M20 14h8v1h-8z"/></svg>';
+  $('qmSeats').innerHTML = Array.from({length: QM_SIZE}, (_, i) => i < n
+    ? '<div class="' + (i ? 'qmJoined' : 'qmYou') + '">' + helmet + '<small>' + (i ? 'P' + (i+1) : 'YOU') + '</small></div>'
+    : '<div>AI</div>').join('');
+  $('qmNote').textContent = solo ? 'Wait for other players or race nine AI drivers now.' : 'New players take AI seats until the countdown ends.';
+  if (!solo && document.activeElement === $('qmNow')) $('qmLeave').focus();
+  $('qmNow').classList.toggle('hidden', !solo);
+  $('qmAuto').classList.toggle('hidden', solo);
+  queueClock();
 }
 // The chat. A line is a player's ready-made message (its number), a typed message, or a note of who came and went.
 // Everything is put on the page as text, never as markup.
@@ -1662,12 +1725,16 @@ $('mpSay').onsubmit = e => {
   if (chatSend({ t: 'chat', text })) { i.value = ''; i.focus(); }
 };
 function drawLobby() {
+  const queue = !!mp?.sched;
+  $('s-multi').classList.toggle('queuing', queue);
+  $('matchQueue').classList.toggle('hidden', !queue);
+  if (queue) return drawQueue();
   if (mp) drawFrInvite();
   const nm = $('mpName'); if (document.activeElement !== nm) nm.value = cleanName(settings.get('name', '')); nm.placeholder = (mp && (mp.players.find(q => q.id === mp.id) || {}).name) || (account.me ? account.me.handle : 'Player'); // not while it is being typed in
   $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); $('mpTop').classList.toggle('hidden', !mp); if (!mp) { mpRowsDrawn = ''; return void drawFind(); }
   const host = mp.host === mp.id, c = circuitOf(mp.circuit), hostName = (mp.players.find(p => p.id === mp.host) || {}).name || 'the host', lock = !host || !mp.lobby;
   $('mpRoom').textContent = mp.room; $('mpTitle').textContent = c ? c.name || c.id : mp.circuit;
-  $('mpMeta').innerHTML = lapsText(mp.laps) + ' · ' + MP_CONTACT[mp.contact].short + ' · ' + (mp.sched ? '<i>Open race, starts by itself</i>' : mp.open ? '<i>Open to everyone</i>' : mp.locked ? 'Invite only, password' : 'Invite only');
+  $('mpMeta').innerHTML = lapsText(mp.laps) + ' · ' + MP_CONTACT[mp.contact].short + ' · ' + (mp.open ? '<i>Open to everyone</i>' : mp.locked ? 'Invite only, password' : 'Invite only');
   const others = mp.players.filter(p => p.id !== mp.host), ready = others.filter(p => p.ready), bestOf = p => (p.best ? fmtLap(p.best / 1000) : '');
   const seat = p => { const t = teamOf(p.team), st = !mp.lobby || p.id === mp.host || mp.sched ? '' : `<i class="st${p.ready ? ' ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</i>`;
     const tags = [st, p.id === mp.host ? 'Host' : '', p.id === mp.id ? 'You' : '', p.best ? 'Best ' + bestOf(p) : ''].filter(Boolean).join(' · ');
@@ -1700,7 +1767,7 @@ function drawLobby() {
   $('mpReady').firstChild.textContent = meP.ready ? 'Ready' : 'Ready up'; $('mpReadySub').textContent = meP.ready ? 'Press again if you are not' : `Tell ${hostName} you are set (R)`;
   mpStrip(host); $('s-multi').classList.toggle('mpGuest', !host);
   const help = mpHelp && MP_HELP[mpHelp]; $('mpNote').classList.toggle('help', !!help);
-  $('mpNote').textContent = help ? help() : mp.sched ? schedNote() : !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : '';
+  $('mpNote').textContent = help ? help() : !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : '';
   drawChat();
 }
 // The name the others see in a room: what the player typed on the Multiplayer screen, else the handle, else "Player".
@@ -1818,6 +1885,7 @@ async function mpStart(d) {
     if (mine) {
       const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, botTeams), Promise.all(botTeams.map(getCar))]);
       dressRivals(rv, views); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
+      rv.mixed = rv.human = !!m.sched;
       rv.key = 'room'; rv.laps = d.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; await applyLevel();
     }
     const others = m.players.filter(p => p.id !== m.id).map(p => ({ id: p.id, name: p.name, team: p.team, paint: p.paint }));
@@ -1918,31 +1986,64 @@ function mpLate(r, raw, o) {
 }
 // A report has come in. The car is not jumped to where the new report puts it: the difference from where it was being
 // shown (ex, ey, ez, eh) is kept and faded out over a few frames.
+// A critically damped spring keeps the speed of a correction continuous across
+// packet arrivals. Integrate in real time so a burst does not consume a frame per packet.
+function smoothRemote(r, ts) {
+  const dt = clamp((ts - (r.smoothAt ?? ts)) / 1000, 0, 0.5);
+  r.smoothAt = ts;
+  if (!dt) return;
+  const rate = 24, fade = Math.exp(-rate * dt);
+  for (const key of correctionAxes) {
+    const speed = r.ease[key], b = speed + rate * r[key];
+    r[key] = (r[key] + b * dt) * fade;
+    r.ease[key] = (speed - rate * b * dt) * fade;
+  }
+}
+const correctionAxes = ['ex', 'ey', 'ez', 'eh'];
 function mpHeard(m, r, p) {
   const ts = clock() + m.offset, q = r.last, L = m.links.get(r.via), real = p.length >= 14;
   if (p.length >= 15 && L && L.dc != null) p[13] = p[13] - p[14] - L.dc + m.offset; // the time of the report, by the clocks set over the direct link
   if (q && p[13] <= q[13]) return; // a report that arrives after a newer one (the direct link does not keep them in order)
   if (p.length < 14) { p[10] = Math.sin(p[3]) * p[6]; p[11] = Math.cos(p[3]) * p[6]; p[12] = 0; p[13] = ts - 60; }
+  if (m.sched) {
+    r.ease ??= { ex: 0, ey: 0, ez: 0, eh: 0 };
+    smoothRemote(r, ts);
+  }
   let ox = 0, oy = 0, oz = 0, oh = 0; if (q) { const w = mpWhere(r, ts, W); ox = w.x; oy = w.y; oz = w.z; oh = w.h; }
   r.last = p; r.s = p[8]; r.crossings = p[9]; if (real && r.hist && tapeOn) r.hist.push(p); // kept for the replay: tapeTrue
   const gap = q ? (p[13] - q[13]) / 1000 : 0;
   if (gap > 0.01 && gap < 0.25) { r.af = clamp((p[6] - q[6]) / gap, -60, 30); r.vy = clamp((p[1] - q[1]) / gap, -15, 15); } else r.af = r.vy = 0;
   if (!q) return;
   const w = mpWhere(r, ts, W), dh = oh - w.h; r.ex += ox - w.x; r.ey += oy - w.y; r.ez += oz - w.z; r.eh += Math.atan2(Math.sin(dh), Math.cos(dh));
-  if (Math.hypot(r.ex, r.ez) > 6) r.ex = r.ey = r.ez = r.eh = 0; // put back on the track, or a long gap: show it where it is
+  if (Math.hypot(r.ex, r.ez) > 6) {
+    r.ex = r.ey = r.ez = r.eh = 0;
+    if (r.ease) for (const key of correctionAxes) r.ease[key] = 0;
+  } // put back on the track, or a long gap: show it where it is
 }
 // every frame of a race: tell the room where this car is (30 times a second) and draw the others where they are now
 function mpFrame(now, dt) {
   const m = mp, c = S.car, ts = clock() + m.offset;
   if (now - m.sendT > 32) {
     m.sendT = now; m.tick = (m.tick || 0) + 1; const rv = S.rivals, direct = [], via = [];
-    for (const r of m.remotes.values()) if (!r.bot) { const L = m.links.get(r.id); if (L && L.open) direct.push(L); else via.push(r.id); } // straight to each player where the link is up, the rest through the room
+    for (const r of m.remotes.values()) {
+      if (r.bot) continue;
+      const L = m.links.get(r.id);
+      // Skip superseded positions on a congested channel. Race events still go through.
+      if (L?.open && (!L.relay || m.ws.readyState !== 1)) {
+        if (!m.sched || L.ch.bufferedAmount < 4096) direct.push(L);
+      } else via.push(r.id);
+    }
     // straight to each linked player 30 times a second; through the room (players with no direct link, and spectators) 10 times
     // a second, with this car and the AI cars in one message: every room message is billed, and the late-car rule (mpLate) covers the gaps
-    const roomNow = (via.length || m.watchers) && m.tick % 3 === 0, viaRoom = {}, out = (o, to) => { const msg = JSON.stringify(o); for (const L of direct) { try { L.ch.send(msg); } catch { /* closing: one report lost */ } } if (roomNow) Object.assign(viaRoom, o.t === 'bots' ? { l: o.l } : { p: o.p }); };
-    if (!after || after.why === 'finish') out({ t: 'pose', p: poseOf(c, S.tc, race ? race.crossings : 0, ts, m.offset) }, via); // a car that retired or ran out of time is off the track
+    const roomNow = (via.length || m.watchers) && m.tick % 3 === 0 && m.ws.readyState === 1 && (!m.sched || m.ws.bufferedAmount < 4096);
+    const viaRoom = {}, out = o => {
+      const msg = direct.length ? JSON.stringify(o) : null;
+      for (const L of direct) { try { L.ch.send(msg); } catch { /* channel closed */ } }
+      if (roomNow) Object.assign(viaRoom, o.t === 'bots' ? { l: o.l } : { p: o.p });
+    };
+    if ((direct.length || roomNow) && (!after || after.why === 'finish')) out({ t: 'pose', p: poseOf(c, S.tc, race ? race.crossings : 0, ts, m.offset) }); // a car that retired or ran out of time is off the track
     if (rv && m.driver === m.id) { // this browser drives the AI cars: tell the others where they are, and when each one finishes
-      out({ t: 'bots', l: rv.list.map(r => [r.bot, poseOf(r.car, r.tc, r.crossings, ts, m.offset)]) }, via);
+      if (direct.length || roomNow) out({ t: 'bots', l: rv.list.map(r => [r.bot, poseOf(r.car, r.tc, r.crossings, ts, m.offset)]) });
       for (const r of rv.list) if (r.finish && !r.told) { r.told = true; m.ws.send(JSON.stringify({ t: 'finish', b: r.bot, time: +r.finish.toFixed(3) })); }
     }
     if (viaRoom.p || viaRoom.l) m.ws.send(JSON.stringify({ t: 'pose', ...viaRoom, to: via }));
@@ -1952,7 +2053,8 @@ function mpFrame(now, dt) {
   const fade = Math.exp(-dt / 0.1), k = Math.min(1, dt * 20);
   for (const r of m.remotes.values()) {
     if (!r.last || r.out) continue;
-    r.ex *= fade; r.ey *= fade; r.ez *= fade; r.eh *= fade;
+    if (r.ease) smoothRemote(r, ts);
+    else { r.ex *= fade; r.ey *= fade; r.ez *= fade; r.eh *= fade; }
     const w = mpWhere(r, ts - H * 1000, W), q = r.car, p = r.last; // H: this player's own car is drawn one step back too
     q.x = w.x + r.ex; q.y = w.y + r.ey; q.z = w.z + r.ez; q.h = w.h + r.eh; q.vx = w.v; q.ax = r.af || 0; q.roll += (p[4] - q.roll) * k; q.pitch += (p[5] - q.pitch) * k; q.delta += (p[7] - q.delta) * k;
     const turn = q.vx * dt / 0.358; for (let i = 0; i < 4; i++) q.wrot[i] += turn; q.wsteer[0] = q.wsteer[1] = q.delta;
@@ -2156,7 +2258,7 @@ function startGrid() {
   endAfter(); if (S.rivals || (mp && mp.racing)) preloadPodium([carId]);
   linkWake();
   if (!(mp && mp.watching)) stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
-  if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = AI_LEVELS[aiLevel()][1]; } // which plan the rivals drive by was settled when they were brought to the grid (applyLevel)
+  if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = S.rivals.mixed ? 1 : AI_LEVELS[aiLevel()][1]; } // which plan the rivals drive by was settled when they were brought to the grid (applyLevel)
   const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0, warn: 0, pen: 0, offArmed: true, onT: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
   lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
@@ -2312,32 +2414,52 @@ function drawSectors() {
   const p = show && v.predicted != null ? fmtLap(v.predicted).slice(0, -1) : '–'; if ($('predT').textContent !== p) $('predT').textContent = p; // the lap this one is heading for: the best lap and the gap so far
   $('lap').classList.toggle('off', v.on && !v.counts);
 }
-// the Round dash's moving parts, every frame: the revs band and its number (red once all seven shift lights are on, which
-// is where the band passes the end of the green rim) and the pedal bars (brake out to the left, throttle to the right)
-function roundDash(car, f, hot) {
-  const g = $('rdBack'), pct = Math.round(f * 100) + '%';
-  g.querySelector('.fb').setAttribute('stroke-dasharray', (f * RD.sweep).toFixed(1) + ' 360');
-  g.classList.toggle('hot', hot); $('rdRing').classList.toggle('hot', hot); if ($('rdRev').textContent !== pct) $('rdRev').textContent = pct;
-  $('rdBrk').style.width = (clamp(car.brk || 0, 0, 1) * 92).toFixed(1) + 'px'; $('rdThr').style.width = (clamp(car.thr || 0, 0, 1) * 92).toFixed(1) + 'px';
+function roundDash(car, f) {
+  const pct = Math.round(f * 100) + '%';
+  // The right rim falls with each upshift. The green band on the left leads the fill up to the shift point.
+  const sweep = (f * RD.sweep).toFixed(1) + ' 360';
+  rdBack.classList.toggle('tow', towNow > .12);
+  rdBand.setAttribute('stroke-dasharray', sweep);
+  rdTach.setAttribute('stroke-dasharray', sweep);
+  rdRim.setAttribute('stroke-dasharray', (Math.min(f + .29, RD.rim) * RD.sweep).toFixed(1) + ' 360');
+  if ($('rdRev').textContent !== pct) $('rdRev').textContent = pct;
+  $('rdBrk').style.width = (clamp(car.brk || 0, 0, 1) * RD.pedal).toFixed(1) + 'px';
+  $('rdThr').style.width = (clamp(car.thr || 0, 0, 1) * RD.pedal).toFixed(1) + 'px';
+}
+function updateGear(car) {
+  const gTxt = String(car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear);
+  if (gTxt !== $('gear').textContent) { // roll the number: up on an upshift, down on a downshift
+    const was = $('gear').textContent, win = $('gearWin'); $('gearOld').textContent = was; $('gear').textContent = gTxt;
+    win.classList.remove('up', 'down'); void win.offsetWidth; win.classList.add(car.gear > (was === 'R' ? -1 : was === 'N' ? 0 : +was) ? 'up' : 'down');
+  }
 }
 function hud(now) {
-  const car = S.car, sp = Math.hypot(car.vx, car.vy);
-  $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = dashKind === 'round' ? Math.round(car.rpmReal || 0) : Math.round((car.rpmReal || 0) / 10) * 10;
-  $('revs').firstElementChild.style.width = clamp((car.rpm - 4000) / 8500, 0, 1) * 100 + '%';
-  $('revs').classList.toggle('hot', car.rpm > 11300);
-  { const f = clamp((car.rpm - 4000) / 8500, 0, 1), n = car.gear > 0 ? Math.round(clamp(dashKind === 'round' ? (f - 0.8) / (0.91 - 0.8) : (f - 0.72) / (0.94 - 0.72), 0, 1) * 7) : 0, sh = $('shift'); // the gearbox shifts up at about 0.94; Round lights its row later, from 85% of that, so an upshift empties it
-    if (sh.dataset.n !== String(n)) { sh.dataset.n = n; [...sh.children].forEach((d, k) => d.classList.toggle('on', k < n)); sh.classList.toggle('max', n === 7); $('rdBack').querySelector('.up').classList.toggle('on', n === 7); }
-    if (dashKind === 'round') roundDash(car, f, n === 7); } $('autoTag').classList.toggle('hidden', !auto);
+  const car = S.car, sp = Math.hypot(car.vx, car.vy), round = dashKind === 'round';
+  $('speed').firstElementChild.textContent = Math.round(sp * 3.6);
+  $('rpmT').textContent = round ? Math.round(car.rpmReal || 0) : Math.round((car.rpmReal || 0) / 10) * 10;
+  const f = clamp((car.rpm - 4000) / 8500, 0, 1);
+  if (round) {
+    roundDash(car, f);
+    updateGear(car); // Start the roll on the same frame as the lights, before the 80 ms HUD throttle.
+  } else {
+    $('revs').firstElementChild.style.width = f * 100 + '%';
+    $('revs').classList.toggle('hot', car.rpm > 11300);
+  }
+  const lit = round ? (f - .8) / (RD.rim - .8) : (f - .72) / (.94 - .72);
+  const n = car.gear > 0 ? Math.round(clamp(lit, 0, 1) * 7) : 0, sh = $('shift');
+  if (sh.dataset.n !== String(n)) {
+    sh.dataset.n = n;
+    [...sh.children].forEach((d, k) => d.classList.toggle('on', k < n));
+    sh.classList.toggle('max', n === 7);
+    rdBack.querySelector('.up').classList.toggle('on', n === 7);
+  }
+  $('autoTag').classList.toggle('hidden', !auto);
   drawMap(car); if (tut) coach(now);
   if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
   if (race && now - towerT > 200) { towerT = now; drawTower(); if (mp && mp.racing) clockText(); }
   drawLiveScreen(now);
-  const gTxt = String(car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear);
-  if (gTxt !== $('gear').textContent) { // roll the number: up on an upshift, down on a downshift
-    const was = $('gear').textContent, win = $('gearWin'); $('gearOld').textContent = was; $('gear').textContent = gTxt;
-    win.classList.remove('up', 'down'); void win.offsetWidth; win.classList.add(+gTxt > +was || was === 'N' ? 'up' : 'down');
-  }
+  if (!round) updateGear(car);
   view.screen({ gear: $('gear').textContent, kmh: Math.round(sp * 3.6), lap: race ? Math.min(raceLaps(), Math.max(1, race.crossings)) + '/' + raceLaps() : '', revs: clamp((car.rpm - 4000) / 8500, 0, 1) });
   if (lapStart >= 0) { $('lapT').textContent = fmtLap(raceT - lapStart); drawSectors(); }
   if (toastT && now > toastT) { $('lapToast').className = ''; toastT = 0; }
@@ -2458,7 +2580,8 @@ function key(code, e) {
   if (capture) { if (code === 'Escape') endCapture(''); return; } // a controller's B while the Keys screen waits for a key
   if (driveAsk()) { askKey(code); return; } // the drive choice is open over the menu
   if (state === 'replay') { rpKey(code, e); return; }
-  if (code === 'KeyR' && state === 'multi' && mp && mp.lobby && !mp.watching && mp.host !== mp.id) { $('mpReady').click(); return; } // a guest readies up
+  if (state === 'multi' && mp?.sched && mp.lobby && code === 'Escape') { $('qmLeave').click(); return; }
+  if (code === 'KeyR' && state === 'multi' && !mp?.sched && mp && mp.lobby && !mp.watching && mp.host !== mp.id) { $('mpReady').click(); return; } // a guest readies up
   if (mp && mp.watching && mp.racing && (state === 'drive' || state === 'grid')) { // a spectator: change car, see the result once it is over, or go
     if (code === 'Escape') mpLeave(); else if (code === 'ArrowLeft' || code === 'ArrowRight') watchStep(code === 'ArrowLeft' ? -1 : 1); else if ((code === 'Enter' || code === 'Space') && state === 'drive') toResults(); else if (code === 'KeyM') toggleSound();
     return;

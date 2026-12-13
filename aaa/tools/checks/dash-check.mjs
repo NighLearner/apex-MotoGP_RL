@@ -40,16 +40,22 @@ const tile = () => ev(`document.querySelector('#settingsTiles [data-tile=dash] e
 const round = () => ev(`document.documentElement.classList.contains('rdash')`);
 const press = () => ev(`document.querySelector('#settingsTiles [data-tile=dash]').click(); 1`);
 
+const openSettings = async () => {
+  await ev("document.getElementById('titleGo').click(); 1"); await sleep(400);
+  await ev(`document.querySelector('#menuList [data-go=settings]').click(); 1`); await until(`__apx.state === 'settings'`, 5, 'Settings');
+};
+const savedDash = () => ev(`localStorage.getItem('apex.set.dash')`);
 await open();
-check('a first visit has the Classic dash', await ev('__apx.dash') === 'classic' && !await round(), await ev('__apx.dash'));
-await ev("document.getElementById('titleGo').click(); 1"); await sleep(400);
-await ev(`document.querySelector('#menuList [data-go=settings]').click(); 1`); await until(`__apx.state === 'settings'`, 5, 'Settings');
-check('Settings has a Dash tile showing Classic', await tile() === 'Classic', await tile());
+check('a first visit has the Round dash', await ev('__apx.dash') === 'round' && await round(), await ev('__apx.dash'));
+await openSettings();
+check('Settings has a Dash tile showing Round', await tile() === 'Round', await tile());
 await press();
-check('pressing it: Round at once, and kept', await tile() === 'Round' && await round() && await ev(`localStorage.getItem('apex.set.dash')`) === '"round"', [await tile(), await round(), await ev(`localStorage.getItem('apex.set.dash')`)]);
+check('pressing it: Classic at once, and kept', await tile() === 'Classic' && !await round() && await savedDash() === '"classic"', [await tile(), await round(), await savedDash()]);
+await open();
+check('a saved Classic choice survives a reload', !await round() && await ev('__apx.dash') === 'classic', await ev('__apx.dash'));
+await openSettings();
 await press();
-check('pressing it again: back to Classic', await tile() === 'Classic' && !await round(), [await tile(), await round()]);
-await press();
+check('pressing it again: Round at once, and kept', await tile() === 'Round' && await round() && await savedDash() === '"round"', [await tile(), await round(), await savedDash()]);
 await open();
 check('after a reload the dash is still Round', await round() && await ev('__apx.dash') === 'round', [await round(), await ev('__apx.dash')]);
 
@@ -57,18 +63,55 @@ check('after a reload the dash is still Round', await round() && await ev('__apx
 await ev('__apx.startGrid(); __apx.auto(true); __apx.renderer.setAnimationLoop(null); 1');
 for (let k = 0; k < 120 && await ev('__apx.state') !== 'drive'; k++) await ev('__apx.frames(30); 1');
 check('the race is under way', await ev('__apx.state') === 'drive', await ev('__apx.state'));
-const read = () => ev(`({ gear: document.getElementById('gear').textContent, roll: document.getElementById('gearWin').className, lights: +document.getElementById('shift').dataset.n || 0, kmh: +document.querySelector('#speed b').textContent, rpm: +document.getElementById('rpmT').textContent, ring: document.getElementById('rdRev').textContent, arc: parseFloat(document.querySelector('#rdBack .fb').getAttribute('stroke-dasharray')), thr: parseFloat(document.getElementById('rdThr').style.width) || 0 })`);
+const read = () => ev(`({ gear: document.getElementById('gear').textContent, roll: document.getElementById('gearWin').className, lights: +document.getElementById('shift').dataset.n || 0, kmh: +document.querySelector('#speed b').textContent, rpm: +document.getElementById('rpmT').textContent, ring: document.getElementById('rdRev').textContent, tach: parseFloat(document.querySelector('#rdBack .rimR').getAttribute('stroke-dasharray')), arc: parseFloat(document.querySelector('#rdBack .fb').getAttribute('stroke-dasharray')), thr: parseFloat(document.getElementById('rdThr').style.width) || 0 })`);
 const drive = async n => { const seen = []; for (let k = 0; k < n; k++) { await ev('__apx.frames(4); 1'); seen.push(await read()); } return seen; };
 const rolled = seen => { const gears = new Set(seen.map(s => s.gear)), ups = seen.filter((s, i) => i && s.gear !== seen[i - 1].gear && /up/.test(s.roll)).length, rolls = seen.filter((s, i) => i && s.gear !== seen[i - 1].gear && /up|down/.test(s.roll)).length; return { gears: [...gears], ups, rolls, lights: Math.max(...seen.map(s => s.lights)), litSome: seen.some(s => s.lights > 0 && s.lights < 7) }; };
 const R1 = await drive(90), r1 = rolled(R1), last = R1[R1.length - 1];
 check(`Round shows the speed (${last.kmh} km/h), rpm (${last.rpm}) and the ring's number (${last.ring})`, last.kmh > 40 && last.rpm > 3000 && /^\d{1,3}%$/.test(last.ring) && last.arc > 0, last);
 check('the ring and the throttle bar move with the car', new Set(R1.map(s => s.ring)).size > 3 && R1.some(s => s.thr > 5), R1.slice(-5));
+check('Round: the right rim follows the revs through the shifts', R1.every(s => s.tach === s.arc) && R1.some((s, i) => i && s.tach < R1[i - 1].tach - 10), R1.slice(-5));
 check(`Round: the gear number rolls up on each upshift (gears ${r1.gears.join(' ')}, ${r1.ups} rolls)`, r1.gears.length >= 3 && r1.ups >= 2, r1);
 check(`Round: the shift lights fill in and reach all seven (most ${r1.lights})`, r1.litSome && r1.lights === 7, r1);
 const vis = () => ev(`({ ring: getComputedStyle(document.getElementById('rdBack')).display !== 'none', bar: getComputedStyle(document.getElementById('revs')).display !== 'none', gearIn: !!document.getElementById('gearWin').closest('#gearBox') })`);
 check('Round: the ring is drawn and the Classic bar of revs is not', JSON.stringify(await vis()) === JSON.stringify({ ring: true, bar: false, gearIn: true }), await vis());
 await shot('round-driving' + (PHONE ? '-phone' : ''));
 await whole('round-screen' + (PHONE ? '-phone' : ''));
+
+// Sample both digits halfway through a shift with the car stopped. Reversing the shift reverses
+// both the travel and the size change. Checking only the class misses a broken CSS animation.
+const roll = direction => ev(`(() => {
+  const win = document.getElementById('gearWin'), digit = document.getElementById('gear'), old = document.getElementById('gearOld');
+  win.className = ''; void win.offsetWidth; win.className = '${direction}';
+  const animations = win.getAnimations({ subtree: true });
+  for (const a of animations) { a.pause(); a.currentTime = 160; }
+  const readDigit = el => {
+    const style = getComputedStyle(el), m = new DOMMatrix(style.transform);
+    return { alpha: +style.opacity, scale: m.a, y: m.f };
+  };
+  const result = { incoming: readDigit(digit), outgoing: readDigit(old), count: animations.length };
+  win.className = '';
+  return result;
+})()`);
+const reduced = await ev("matchMedia('(prefers-reduced-motion: reduce)').matches");
+for (const direction of ['up', 'down']) {
+  const sample = await roll(direction), { incoming: a, outgoing: b, count } = sample, sign = direction === 'up' ? 1 : -1;
+  const crosses = count === 2 && Math.abs(a.alpha - .5) < .05 && Math.abs(b.alpha - .5) < .05;
+  check('Round: ' + direction + (reduced ? 'shift respects reduced motion' : 'shift crosses at 160 ms with both digits moving'),
+    reduced ? count === 0 : crosses && sign * (a.y - b.y) > 15 && sign * (b.scale - a.scale) > .1, sample);
+}
+
+// Trigger the actual slipstream signal with the game clock stopped, then allow the CSS to settle.
+const glow = async amount => {
+  await ev(`__apx.tow(${amount}); __apx.frames(36); 1`);
+  await sleep(120);
+  return ev(`({ lit: +getComputedStyle(document.querySelector('#rdBack .boost')).opacity, label: document.getElementById('rdState').classList.contains('on') })`);
+};
+const inTow = await glow(1);
+check('Round: slipstream illuminates the dial', inTow.lit === 1 && inTow.label, inTow);
+await shot('round-slipstream' + (PHONE ? '-phone' : ''));
+const clear = await glow(0);
+check('Round: the light clears in clean air', clear.lit === 0 && !clear.label, clear);
+await ev('__apx.tow(-1); 1');
 
 // the pause menu's Settings switches it too, at once
 await ev("__apx.press('Escape'); 1"); await sleep(300);

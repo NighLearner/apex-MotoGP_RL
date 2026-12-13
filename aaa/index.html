@@ -112,7 +112,7 @@
       <button data-go="world" data-help="Time trial, the leaderboards and today's track, and the lessons, the latest changes and our Discord.">GP World</button>
     </div>
     <div class="rest">
-      <button data-go="multi" data-help="Jump into an open race, or make a room and send friends the link. Up to eight players.">Multiplayer</button>
+      <button data-go="multi" data-help="Find a Quick Match or join a public or private room.">Multiplayer</button>
       <button data-go="board" data-help="The fastest clean lap of every driver on each circuit, and today's track.">Leaderboards</button>
       <button data-go="league" class="soon" data-help="Coming soon: a league of your own, with a calendar of races and points over a season.">League racing</button>
       <button data-go="store" class="soon" data-help="Coming soon: paint, helmets and more for your car and driver.">Store</button>
@@ -129,7 +129,7 @@
   <div id="ticker" class="hidden" aria-hidden="true"><b>Live</b><div><p id="tickerRow" data-marquee></p></div></div>
   <button id="menuNews" data-help="What has changed in the game lately. Press for the full list."></button>
   <div id="menuOnline" class="hidden" aria-live="polite"><b id="onNow">0</b><small><i>Online now</i>players</small><b id="onTrack" class="trk">0</b><small><i class="trk">On track</i>racing</small></div>
-  <button id="menuOpen" class="hidden" data-help="A race for everyone, every 10 minutes, at the same moment all over the world. Join and wait in the room: it starts by itself."></button>
+  <button id="menuOpen" class="hidden" data-help="Race other players or start right away with AI."><b><svg viewBox="0 0 32 28" width="28" height="25" fill="currentColor"><path d="M7 2h24l-4 18H6l-2 7H1L7 2Z"/><path d="M10 3h5l-1 5H9zm10 0h5l-1 5h-5zM8 13h5l-1 5H7zm10 0h5l-1 5h-5zm-4-5h5l-1 5h-5zm10 0h5l-1 5h-5z" fill="#ffcf00"/></svg> Quick Match</b><span><strong>3 laps</strong><small id="qmCount">Find match</small></span><i>›</i></button>
   <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest of the day score points for the week."></button>
 </section>
 
@@ -192,15 +192,31 @@
 
 <section id="s-multi" class="screen panel" data-back="menu">
   <h2>Multiplayer</h2>
+  <div id="matchQueue" class="hidden">
+    <div id="qmBox">
+      <div class="qmTop"><strong><svg viewBox="0 0 32 28" width="28" height="25" fill="currentColor"><path d="M7 2h24l-4 18H6l-2 7H1L7 2Z"/><path d="M10 3h5l-1 5H9zm10 0h5l-1 5h-5zM8 13h5l-1 5H7zm10 0h5l-1 5h-5zm-4-5h5l-1 5h-5zm10 0h5l-1 5h-5z" fill="#ffcf00"/></svg> Quick Match</strong><b><span id="qmPing"></span><i></i> Finding players</b></div>
+      <div class="qmArt">
+        <div><div class="qmCountry" id="qmCountry"></div><h1 id="qmName"></h1><p>3 laps &nbsp; · &nbsp; 10 cars</p></div>
+        <svg viewBox="0 0 180 98"><path id="qmPath" fill="none" stroke="white" stroke-width="3.5"/></svg>
+      </div>
+      <div class="qmBody">
+        <div class="qmNumbers"><strong id="qmSummary"></strong><div>Starts in <em id="qmTime"></em></div></div>
+        <div class="qmBar"><div id="qmProgress"></div></div>
+        <div class="qmSeats" id="qmSeats"></div>
+        <p id="qmNote"></p>
+        <div class="qmActions"><button id="qmLeave">Leave queue</button><button id="qmNow">Race now &nbsp; ›</button><span id="qmAuto">Race starts automatically</span></div>
+      </div>
+    </div>
+  </div>
   <div id="mpWho"><label for="mpName">Racing as</label><div class="field" id="mpNameRow"><input id="mpName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Player"></div></div>
   <div id="mpOut">
     <div id="mpFind">
       <div id="mpLeft">
         <div id="mpQuick" class="mpP">
           <svg id="mpQuickMap" data-deco viewBox="0 0 150 110" aria-hidden="true"><path/></svg>
-          <small>Quick race</small><h3 id="mpQuickName"></h3><p id="mpQuickSub"></p><div id="mpQuickDots" class="dots"></div>
-          <button id="mpQuickGo" class="primary">Race now</button>
-          <p class="dim">Puts you in the fullest room that is waiting. If none is, you get your own and others can drop in.</p>
+          <small>Quick Match</small><h3 id="mpQuickName"></h3><p id="mpQuickSub"></p><div id="mpQuickDots" class="dots"></div>
+          <button id="mpQuickGo" class="primary">Find match</button>
+          <p class="dim">Search for up to 20 seconds. AI drivers take any open seats.</p>
         </div>
         <div id="mpWays">
           <div class="way"><b>Make a room</b><p>You are the host. A public room is on the list for anyone. A private room is for people with your code.</p><div class="pair"><button id="mpPublic">Public</button><button id="mpCreate">Private</button></div></div>
@@ -404,7 +420,7 @@
   <div id="backTag" class="hidden">Back on the road</div>
   <div id="coach" class="hidden"><i id="coachN"></i><b id="coachT"></b><p id="coachP"></p><div id="coachBar"><u></u></div><span id="coachSkip"></span></div>
   <div id="mini"><svg viewBox="0 0 200 160" aria-hidden="true"><g id="miniWorld"><path id="miniEdge"/><path id="miniPath"/><line id="miniStartA"/><line id="miniStartB"/><g id="miniRivals"></g><circle id="miniGhost" r="4"/><path id="miniCar" d="M0-7.500 5.200 6 0 3.200-5.200 6Z"/></g></svg></div>
-  <div id="dial"><i id="rdGlass"></i><svg id="rdBack" viewBox="0 0 460 192" aria-hidden="true" data-deco></svg><div id="rdRing"><span>Revs</span><b id="rdRev">0%</b></div><div id="revs"><i></i></div><div id="dialRow"><div id="speed"><b>0</b><span>km/h</span></div><div id="gearBox"><div id="shift"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="gearWin"><div id="gearOld"></div><div id="gear">N</div></div><svg id="rdIcons" viewBox="0 0 24 46" aria-hidden="true"><rect class="pill" x="3.500" y="6.500" width="17" height="11" rx="5.500"/><path class="tow" d="M7.500 10h7M9.500 12h7M7.500 14h5"/><path class="pump" fill-rule="evenodd" d="M4 22h10a2 2 0 0 1 2 2v20H2V24a2 2 0 0 1 2-2zm1.500 3v6h7v-6z"/><path class="hose" d="M16 26h2.500a1.500 1.500 0 0 1 1.500 1.500V38a1.500 1.500 0 0 0 3 0V30l-2-3"/></svg><em id="rdState">Slipstream</em><div id="rdPed"><i id="rdBrk"></i><i id="rdThr"></i></div></div><div id="rpm"><b id="rpmT">0</b><span>rpm</span></div></div></div>
+  <div id="dial"><i id="rdGlass"></i><svg id="rdBack" viewBox="0 0 540 224" aria-hidden="true" data-deco></svg><div id="rdRing"><span>Revs</span><b id="rdRev">0%</b></div><div id="revs"><i></i></div><div id="dialRow"><div id="speed"><b>0</b><span>km/h</span></div><div id="gearBox"><div id="shift"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="gearWin"><div id="gearOld"></div><div id="gear">N</div></div><svg id="rdIcons" viewBox="0 0 24 46" aria-hidden="true"><rect class="pill" x="3.500" y="6.500" width="17" height="11" rx="5.500"/><path class="tow" d="M7.500 10h7M9.500 12h7M7.500 14h5"/><path class="pump" fill-rule="evenodd" d="M4 22h10a2 2 0 0 1 2 2v20H2V24a2 2 0 0 1 2-2zm1.500 3v6h7v-6z"/><path class="hose" d="M16 26h2.500a1.500 1.500 0 0 1 1.500 1.500V38a1.500 1.500 0 0 0 3 0V30l-2-3"/></svg><em id="rdState">Slipstream</em><div id="rdPed"><i id="rdBrk"></i><i id="rdThr"></i></div></div><div id="rpm"><b id="rpmT">0</b><span>rpm</span></div></div></div>
   <svg id="padView" class="hidden" viewBox="0 0 150 100" aria-hidden="true">
     <rect class="t" x="16" y="3" width="26" height="15" rx="3"/><rect id="pvLT" x="16" y="18" width="26" height="0" rx="3"/>
     <rect class="t" x="108" y="3" width="26" height="15" rx="3"/><rect id="pvRT" x="108" y="18" width="26" height="0" rx="3"/>
@@ -477,6 +493,7 @@
     </div>
     <nav class="list tight" id="resultsList">
       <button data-result="watch" class="hidden"><b>Watch the race</b><span>Follow the cars still racing</span></button>
+      <button data-result="quick" class="hidden qmAgain"><b>Play again</b></button>
       <button data-result="again"><b>Race again</b></button>
       <button data-result="replay" class="hidden"><b>Watch replay</b><span>Any car, any camera. Share it with a link</span></button>
       <button data-result="room"><b>Back to the room</b></button>

@@ -1378,19 +1378,48 @@ html.phone #mpTabs button{min-height:50px}html.phone .mpGrp .row{min-height:50px
 #rpTags i.on{font-size:13px;background:var(--ink);color:var(--bg, #0a0b12)}
 #s-replay.photo #rpTags{display:none}
 
-/* the next open race (every 10 minutes), under the player bar */
-#menuOpen{position:absolute;right:5.3vw;top:8vh;display:flex;align-items:center;gap:.9vw;height:5.2vh;padding:0 .6vh 0 1vw;box-sizing:border-box;font:inherit;color:var(--ink);background:rgba(12,13,16,.82);border:1px solid rgba(255,255,255,.12);border-radius:.4vw;cursor:pointer;white-space:nowrap}
-#menuOpen.hidden{display:none}
-#menuOpen:hover,#menuOpen:focus{border-color:#fff;outline:none}
-#menuOpen .live{width:9px;height:9px;border-radius:50%;background:#e8112d;box-shadow:0 0 0 0 rgba(232,17,45,.6);animation:openPulse 1.6s infinite}
-@keyframes openPulse{70%{box-shadow:0 0 0 8px rgba(232,17,45,0)}100%{box-shadow:0 0 0 0 rgba(232,17,45,0)}}
-#menuOpen b{font-size:1.9vh;font-style:italic;font-weight:900;text-transform:uppercase;letter-spacing:.02em}
-#menuOpen span{font-size:1.7vh;color:rgba(244,243,239,.8)}
-#menuOpen u{text-decoration:none;font-size:1.7vh;color:var(--dim)}#menuOpen time{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
-#menuOpen em{font-style:normal;font-weight:900;font-size:1.7vh;text-transform:uppercase;padding:.9vh 1.1vw;border-radius:.3vw;background:var(--yl);color:#0a0b12}
+/* Quick Match */
 html.phone #menuOnline{top:auto!important;bottom:2.5vh;left:var(--onL,6vw)!important;width:auto!important;height:54px;padding:0 16px;column-gap:9px}html.phone #menuOnline b{font-size:28px}html.phone #menuOnline small{font-size:10px}
-html.phone #menuOpen{right:3vw;top:auto;bottom:2.5vh;height:54px;gap:8px;padding:0 4px 0 10px;border-radius:6px}html.phone #menuOpen b,html.phone #menuOpen span,html.phone #menuOpen u,html.phone #menuOpen em{font-size:12px}html.phone #menuOpen span{display:none}
+#menuOpen,#qmBox,.qmActions,.qmNumbers,.qmTop,.qmTop strong,.qmTop b,#menuOpen b,.qmCountry,.qmSeats,.qmSeats>div,.qmArt{display:flex;align-items:center}
+#menuOpen{position:absolute;top:9vh;right:5.3vw;height:60px;background:#101116f5;color:#fff;border-radius:7px;overflow:hidden;box-shadow:0 5px 16px #0005;gap:22px;padding-right:17px;border:1px solid #ffffff28}
+#menuOpen b,.qmTop strong{background:#ffcf00;color:#101115;font-style:italic;font-weight:950;text-transform:uppercase;font-stretch:112%;gap:12px;font-size:19px;align-self:stretch;padding:0 32px 0 19px;clip-path:polygon(0 0,100% 0,calc(100% - 13px) 100%,0 100%)}
+#menuOpen span{display:grid;gap:4px;font-size:14px;margin-left:-10px}#menuOpen small{font-weight:650;color:#80ef97;font-size:13px}#menuOpen i{font:30px/1 Arial;color:#ffcf00}
+html.phone #menuOpen{top:auto;bottom:2.5vh;right:3vw;height:54px}
+#matchQueue{position:fixed;inset:0;display:grid;place-items:center;z-index:500;background:#06070c70;backdrop-filter:blur(4px)}
+#qmBox{display:block;width:660px;color:white;overflow:hidden;border:1px solid #ffffff2a;border-radius:13px;background:#0f1117f7;box-shadow:0 18px 90px #0009}
+.qmTop,.qmNumbers,.qmActions,.qmArt{justify-content:space-between}
+.qmTop{height:54px;padding-right:26px;background:#15181e}
+.qmTop b,.qmCountry{gap:10px;text-transform:uppercase;font-size:13px;letter-spacing:.07em;font-weight:780}
+.qmTop b i{height:8px;width:8px;border-radius:50%;background:#63f686;box-shadow:0 0 9px #63f68666}
+.qmArt{background:linear-gradient(90deg,#090b11ed,#0d10151c 58%,#02040add),linear-gradient(0deg,#0c1015a0,transparent),url(/news/open.webp) center 56%/cover;padding:28px 34px;height:166px;box-sizing:border-box}
+.qmArt svg{width:174px;filter:drop-shadow(0 1px 4px #000b)}
+.qmCountry i{background:linear-gradient(90deg,#24ba70 33%,white 33% 66%,#fa3748 66%);width:25px;height:16px;border-radius:2px}
+.qmArt h1{font-size:54px;letter-spacing:-.03em;line-height:1;text-transform:uppercase;font-weight:950;font-stretch:118%;font-style:italic;margin:9px 0}
+.qmArt p{margin:0;font-size:17px;font-weight:640}
+.qmBody{padding:20px 30px 26px}
+.qmNumbers strong{font-size:21px;font-weight:800}.qmNumbers b{color:#adb1bc;font-weight:640}.qmNumbers div{font-size:15px;color:#ccced5;font-weight:550}
+.qmNumbers em{font-size:30px;font-weight:850;font-style:normal;color:#ffcf00;vertical-align:middle;margin-left:8px}
+.qmBar{height:4px;border-radius:4px;background:#30323b;margin:12px 0 21px;overflow:hidden}.qmBar div{height:100%;background:#ffcf00}
+.qmSeats{gap:8px}.qmSeats>div{height:54px;flex:1;border:1px dashed #525660;border-radius:6px;background:#1c1e26;justify-content:center;color:#9196a3;font-weight:750;font-size:14px;flex-direction:column;gap:1px}
+.qmSeats .qmYou{color:#ffcf00;border:1px solid #ffcf00;background:#ffcf0015}.qmSeats .qmJoined{color:#77e99a;border:1px solid #69df8c99;background:#65f38f11}.qmSeats small{font-size:10px;font-weight:850}
+.qmBody>p{margin:16px 0 24px;color:#d5d7df;font-size:16px}
+.qmActions{gap:12px}.qmActions button,#resultsList .qmAgain{font-weight:820;text-transform:uppercase;border-radius:7px;border:1px solid #626672;background:#282a33;color:white;font-size:15px;padding:16px 24px;line-height:1;letter-spacing:.025em}
+.qmActions button+button,#resultsList .qmAgain{background:#e8112d;border-color:#ff465a;font-size:17px;text-align:center}.qmActions button+button{width:54%}.qmActions span{font-weight:680;font-size:15px;color:#c2c5d0}
+.phone #qmBox{width:640px}.phone .qmTop{height:46px}.phone .qmArt{height:112px}.phone .qmArt h1{font-size:37px;margin:5px 0}.phone .qmBody{padding:11px 24px 17px}.phone .qmBar{margin:8px 0 13px}.phone .qmBody>p{margin:10px 0 14px}.phone .qmSeats>div{height:46px}
+#resultsTable .aidriver{display:inline-block;margin-left:9px;font-size:10px;letter-spacing:.05em;vertical-align:2px;padding:2px 4px;border:1px solid #ffffff2e;color:#c5c7ce;border-radius:4px}
+#resultsBox.quick #resultsTable td{padding-top:7px;padding-bottom:7px}
+#resultsBox.quick #resultsList{justify-content:space-between}#resultsList .qmAgain{padding:16px 32px}#resultsBox.quick #resultsTable tr.me td{color:#ffcf00}
 
+#menuOpen{padding-left:0;cursor:pointer;font:inherit}
+#menuOpen:focus,#menuOpen:hover,.qmActions button:focus,.qmActions button:hover{outline:2px solid white}
+#s-multi.queuing>:not(#matchQueue),#menuOpen.hidden,#matchQueue.hidden,.qmActions .hidden,body:has(#s-multi.on.queuing) :is(#phoneBack,#hints){display:none!important}
+#qmPing{font-variant-numeric:tabular-nums;color:#c3cad5;text-transform:none}
+#qmBox{max-width:96vw;max-height:96vh;overflow:auto}
+.qmArt h1.long{font-size:clamp(21px,3vw,36px)}
+.qmArt svg{flex-shrink:0}
+.qmActions button{cursor:pointer}
+@media(max-height:430px){#qmBox .qmArt{height:88px}#qmBox .qmArt h1{font-size:28px;margin:2px 0}#qmBox .qmBody{padding:6px 20px 10px}#qmBox .qmBody>p{margin:6px 0}#qmBox .qmBar{margin:5px 0}#qmBox .qmSeats>div{height:40px}}
+@media(max-width:640px){.qmTop b,.qmActions span{font-size:10px}.qmTop strong,.qmNumbers strong{font-size:14px}.qmArt svg{width:110px}.qmSeats{gap:3px}#menuOpen span{display:none}}
 /* the host's Remove on each player's row: a second press within 3 s removes them */
 #mpPlayers .kick{height:24px;padding:0 9px;border:1px solid rgba(232,17,45,.55);border-radius:4px;background:none;color:#ff7a8a;font:inherit;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;margin-right:4px}
 #mpPlayers .kick:hover,#mpPlayers .kick:focus{background:rgba(232,17,45,.18);color:#fff;outline:none}
@@ -1417,70 +1446,89 @@ html.phone #menuInstall{min-height:52px;padding:0 12px;margin:0}
 #installCard .primary{display:block;margin-left:auto;padding:10px 28px;font-size:17px}
 html.phone #gearOld{font-size:52px}
 
-/* The Round dash (Settings, Dash), laid out like EA's updated F1 25 dash (sizes measured off its reel): a dial of revs on
-   the left, the gear in the middle with the shift lights above it and a fuel-pump icon beside it, a status word
-   (Slipstream) under it and the pedal bars on the panel's bottom rim, and a dial on the right with the speed and rpm.
-   Every size is in the dash's own 460 x 192 units and the whole dash is scaled by --k. Selectors start :root.rdash so
-   they outrank the Classic and phone rules above without depending on their order. */
-:root.rdash #dial{width:460px;height:192px;bottom:14px;transform:translateX(-50%) scale(var(--k));transform-origin:50% 100%;--k:.82;font-variant-numeric:tabular-nums;font-stretch:125%;--lab:#aeb6c0}
+/* The Round dash (Settings, Dash). The instruments use the same 540 × 224 grid as #rdBack.
+   Browser GP Digits contains only the numerals, percent sign, N and R. Labels use the game's Archivo. */
+@font-face{font-family:"Browser GP Digits";src:url("/round-digits.woff2") format("woff2");font-display:swap}
+:root.rdash #dial{width:540px;height:224px;bottom:14px;transform:translateX(-50%) scale(var(--k));transform-origin:50% 100%;--k:.70;--lab:#c9c7d5;font-stretch:112%;color:#fcfbff}
 :root.rdash #revs,:root.rdash #towTag{display:none}
-:root.rdash #rdGlass{display:block;position:absolute;inset:0;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+:root.rdash #rdGlass{display:block;position:absolute;inset:0;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 :root.rdash #rdBack{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-#rdBack .shell{fill:#07080f;opacity:.84;filter:drop-shadow(0 0 5px rgba(222,228,236,.55)) drop-shadow(0 0 14px rgba(206,214,224,.5)) drop-shadow(0 0 34px rgba(190,198,210,.42))}
-#rdBack .edge{fill:none;stroke:rgba(74,82,92,.42);stroke-width:1.2}
-#rdBack .strip{stroke:rgba(84,90,100,.6);stroke-width:3.600;stroke-linecap:square}
-#rdBack .ticks{stroke:rgba(170,172,186,.72);stroke-width:1.100}
-#rdBack .tail{fill:none;stroke:#34343e;stroke-width:5}
-#rdBack .fa,#rdBack .fb{fill:none;transition:stroke .11s}
-#rdBack .fa{stroke:#8fdf62;stroke-width:5;filter:drop-shadow(0 0 3px rgba(143,223,98,.55))}
-#rdBack .fb{stroke:url(#rdBand);stroke-width:8.500;filter:drop-shadow(0 0 4px rgba(226,251,66,.45))}
-#rdBack.hot .fa{stroke:#ff2a3c;filter:drop-shadow(0 0 4px rgba(255,42,60,.7))}#rdBack.hot .fb{stroke:#ff4a55;filter:drop-shadow(0 0 5px rgba(255,42,60,.7))}
-#rdBack .rimR{fill:none;stroke:url(#rdRimR);stroke-width:2}
-#rdBack .inR{fill:none;stroke:rgba(74,82,92,.45);stroke-width:1.4}
-#rdBack .up circle{fill:#07080f;stroke:rgba(74,82,92,.6);stroke-width:1}
-#rdBack .up .rim{fill:none;stroke:#e1263a;stroke-width:3;stroke-linecap:round}
-#rdBack .up .ch{fill:none;stroke:#e8f55c;stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round;transition:stroke .11s}
-#rdBack .up.on .ch{stroke:#ff4a55;filter:drop-shadow(0 0 3px #ff2a3c)}
-:root.rdash #rdRing{display:block;position:absolute;left:0;top:0;width:156px;height:172px;text-align:center}
-#rdRing span{position:absolute;left:0;right:0;top:47px;font-size:14px;line-height:16px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:rgba(236,246,160,.92)}
-#rdRing b{position:absolute;left:0;right:0;top:64px;font-size:32px;line-height:32px;font-weight:700;color:#f4ff4d;text-shadow:0 0 8px rgba(244,255,77,.3);transition:color .11s}
-#rdRing.hot b{color:#ff4a55;text-shadow:0 0 8px rgba(255,42,60,.45)}
+#rdBack .haze{fill:#232333;opacity:.26;filter:blur(12px)}
+#rdBack .face{fill:url(#rdFace);filter:blur(7px)}
+#rdBack .disc{fill:url(#rdShade)}
+#rdBack .slab{fill:#080811;opacity:.25;filter:blur(6px)}
+#rdBack .bevel{fill:none;stroke:#dbdcf3;stroke-opacity:.10;stroke-width:1.6;filter:blur(1.3px)}
+#rdBack .lip{stroke:#ebebff;stroke-width:1.1;fill:none;opacity:.14;filter:blur(.8px)}
+#rdBack .strip{stroke:#b4b9cd;stroke-opacity:.18;stroke-width:5;stroke-linecap:round;filter:blur(1px)}
+#rdBack .rings{fill:none}
+#rdBack .ticks{stroke:#b3afc3;stroke-opacity:.69;stroke-width:1.35}
+#rdBack .dots{stroke:#fff;stroke-opacity:.45;stroke-width:2.5;stroke-linecap:round}
+#rdBack .tail{stroke:#504d5b;stroke-width:6}
+#rdBack .fa{stroke:#9be267;stroke-width:6;filter:drop-shadow(0 0 3px #b4ff744f)}
+#rdBack .fb{stroke:url(#rdBand);stroke-width:10.5;filter:blur(.5px)}
+#rdBack .rimR{stroke:url(#rdRim);stroke-width:2.8;filter:blur(.6px)}
+#rdBack .inR{stroke:url(#rdInner);stroke-width:1.5}
+#rdBack .inL{stroke:#ebebbd;stroke-opacity:.2;stroke-width:1.5}
+#rdBack .glint{stroke:#ffffb9;stroke-width:1.8;stroke-dasharray:14 86;animation:rdGlint 1.1s linear infinite;filter:blur(.9px)}
+@keyframes rdGlint{from{stroke-dashoffset:14}to{stroke-dashoffset:-86}}
+@media (prefers-reduced-motion:reduce){#rdBack .glint{animation:none}}
+#rdBack .boost{fill:url(#rdBoost);opacity:0;transition:opacity 26ms linear}
+#rdBack.tow .boost{opacity:1}
+#rdBack.tow .dots{stroke-opacity:.9}
+#rdBack .up circle{fill:#16151d}
+#rdBack .up .rim{stroke:#b4142d;stroke-width:3.5;stroke-linecap:round;filter:drop-shadow(0 0 2px #fb223c88)}
+#rdBack .up .hub{stroke:#f2ee78;stroke-width:2.5}
+#rdBack .up .ch{stroke:#fff98a;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#rdBack .up.on .hub,#rdBack .up.on .ch{stroke:#ff5366;filter:drop-shadow(0 0 3px #ff2a3c)}
+#rdBack .arrows{fill:#ffffff08;stroke:#ffffff0e;stroke-width:1.5}
+:root.rdash #rdRing{display:block;position:absolute;left:0;top:0;width:180px;height:199px;text-align:center;color:#fcff67}
+#rdRing span,#rdRing b{position:absolute;left:0;right:0;transition:color 26ms linear}
+#rdRing span{top:64px;font-size:17px;line-height:17px;font-weight:350;text-transform:uppercase;color:#ffffb3}
+#rdRing b{top:85px;font-size:36px;line-height:29px;letter-spacing:1.6px}
+:root.rdash #dial #rdBack.tow + #rdRing :is(span,b){color:#121019;text-shadow:none}
 :root.rdash #dialRow{position:absolute;inset:0;display:block;height:auto;background:none;transform:none}
 :root.rdash #dialRow>*{transform:none}
-:root.rdash #speed,:root.rdash #rpm{position:absolute;left:309px;width:146px;padding:0;flex-direction:column-reverse;justify-content:flex-start;align-items:center;text-align:center}
-:root.rdash #speed{top:50px}:root.rdash #rpm{top:99px}
-:root.rdash #speed span,:root.rdash #rpm span{font-family:var(--wide);font-size:11.500px;line-height:14px;font-weight:500;letter-spacing:.06em;color:var(--lab)}
-:root.rdash #speed b{font-size:36px;line-height:34px;font-weight:700;text-shadow:0 0 8px rgba(255,255,255,.18)}
-:root.rdash #rpm b{font-family:var(--wide);font-size:20px;line-height:21px;font-weight:600;text-shadow:0 0 6px rgba(255,255,255,.15)}
-:root.rdash #gearBox{position:absolute;left:151px;width:158px;top:28px;height:164px;margin:0;background:none;display:block}
-:root.rdash #shift{top:10.800px;bottom:auto;margin:0;padding:0;gap:5.100px;background:none;border-radius:0}
-:root.rdash #shift i{position:relative;width:6.400px;height:6.400px;background:rgba(255,59,142,0);box-shadow:0 0 0 0 transparent;transition:background-color 60ms,box-shadow 60ms}
-:root.rdash #shift i::after{content:'';position:absolute;inset:1.700px;border-radius:50%;background:#fff;opacity:0;transition:opacity 60ms}
-:root.rdash #shift i.on::after{opacity:.85;transition-duration:80ms}
-:root.rdash #shift i:nth-child(5){--c:#ee39b8}:root.rdash #shift i:nth-child(6){--c:#de38dc}:root.rdash #shift i:nth-child(7){--c:#cc38ff}
-:root.rdash #shift i.on{background:var(--c,#ff3b8e);box-shadow:0 0 6px 1px var(--c,#ff3b8e);transition-duration:80ms}
-:root.rdash #shift.max i.on{animation:rdGlow .45s ease-in-out infinite alternate}
-@keyframes rdGlow{to{box-shadow:0 0 9px 2px var(--c,#ff3b8e)}}
-:root.rdash #gearWin{inset:auto 0;top:25px;height:96px;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
-:root.rdash #gear,:root.rdash #gearOld{font-size:86px;line-height:.8;font-style:normal;font-weight:780;font-stretch:125%;transform:none;text-shadow:0 0 10px rgba(255,255,255,.16)}
-:root.rdash #gearWin.up #gear,:root.rdash #gearWin.down #gear,:root.rdash #gearWin.up #gearOld,:root.rdash #gearWin.down #gearOld{animation-duration:.15s;animation-timing-function:cubic-bezier(.215,.61,.355,1)}
-:root.rdash #gearWin.up #gear{animation-name:rdInUp}:root.rdash #gearWin.up #gearOld{animation-name:rdOutUp}
-:root.rdash #gearWin.down #gear{animation-name:rdInDown}:root.rdash #gearWin.down #gearOld{animation-name:rdOutDown}
-@keyframes rdInUp{from{transform:translateY(76%);opacity:0}to{transform:none;opacity:1}}
-@keyframes rdOutUp{from{transform:none;opacity:1}to{transform:translateY(-76%);opacity:0}}
-@keyframes rdInDown{from{transform:translateY(-76%);opacity:0}to{transform:none;opacity:1}}
-@keyframes rdOutDown{from{transform:none;opacity:1}to{transform:translateY(76%);opacity:0}}
-:root.rdash #rdIcons{display:block;position:absolute;left:15px;top:24px;width:24px;height:46px;overflow:visible}
-#rdIcons .pill{fill:none;stroke:rgba(214,220,228,.85);stroke-width:1.600;transition:stroke .2s}
-#rdIcons .tow{fill:none;stroke:rgba(214,220,228,.85);stroke-width:1.500;stroke-linecap:round;transition:stroke .2s}
-#rdIcons .pump{fill:rgba(214,220,228,.88)}
-#rdIcons .hose{fill:none;stroke:rgba(214,220,228,.88);stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round}
-#rdIcons.on .pill,#rdIcons.on .tow{stroke:#8fd8ff;filter:drop-shadow(0 0 3px #8fd8ff)}
-:root.rdash #rdState{display:block;position:absolute;left:-14px;right:-14px;top:112.500px;font-style:normal;font-size:15px;line-height:17px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;text-align:center;color:#dde98a;white-space:nowrap;opacity:0;transition:opacity .2s;text-shadow:0 0 8px rgba(221,233,138,.3)}
+:root.rdash #speed,:root.rdash #rpm{position:absolute;left:377px;width:144px;padding:0;flex-direction:column-reverse;justify-content:flex-start;align-items:center;text-align:center}
+:root.rdash #speed{top:64px}:root.rdash #rpm{top:119px}
+:root.rdash #speed span,:root.rdash #rpm span{font-family:var(--wide);font-size:16px;line-height:17px;font-weight:300;letter-spacing:.02em;color:var(--lab)}
+:root.rdash #dial :is(#speed b,#rpm b,#rdRev,#gear,#gearOld){font-family:"Browser GP Digits",var(--wide);font-weight:400;font-style:normal;font-stretch:100%;text-shadow:0 0 5px #fff2}
+:root.rdash #speed b{font-size:36px;line-height:29px;margin-top:4px}
+:root.rdash #rpm b{font-size:21px;line-height:17px;margin-top:3px;letter-spacing:.35px;transform:scaleX(1.02)}
+:root.rdash #gearBox{position:absolute;left:180px;width:180px;top:0;height:224px;margin:0;background:none;display:block}
+:root.rdash #shift{top:54px;left:61.25px;transform:none;bottom:auto;margin:0;padding:0;gap:5.25px;background:none;border-radius:0}
+:root.rdash #shift i{width:8px;height:8px;--c:#ff609d;background:radial-gradient(#fff 12%,#fff6fb 34%,var(--c) 72%);box-shadow:0 0 5px 1px var(--c),0 0 11px 3px var(--c);opacity:0;transition:opacity 26ms linear}
+:root.rdash #shift i:nth-child(6){--c:#ff68c9}
+:root.rdash #shift i:nth-child(7){--c:#e064ff}
+:root.rdash #shift i.on{opacity:1}
+:root.rdash #shift.max i.on{animation:none}
+:root.rdash #gearWin{inset:69px 48px auto;height:100px}
+:root.rdash #gear,:root.rdash #gearOld{font-size:80px;line-height:64px;transform:translateY(4px)}
+/* Ten frames at 30 fps, crossing at the fifth frame. Each digit changes scale as it moves.
+   On a downshift the outgoing digit recedes and the incoming digit comes forward from above. */
+:root.rdash #gearWin.up{--step:22px;--in:.8;--out:1.2}
+:root.rdash #gearWin.down{--step:-22px;--in:1.2;--out:.8}
+:root.rdash #gearWin:is(.up,.down) #gear{animation:rdIn .32s linear}
+:root.rdash #gearWin:is(.up,.down) #gearOld{animation:rdOut .32s linear forwards}
+@keyframes rdIn{
+  0%{transform:translateY(calc(4px + var(--step))) scale(var(--in));opacity:0}
+  20%{opacity:.04}50%{opacity:.5}80%{opacity:.96}
+  100%{transform:translateY(4px);opacity:1}
+}
+@keyframes rdOut{
+  0%{transform:translateY(4px);opacity:1}
+  20%{opacity:.96}50%{opacity:.5}80%{opacity:.04}
+  100%{transform:translateY(calc(4px - var(--step))) scale(var(--out));opacity:0}
+}
+:root.rdash #rdIcons{display:block;position:absolute;left:17px;top:68px;width:28px;height:53px;overflow:visible}
+#rdIcons .pill,#rdIcons .tow,#rdIcons .hose{fill:none;stroke:#ddddeb;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#rdIcons .pump{fill:#b7b6c5}
+#rdIcons .hose{stroke:#b7b6c5}
+#rdIcons.on .pill,#rdIcons.on .tow{stroke:#fffa89;filter:drop-shadow(0 0 3px #fffa89)}
+:root.rdash #rdState{display:block;position:absolute;left:0;right:0;top:171px;font-style:normal;font-size:16.5px;line-height:18px;font-weight:350;letter-spacing:.35px;text-transform:uppercase;text-align:center;color:#ffffa6;white-space:nowrap;opacity:0;transition:opacity .18s;text-shadow:0 0 4px #fffa9433}
 :root.rdash #rdState.on{opacity:1}
-:root.rdash #rdPed{display:block;position:absolute;left:-58px;width:274px;top:143px;height:8px;filter:drop-shadow(0 0 4px rgba(0,0,0,0));background:linear-gradient(90deg,rgba(255,255,255,.035) 0 92px,transparent 92px 182px,rgba(255,255,255,.035) 182px)}
-#rdPed i{position:absolute;top:0;bottom:0;width:0}
-#rdBrk{right:calc(50% + 45px);background:#ff263b;clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,6px 100%);box-shadow:0 0 6px #ff263b}
-#rdThr{left:calc(50% + 45px);background:#9cf55a;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);box-shadow:0 0 6px #9cf55a}
+:root.rdash #rdPed{display:block;position:absolute;left:-69px;width:318px;top:206px;height:9px;filter:drop-shadow(0 0 3px #fff4)}
+#rdPed i{position:absolute;top:0;bottom:0;width:0;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,8px 100%)}
+#rdBrk{right:calc(50% + 50px);background:linear-gradient(#fc8b9f,#fa3557)}
+#rdThr{left:calc(50% + 50px);background:linear-gradient(#b7ff68,#8bf151 68%,#d0f6ae)}
 :root.rdash #padView{right:calc(50% + 205px)}
-:root.phone.rdash #dial{--k:.66;bottom:6px}
+:root.phone.rdash #dial{--k:.56;bottom:6px}

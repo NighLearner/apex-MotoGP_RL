@@ -14,7 +14,7 @@ import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mj
 import { Stats, intake, admin, FULL, full, statsOf } from './stats.js';
 import { BUILD } from './build.js';
 import { feedItems, FEED_MS } from '../server/feed.mjs';
-import { LIST_FOR, listOrder, cleanPaints, cleanLapInfo, schedOk, schedCode, SCHED_GONE, LATE_CODE } from '../server/open.mjs';
+import { LIST_FOR, listOrder, cleanPaints, cleanLapInfo, QM_WAIT, matchTrack } from '../server/open.mjs';
 import { MAX_BYTES, CODE_RE, DAY_CAP, SENDER_CAP, checkReplay, readCapped, capOf, utcDay, newCode as newReplayCode } from '../server/replays.mjs';
 export { Stats };
 export { Room } from './room.js'; // a multiplayer room: its own file
@@ -47,6 +47,7 @@ export class Board extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS invites (to_id TEXT NOT NULL, from_id TEXT NOT NULL, room TEXT NOT NULL, circuit TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (to_id, from_id))');
     try { this.sql.exec('ALTER TABLE users ADD COLUMN seen INTEGER'); } catch { /* the column is there already */ }
     try { this.sql.exec('ALTER TABLE users ADD COLUMN place TEXT'); } catch { /* the column is there already */ } // a player's laps, newest first (the Player hub)
+    this.sql.exec('CREATE TABLE IF NOT EXISTS matches (region TEXT PRIMARY KEY, code TEXT, deadline INTEGER, circuit TEXT, players INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS open_rooms (code TEXT PRIMARY KEY, at INTEGER NOT NULL, row TEXT NOT NULL)'); // the list of open rooms: each room tells it of every change and every 25 s (Room.pub)
     try { this.sql.exec('ALTER TABLE laps ADD COLUMN info TEXT'); } catch { /* the column is there already */ } // how the lap was driven, JSON (cleanLapInfo)
     try { this.sql.exec('ALTER TABLE laps ADD COLUMN seed INTEGER'); } catch { /* the column is there already */ } // 1 = a made-up driver's lap (seedLaps)
@@ -120,6 +121,21 @@ export class Board extends DurableObject {
   tooMany(ip) { const now = Date.now(), list = (this.recent.get(ip) || []).filter(t => now - t < 60000); list.push(now); this.recent.set(ip, list); if (this.recent.size > 5000) this.recent.clear(); return list.length > WRITES_A_MINUTE; }
 
   // an open room says how it stands now (row), or that it is no longer open or has no players (row = null)
+  // Synchronous SQLite calls reserve one queue even if several sockets arrive together.
+  match(region, join = false) {
+    const now = Date.now();
+    const row = this.sql.exec('SELECT * FROM matches WHERE region = ? AND deadline > ?', region, now).toArray()[0];
+    if (row) return row;
+    const circuit = matchTrack(now);
+    if (!join) return { circuit, players: 0 };
+    const code = 'O' + roomCode().slice(1), deadline = now + QM_WAIT;
+    this.sql.exec('INSERT OR REPLACE INTO matches VALUES (?, ?, ?, ?, 0)', region, code, deadline, circuit);
+    return { code, deadline, circuit };
+  }
+  matchCount(code, deadline, players) {
+    if (players) this.sql.exec('UPDATE matches SET players = ? WHERE code = ? AND deadline = ?', players, code, deadline);
+    else this.sql.exec('DELETE FROM matches WHERE code = ? AND deadline = ?', code, deadline);
+  }
   openRoom(code, row) {
     if (row) this.sql.exec('INSERT INTO open_rooms (code, at, row) VALUES (?, ?, ?) ON CONFLICT (code) DO UPDATE SET at = excluded.at, row = excluded.row', code, Date.now(), JSON.stringify(row));
     else this.sql.exec('DELETE FROM open_rooms WHERE code = ?', code);
@@ -129,7 +145,8 @@ export class Board extends DurableObject {
     try {
       if (req.method === 'GET' && path === '/rooms') { // the open rooms; one that has not reported for LIST_FOR ms is gone (a room that ended without saying so)
         this.sql.exec('DELETE FROM open_rooms WHERE at < ?', Date.now() - LIST_FOR);
-        return json(200, { rooms: listOrder(this.sql.exec('SELECT row FROM open_rooms').toArray().map(r => JSON.parse(r.row))) });
+        const { players, circuit, deadline } = this.match(new URL(req.url).searchParams.get('region'));
+        return json(200, { quick: { players, circuit, deadline }, rooms: listOrder(this.sql.exec('SELECT row FROM open_rooms').toArray().map(r => JSON.parse(r.row))) });
       }
       if (req.method === 'GET' && path === '/board') {
         const c = url.searchParams.get('circuit') || ''; if (!SLUG.test(c)) return json(400, { error: 'Unknown circuit' });
@@ -297,7 +314,12 @@ async function part(req, env) {
 // `fresh` answer replaces the kept copy. The browser is still told no-store: the kept copy is an inside one with its own
 // life. An answer from the copy carries x-bgp-c: hit.
 const LIVES = { rooms: 5, board: 20, boards: 30, daily: 30, standings: 60, config: 300 };
+const matchRegion = req => req.cf?.continent || 'local';
 async function boards(req, env, ctx, url) {
+  if (url.pathname === '/api/rooms') {
+    url.searchParams.set('region', matchRegion(req));
+    req = new Request(url, req);
+  }
   const ask = () => env.BOARD.get(env.BOARD.idFromName('board')).fetch(req), name = url.pathname.slice(5);
   if (req.method !== 'GET' || !Object.hasOwn(LIVES, name) || url.searchParams.has('handle')) return ask();
   const k = new URL(url); k.searchParams.delete('fresh'); const key = new Request(k.href), cache = caches.default;
@@ -345,13 +367,20 @@ async function route(req, env, ctx) {
     if (url.pathname === '/mp') {
       if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('This address is for the game.', { status: 426 });
       const from = req.cf && /^[A-Z0-9]{2}$/.test(req.cf.country || '') ? req.cf.country : '';
-      const room = code => { url.searchParams.set('room', code); const r = new Request(url, req); r.headers.delete('x-new'); r.headers.delete('x-country'); if (from) r.headers.set('x-country', from); return r; };
+      const room = code => { url.searchParams.set('room', code); const r = new Request(url, req); r.headers.delete('x-new'); r.headers.delete('x-sched'); r.headers.delete('x-country'); if (from) r.headers.set('x-country', from); return r; };
       const code = (url.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
       if (code) return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(room(code));
-      if (url.searchParams.has('sched')) { // a scheduled race (server/open.mjs): its room is made by the first player who asks for it
-        const at = +url.searchParams.get('sched'), k = +url.searchParams.get('k') || 0, ms = +env.SCHED_TEST_MS || undefined; // SCHED_TEST_MS: only ever given to wrangler dev, for the checks
-        if (!schedOk(at, k, Date.now(), ms)) { const [c, s] = Object.values(new WebSocketPair()); s.accept(); s.send(JSON.stringify({ t: 'bye', why: SCHED_GONE })); s.close(LATE_CODE, 'late'); return new Response(null, { status: 101, webSocket: c }); }
-        const c = schedCode(at, k, ms), r = room(c); r.headers.set('x-sched', String(at)); return env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(r);
+      if (url.searchParams.get('quick') === '1') {
+        const board = env.BOARD.get(env.BOARD.idFromName('board'));
+        for (let i = 0; i < 3; i++) {
+          const { code, deadline, circuit } = await board.match(matchRegion(req), true);
+          url.searchParams.set('circuit', circuit);
+          const r = room(code); r.headers.set('x-sched', String(deadline));
+          const res = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(r);
+          if (res.status !== 409) return res;
+          await board.matchCount(code, deadline, 0);
+        }
+        return new Response('Please try again.', { status: 503 });
       }
       for (let i = 0; i < 8; i++) { // a new room: draw codes until one is free
         const c = roomCode(), r = room(c); r.headers.set('x-new', '1');

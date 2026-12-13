@@ -3,7 +3,7 @@
 // that catches another moves to one side to go past if the road has room, and follows it if not; a car with another
 // alongside holds its side. Cars do not touch: for now they pass through each other and through the player.
 //
-// With api.human on (an open multiplayer room, where the AI cars are shown as players) they also drive like people:
+// With api.human on (including Quick Match) they also drive like people:
 // each has its own level, drawn at random rather than by grid place; a reaction time at the lights; a pace that drifts
 // a little from one stretch to the next; a line that wanders off the ideal one; and now and then a mistake: braking too
 // late for a corner, lifting off for a moment, or running wide. The better the driver, the fewer and smaller.
@@ -18,6 +18,16 @@ export { gridSlot };
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const LEFT = 1, WIDE = 2.7, THINK = 25, PRO_SPREAD = 0.05, FORM = 0.025, PASS_ROOM = 280; // the slowest Pro car, as a share under the quickest; how far a car's pace drifts under its best; the most straight road (m) a pass is made to wait for // metres between the middles of two cars side by side; traffic is looked at every 25 steps (0.05 s)
+
+// Quick Match draws drivers independently of their starting positions. At nine seats the
+// split is 2 hard, 4 medium and 3 easy. Keep all three groups until only two seats remain.
+export function matchDriver(rank, count) {
+  const hard = count === 1 ? 0 : Math.max(1, Math.round(count * 2 / 9));
+  const easy = count < 3 ? 0 : Math.round(count / 3);
+  const tier = rank < hard ? 'hard' : rank >= count - easy ? 'easy' : 'medium';
+  const skill = (tier === 'hard' ? 0.82 : tier === 'medium' ? 0.41 : 0) + Math.random() * 0.18;
+  return { tier, skill, pace: 0.79 + skill * 0.195 };
+}
 
 // ids = one entry per rival (a team id, kept on the rival as .id); line = the racing line (raceline.js); xml = the car file, in tests
 export async function makeRivals(T, runoff, line, ids, xml) {
@@ -43,16 +53,26 @@ export async function makeRivals(T, runoff, line, ids, xml) {
 
   // put every rival on its grid slot. slots = the slot number of each rival, in the order of ids
   function grid(slots) {
-    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - pathOf(r).d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; r.h = api.human ? person() : null; r.form = 0; r.formTo = 0; r.formT = 0; });
+    list.forEach((r, k) => { const g = gridSlot(T, slots[k]); r.slot = slots[k]; r.tc.place(g.s, g.d); r.off = r.want = r.car.d - pathOf(r).d[r.car.idx]; r.cap = Infinity; r.crossings = 0; r.finish = 0; r.r = null; r.h = null; r.form = 0; r.formTo = 0; r.formT = 0; });
     // Who is quick is drawn afresh for every race, so the quick cars are spread through the grid and have cars to get past
     // (with the quickest on pole and the slowest last, as it was, nobody ever caught anybody). api.order = 'grid' keeps the old way, for tests.
     const rank = list.map((_, k) => k); if (api.order !== 'grid') for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rank[i], rank[j]] = [rank[j], rank[i]]; }
-    list.forEach((r, k) => { r.rank = rank[k]; }); dress(); tick = 0;
+    list.forEach((r, k) => {
+      r.rank = rank[k];
+      if (api.mixed) {
+        // Keep the same drivers through warm-up, the grid and lights out.
+        r.profile ??= matchDriver(r.rank, n);
+        r.h = person(r.profile);
+      } else if (api.human) r.h = person();
+    });
+    dress(); tick = 0;
   }
   // One driver's habits. sk = how good, 0..1. slip = how untidy (0.6 the tidiest, 1.6 the least).
-  function person() {
-    const sk = Math.random(), slip = 1.6 - sk;
-    return { pace: 0.9 + 0.085 * sk, slip, react: 0.17 + 0.3 * Math.random() + (Math.random() < 0.12 ? 0.45 : 0), form: 0, formTo: 0, formT: 0, wander: 0, wanderTo: 0, wanderT: 0, next: (25 + 50 * Math.random()) / slip, kind: '', left: 0 };
+  function person(profile) {
+    const sk = profile?.skill ?? Math.random(), slip = 1.6 - sk;
+    const react = profile ? 0.16 + 0.22 * (1 - sk) + Math.random() * 0.14
+      : 0.17 + 0.3 * Math.random() + (Math.random() < 0.12 ? 0.45 : 0);
+    return { pace: profile?.pace ?? 0.9 + 0.085 * sk, slip, react, form: 0, formTo: 0, formT: 0, wander: 0, wanderTo: 0, wanderT: 0, next: (25 + 50 * Math.random()) / slip, kind: '', left: 0 };
   }
   // called for each such driver every 0.05 s of the race
   function live(r, raceT) {
@@ -178,7 +198,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   // level = how hard the rivals drive: 1 is their full pace, less is slower everywhere
   // human = drive like people (see the top of this file); set before grid()
   // setPro(plan) = drive as the top level: plan = { line, v } from pro.js, or null for the usual driving. At any moment, also mid-race.
-  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [], human: false, order: '', setPro: plan => { pro = plan || null; dress(); }, get pro() { return pro; } };
+  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [], human: false, mixed: false, order: '', setPro: plan => { pro = plan || null; dress(); }, get pro() { return pro; } };
   return api;
 }
 

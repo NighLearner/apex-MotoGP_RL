@@ -3,7 +3,7 @@
 // 1600 px, <img>-s.webp at 480 px, both made by tools/news/shots.mjs from the game itself); go = what its button does
 // (see newsAction in main.js) and goText its label. Add new entries at the top.
 export const NEWS = [
-  { id: 'open-races', date: '13 Dec', img: 'open', title: 'Open races every 10 minutes', text: 'A race for everyone, every 10 minutes, 3 laps. The main menu shows when the next one starts; join it and it starts by itself once two or more drivers are in.', go: 'open', goText: 'Join the next open race' },
+  { id: 'quick-match', date: '13 Dec', img: 'open', title: 'Quick Match is here', text: 'Race other players or start right away with AI. Three laps, ten cars and up to 20 seconds to find players.', go: 'open', goText: 'Find a Quick Match' },
   { id: 'awd', date: '13 Dec', img: 'awd', title: 'All-wheel drive', text: 'Cars now drive all four wheels unless you chose rear-wheel drive: the car pulls out of slow corners without the rear stepping out. Real F1 cars drive the rear wheels only; switch in Settings, Assists, Drive.', go: 'settings', goText: 'Open Settings' },
   { id: 'smooth-replays', date: '13 Dec', img: 'replays', title: 'Smoother replays', text: 'Replays now rebuild every car from all the positions it sent, so players on slow connections drive smoothly in the replay instead of jumping. Replay links open straight into the race.', go: '', goText: '' },
   { id: 'room-remove', date: '13 Dec', img: 'chat', title: 'Room leaders can remove players', text: 'The leader of a room can remove a player before the race: press Remove on their row, then press it again to be sure.', go: 'multi', goText: 'Open Multiplayer' },

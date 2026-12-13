@@ -14,7 +14,7 @@
 // to come back, so a room lives through an update.
 import { DurableObject } from 'cloudflare:workers';
 import { statsOf } from './stats.js';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint, cleanPose, fillRoom, setupMore, moreInfo, playerRow, cleanBest, makeGrid, KICK_CODE, KICK_WHY, PW_CODE, PW_NEED, PW_WRONG, NO_WATCH, SCHED_MIN, SCHED_MS, SCHED_LAPS, schedCircuit, MOVED_CODE, FULL_CODE, LATE_CODE, SCHED_GONE, SCHED_FULL, SCHED_ALONE } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint, cleanPose, fillRoom, setupMore, moreInfo, playerRow, cleanBest, makeGrid, KICK_CODE, KICK_WHY, PW_CODE, PW_NEED, PW_WRONG, NO_WATCH, QM_SIZE, prepareMatch, FULL_CODE, LATE_CODE, SCHED_GONE, SCHED_FULL } from '../server/open.mjs';
 
 export const WATCH_MAX = 8, MAX = 14, LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 export const SLUG = /^[a-z0-9-]{2,24}$/;
@@ -71,6 +71,11 @@ export class Room extends DurableObject {
   // the list of open rooms (kept by the Board object): told of every change, and every LIST_BEAT for as long as the room is open
   pub(gone) {
     const R = this.R, on = !gone && R.open && this.seats().length > 0, board = this.env.BOARD.get(this.env.BOARD.idFromName('board')), host = R.players[R.host] || {};
+    if (R.sched) {
+      const count = !gone && R.state === 'lobby' ? this.seats().length : 0;
+      this.ctx.waitUntil(board.matchCount(R.code, R.sched, count).catch(() => {}));
+      return;
+    }
     this.ctx.waitUntil(board.openRoom(R.code, on ? listRow(R.code, R, this.seats(), host.name || 'Player') : null).catch(() => {}));
     R.due.list = on ? Date.now() + LIST_BEAT : 0;
   }
@@ -100,12 +105,13 @@ export class Room extends DurableObject {
     R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + WARM_MS : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact !== 'off', contactMode: R.contact, line: R.line, wait: R.wait };
     R.due.warm = R.last.by; this.all(R.last); this.note('start'); this.pub(); this.rest();
   }
-  // a scheduled race at its time: it starts with SCHED_MIN players or more; with fewer they are sent to the next race
   schedStart() {
-    const R = this.R, here = this.seats().filter(p => !p.awayUntil);
-    if (here.length >= SCHED_MIN) return this.start();
-    for (const ws of this.socks().values()) { send(ws, { t: 'moved', at: R.sched + (R.schedMs || SCHED_MS) }); send(ws, { t: 'bye', why: SCHED_ALONE }); try { ws.close(MOVED_CODE, 'moved'); } catch { /* closed already */ } }
-    R.players = {}; this.end('close', SCHED_ALONE);
+    const R = this.R;
+    if (!R.sched || R.state !== 'lobby' || !this.seats().length) return;
+    R.due.sched = 0;
+    prepareMatch(R, this.pings());
+    this.all({ t: 'room', ...this.info() });
+    this.start();
   }
   settle() {
     const R = this.R; if (R.state !== 'race' || R.over || R.warm) return;
@@ -124,6 +130,8 @@ export class Room extends DurableObject {
   async fetch(req) {
     const q = new URL(req.url).searchParams, fresh = req.headers.get('x-new') === '1';
     if (fresh && this.wake()) return new Response('in use', { status: 409 }); // the code drawn for a new room is taken: the Worker draws another
+    const deadline = +req.headers.get('x-sched');
+    if (deadline && (deadline <= Date.now() || (this.wake() && (this.R.sched !== deadline || this.R.state !== 'lobby' || this.seats().length >= QM_SIZE)))) return new Response('closed', { status: 409 });
     const pair = new WebSocketPair(), ws = pair[1]; this.ctx.acceptWebSocket(ws);
     if (q.get('watch') === '1' && !fresh) { this.watch(ws, q); return new Response(null, { status: 101, webSocket: pair[0] }); }
     this.join(ws, q, fresh, req.headers.get('x-country'), +req.headers.get('x-sched') || 0);
@@ -134,7 +142,7 @@ export class Room extends DurableObject {
     if (sched && !this.wake()) fresh = true;
     const bye = (why, c) => { send(ws, { t: 'bye', why }); try { ws.close(c || 1000, c ? why : 'bye'); } catch { /* closed already */ } }; // c: a close code the game can tell apart (open.mjs)
     if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: {}, host: 0, next: 1, conns: 0, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: 'on', wait: 'auto', warm: false, last: null, botDone: [], endAt: 0, over: false, alarm: 0, due: { warm: 0, clock: 0, idle: 0, idleEnd: 0, list: 0 } }; if (fresh) fillRoom(this.R);
-    if (fresh && sched) Object.assign(this.R, { sched, schedMs: +this.env.SCHED_TEST_MS || SCHED_MS, open: true, circuit: schedCircuit(sched, +this.env.SCHED_TEST_MS || undefined), laps: SCHED_LAPS, seats: MAX, wait: 'auto', due: { ...this.R.due, sched } }); // nobody may change these: there is no host
+    if (fresh && sched) Object.assign(this.R, { sched, open: false, laps: 3, seats: QM_SIZE, spectators: false, due: { ...this.R.due, sched } });
     const R = fresh ? this.R : this.wake();
     if (!R) { // no such room: if the list of open rooms still shows it (a room that ended without saying so), it comes off now
       this.ctx.waitUntil(this.env.BOARD.get(this.env.BOARD.idFromName('board')).openRoom(q.get('room'), null).catch(() => {}));
@@ -145,6 +153,7 @@ export class Room extends DurableObject {
     const back = +q.get('back') || 0, old = back ? R.players[back] : null;
     if (back && R.kicked.includes(back)) return bye(KICK_WHY, KICK_CODE);
     if (back && !(old && old.key === q.get('key'))) return bye('Your seat in that room is gone.');
+    if (!old && R.sched && (sched !== R.sched || sched <= Date.now())) return bye(SCHED_GONE, LATE_CODE);
     if (!old && R.password && q.get('pw') !== R.password) return bye(q.get('pw') ? PW_WRONG : PW_NEED, PW_CODE);
     if (!old && this.seats().length >= Math.min(MAX, R.seats)) return R.sched ? bye(SCHED_FULL, FULL_CODE) : bye('That room is full.');
     if (!old && R.state !== 'lobby') return R.sched ? bye(SCHED_GONE, LATE_CODE) : bye('That room is in the middle of a race. Try again when it ends.');
@@ -154,6 +163,7 @@ export class Room extends DurableObject {
     if (was) { try { was.close(1000, 'replaced'); } catch { /* closed already */ } }
     R.players[id] = me; if (!R.host) R.host = id;
     send(ws, { t: 'hello', id, now: Date.now(), key: me.key, back: !!old, start: old && R.state === 'race' ? R.last : undefined, ...this.info() }); this.all({ t: 'room', ...this.info() }, id); if (!old) this.note(fresh ? 'open' : 'join'); this.pub();
+    if (R.sched && this.seats().length === QM_SIZE) this.schedStart();
     if (old && R.warm) { send(ws, { t: 'ready', ids: this.readyIds() }); this.goIfReady(); }
     this.rest();
   }
@@ -168,16 +178,16 @@ export class Room extends DurableObject {
     }
     const R = this.wake(), a = att(ws), me = R && a && R.players[a.id]; if (!me || me.conn !== a.conn) return; // not a seat's own connection
     let m; try { m = JSON.parse(data); } catch { return; }
-    const id = me.id, host = R.host === id && !R.sched; // a scheduled race has nobody in charge of it
+    const id = me.id, driver = R.host === id, host = driver && !R.sched;
     // car reports, link-making and pings change nothing that is kept: handled and done
     if (m.t === 'pose') {
-      const o = R.state === 'race' && cleanPose(m, id, host, R.bots); if (!o) return;
+      const o = R.state === 'race' && cleanPose(m, id, driver, R.bots); if (!o) return;
       if (!Array.isArray(m.to)) return this.all(o, id);
       const s = JSON.stringify(o), socks = this.socks(); for (const to of m.to.slice(0, MAX)) { const w = to !== id && socks.get(to); if (w) send(w, s); } this.toWatchers(s);
       return;
     }
     if (m.t === 'bots') {
-      if (!host || R.state !== 'race' || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + R.bots && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite))) return;
+      if (!driver || R.state !== 'race' || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + R.bots && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite))) return;
       if (!Array.isArray(m.to)) return this.all({ t: 'bots', id, l: m.l }, id);
       const s = JSON.stringify({ t: 'bots', id, l: m.l }), socks = this.socks(); for (const to of m.to.slice(0, MAX)) { const w = to !== id && socks.get(to); if (w) send(w, s); } this.toWatchers(s);
       return;
@@ -187,6 +197,7 @@ export class Room extends DurableObject {
       if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) ws.serializeAttachment({ ...a, ping: Math.max(-1, Math.min(9999, Math.round(m.ms))) });
       return send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: this.pings() });
     }
+    if (m.t === 'raceNow' && this.seats().length === 1) this.schedStart();
     if (!QUIET.has(m.t)) this.rest();
     if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; me.paint = cleanPaint(m.paint); this.all({ t: 'room', ...this.info() }); this.pub(); }
     else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = named(m.name, id); this.all({ t: 'room', ...this.info() }); this.pub(); }
@@ -209,7 +220,7 @@ export class Room extends DurableObject {
     }
     else if (m.t === 'host' && host && (R.state === 'lobby' || !R.bots) && Number.isInteger(m.id) && m.id !== id && R.players[m.id] && !R.players[m.id].awayUntil) { R.host = m.id; this.all({ t: 'room', ...this.info() }); this.pub(); } // the host hands the room to another player (not during a race with AI cars: the host's browser drives them)
     else if (m.t === 'go' && host && R.warm) this.go();
-    else if (m.t === 'finish' && Number.isInteger(m.b)) { if (host && R.state === 'race' && !R.warm && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.includes(m.b) && m.time > 0 && m.time < 36000) { R.botDone.push(m.b); this.all({ t: 'finish', id: m.b, time: +m.time }, id); } }
+    else if (m.t === 'finish' && Number.isInteger(m.b)) { if (driver && R.state === 'race' && !R.warm && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.includes(m.b) && m.time > 0 && m.time < 36000) { R.botDone.push(m.b); this.all({ t: 'finish', id: m.b, time: +m.time }, id); } }
     else if (m.t === 'finish' && R.state === 'race' && !R.warm && !R.over && !me.done && !me.out && m.time > 0 && m.time < 36000) {
       me.done = +m.time; this.all({ t: 'finish', id, time: me.done });
       if (!R.endAt && this.seats().some(p => !p.done && !p.out)) { R.endAt = Date.now() + CLOCK; this.all({ t: 'clock', at: R.endAt }); R.due.clock = R.endAt + 30; }
@@ -231,7 +242,7 @@ export class Room extends DurableObject {
   lost(ws) {
     if ((att(ws) || {}).watch) { if (this.wake()) this.tellWatchers(ws); return; } // a spectator has gone
     const R = this.wake(), a = att(ws), me = R && a && R.players[a.id]; if (!me || me.conn !== a.conn) return; // an older connection of a seat that is already back on a new one
-    if (me.left) this.leave(me);
+    if (me.left || (R.sched && R.state === 'lobby')) this.leave(me);
     else if (!me.awayUntil || me.awayUntil > Date.now() + GRACE) me.awayUntil = Date.now() + GRACE;
     if (this.R) { this.goIfReady(); this.save(); this.arm(); } // a warm-up does not wait for a dropped connection
   }

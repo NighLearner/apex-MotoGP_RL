@@ -62,7 +62,7 @@ const replays = () => { const api = makeReplays('tools/server-data/replays', { d
   return { name: 'apex-replays', configureServer(s) { s.middlewares.use('/api/replay', api); }, configurePreviewServer(s) { s.middlewares.use('/api/replay', api); } }; };
 
 // Multiplayer rooms (server/rooms.mjs), on the same server at /mp.
-const rooms = () => { const attach = makeRooms(), list = (req, res) => { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify({ rooms: attach.list() })); };
+const rooms = () => { const attach = makeRooms(), list = (req, res) => { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify({ rooms: attach.list(), quick: attach.quick() })); };
   return { name: 'apex-rooms', configureServer(s) { attach(s.httpServer); s.middlewares.use('/api/rooms', list); }, configurePreviewServer(s) { attach(s.httpServer); s.middlewares.use('/api/rooms', list); } }; };
 
 // The version of the game's files: the moment of the build. The page knows its own (__BUILD__) and the server stamps

@@ -42,7 +42,7 @@ check('the big items are at least 1.6 times the size of the small ones (F1 25: 2
 check('Grand Prix has the keyboard, and the one description is about it', await focus() === 'single' && /Race the AI cars/.test(await help() || ''), [await focus(), await help()]);
 check('no item carries its own line of small text any more', await ev(`document.querySelectorAll('#menuList button span').length`) === 0, 0);
 for (let i = 0; i < 2; i++) await press('ArrowDown');
-check('two presses down: Multiplayer, and the description changes to it', await focus() === 'multi' && /open race/.test(await help() || ''), [await focus(), await help()]);
+check('two presses down: Multiplayer, and the description changes to it', await focus() === 'multi' && /Quick Match/.test(await help() || ''), [await focus(), await help()]);
 await press('ArrowDown'); await press('ArrowDown'); await press('Enter');
 check('League racing is not built yet: Enter says so and stays on the menu', await ev(`__apx.state`) === 'menu' && /Coming soon/.test(await help() || ''), [await ev(`__apx.state`), await help()]);
 check('top right: Sign in, and the team', await ev(`document.getElementById('menuPlayer').textContent`) === 'Sign in' && await ev(`document.getElementById('menuWhoTeam').textContent`) === 'Ferrari' && /ferrari\.png$/.test(await ev(`document.getElementById('menuWhoLogo').src`) || ''), await ev(`document.getElementById('menuWho').innerText`));
