@@ -105,12 +105,17 @@ export async function admin(req, env, url) {
     return json(await env.BOARD.get(env.BOARD.idFromName('board')).seedLaps(b.rows));
   }
   if (api === 'unseed' && req.method === 'POST') return json(await env.BOARD.get(env.BOARD.idFromName('board')).unseed()); // take every made-up lap out again
+  if (api === 'events') { // the activity feed, older pages: ?before=<id of the oldest row you have>&type=lap&limit=100
+    const q = url.searchParams, type = (q.get('type') || '').replace(/[^a-z_]/g, '').slice(0, 24);
+    return json({ rows: await statsOf(env).events(int(+q.get('before'), 1, 2 ** 40) ?? 0, type, int(+q.get('limit'), 1, 200) ?? 100) });
+  }
+  if (api === 'rooms') return json({ rows: await statsOf(env).roomsBefore(int(+url.searchParams.get('before'), 1, 2 ** 50) ?? 0, int(+url.searchParams.get('limit'), 1, 200) ?? 100) }); // room history, older pages: ?before=<created_at of the oldest row you have>
   if (api === 'summary') {
-    // since=all is everything; otherwise at most 8 days back. tz = the viewer's minutes ahead of UTC, for the hour and day columns.
-    const p = url.searchParams.get('since');
-    const since = p === 'all' ? 0 : Math.max(now - 8 * 86400000, Math.min(now, Math.floor(+p / 1000) * 1000 || now - 86400000));
+    // since=all is everything; otherwise at most 31 days back. tz = the viewer's minutes ahead of UTC, for the hour and day columns. top = how long the ranked lists are (default 12).
+    const p = url.searchParams.get('since'), top = int(+url.searchParams.get('top'), 5, 100) ?? 0;
+    const since = p === 'all' ? 0 : Math.max(now - 31 * 86400000, Math.min(now, Math.floor(+p / 1000) * 1000 || now - 86400000));
     const tz = int(+url.searchParams.get('tz'), -840, 840) ?? 0, step = since && now - since <= 86400000 ? 3600000 : 86400000;
-    const [s, board] = await Promise.all([statsOf(env).summary(since, tz, step), env.BOARD.get(env.BOARD.idFromName('board')).counts().catch(() => null)]);
+    const [s, board] = await Promise.all([statsOf(env).summary(since, tz, step, top), env.BOARD.get(env.BOARD.idFromName('board')).counts().catch(() => null)]);
     return json({ ...s, board });
   }
   return json({ error: 'Not found' }, 404);
@@ -176,15 +181,23 @@ export class Stats extends DurableObject {
       online: on.length, visitors: new Set(on.map(p => p.vid)).size, driving: driving.length,
       screens: count(on, 'screen'), devices: count(on, 'device'), countries: count(on, 'country'), circuits: count(driving, 'circuit'), modes: count(driving, 'mode'),
       rooms: [...this.rooms.values()].sort((a, b) => b.created - a.created),
-      feed: this.all('SELECT ts, type, substr(vid, 1, 4) who, circuit, team, mode, device, time, n, room, why, country, fps, q FROM events ORDER BY id DESC LIMIT 60'),
+      feed: this.all('SELECT id, ts, type, substr(vid, 1, 4) who, circuit, team, mode, device, time, n, room, why, country, fps, q FROM events ORDER BY id DESC LIMIT 60'),
       recentRooms: this.all('SELECT id, code, created_at, updated_at, closed_at, circuit, max_players, joins, races, bots, country FROM rooms ORDER BY created_at DESC LIMIT 40'),
     };
   }
 
-  summary(since, tz, step) {
-    const key = `${since}|${tz}|${step}`, hit = this.cache.get(key);
+  events(before, type, limit) { // admin: the activity feed, a page at a time, newest first
+    const where = [], args = []; if (before) { where.push('id < ?'); args.push(before); } if (type) { where.push('type = ?'); args.push(type); }
+    return this.all(`SELECT id, ts, type, substr(vid, 1, 4) who, circuit, team, mode, device, time, n, room, why, country, fps, q FROM events ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`, ...args, limit);
+  }
+  roomsBefore(before, limit) { // admin: room history, a page at a time, newest first
+    return this.all(`SELECT id, code, created_at, updated_at, closed_at, circuit, max_players, joins, races, bots, country FROM rooms ${before ? 'WHERE created_at < ?' : ''} ORDER BY created_at DESC LIMIT ?`, ...(before ? [before] : []), limit);
+  }
+
+  summary(since, tz, step, top = 0) {
+    const key = `${since}|${tz}|${step}|${top}`, hit = this.cache.get(key);
     if (hit && Date.now() - hit.at < (since ? 20000 : 120000)) return hit.v;
-    const one = (q, ...a) => this.all(q, ...a)[0] || {}, by = (col, where = '', lim = 12) =>
+    const one = (q, ...a) => this.all(q, ...a)[0] || {}, by = (col, where = '', lim = 12) => (lim = Math.max(lim, top)) &&
       this.all(`SELECT ${col} k, COUNT(DISTINCT vid) n FROM events WHERE ts >= ? AND ${col} IS NOT NULL ${where} GROUP BY ${col} ORDER BY n DESC LIMIT ${lim}`, since);
     const v = {
       since, tz, step, first: one('SELECT MIN(ts) ts FROM events').ts ?? null,
