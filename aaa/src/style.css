@@ -835,9 +835,31 @@ html:not(.phone) #mpTop{margin-top:-2.6vh}
 #menuAgain:focus,#menuAgain:hover{border-color:#fff;background:rgba(14,16,19,.97)}
 #menuAgain svg{width:4.4vw;height:3vw}#menuAgain i{font-size:clamp(9px,.8vw,12px);color:var(--yl)}#menuAgain b{font-size:clamp(12px,1.1vw,17px)}#menuAgain em{font-size:clamp(9px,.82vw,12px)}
 #s-menu.on~#hints{right:5.2vw;bottom:3vh}
-#newsList{display:grid;grid-template-columns:auto minmax(0,560px);gap:1.6vh 22px;margin:0 0 3vh;max-height:62vh;overflow:auto}
-#newsList dt{font-size:13px;font-weight:700;line-height:1.5;color:var(--yl);white-space:nowrap}#newsList dd{margin:0;font-size:15px;line-height:1.45;color:var(--dim)}
-#newsList dd b{display:block;font-size:17px;font-weight:800;font-style:italic;text-transform:uppercase;color:var(--ink)}
+/* What's new, full screen: the entry's picture from the game across the screen, its words on the left, every entry as a card along the bottom */
+#s-news{padding:0;background:#07080b;overflow:hidden}
+#wnBg,#wnShade{position:absolute;inset:0}#wnBg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s}#wnBg img.on{opacity:1}
+#wnShade{background:linear-gradient(90deg,rgba(7,8,11,.94) 0%,rgba(7,8,11,.8) 30%,rgba(7,8,11,.15) 62%,rgba(7,8,11,0) 80%),linear-gradient(0deg,rgba(7,8,11,.92) 0%,rgba(7,8,11,0) 34%)}
+#wnTag{position:absolute;left:5.2vw;top:7vh;display:flex;align-items:stretch}
+#wnTag b{background:var(--red,#e8112d);padding:.6vh 1vw;font-style:italic;font-weight:900;font-size:clamp(14px,1.5vw,22px);text-transform:uppercase;letter-spacing:.02em}
+#wnTag span{display:flex;align-items:center;padding:0 1vw;background:rgba(0,0,0,.55);font-weight:800;font-size:clamp(11px,1vw,15px);color:var(--yl)}#wnTag span:empty{display:none}
+#wnTxt{position:absolute;left:5.2vw;top:19vh;width:min(40vw,640px)}
+#wnTxt em{display:block;font-style:normal;font-weight:800;color:var(--yl);font-size:clamp(11px,1vw,16px);margin-bottom:1.4vh}
+#wnTxt h1{margin:0 0 2.4vh;font-size:clamp(28px,3.8vw,64px);line-height:1;padding-right:.15em;font-style:italic;font-weight:900;text-transform:uppercase;text-wrap:balance}
+#wnTxt p{margin:0 0 3.4vh;font-size:clamp(14px,1.35vw,21px);line-height:1.45;color:rgba(244,243,239,.88)}
+#wnGo{font:inherit;font-weight:900;font-size:clamp(12px,1.15vw,17px);text-transform:uppercase;padding:1.8vh 1.8vw;border:2px solid var(--yl);border-radius:6px;background:var(--yl);color:#0a0b12;cursor:pointer}
+#wnGo:focus,#wnGo:hover{background:#fff;border-color:#fff}#wnGo:empty{display:none}
+#wnBottom{position:absolute;left:5.2vw;right:5.2vw;bottom:5vh;display:flex;align-items:flex-end;gap:2vw}
+#wnCards{flex:1;min-width:0;display:flex;gap:.8vw;overflow-x:auto;scrollbar-width:none;padding:4px 2px}#wnCards::-webkit-scrollbar{display:none}
+#wnCards button{flex:0 0 auto;position:relative;width:clamp(110px,11.5vw,190px);aspect-ratio:2/1;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;background:#14161b;cursor:pointer;scroll-margin:0 40px}
+#wnCards img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;transition:opacity .2s}
+#wnCards button::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.85),rgba(0,0,0,0) 65%)}
+#wnCards span{position:absolute;z-index:1;left:.6vw;right:.6vw;bottom:.7vh;font-weight:800;font-size:clamp(9px,.78vw,12px);line-height:1.15;text-transform:uppercase;text-align:left;color:#fff}
+#wnCards i{position:absolute;z-index:1;top:.6vh;left:.5vw;padding:.1vh .4vw;border-radius:3px;background:var(--yl);color:#0a0b12;font-style:normal;font-weight:900;font-size:clamp(8px,.68vw,10px);text-transform:uppercase}
+#wnCards button.on{border-color:var(--yl)}#wnCards button.on img,#wnCards button:hover img,#wnCards button:focus img{opacity:1}#wnCards button:focus{border-color:#fff}
+#s-news.on~#hints{display:none}
+#wnBtns{display:flex;gap:.8vw;flex:0 0 auto}
+#wnBtns button{font:inherit;font-weight:800;font-size:clamp(12px,1.05vw,16px);padding:1.6vh 1.6vw;border-radius:6px;border:2px solid rgba(255,255,255,.35);background:rgba(10,11,14,.65);color:#fff;cursor:pointer}
+#wnBtns button.go{background:#fff;color:#0a0b12;border-color:#fff}#wnBtns button:focus,#wnBtns button:hover{border-color:var(--yl)}
 /* main menu on a computer: places and sizes measured off the F1 25 main menu at 1280 x 720 (1vw = 12.8 px, 1vh = 7.2 px) */
 html:not(.phone) #s-menu{padding:0}
 html:not(.phone) #s-menu::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,7,9,.72) 0,rgba(6,7,9,.42) 26vw,rgba(6,7,9,0) 46vw);pointer-events:none}
@@ -1219,6 +1241,9 @@ html.phone #watchBar .tapW{display:flex;gap:8px;margin-left:12px;pointer-events:
 html.phone #menuDaily{left:auto;right:3vw;top:76px;bottom:auto;width:31vw}
 html.phone #menuNews{top:166px;bottom:auto;right:3vw;width:25vw}
 html.phone #menuNews .nTxt small{display:none}
+html.phone #wnTag{top:16px;left:24px}html.phone #wnTxt{left:24px;top:64px;width:440px}html.phone #wnTxt h1{font-size:38px;margin-bottom:10px}html.phone #wnTxt p{font-size:16px;margin-bottom:14px}
+html.phone #wnTxt em{margin-bottom:6px}html.phone #wnGo{font-size:15px;padding:12px 18px}
+html.phone #wnBottom{left:24px;right:24px;bottom:14px}html.phone #wnCards button{width:120px}html.phone #wnCards span{font-size:10px}html.phone #wnBtns button{font-size:16px;padding:13px 20px}
 html.phone #menuDaily{height:auto;grid-template-rows:auto auto auto}html.phone #menuDaily .dJoin{display:none}html.phone #menuDaily svg{grid-row:1/3}
 html.phone #s-menu #menuDaily#menuDaily{bottom:auto} /* beats the news-ticker rule that would pin its bottom too and stretch it */
 /* the player bar on a phone: narrower and smaller text, each button keeping a finger's height (40 px on the glass) */

@@ -44,6 +44,7 @@ import { planShots, shotAt } from './director.js';
 import { sightMap } from './sight.js';
 import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
 import { makeTicker } from './ticker.js';
+import { NEWS, newSince } from './news.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
@@ -367,7 +368,7 @@ function show(name) {
   if (name !== 'drive' && name !== 'grid' && name !== 'pause') for (const v of carViews.values()) v.plain(false); // a car drawn plainly far away in the race is whole again on every other screen
   if (name !== 'drive' && name !== 'grid') { $('padView').classList.add('hidden'); towNow = 0; tow.update(0, 0, 0); $('towTag').classList.remove('on'); }
   $('lights').classList.toggle('hidden', name !== 'grid'); $('mpWarm').classList.toggle('hidden', !(mp && mp.racing && mp.warm && (name === 'drive' || name === 'pause')));
-  if (touch) { touch.show(name === 'drive' || name === 'grid'); $('touch').classList.toggle('noreset', !!(mp && mp.racing && mp.reset === false)); const el = $('s-' + name); $('phoneBack').classList.toggle('hidden', !(name === 'team' || (el && el.dataset.back))); }
+  if (touch) { touch.show(name === 'drive' || name === 'grid'); $('touch').classList.toggle('noreset', !!(mp && mp.racing && mp.reset === false)); const el = $('s-' + name); $('phoneBack').classList.toggle('hidden', name === 'news' || !(name === 'team' || (el && el.dataset.back))); } /* What's new has its own Skip */
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' || name === 'replay' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
@@ -397,12 +398,11 @@ function moveFocus(dx, dy) {
 const DISCORD = 'https://discord.gg/GGP3eyQqHW';
 function openDiscord(say) { let w = null; try { w = window.open(DISCORD, '_blank', 'noopener'); } catch { /* blocked */ } if (!w && say) say.textContent = 'Open ' + DISCORD.replace('https://', '') + ' in a new tab.'; }
 // main menu
-$('newsBack').onclick = () => show($('s-news').dataset.back || 'world');
 // Every main menu item, the Player hub button and the GP World cards go through here, by their data-go.
 function goTo(b, say) {
   const go = b.dataset.go;
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
-  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') { $('s-news').dataset.back = 'world'; show('news'); } else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
+  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
 $('menuHub').onclick = () => goTo($('menuHub'), $('menuHelp'));
@@ -436,9 +436,9 @@ function dailyCircuit() {
 // pointer or the keyboard is on it; left and right turn it by hand); pressing it opens the full list.
 const news = { i: 0, t: 0, n: 0, held: false };
 function menuNews() {
-  const el = $('menuNews'), items = [...document.querySelectorAll('#newsList dd')].slice(0, 5).map(dd => ({ date: dd.previousElementSibling.textContent, title: dd.querySelector('b').textContent, text: dd.textContent.slice(dd.querySelector('b').textContent.length), img: dd.dataset.img }));
+  const el = $('menuNews'), items = NEWS.slice(0, 5);
   news.n = items.length;
-  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img data-bg src="/news/${it.img}" alt="" loading="lazy">` : `<u></u>`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small data-trim>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
+  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img data-bg src="/news/${it.img}-s.webp" alt="" loading="lazy">` : `<u></u>`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small data-trim>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
   newsGo(0);
 }
 function newsGo(k) {
@@ -446,8 +446,37 @@ function newsGo(k) {
   el.querySelectorAll('.nSlide').forEach((s, j) => s.classList.toggle('on', j === news.i)); el.querySelectorAll('.nDots i').forEach((d, j) => d.classList.toggle('on', j === news.i));
   $('newsCount').textContent = `${news.i + 1} / ${news.n}`; const bar = el.querySelector('.nBar'); bar.classList.remove('run'); void bar.offsetWidth; if (!news.held) bar.classList.add('run');
 }
+// What's new across the whole screen: once after the title when the game has entries this player has not seen (never on
+// a first visit, from a room link or in the tools' address), and from the menu's card. The newest id seen is kept.
+const wn = { i: 0, img: 0 };
+function newsDue() { return !Q.has('nonews') && !Q.has('notutor') && !mp && settings.get('newsSeen', null) !== NEWS[0].id; }
+function openNews(back = 'menu', at = 0, auto = false) {
+  const fresh = newSince(settings.get('newsSeen', null)), told = auto && fresh < NEWS.length; settings.set('newsSeen', NEWS[0].id);
+  $('s-news').dataset.back = back; $('wnSkip').textContent = auto ? 'Skip' : 'Back';
+  $('wnCount').textContent = told ? `${fresh} new since your last visit` : '';
+  $('wnCards').innerHTML = NEWS.map((n, k) => `<button data-k="${k}"><img data-deco src="/news/${n.img}-s.webp" alt="" loading="lazy">${told && k < fresh ? '<i>New</i>' : ''}<span>${n.title}</span></button>`).join('');
+  show('news'); wnGo(at); $('wnNext').focus();
+}
+function wnGo(k) {
+  wn.i = clamp(k, 0, NEWS.length - 1); const n = NEWS[wn.i], imgs = [$('wnImgA'), $('wnImgB')], src = `/news/${n.img}.webp`;
+  if (!imgs[wn.img].src.endsWith(src)) { const nx = imgs[wn.img ^= 1]; nx.onload = () => { if (imgs[wn.img] === nx) imgs.forEach(m => m.classList.toggle('on', m === nx)); }; nx.src = src; if (nx.complete && nx.naturalWidth) nx.onload(); }
+  if (NEWS[wn.i + 1]) new Image().src = `/news/${NEWS[wn.i + 1].img}.webp`; // the next one ready before Next is pressed
+  $('wnDate').textContent = `${n.date} · ${wn.i + 1} of ${NEWS.length}`; $('wnTitle').textContent = n.title; $('wnText').textContent = n.text; $('wnGo').textContent = n.goText;
+  $('wnNext').textContent = wn.i === NEWS.length - 1 ? 'Done' : 'Next ›';
+  for (const b of $('wnCards').children) { const on = +b.dataset.k === wn.i; b.classList.toggle('on', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+}
+const closeNews = () => show($('s-news').dataset.back || 'menu');
+$('wnNext').onclick = () => wn.i >= NEWS.length - 1 ? closeNews() : wnGo(wn.i + 1);
+$('wnSkip').onclick = closeNews;
+$('wnCards').onclick = e => { const b = e.target.closest('button'); if (b) wnGo(+b.dataset.k); };
+$('wnGo').onclick = () => {
+  const go = NEWS[wn.i].go;
+  if (go === 'settings') openSettings(); else if (go === 'multi') openMulti(); else if (go === 'open') { show('menu'); $('menuOpen').onclick(); }
+  else if (go === 'daily') { show('menu'); $('menuDaily').click(); } else if (go === 'team') { openSingle(); openSetup(); openTeam('setup'); }
+  else if (go === 'single' || go === 'monza') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(go === 'monza' ? circuits.find(c => c.id === 'monza') : undefined); }
+};
 menuNews();
-$('menuNews').onclick = e => { const d = e.target.closest('.nDots i'); if (d) { newsGo(+d.dataset.k); return; } $('s-news').dataset.back = 'menu'; show('news'); };
+$('menuNews').onclick = e => { const d = e.target.closest('.nDots i'); if (d) { newsGo(+d.dataset.k); return; } openNews('menu', news.i); };
 for (const [ev, on] of [['mouseenter', true], ['mouseleave', false], ['focus', true], ['blur', false]]) $('menuNews').addEventListener(ev, () => { news.held = on; $('menuNews').querySelector('.nBar').classList.toggle('run', !on); if (!on) news.t = performance.now(); });
 setInterval(() => { if (state === 'menu' && !news.held && news.n > 1 && performance.now() - news.t > 6000) newsGo(news.i + 1); }, 500);
 function menuDaily() {
@@ -2397,6 +2426,7 @@ function key(code, e) {
   if (state === 'single' && code === 'ArrowUp' && at && at.closest('#circuitList')) $('toSetup').focus();
   else if (state === 'single' && code === 'ArrowDown' && at && at.closest('#pickGo')) { const b = document.querySelector('#circuitList button.sel'); if (b) b.focus(); }
   else if (state === 'team' && /^Arrow/.test(code) && at && at.closest('#paintBox')) paintKeys(code, at);
+  else if (state === 'news' && (code === 'ArrowLeft' || code === 'ArrowRight')) wnGo(wn.i + (code === 'ArrowLeft' ? -1 : 1));
   else if (state === 'menu' && (code === 'ArrowLeft' || code === 'ArrowRight') && at && at.id === 'menuNews') newsGo(news.i + (code === 'ArrowLeft' ? -1 : 1));
   else if (state === 'assists' && (code === 'ArrowLeft' || code === 'ArrowRight') && at && at.closest('.arow')) { if (!at.disabled) stepAst(at.dataset.a, code === 'ArrowLeft' ? -1 : 1); }
   else if (state === 'team' && code === 'ArrowUp' && at && at.closest('#teamRow')) $('paintLogos').focus();
@@ -2504,7 +2534,7 @@ if (PHONE) {
   // a tap anywhere stands for Enter where a key press skips: the fly-over, the starting grid cards, the podium, the finish shot
   addEventListener('pointerdown', e => { if (e.target.closest('#touch, button, input, a, #coachSkip')) return; if (state === 'intro' || state === 'lineup' || state === 'podium' || (after && state === 'drive')) key('Enter', FAKE); });
 }
-$('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (Q.has('duel') && !mp) { openSingle(); openSetup(); } else if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) { if (PHONE) phoneFirst(); else startLessons(); } else show('menu'); }; // ?duel: straight to the race settings, set to one on one against the quickest Pro car, also on a first visit (the lessons and their easy first race would change those settings) // a first visit goes straight to the lessons
+$('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (!settings.get('tutored', false) && settings.get('newsSeen', null) === null) settings.set('newsSeen', NEWS[0].id); if (Q.has('duel') && !mp) { openSingle(); openSetup(); } else if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) { if (PHONE) phoneFirst(); else startLessons(); } else if (newsDue()) openNews('menu', 0, true); else show('menu'); }; // ?duel: straight to the race settings, set to one on one against the quickest Pro car, also on a first visit (the lessons and their easy first race would change those settings) // a first visit goes straight to the lessons
 
 // ── loop ──
 const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0, perfN = 0, perfSum = 0, roomPerf = { key: null, n: 0, sum: 0 };
@@ -3088,7 +3118,7 @@ presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ scr
   if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
-window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => show('news'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
+window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => openNews('world'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
   get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, badOfLast5: perf.bad.filter(Boolean).length }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; }, tapeCompare, get opts() { return opts; },
