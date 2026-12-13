@@ -10,6 +10,7 @@ import { fitRunoff, gridSlot, pitSpot, kerbAt } from './track.js';
 import { buildPit } from './pit.js';
 import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
 import { cacheShadows } from './shadows.js';
+import { tintGrass } from './grasstint.js';
 import { device } from './stats.js';
 
 const TL = new THREE.TextureLoader(), texCache = new Map();
@@ -255,22 +256,28 @@ export async function buildWorld(renderer, T, line) {
   let groundAt = () => -1e9; const lateGround = []; // dirt and paths traced beside the track: laid on the ground once its heights exist (below)
   // grass beside the track, then open ground with gentle hills
   const grassMat = pbr('sparse_grass', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }); // the road keeps the sharpest filtering; grass does not need it
+  tintGrass(T, grassMat, { detail: true }); /* where the circuit has its grass's colour from the photo, that colour and the scan's blades */
   const GT = T.sides && T.sides.grassTint, tint = c => GT ? [c[0] * GT[0], c[1] * GT[1], c[2] * GT[2]] : c; // a circuit's own grass, measured off its photo (Monza is green, not straw)
   const gcol = LOOK ? (j, c, x, z) => tint(grass2(x, z)) : (j, c, x, z) => { const k = grassTint(x, z); return tint([k * GR[0], k * GR[1], k * GR[2]]); };
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.93, metalness: 0 });
+  const GFIT = [[0.593, 0.573, 0.501], [0.951, 0.896, 0.816]];
   const GB = T.sides && T.sides.ground, GM = GB && (() => { // the picture covers GB.w x GB.h cells of GB.cell metres from (x0, z0)
     const gTex = new THREE.TextureLoader().load('/circuits/' + GB.file); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = aniso; gTex.flipY = false;
-    const m = new THREE.MeshStandardMaterial({ map: gTex, color: new THREE.Color(0.88, 0.84, 0.79), /* lit, the picture came out 5-10% lighter and cooler than the photo */ alphaTest: 0.5, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const m = new THREE.MeshStandardMaterial({ map: gTex, alphaTest: 0.5, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     // the picture is laid by world position, not by the strip's own texture coordinates; a grain finer than the photo's
     // half metre keeps it from looking smeared up close
     m.onBeforeCompile = sh => {
       sh.uniforms.gBox = { value: new THREE.Vector4(GB.x0, GB.z0, GB.w * GB.cell, GB.h * GB.cell) };
+      // what to feed the lighting so that the game shows the photo's own colour: S * colour ^ G for each of red, green, blue, then
+      // a fifth more colourful (the game's tone curve washes colour out: gravel came out greyer, green paint duller),
+      // fitted from pictures taken straight down against the photo (tools/circuits/ground/colour_check.py)
+      sh.uniforms.gS = { value: new THREE.Vector3(...GFIT[0]) }; sh.uniforms.gG = { value: new THREE.Vector3(...GFIT[1]) };
       sh.uniforms.gAsph = { value: tex('asphalt_track_diff.webp', 1, 1, true, aniso) }; sh.uniforms.gGrav = { value: gravelMaterial(aniso).map };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; varying vec2 vGround;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvec4 gw = modelMatrix * vec4(position, 1.0); vGround = (gw.xz - gBox.xy) / gBox.zw;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; uniform sampler2D gAsph, gGrav; varying vec2 vGround;').replace('#include <map_fragment>', ['vec4 sampledDiffuseColor = texture2D(map, vGround); diffuseColor *= sampledDiffuseColor; vec2 gq = vGround * gBox.zw;',
-        // the photo gives the colour at half a metre; the grain under it comes from the surface: asphalt on tarmac and paint, stones on pale, gravel and dirt
-        'float gw = smoothstep(0.86, 0.97, sampledDiffuseColor.a); vec3 ga = texture2D(gAsph, gq / 3.6).rgb / max(textureLod(gAsph, vec2(0.5), 12.0).rgb, 0.02); vec3 gg = texture2D(gGrav, gq / 1.7).rgb / max(textureLod(gGrav, vec2(0.5), 12.0).rgb, 0.02);',
-        'diffuseColor.rgb *= clamp(mix(mix(vec3(1.0), gg, 0.7), mix(vec3(1.0), ga, 0.8), gw), 0.4, 1.6);'].join('\n'));
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; uniform vec3 gS, gG; uniform sampler2D gAsph, gGrav; varying vec2 vGround;').replace('#include <map_fragment>', ['vec4 sampledDiffuseColor = texture2D(map, vGround); sampledDiffuseColor.rgb = gS * pow(sampledDiffuseColor.rgb, gG); { float y = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); sampledDiffuseColor.rgb = max(y + (sampledDiffuseColor.rgb - y) * 1.22, 0.0); } diffuseColor *= sampledDiffuseColor; vec2 gq = vGround * gBox.zw;',
+        // the photo gives the colour at half a metre; the grain under it comes from the surface: asphalt on tarmac and paint, stones on pale, gravel and dirt (as light and dark only: the hue is the photo's)
+        'float gw = smoothstep(0.86, 0.97, sampledDiffuseColor.a); const vec3 gY = vec3(0.2126, 0.7152, 0.0722); float ga = dot(texture2D(gAsph, gq / 3.6).rgb, gY) / max(dot(textureLod(gAsph, vec2(0.5), 12.0).rgb, gY), 0.02); float gg = dot(texture2D(gGrav, gq / 1.7).rgb, gY) / max(dot(textureLod(gGrav, vec2(0.5), 12.0).rgb, gY), 0.02);',
+        'diffuseColor.rgb *= clamp(mix(mix(1.0, gg, 0.7), mix(1.0, ga, 0.8), gw), 0.4, 1.6);'].join('\n'));
     };
     m.map.channel = 0; return m; })();
   for (const s of [1, -1]) {
@@ -346,7 +353,7 @@ export async function buildWorld(renderer, T, line) {
         col[o * 3] = k; col[o * 3 + 1] = a.k === 'tarmac' ? k * (a.tone ? 0.97 : 0.99) : k; col[o * 3 + 2] = a.k === 'tarmac' ? k * (a.tone ? 0.9 : 0.96) : k * 0.97; // the older surface is browner; pale aggregate patchy and a touch cool (photo 197,193,173)
       } });
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-      const mat = dirt ? (SIDES.dirtMat || (SIDES.dirtMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))) : a.k === 'tarmac' ? (SIDES.pavedMat || (SIDES.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }))) : (SIDES.gravelMat || (SIDES.gravelMat = gravelMaterial(aniso)));
+      const mat = GM ? GM /* the photo ground: the trace gives the outline, the photo the colour */ : dirt ? (SIDES.dirtMat || (SIDES.dirtMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))) : a.k === 'tarmac' ? (SIDES.pavedMat || (SIDES.pavedMat = pbr('asphalt_track', 1, 1, Math.min(8, aniso), { vertexColors: true, roughness: 1 }))) : (SIDES.gravelMat || (SIDES.gravelMat = gravelMaterial(aniso)));
       const m = new THREE.Mesh(geo, mat); m.name = 'runoff'; m.receiveShadow = true; scene.add(m);
       if (a.k === 'tarmac') skidAreas.push(geo); if (dirt) lateGround.push([geo, layer * 0.002]);
     }

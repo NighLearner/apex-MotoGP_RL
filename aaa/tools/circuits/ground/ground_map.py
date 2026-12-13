@@ -34,7 +34,16 @@ edge = dist - hw[k]
 run = np.where(side, runL[k], runR[k])
 band = edge < REACH
 
-ys, xs = np.nonzero(band)
+# areas traced by hand (traced/<id>.json sides.areas): their outline is the trace's, their colour the photo's
+from PIL import Image, ImageDraw
+TR = os.path.join(HERE, '../traced', ID + '.json'); KIND = {'tarmac': 1, 'pale': 2, 'dirt': 4}
+_hi = Image.new('L', (W, H), 0); _hd = ImageDraw.Draw(_hi); _px = lambda q: ((q[0] - X0) / CELL, (q[1] - Z0) / CELL)
+for _a in (json.load(open(TR)).get('sides', {}).get('areas', []) if os.path.exists(TR) else []):
+    if _a['k'] not in KIND: continue
+    if 'line' in _a: _hd.line([_px(q) for q in _a['line']], fill=KIND[_a['k']], width=max(1, int(_a.get('w', 3) / CELL)))
+    else: _hd.polygon([_px(q) for q in _a['p']], fill=KIND[_a['k']])
+hand = np.array(_hi)
+ys, xs = np.nonzero(band | (hand > 0))
 rgb = np.zeros((H, W, 3), np.uint8)
 rgb[ys, xs] = sample(X0 + (xs + 0.5) * CELL, Z0 + (ys + 0.5) * CELL)
 r, g, b = (rgb[..., c].astype(np.int16) for c in range(3))
@@ -105,20 +114,12 @@ json.dump(regions, open(os.path.join(CACHE, ID + '-regions.json'), 'w'), indent=
 print(len(regions), 'regions;', ', '.join('%s %.2f ha' % (SURF[c], (surf == c).sum() * CELL * CELL / 1e4) for c in range(1, 6)))
 
 # for the game: the photo's own colour where there is open ground (alpha = open), and the surface codes, over the lap's box
-from PIL import Image, ImageDraw
 openm = (surf > 0) & (surf < 255)
-# where areas are traced by hand (traced/<id>.json sides.areas) the hand trace wins
-TR = os.path.join(HERE, '../traced', ID + '.json')
-if os.path.exists(TR):
-    hand = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(hand); px = lambda q: ((q[0] - X0) / CELL, (q[1] - Z0) / CELL)
-    for a in [a for a in json.load(open(TR)).get('sides', {}).get('areas', []) if a['k'] != 'open']:
-        if 'line' in a: dr.line([px(q) for q in a['line']], fill=1, width=max(1, int(a.get('w', 3) / CELL)))
-        else: dr.polygon([px(q) for q in a['p']], fill=1)
-    openm &= ~np.array(hand, bool)
 # reach under the road's edge, so the picture's soft edge is hidden by the road and no grass line shows between them
 openm |= (edge < 0.3) & ndi.binary_dilation(openm, iterations=4)
 _h = ndi.binary_fill_holes(openm) & ~openm; _l, _n = ndi.label(_h)   # small holes inside open ground (up to 150 m2) are open ground too
 if _n: _sz = ndi.sum(_h, _l, range(1, _n + 1)); openm |= np.isin(_l, 1 + np.nonzero(_sz <= 600)[0]) & (surf != 255)
+openm |= hand > 0
 # the photo's kerbs are painted out (the game draws its own kerbs where they are): kerb paint is brighter than the
 # pale run-off (white 230-255 against 195-205), or strongly red; filled from the ground round it
 kerb = (edge < 4) & ((v > 215) | ((r > g + 35) & (r > b + 35)))   # (green and blue painted run-off stays: it is real ground)
@@ -135,6 +136,7 @@ print('kerb paint removed over %.0f m2' % ((kerb & openm).sum() * CELL * CELL))
 # alpha carries the surface for the game's fine grain: 255 tarmac or paint, 224 pale, 192 gravel, 176 dirt, 0 none
 ALPHA = np.array([0, 255, 224, 192, 176, 255, 0] + [0] * 249, np.uint8)
 sa = ALPHA[np.where(surf == 255, 0, surf)]; sa[openm & (sa == 0)] = 255          # (the strip reached under the road's edge)
+sa[hand > 0] = ALPHA[hand[hand > 0]]                                          # a traced area's surface is the trace's
 rgba = np.zeros((H, W, 4), np.uint8); rgba[..., :3] = rgb; rgba[..., 3] = np.where(openm, sa, 0)
 Image.fromarray(rgba).save(os.path.join(CACHE, ID + '-ground.png'))
 Image.fromarray(np.where(openm, surf, 0).astype(np.uint8)).save(os.path.join(CACHE, ID + '-surf.png'), optimize=True)

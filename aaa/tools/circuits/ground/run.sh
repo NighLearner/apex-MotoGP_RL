@@ -1,4 +1,4 @@
-# Ground map and barrier lines for a circuit, from the cached aerial photo: sh run.sh monza
+# Ground map, barrier lines, grass colour and road colour for a circuit, from the cached aerial photo: sh run.sh monza
 # (barriers are measured against the game's own barriers, so the auto lines are taken out first)
 set -e
 ID=${1:-monza}; cd "$(dirname "$0")"; PY="env UV_INDEX_URL=https://pypi.org/simple UV_EXTRA_INDEX_URL= uv run --no-config --with numpy --with pillow --with scipy python"
@@ -8,3 +8,7 @@ build
 $PY walls.py $ID | tail -1
 build
 $PY ground_map.py $ID | tail -1
+# the grass's colour and the road's colour round the lap, read off the photo; then the circuit's file once more, to carry them
+$PY grass_map.py $ID | tail -1
+$PY road_tone.py $ID | tail -1
+build

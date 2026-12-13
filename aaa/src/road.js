@@ -7,6 +7,7 @@ import { gridSlot } from './track.js';
 
 const rnd = n => { const s = Math.sin(n * 78.233 + 1.71) * 43758.5453; return s - Math.floor(s); };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const SEEN = [83, 72, 65]; /* the plain road's middle colour in a picture taken straight down (tools/circuits/ground/colour_check.py), 0-255 */
 
 // opts: line = the racing line (raceline.js: d = metres left of the middle, v = speed, kap =
 // how sharply it turns); strip, pbr, noise and fbm from world.js
@@ -17,7 +18,11 @@ export function paintRoad(scene, T, { line, strip, pbr, aniso, noise, fbm, look 
   if (line) for (let j = 0; j < N; j++) { brake[j] = clamp((line.v[j] - line.v[(j + at(30)) % N]) / 10, 0, 1); turn[j] = clamp(line.kap[j] * 55, 0, 1); }
 
   const cols = 25, d = (c, j) => H[j] - (2 * H[j]) * c / (cols - 1);
-  if (look) newRoad(scene, T, { cols, d, ld, brake, turn, strip, pbr, aniso, fbm });
+  // the road's own colour round the lap, where it was read off the aerial photo (tools/circuits/ground/road_tone.py):
+  // each point's colour against what the game's plain road looks like from above (SEEN), in linear light
+  const RT = T.sides && T.sides.roadTone, tone = RT ? (j => { const f = j * T.ds / RT.step, a = Math.floor(f) % RT.rgb.length, b = (a + 1) % RT.rgb.length, t = f - Math.floor(f);
+    return [0, 1, 2].map(c => Math.pow((RT.rgb[a][c] * (1 - t) + RT.rgb[b][c] * t) / SEEN[c], 2.2)); }) : null;
+  if (look) newRoad(scene, T, { cols, d, ld, brake, turn, strip, pbr, aniso, fbm, tone });
   else strip(scene, T, Array.from({ length: cols }, (_, c) => ({ d: j => d(c, j), h: 0 })), { uTile: 6.5, vTile: 6.5, color: (j, c, x, z) => {
     const dd = d(c, j); let k = 2.9 * (0.84 + 0.24 * fbm(x * 0.04, z * 0.04));               // bleached by the sun, and never even
     // stretches that were relaid: a whole width or one half of it, a shade lighter or darker than what is around it
@@ -27,6 +32,7 @@ export function paintRoad(scene, T, { line, strip, pbr, aniso, noise, fbm, look 
     const off = dd - ld[j], use = 0.5 + 0.5 * Math.max(brake[j], turn[j]);
     k *= 1 - 0.46 * use * Math.exp(-off * off / 3.1) * (0.78 + 0.22 * noise(j * 0.07, c * 0.9));
     k *= 1 + 0.09 * Math.pow(Math.abs(dd) / H[j], 4);                                          // dust towards the edges
+    if (tone) { const q = tone(j); return [k * q[0], k * 0.985 * q[1], k * 0.955 * q[2]]; }
     return [k, k * 0.985, k * 0.955];
   } }, pbr('asphalt_track', 1, 1, aniso, { vertexColors: true, roughness: 1 }), { receiveShadow: true, name: 'road' });
 
@@ -72,7 +78,7 @@ export function paintRoad(scene, T, { line, strip, pbr, aniso, noise, fbm, look 
 // racing line with the two tyre tracks in it, streaky along the road, heavier where cars brake and turn, and shinier
 // than the bare asphalt beside it.
 const TEX_MEAN = 'vec3(0.0161, 0.0129, 0.0119)'; // the asphalt scan's average colour
-function newRoad(scene, T, { cols, d, ld, brake, turn, strip, pbr, aniso, fbm }) {
+function newRoad(scene, T, { cols, d, ld, brake, turn, strip, pbr, aniso, fbm, tone }) {
   const N = T.N, H = T.hw, mat = pbr('asphalt_track', 1, 1, aniso, { vertexColors: true, roughness: 0.82 });
   mat.normalScale.set(0.5, 0.5);
   mat.onBeforeCompile = sh => {
@@ -94,6 +100,7 @@ diffuseColor.rgb = mix(${TEX_MEAN}, diffuseColor.rgb, 0.45);
     const b = Math.floor(j * T.ds / 46), half = rnd(b * 2.11);
     if (rnd(b * 1.37) > 0.5 && (half < 0.4 || (half < 0.7 ? dd > 0 : dd < 0))) k *= 1 + (rnd(b * 3.3) - 0.5) * 0.2; // relaid stretches
     k *= 1 + 0.1 * Math.pow(Math.abs(dd) / H[j], 4);                                                                    // dust towards the edges
+    if (tone) { const q = tone(j); return [k * q[0], k * 0.97 * q[1], k * 0.85 * q[2]]; }
     return [k, k * 0.97, k * 0.85];
   } }, mat, { receiveShadow: true, name: 'road' });
   // for every point of the strip: how far it is from the racing line (metres to its left), and how heavily the line is used there

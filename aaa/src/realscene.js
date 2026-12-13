@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
+import { tintGrass } from './grasstint.js';
 
 const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
 // how high a building stands when the map does not say (metres), and its wall and roof colours
@@ -18,6 +19,7 @@ const KIND = {
   hospital: [18, '#dfdcd3', '#9a9ea2'], chapel: [9, '#e6dcc8', '#a65b3d'], tower: [24, '#c8c4bb', '#8b9095'],
   yes: [6, '#d3c7b2', '#8f6a55'],
 };
+const GREEN = new Set(['grass', 'meadow', 'orchard', 'scrub', 'heath', 'grassland', 'garden']), WOOD = 0.55; /* kinds of land that are grass to the eye; a wood's floor against lit grass */
 const GROUND = { grass: '#5f7f3a', meadow: '#7a8444', farmland: '#93874f', orchard: '#5d7338', residential: '#76785c', industrial: '#7d7c74',
   commercial: '#807d75', retail: '#807d75', railway: '#6d665b', cemetery: '#5e7240', pitch: '#4f8a3a', park: '#5b7d38', golf_course: '#5a8a3c',
   sports_centre: '#6d7f52', parking: '#3a3b3d', paved: '#8a8984', scrub: '#4e6332', heath: '#6f7340', grassland: '#6c8440', garden: '#5f7f3a' };
@@ -64,7 +66,7 @@ export function standRects(T, S) {
 
 // Returns { taken: circles [{ x, z, r }] the trees keep off, trees: points [{ x, z, seed }] where trees stand in the woods }
 export function realScene(scene, T, S, { open, groundAt }) {
-  const taken = [], walls = [], roofs = [], stands = [], ground = [], roads = [];
+  const taken = [], walls = [], roofs = [], stands = [], ground = [], lawns = [], floor = [], roads = [];
   const centre = p => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
   let dropped = 0;
 
@@ -87,10 +89,10 @@ export function realScene(scene, T, S, { open, groundAt }) {
   // the ground: fields, lawns, car parks; under the woods the dark floor of a wood, so the gaps between trees read as wood
   // (cut back where they reach the circuit's own ground, which they would cover: the run-off, gravel and kerbs are lower)
   const keep = g => clear(g, open);
-  for (const a of S.land || []) { const g = keep(tinted(plain(lying(a.p, groundAt, 0.05)), GROUND[a.k] || GROUND.grass)); if (g) ground.push(g); }
+  for (const a of S.land || []) { const g = keep(tinted(plain(lying(a.p, groundAt, 0.05)), GROUND[a.k] || GROUND.grass)); if (g) (GREEN.has(a.k) || !GROUND[a.k] ? lawns : ground).push(g); }
   const cover = S.trees ? treeCover(S.trees) : null;
-  if (cover) ground.push(canopy(cover, groundAt, open));
-  else for (const w of S.woods || []) { const g = keep(tinted(plain(lying(w, groundAt, 0.07)), '#34482a')); if (g) ground.push(g); }
+  if (cover) floor.push(canopy(cover, groundAt, open));
+  else for (const w of S.woods || []) { const g = keep(tinted(plain(lying(w, groundAt, 0.07)), '#34482a')); if (g) floor.push(g); }
 
   // roads and the other race roads: ribbons along their points
   // a corner traced from its photo brings its own roads; the map's roads inside that square are left out (the map has them metres off)
@@ -109,9 +111,13 @@ export function realScene(scene, T, S, { open, groundAt }) {
     roads.push(tinted(plain(g), l.c || ROAD[l.k] || ROAD.residential));
   }
 
-  const add = (list, name, opts, shadow) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...opts })); m.name = name; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); };
+  const add = (list, name, opts, shadow) => { if (!list.length) return new THREE.MeshStandardMaterial(); const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...opts })); m.name = name; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m.material; };
   add(walls, 'building', {}, true); add(stands, 'stand', {}, true); add(roofs, 'building', { roughness: 0.8 }, true);
-  add(ground, 'real-ground', { roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }, false);
+  const flat = { roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
+  add(ground, 'real-ground', flat, false);
+  // where the circuit has its grass's colour from the photo (grasstint.js): a lawn or a meadow is left to the land under
+  // it, which now has the right colour and the grass's texture; the floor of a wood is that colour, darker
+  tintGrass(T, add(lawns, 'real-ground', flat, false), { hide: true }); tintGrass(T, add(floor, 'real-ground', flat, false), { mul: WOOD });
   add(roads, 'real-roads', { roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, false);
 
   // trees: a jittered grid over every wood, closer near the circuit and wider apart further out
