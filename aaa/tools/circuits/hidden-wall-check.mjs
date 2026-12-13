@@ -13,7 +13,7 @@ const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.met
 const T = fitRunoff(buildTrack(def)), N = T.N, H = T.hw; let bad = 0;
 if (!T.openL) { console.log(id + ': no open ground traced, nothing to check'); process.exit(0); }
 const opened = (s, j) => (s > 0 ? T.openL : T.openR)[j], R = (s, j) => (s > 0 ? T.runL : T.runR)[j];
-const run = (s, j) => opened(s, j) || R(s, j), hasWall = (s, j) => run(s, j) > 0.3 && !opened(s, j); // as in world.js
+const run = (s, j) => opened(s, j) || R(s, j), hasWall = (s, j) => run(s, j) > 0.3 && !opened(s, j) && !(s > 0 ? T.bareL : T.bareR)[(j + 1) % N]; // as in world.js
 const at = (s, j, r) => [T.x[j] + T.nx[j] * s * (H[j] + r), T.z[j] + T.nz[j] * s * (H[j] + r)];
 const drawn = []; for (const s of [1, -1]) for (let j = 0; j < N; j++) if (hasWall(s, j)) drawn.push(at(s, j, R(s, j)));
 const rows = openEnds(T, hasWall, run), tyres = [];
@@ -57,7 +57,8 @@ for (const s of [1, -1]) for (let j = 0; j < N; j += 4) {
   let near = false; for (let q = -6; q <= 6; q++) if (opened(s, (j + q + N) % N)) near = true; if (!near) continue;
   for (let t = 3; t <= R(s, j) - 3; t += 6) spots.push([j * T.ds, s * (H[j] + t)]);
 }
-for (const [a, b] of [[918.6, 15], [922.3, 30], [923.4, 24], [924, 13], [927.4, 12]]) spots.push([a, b]); // where a person's car was stopped and thrown on 13 Dec 2026, before this check existed
+for (const [a, b] of [[918.6, 15], [922.3, 30], [923.4, 24], [924, 13], [927.4, 12]]) spots.push([a, b]);
+for (const s of [1, -1]) for (let j = 0; j < N; j++) if ((s > 0 ? T.bareL : T.bareR)[j] === 1) for (const t of [0.3, 1.5, 3]) spots.push([j * T.ds, s * (H[j] + t)]); // behind each sharp apex whose barrier was taken away (track.js) // where a person's car was stopped and thrown on 13 Dec 2026, before this check existed
 for (const [s0, d0] of spots) for (const turned of [0.8, -0.8, 2.4, -2.4]) {
   tc.place(s0, d0, turned); inside++;
   let px = car.x, pz = car.z, worstJump = 0, w0 = 0, why = '';

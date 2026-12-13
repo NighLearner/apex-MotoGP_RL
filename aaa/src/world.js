@@ -229,7 +229,8 @@ export async function buildWorld(renderer, T, line) {
   const W = T.halfW, H = T.hw, edge = W + CAR.runoff; // W: the circuit's usual half width; H[j]: the real half width at sample j
   // room between the road's edge and the barrier on side s (1 = left, -1 = right) at sample j; 0 = no barrier there
   const opened = (s, j) => T.openL ? (s > 0 ? T.openL : T.openR)[j] : 0; // open tarmac (track.js): the sides are drawn only to where the barrier was, the traced area covers the rest
-  const run = (s, j) => opened(s, j) || (s > 0 ? T.runL[j] : T.runR[j]), hasWall = (s, j) => run(s, j) > 0.3 && !(T.openL && (s > 0 ? T.openL : T.openR)[j]);
+  const run = (s, j) => opened(s, j) || (s > 0 ? T.runL[j] : T.runR[j]), hasWall = (s, j) => run(s, j) > 0.3 && !(T.openL && (s > 0 ? T.openL : T.openR)[j])
+    && !(T.bareL && (s > 0 ? T.bareL : T.bareR)[(j + 1) % T.N]); // a barrier ends square before a bare apex (track.js), not on a slant to the road's edge
   const corner = i => Math.abs(T.k[i]) > 0.0035 || Math.abs(T.k[(i + 12) % T.N]) > 0.0035 || Math.abs(T.k[(i + T.N - 12) % T.N]) > 0.0035;
 
   // the road's surface: asphalt, rubber, tyre marks and seams (road.js)

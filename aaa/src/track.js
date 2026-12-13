@@ -95,8 +95,8 @@ function realKerbs(T, kerbs, paint, paved) {
   for (const [s, a, b, w] of paved) { const P = s === 'L' ? T.pavedL : T.pavedR; for (let i = at(a); i !== at(b); i = (i + 1) % N) P[i] = w; }
 }
 // Is there a kerb on side s (1 left, -1 right) at sample j: the traced kerbs where the circuit has them, else the rule
-// (through corners, where there is room for one)
-export function kerbAt(T, s, j, corner, room) { return T.kerbL ? (s > 0 ? T.kerbL : T.kerbR)[j] === 1 : corner && room; }
+// (through corners, where there is room for one: a bare apex, with no barrier at all, has room)
+export function kerbAt(T, s, j, corner, room) { return T.kerbL ? (s > 0 ? T.kerbL : T.kerbR)[j] === 1 : corner && (room || !!(T.bareL && (s > 0 ? T.bareL : T.bareR)[j])); }
 // How wide the kerb at sample j on side s is, metres (1.3 unless the circuit's traced kerbs say otherwise).
 export function kerbWidth(T, s, j) { return (T.kerbWL ? (s > 0 ? T.kerbWL : T.kerbWR)[j] : 0) || 1.3; }
 
@@ -347,6 +347,16 @@ export function fitRunoff(T, base = 11) {
       for (let i = 2 * N - 1; i >= 0; i--) { const j = i % N; run[j] = Math.min(run[j], run[(j + 1) % N] + STEP); }
     } };
     slope();
+    // A sharp apex read off the photo (COTA's turns 1 and 12, La Source at Spa) leaves the inside barrier less room than
+    // its kerb: the barrier stood on the kerb. No barrier stands there (T.bareL / bareR), out to where it is 2.2 m off the
+    // road again; the two arms' barriers end square either side of the tip (world.js).
+    T.bareL = new Uint8Array(N); T.bareR = new Uint8Array(N);
+    const tight = (sg, run, i) => !T.bridge[i] && !T.under[i] && sg * T.k[i] > 0 && run[i] > 0.3;
+    for (const [sg, run, bare] of [[1, T.runL, T.bareL], [-1, T.runR, T.bareR]]) {
+      for (let i = 0; i < N; i++) if (tight(sg, run, i) && 1 / Math.abs(T.k[i]) - H[i] - 1.5 < 2.2) bare[i] = 1;
+      for (let i = 0; i < N; i++) if (bare[i] === 1) for (const dir of [1, -1]) for (let j = (i + dir + N) % N; !bare[j] && tight(sg, run, j) && run[j] < 2.2; j = (j + dir + N) % N) bare[j] = 2;
+      for (let i = 0; i < N; i++) if (bare[i]) run[i] = 0;
+    }
   }
   return T;
 }
