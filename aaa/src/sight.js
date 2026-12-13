@@ -41,6 +41,9 @@ export function sightMap(scene, test) {
   }
   return {
     cell,
+    // the tallest thing within r metres of (x, z): a camera stands in open air only well above it
+    tallest(x, z, r = 4) { let m = -1e9; const i0 = Math.floor((x - r - x0) / cell), i1 = Math.floor((x + r - x0) / cell), j0 = Math.floor((z - r - z0) / cell), j1 = Math.floor((z + r - z0) / cell);
+      for (let j = Math.max(0, j0); j <= Math.min(H - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(W - 1, i1); i++) m = Math.max(m, top[j * W + i]); return m; },
     // from a camera spot {x, y, z} to a point: true when nothing stands above the line (the last 4 m, round the car, not tested)
     sees(s, x, y, z) {
       const L = Math.hypot(x - s.x, z - s.z), n = Math.floor(Math.max(0, L - 4) / 1);

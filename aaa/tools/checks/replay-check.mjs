@@ -57,14 +57,23 @@ for (const m of marks) {
   worst = Math.max(worst, Math.hypot(got.me[0] - m.me[0], got.me[1] - m.me[1]), Math.hypot(got.ai[0] - m.ai[0], got.ai[1] - m.ai[1]));
 }
 check('the replay puts the cars where they really were (within 30 cm)', worst < 0.3, worst.toFixed(3) + ' m');
+// the Director camera: never inside anything, and the car it shows in view (not behind a stand, building, fence or
+// tree) nearly all the time; 25 s of the race judged every 0.1 s
+{
+  await ev(`(() => { const p = __apx.play; p.cam = 'dir'; p.t = ${marks[0].t}; p.on = true; p.speed = 1; p.snap = true; p.spot = null; return 1; })()`);
+  const rows = []; for (let f = 0; f < 250; f++) rows.push(await ev(`(() => { __apx.frames(6); const p = __apx.play, q = p.cars[p.k].q, s = p.spot; if (!s || p.t >= p.len) return null; return [s.roof || __apx.sees(s, q.x, q.y + 0.8, q.z) ? 1 : 0, s.roof || __apx.sightGrid.tallest(s.x, s.z, 2) < s.y - 1 ? 1 : 0]; })()`));
+  const ok = rows.filter(Boolean), hid = ok.filter(r => !r[0]).length, inside = ok.filter(r => !r[1]).length; let run = 0, longest = 0; for (const r of ok) { run = r[0] ? 0 : run + 1; longest = Math.max(longest, run); }
+  check('the Director camera is never inside a stand, building, fence or tree', ok.length > 50 && inside === 0, { moments: ok.length, inside });
+  check('the Director camera sees the car it shows (hidden under 8% of the time, never over 0.6 s)', ok.length > 50 && hid / ok.length < 0.08 && longest <= 6, { moments: ok.length, hidden: hid, longest: longest / 10 + ' s' });
+}
 await ev(`(() => { const p = __apx.play; p.t = ${marks[1].t}; p.on = true; p.snap = true; return 1; })()`); await ev('__apx.frames(20); 1'); await shot('replay-2-tv');
 const camsSeen = [];
 for (let k = 0; k < 4; k++) { await ev(`__apx.press('KeyC'); __apx.frames(20); 1`); camsSeen.push(await ev(`__apx.play.cam`)); await shot('replay-3-cam-' + camsSeen.at(-1)); }
 check('C changes the camera', new Set(camsSeen).size === 4, camsSeen);
 const before = await ev(`__apx.play.k`); await ev(`__apx.press('ArrowDown'); __apx.frames(10); 1`);
-check('down arrow follows another car, its name in the bar', await ev(`__apx.play.k !== ${before} && document.getElementById('rpWho').textContent === __apx.play.cars[__apx.play.k].name`), await ev(`__apx.play.k`));
+check('down arrow follows another car, its name in the bar', await ev(`__apx.play.k !== ${before} && document.getElementById('rpName').textContent === __apx.play.cars[__apx.play.k].name`), await ev(`__apx.play.k`));
 await shot('replay-4-other-car');
-await ev(`(() => { const s = document.getElementById('rpSeek'); s.value = 0; s.dispatchEvent(new Event('input')); __apx.frames(2); return 1; })()`);
+await ev(`(() => { const s = document.getElementById('rpSeek'), r = s.getBoundingClientRect(), o = { clientX: r.left - 5, clientY: r.top + r.height / 2, button: 0, pointerId: 7, bubbles: true }; s.dispatchEvent(new PointerEvent('pointerdown', o)); __apx.frames(1); s.dispatchEvent(new PointerEvent('pointerup', o)); __apx.frames(2); return 1; })()`);
 check('the seek bar goes back to the grid: every car standing still', await ev(`__apx.play.t < 0.1 && __apx.play.cars.every(c => Math.abs(c.q.vx) < 0.5)`), await ev(`[__apx.play.t, __apx.play.cars.map(c => c.q.vx.toFixed(1)).join()]`));
 await ev(`document.getElementById('rpSpeed').click(); 1`);
 check('the speed button steps the speed', await ev(`__apx.play.speed === 2 && document.getElementById('rpSpeed').textContent === '2×'`), await ev(`__apx.play.speed`));
@@ -86,7 +95,7 @@ const lastFile = re => ev(`(async () => { const f = __apx.saved.findLast(f => ${
 const clipOf = async (from, frames, stop) => {
   await ev(`(() => { const p = __apx.play; p.on = true; p.speed = 2; p.t = ${from}; p.snap = true; p.spot = null; __apx.frames(1); document.getElementById('rpClip').click(); return 1; })()`);
   await until(`!!(__apx.clip && __apx.clip.r)`, 20, 'the clip to start');
-  const state = await ev(`({ on: __apx.play.on, speed: __apx.play.speed, rec: document.getElementById('s-replay').classList.contains('rec'), seek: getComputedStyle(document.getElementById('rpSeek')).display })`);
+  const state = await ev(`({ on: __apx.play.on, speed: __apx.play.speed, rec: document.getElementById('s-replay').classList.contains('rec'), seek: document.getElementById('rpSeek').checkVisibility() ? 'shown' : 'none' })`);
   await step(frames);
   const shown = await ev(`parseFloat(document.getElementById('rpRecT').textContent)`);
   if (stop) await ev(`document.getElementById('rpStop').click(); 1`);

@@ -14,7 +14,7 @@
 // to come back, so a room lives through an update.
 import { DurableObject } from 'cloudflare:workers';
 import { statsOf } from './stats.js';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint, cleanPose, fillRoom, setupMore, moreInfo, playerRow, cleanBest, makeGrid, KICK_CODE, KICK_WHY, PW_CODE, PW_NEED, PW_WRONG, NO_WATCH } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, LIST_BEAT, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, cleanPaint, cleanPose, fillRoom, setupMore, moreInfo, playerRow, cleanBest, makeGrid, KICK_CODE, KICK_WHY, PW_CODE, PW_NEED, PW_WRONG, NO_WATCH, SCHED_MIN, SCHED_MS, SCHED_LAPS, schedCircuit, MOVED_CODE, FULL_CODE, LATE_CODE, SCHED_GONE, SCHED_FULL, SCHED_ALONE } from '../server/open.mjs';
 
 export const WATCH_MAX = 8, MAX = 14, LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 export const SLUG = /^[a-z0-9-]{2,24}$/;
@@ -65,7 +65,7 @@ export class Room extends DurableObject {
     send(ws, { t: 'hello', id: 0, watch: true, now: Date.now(), start: R.state === 'race' && !R.over ? R.last : undefined, ...this.info() }); this.tellWatchers();
   }
   pings() { const out = []; const socks = this.socks(); for (const p of this.seats()) { const ws = socks.get(p.id), a = ws && att(ws); out.push([p.id, a && Number.isFinite(a.ping) ? a.ping : -1]); } return out; }
-  info() { const R = this.R; return { room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, wait: R.wait, ...moreInfo(R), watchers: this.watchers().length, players: this.seats().map(p => playerRow(R, p)) }; }
+  info() { const R = this.R; return { room: R.code, sched: R.sched || 0, host: R.sched ? 0 : R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, wait: R.wait, ...moreInfo(R), watchers: this.watchers().length, players: this.seats().map(p => playerRow(R, p)) }; }
   // the admin page's list of rooms (worker/stats.js): only counts, never names
   note(kind) { const R = this.R; this.ctx.waitUntil(statsOf(this.env).room(kind, { rid: R.rid, code: R.code, country: R.country, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, open: !!R.open, players: this.seats().length }).catch(() => {})); }
   // the list of open rooms (kept by the Board object): told of every change, and every LIST_BEAT for as long as the room is open
@@ -77,7 +77,7 @@ export class Room extends DurableObject {
   // one alarm, for the soonest thing that is due
   arm() {
     const R = this.R; if (!R) return;
-    let t = 0; for (const v of [R.due.warm, R.due.clock, R.due.idle, R.due.idleEnd, R.due.list, ...this.seats().map(p => p.awayUntil)]) if (v && (!t || v < t)) t = v;
+    let t = 0; for (const v of [R.due.sched, R.due.warm, R.due.clock, R.due.idle, R.due.idleEnd, R.due.list, ...this.seats().map(p => p.awayUntil)]) if (v && (!t || v < t)) t = v;
     if (t === R.alarm) return; R.alarm = t; this.save();
     if (t) this.ctx.storage.setAlarm(t); else this.ctx.storage.deleteAlarm();
   }
@@ -92,6 +92,21 @@ export class Room extends DurableObject {
   readyIds() { return this.seats().filter(p => p.ready).map(p => p.id); }
   go() { const R = this.R; if (!R.warm) return; R.warm = false; R.due.warm = 0; R.last = { ...R.last, warm: false, at: Date.now() + LEAD_MS }; this.all({ t: 'go', at: R.last.at }); }
   goIfReady() { const R = this.R; if (!R.warm || R.wait !== 'auto') return; const here = this.seats().filter(p => !p.awayUntil); if (here.length && here.every(p => p.ready)) this.go(); }
+  start() {
+    const R = this.R;
+    R.state = 'race'; for (const p of this.seats()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone = []; R.endAt = 0; R.over = false; R.due.clock = 0;
+    const grid = makeGrid(R.grid, this.seats(), R.bots);
+    // the warm-up begins: no time for the lights yet ('go' brings it). by = when it ends by itself; 0 = only when the host says go
+    R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + WARM_MS : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact !== 'off', contactMode: R.contact, line: R.line, wait: R.wait };
+    R.due.warm = R.last.by; this.all(R.last); this.note('start'); this.pub(); this.rest();
+  }
+  // a scheduled race at its time: it starts with SCHED_MIN players or more; with fewer they are sent to the next race
+  schedStart() {
+    const R = this.R, here = this.seats().filter(p => !p.awayUntil);
+    if (here.length >= SCHED_MIN) return this.start();
+    for (const ws of this.socks().values()) { send(ws, { t: 'moved', at: R.sched + (R.schedMs || SCHED_MS) }); send(ws, { t: 'bye', why: SCHED_ALONE }); try { ws.close(MOVED_CODE, 'moved'); } catch { /* closed already */ } }
+    R.players = {}; this.end('close', SCHED_ALONE);
+  }
   settle() {
     const R = this.R; if (R.state !== 'race' || R.over || R.warm) return;
     const open = this.seats().filter(p => !p.done && !p.out);
@@ -111,13 +126,15 @@ export class Room extends DurableObject {
     if (fresh && this.wake()) return new Response('in use', { status: 409 }); // the code drawn for a new room is taken: the Worker draws another
     const pair = new WebSocketPair(), ws = pair[1]; this.ctx.acceptWebSocket(ws);
     if (q.get('watch') === '1' && !fresh) { this.watch(ws, q); return new Response(null, { status: 101, webSocket: pair[0] }); }
-    this.join(ws, q, fresh, req.headers.get('x-country'));
+    this.join(ws, q, fresh, req.headers.get('x-country'), +req.headers.get('x-sched') || 0);
     if (this.R) { this.save(); this.arm(); }
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
-  join(ws, q, fresh, country) {
+  join(ws, q, fresh, country, sched = 0) { // sched: the start (ms) of the scheduled race this room is for (open.mjs), when the Worker was asked for one
+    if (sched && !this.wake()) fresh = true;
     const bye = (why, c) => { send(ws, { t: 'bye', why }); try { ws.close(c || 1000, c ? why : 'bye'); } catch { /* closed already */ } }; // c: a close code the game can tell apart (open.mjs)
     if (fresh) this.R = { code: q.get('room'), rid: q.get('room') + '-' + Date.now(), country, players: {}, host: 0, next: 1, conns: 0, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: 'on', wait: 'auto', warm: false, last: null, botDone: [], endAt: 0, over: false, alarm: 0, due: { warm: 0, clock: 0, idle: 0, idleEnd: 0, list: 0 } }; if (fresh) fillRoom(this.R);
+    if (fresh && sched) Object.assign(this.R, { sched, schedMs: +this.env.SCHED_TEST_MS || SCHED_MS, open: true, circuit: schedCircuit(sched, +this.env.SCHED_TEST_MS || undefined), laps: SCHED_LAPS, seats: MAX, wait: 'auto', due: { ...this.R.due, sched } }); // nobody may change these: there is no host
     const R = fresh ? this.R : this.wake();
     if (!R) { // no such room: if the list of open rooms still shows it (a room that ended without saying so), it comes off now
       this.ctx.waitUntil(this.env.BOARD.get(this.env.BOARD.idFromName('board')).openRoom(q.get('room'), null).catch(() => {}));
@@ -129,8 +146,8 @@ export class Room extends DurableObject {
     if (back && R.kicked.includes(back)) return bye(KICK_WHY, KICK_CODE);
     if (back && !(old && old.key === q.get('key'))) return bye('Your seat in that room is gone.');
     if (!old && R.password && q.get('pw') !== R.password) return bye(q.get('pw') ? PW_WRONG : PW_NEED, PW_CODE);
-    if (!old && this.seats().length >= Math.min(MAX, R.seats)) return bye('That room is full.');
-    if (!old && R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
+    if (!old && this.seats().length >= Math.min(MAX, R.seats)) return R.sched ? bye(SCHED_FULL, FULL_CODE) : bye('That room is full.');
+    if (!old && R.state !== 'lobby') return R.sched ? bye(SCHED_GONE, LATE_CODE) : bye('That room is in the middle of a race. Try again when it ends.');
     const id = old ? old.id : R.next++, me = old || { id, name: named(q.get('name'), id), team, paint: cleanPaint(q.get('paint')), done: 0, out: false, ready: false, lobbyReady: false, best: 0, key: newKey(), conn: 0, awayUntil: 0, left: false, said: 0 };
     const was = old ? this.socks().get(id) : null;
     me.conn = ++R.conns; me.awayUntil = 0; ws.serializeAttachment({ id, conn: me.conn, ping: -1 });
@@ -151,7 +168,7 @@ export class Room extends DurableObject {
     }
     const R = this.wake(), a = att(ws), me = R && a && R.players[a.id]; if (!me || me.conn !== a.conn) return; // not a seat's own connection
     let m; try { m = JSON.parse(data); } catch { return; }
-    const id = me.id, host = R.host === id;
+    const id = me.id, host = R.host === id && !R.sched; // a scheduled race has nobody in charge of it
     // car reports, link-making and pings change nothing that is kept: handled and done
     if (m.t === 'pose') {
       const o = R.state === 'race' && cleanPose(m, id, host, R.bots); if (!o) return;
@@ -181,13 +198,7 @@ export class Room extends DurableObject {
       for (const p of this.seats()) { if (R.circuit !== was.circuit) p.best = 0; if (R.circuit !== was.circuit || R.laps !== was.laps) p.lobbyReady = false; } // a new circuit forgets everyone's best lap; a new circuit or race length asks everyone to say ready again
       this.all({ t: 'room', ...this.info() }); this.note('setup'); this.pub();
     }
-    else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone
-      R.state = 'race'; for (const p of this.seats()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone = []; R.endAt = 0; R.over = false; R.due.clock = 0;
-      const grid = makeGrid(R.grid, this.seats(), R.bots);
-      // the warm-up begins: no time for the lights yet ('go' brings it). by = when it ends by itself; 0 = only when the host says go
-      R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + WARM_MS : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact !== 'off', contactMode: R.contact, line: R.line, wait: R.wait };
-      R.due.warm = R.last.by; this.all(R.last); this.note('start'); this.pub(); this.rest();
-    }
+    else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) this.start(); // restart: the same race again from the grid, for everyone
     else if (m.t === 'ready' && R.state === 'race') { me.ready = true; this.all({ t: 'ready', ids: this.readyIds() }); this.goIfReady(); }
     else if (m.t === 'ready' && R.state === 'lobby' && typeof m.on === 'boolean') { this.rest(); if (me.lobbyReady !== m.on) { me.lobbyReady = m.on; this.all({ t: 'room', ...this.info() }); } } // ready in the lobby: starts nothing
     else if (m.t === 'best' && R.state === 'lobby') { const ms = cleanBest(R, m); if (ms && me.best !== ms) { me.best = ms; this.all({ t: 'room', ...this.info() }); } }
@@ -232,6 +243,7 @@ export class Room extends DurableObject {
     const R = this.wake(); if (!R) return;
     try {
       const now = Date.now() + 25; R.alarm = 0;
+      if (R.due.sched && R.due.sched <= now) { R.due.sched = 0; this.schedStart(); if (!this.R) return; }
       if (R.due.warm && R.due.warm <= now) { R.due.warm = 0; this.go(); }
       if (R.due.clock && R.due.clock <= now) { R.due.clock = 0; this.settle(); }
       for (const p of this.seats()) if (this.R && p.awayUntil && p.awayUntil <= now) this.leave(p);

@@ -12,7 +12,7 @@ export function makeTow() {
   const strip = new THREE.PlaneGeometry(0.022, 1).rotateX(Math.PI / 2), cross = strip.clone().rotateZ(Math.PI / 2); // lying along z; and the same on its edge
   const geo = new THREE.BufferGeometry(), pos = [...strip.attributes.position.array, ...cross.attributes.position.array], uv = [...strip.attributes.uv.array, ...cross.attributes.uv.array], idx = [...strip.index.array, ...[...cross.index.array].map(i => i + 4)];
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
-  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xdfeaff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
+  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xdfeaff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true });
   const mesh = new THREE.InstancedMesh(geo, mat, N); mesh.frustumCulled = false; mesh.visible = false; mesh.name = 'slipstream'; mesh.renderOrder = 5;
   const s = Array.from({ length: N }, (_, k) => ({ x: 0, y: 0, z: -BEHIND + (AHEAD + BEHIND) * k / N, len: 2, pace: 1 })), m = new THREE.Matrix4(), rnd = (a, b) => a + Math.random() * (b - a);
   const fresh = (p, z) => { p.x = rnd(-WIDE, WIDE); p.y = rnd(LOW, HIGH); p.z = z; p.len = rnd(1.6, 4.2); p.pace = rnd(0.75, 1.25); };

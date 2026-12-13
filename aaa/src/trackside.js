@@ -93,7 +93,7 @@ function newStand(L, D, H, M, seed, out, open) {
     }
   }
   ban.add([[x0, 0.22, -0.04], [x1, 0.22, -0.04], [x1, 1.2, -0.04], [x0, 1.2, -0.04]], [0, 0, -1], [[0, 0], [(x1 - x0) / 14, 0], [(x1 - x0) / 14, 1], [0, 1]]);
-  out.steps.push(steps.geo().applyMatrix4(M)); if (!open) out.people.push(ppl.geo().applyMatrix4(M)); // open (traced) stands: empty seats, as the photo shows them out.banners.push(ban.geo().applyMatrix4(M));
+  out.steps.push(steps.geo().applyMatrix4(M)); if (!open) out.people.push(ppl.geo().applyMatrix4(M)); out.banners.push(ban.geo().applyMatrix4(M)); // open (traced) stands: empty seats, as the photo shows them
   // the roof: a slab that slopes down a little towards the track, a deep beam along its front edge, columns at the back and a beam from each out under the slab
   if (open) { out.dark.push(new THREE.BoxGeometry(L, 1.1, 0.12).translate(0, y0 + H + 1.1 + 0.55, D + 0.5).applyMatrix4(M)); return; } // open seating: no roof (real Roggia)
   const tilt = -0.09, ry = H + 5.4, rz = D * 0.56, rd = D * 1.0;
@@ -157,7 +157,7 @@ export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt 
     let prof = [{ d: j => d(j, -0.38), h: 0.0 }, { d: j => d(j, -0.38), h: 1.15 }, { d: j => d(j, -0.2), h: 1.15 }]; if (s < 0) prof.reverse();
     // the lettering is on the road's side only; from behind (across a hairpin, say) a wall is plain grey
     for (const m of strip(scene, T, prof, { on: j => advertOn(s, j), uTile: 1.15, vTile: block }, board, { receiveShadow: true, name: 'adverts' })) { const back = new THREE.Mesh(m.geometry, plain); back.name = 'adverts'; scene.add(back); }
-    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: T.scene ? 0x3a3e44 : 0xd6dade, roughness: T.scene ? 0.8 : 0.5, metalness: T.scene ? 0.3 : 0.6, transparent: true, opacity: T.scene ? 0.6 : 1, depthWrite: false, side: THREE.DoubleSide }); // (fainter on real circuits: a full-strength mesh shimmers at a distance)
+    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: T.scene ? 0x3a3e44 : 0xd6dade, roughness: T.scene ? 0.8 : 0.5, metalness: T.scene ? 0.3 : 0.6, transparent: true, opacity: T.scene ? 0.6 : 1, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); // fainter on real circuits (a full-strength mesh shimmers at a distance); one pass: three.js draws a see-through two-sided material twice otherwise, marking it changed each time (its shader settings worked out again, every frame)
     prof = [{ d: j => d(j, 0.02), h: 1.17 }, { d: j => d(j, 0.02), h: 3.5 }, { d: j => d(j, -0.55), h: 4.25 }]; if (s < 0) prof.reverse();
     strip(scene, T, prof, { on: j => wallOn(s, j), uTile: 0.3, vTile: 0.3 }, mesh, { name: 'fence', renderOrder: 2 });
   }

@@ -69,7 +69,7 @@ export function paintRoad(scene, T, { line, strip, pbr, aniso, noise, fbm, look 
   for (let b = 0; b * 140 < T.len; b++) { if (rnd(b * 9.1) < 0.45) continue; const o = [0, 0.5, -0.5][Math.floor(rnd(b * 4.7) * 3)]; mark(at(b * 140), 90 + rnd(b * 1.9) * 160, (t, jj) => o * H[jj], 0.07, 0.4, 0.02); }
 
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
-  const marks = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.75, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const marks = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.75, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   marks.receiveShadow = true; marks.name = 'tyre-marks'; marks.renderOrder = 1; scene.add(marks);
 }
 

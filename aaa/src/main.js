@@ -33,13 +33,13 @@ import { stat, presence, device, onlineNow } from './stats.js';
 import { liveScreen, drawScreen } from './buildings.js';
 import { makeLanding } from './landing.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
-import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, CARS_MAX, cleanChat, cleanPaint, cleanPaints, readPaint, SCHED_MS, SCHED_ROOMS, SCHED_FULL, SCHED_GONE, SCHED_ALONE, schedNext, schedCircuit } from '../server/open.mjs';
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
 import { makeTouch } from './touch.js';
 import { makeControls } from './controls.js';
 import { ACTIONS, keysOf, setKey, resetKeys, isDefault, inside, label, caps, keyText, readLayout, kept, keptWhy } from './keymap.js';
-import { makeTape, packToFit, unpackTape, poseAt, smoothTape, shapeOf, HZ as TAPE_HZ } from './replay.js';
+import { makeTape, packToFit, unpackTape, poseAt, smoothTape, shapeOf, trueCar, HZ as TAPE_HZ } from './replay.js';
 import { planShots, shotAt } from './director.js';
 import { sightMap } from './sight.js';
 import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
@@ -47,6 +47,8 @@ import { makeTicker } from './ticker.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
+// a shared replay link (/?replay=abcdefghij) opens that race alone: no trailer, no title, no garage; the rest of the game loads when asked for
+const RP_CODE = (c => /^[a-z0-9]{10}$/.test(c) ? c : '')((Q.get('replay') || '').toLowerCase());
 // A phone or a tablet plays by touch (touch.js), held sideways. ?phone gives a computer the same, for trying it;
 // ?nophone gives a phone the old screen that says the game is made for a laptop. The page is laid out 1040 wide
 // whatever the phone's own width, and the browser scales it to fit: every screen is then fitted to one size (about
@@ -169,7 +171,7 @@ const loader = (() => {
   // The film is not asked about first (each question was a request to the server): it is given to the player, and if
   // it cannot be played the still stands in.
   shot.addEventListener('error', () => { if (filmOver) return; box.classList.remove('shot'); snd.classList.add('hidden'); box.classList.add('still'); box.style.backgroundImage = 'url(/media/boot.jpg)'; }, { once: true });
-  if (!Q.has('still')) { shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {}); } // with the still landing page (landing.js) there is no film to download
+  if (!Q.has('still') && !RP_CODE) { shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {}); } // with the still landing page (landing.js) there is no film to download
   // while the trailer has not started, or has stopped to wait for more of itself: say so, beside the sound button
   const filmWait = $('bootWait'), waitOn = on => filmWait.classList.toggle('hidden', !on || filmOver || !box.classList.contains('shot'));
   waitOn(true); shot.addEventListener('waiting', () => waitOn(true)); shot.addEventListener('playing', () => waitOn(false)); shot.addEventListener('error', () => waitOn(false));
@@ -238,7 +240,9 @@ const loader = (() => {
 const RUNOFF = { monaco: 1.8 }; // metres between the road and the barrier where it is not the usual 11: Monaco's walls are at the kerb
 const circuits = [{ id: 'harbor', name: 'Harbor Ring', fullName: 'Harbor Ring test circuit', country: 'Browser GP test circuit', def: HARBOR }];
 const ticker = makeTicker($('ticker'), $('tickerRow'), { nameOf: id => { const c = circuitOf(id); return c ? c.name || c.id : id; }, lap: t => fmtLap(t) });
-async function loadCircuitList() {
+let circuitList = null; // asked for once: a replay link asks for it before the rest of the start-up
+function loadCircuitList() { return circuitList || (circuitList = loadCircuitList1()); }
+async function loadCircuitList1() {
   try {
     const list = await (await fetch('/circuits/index.json')).json();
     const all = (list.circuits || list).map(c => typeof c === 'string' ? { id: c } : c);
@@ -272,9 +276,9 @@ $('driveAsk').onclick = e => { const b = e.target.closest('[data-awd]'); if (b) 
 const driveAsk = () => !$('driveAsk').classList.contains('hidden');
 function askDrive() {
   if (settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
-  $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('button').focus();
+  $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('[data-awd="1"]').focus(); // all-wheel drive is the one picked unless the player moves
 }
-function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v }); const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
+function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v, n: v }); /* n: which one, counted on the admin page */ const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
 function askKey(code) {
   const bs = [...$('driveAsk').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
   if (/Arrow(Left|Right|Up|Down)/.test(code)) bs[i === 0 ? 1 : 0].focus();
@@ -368,7 +372,7 @@ function show(name) {
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' || name === 'replay' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
   fullShow(name);
-  drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); } landSync();
+  drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); menuOpen(); } landSync();
   const el = $('s-' + name), first = el && ((name === 'menu' && el.querySelector('[data-go=single]')) || el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
 // Bring a circuit card into view in its strip. On a phone only the strip moves, sideways: the screen itself may scroll there, and must not jump.
@@ -409,7 +413,7 @@ for (const b of document.querySelectorAll('#worldCards button')) b.onmouseenter 
   const all = [...b.parentElement.children], i = all.indexOf(b); $('worldBar').style.setProperty('--at', i / all.length); $('worldBar').style.setProperty('--of', 1 / all.length);
 };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
-for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily, #menuNews')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
+for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily, #menuNews, #menuOpen')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
 // and race settings as they stand. Shown once the player has started a race or set a lap.
 $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
@@ -704,7 +708,7 @@ $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccou
 
 // single player: circuit and options
 // Assists, one by one, as the official game's Assists screen has them. steer: the steering is steadied (torcsCar.js steady,
-// keySteer); brake: how early the car brakes for corners (BRAKE_AST: pace of the game's own driver it copies, lower = earlier;
+// keySteer); brake: how early the car brakes for corners (BRAKE_AST: pace of the game's own driver it copies, lower means earlier;
 // 1 brakes only where a clean lap itself brakes, so it costs a driver who brakes properly nothing, tools/circuits/level-feel.mjs);
 // abs, tc: TORCS's own anti-lock brakes and traction control (human.js); back: a stuck or lost car is put back on the road by
 // itself; grass: grass is easy to drive over. AST_PRESET: the room rules a host can set for everybody, and where a saved
@@ -719,7 +723,7 @@ const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard',
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
-  awd: settings.get('awd', 0) === 1 ? 1 : 0, mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
+  awd: settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 cams.apex = opts.apex;
@@ -1349,8 +1353,8 @@ function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a n
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
   if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }
   $('mpMsg').textContent = 'Connecting';
-  const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); const pw = $('mpPw').value.trim(); if (code && pw) q.set('pw', pw); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
-  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', drive: '', reset: true, contact: 'on', line: 'free', grid: 'random', seats: MP_SEATS, locked: false, spectators: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code ? how : '', back: null };
+  const q = new URLSearchParams({ name: myName(), team: carId, paint: paintOf(carId) }); if (code) q.set('room', code); const pw = $('mpPw').value.trim(); if (o.sched) { q.set('sched', o.sched[0]); q.set('k', o.sched[1]); } else if (code && pw) q.set('pw', pw); else { if (o.open) q.set('open', '1'); if (o.circuit) q.set('circuit', o.circuit); }
+  const m = { fail: o.fail || null, chat: [], muted: new Set(), open: false, level: 'normal', drive: '', reset: true, contact: 'on', line: 'free', grid: 'random', seats: MP_SEATS, locked: false, spectators: true, wait: 'auto', warm: false, warmBy: 0, goAt: 0, ready: new Set(), ws: null, id: 0, players: [], remotes: new Map(), finish: new Map(), racing: false, sendT: 0, why: '', rtt: 1e9, ping: -1, pings: new Map(), pongAt: performance.now(), links: new Map(), sync: [], asked: code || o.sched ? how : '', note: o.note || '', back: null };
   m.ws = mpSocket(m, q);
 }
 // A connection to the room. The first one makes or joins it. If it drops (a moment without internet is enough), the
@@ -1376,8 +1380,8 @@ function mpSocket(m, q) {
   ws.onmessage = e => (NET ? netLate(got, e, late) : got(e));
   ws.onclose = () => {
     if (m.left) return;
-    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (/password/i.test(m.why)) { $('mpPwRow').classList.remove('hidden'); $('mpCode').value = q.get('room') || $('mpCode').value; $('mpPw').focus(); } if (!m.why) askServer(); if (m.fail) m.fail(); return; } // never got in
-    if (ws === m.ws) { if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
+    if (mp !== m) { for (const id of [...m.links.keys()]) mpDrop(m, id); $('mpMsg').textContent = m.why || 'The room server could not be reached.'; if (/password/i.test(m.why)) { $('mpPwRow').classList.remove('hidden'); $('mpCode').value = q.get('room') || $('mpCode').value; $('mpPw').focus(); } if (!m.why) askServer(); if (m.fail) m.fail(m.why); return; } // never got in
+    if (ws === m.ws) { if (m.moved) { const at = m.moved; mpEnd(m, ''); return mpSched(at, 0, SCHED_ALONE); } if (m.why) return mpEnd(m, m.why); m.back = { until: performance.now() + MP_GRACE }; mpAway(true); mpRetry(m); } // the live connection dropped
     else if (m.back) { if (m.why) mpEnd(m, m.why); else setTimeout(() => mpRetry(m), 1000); } // a try that failed: the room said no for good, or try again
   };
   return ws;
@@ -1391,8 +1395,9 @@ const mpEnd = (m, msg) => { for (const id of [...m.links.keys()]) mpDrop(m, id);
 const mpAway = on => { $('mpAway').classList.toggle('hidden', !on); };
 function mpGot(m, d) {
   if (d.t === 'bye') { m.why = d.why; return; }
+  if (d.t === 'moved') { m.moved = d.at; return; } // a scheduled race nobody else came to: on to the next one (mpSched)
   if (d.t === 'kicked') { m.why = 'The host removed you from this room.'; return; }
-  if (d.t === 'hello') { m.id = d.id; m.key = d.key; m.offset = d.now - clock(); mp = m; mpPing(m, 8); if (!d.back && !m.watching) stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
+  if (d.t === 'hello') { m.id = d.id; m.key = d.key; m.offset = d.now - clock(); mp = m; mpPing(m, 8); if (m.note && !d.back) { mpLine(m, { sys: m.note }); m.note = ''; } if (!d.back && !m.watching) stat(m.asked ? 'room_join' : 'room_create', { room: d.room, why: m.asked ? m.asked : undefined }); }
   // the room's clock: the quickest of a few there-and-back messages gives the best reading of how far apart the two clocks are
   if (d.t === 'pong') {
     // the room's clock: of the last dozen there-and-back messages, the quickest gives the best reading (the last dozen, not ever: two computers' clocks drift apart over an hour)
@@ -1405,7 +1410,7 @@ function mpGot(m, d) {
       const was = new Map(m.players.map(p => [p.id, p.name])), now = new Map(d.players.map(p => [p.id, p.name]));
       for (const [id, n] of was) if (!now.has(id)) mpLine(m, { sys: n + ' left' }); for (const [id, n] of now) if (!was.has(id)) mpLine(m, { sys: n + ' joined' });
     }
-    Object.assign(m, { room: d.room, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, level: own || m.racing ? m.level : AI_LEVELS[d.level] ? d.level : 'normal', open: own ? m.open : !!d.open, lobby: d.state === 'lobby',
+    Object.assign(m, { room: d.room, sched: d.sched || 0, host: d.host, players: d.players, circuit: own ? m.circuit : d.circuit, laps: m.racing || own ? m.laps : d.laps, bots: own ? m.bots : d.bots || 0, level: own || m.racing ? m.level : AI_LEVELS[d.level] ? d.level : 'normal', open: own ? m.open : !!d.open, lobby: d.state === 'lobby',
       drive: m.racing || own ? m.drive : roomDrive(d.drive), reset: m.racing || own ? m.reset : d.reset !== false, contact: m.racing || own ? m.contact : cmode(d), line: m.racing || own ? m.line : d.line === 'off' ? 'off' : 'free', grid: own ? m.grid : GRIDS.includes(d.grid) ? d.grid : 'random',
       seats: own ? m.seats : clamp(d.seats | 0 || MP_SEATS, 2, MP_SEATS), locked: !!d.locked, spectators: own ? m.spectators : d.spectators !== false, wait: own ? m.wait : d.wait === 'host' ? 'host' : 'auto' });
     for (const [id, r] of m.remotes) if (!d.players.some(p => p.id === (r.bot ? m.driver : id))) { r.view.root.removeFromParent(); r.dot.remove(); m.remotes.delete(id); } // someone left mid-race; the AI cars go with the player whose browser was driving them
@@ -1512,6 +1517,28 @@ function drawFind() {
   if (atCode) { const b = h.querySelector(`${atW ? '.mpW' : '.mpR'}[data-code="${atCode}"]:not([disabled])`); (b || $('mpQuickGo')).focus(); }
 }
 // Quick race: the fullest open room that is waiting; if it has just filled or started, the next one; with none, a new open room
+// Scheduled open races (server/open.mjs): one every 20 minutes for everyone, at the same moment; no host, it starts by
+// itself. Joining asks the room server for the next one; a full room sends the player to that race's next room, and a
+// race that has just started to the race after it. ?schedms= (this computer only) for the checks: races a minute apart.
+const SCHED = Q.has('schedms') && /^(localhost|127\.)/.test(location.hostname) ? +Q.get('schedms') : SCHED_MS;
+const openNext = () => { const now = Date.now(), at = schedNext(now, SCHED); return at - now < 8000 ? at + SCHED : at; }; // too close to its start to load in time: the one after
+function mpSched(at, k = 0, note = '', tries = 0) {
+  if (mp) return; show('multi');
+  mpConnect('', 'sched', { sched: [at, k], note, fail: why => {
+    if (why === SCHED_FULL && k + 1 < SCHED_ROOMS) mpSched(at, k + 1, note, tries);
+    else if (why === SCHED_GONE && tries < 2) mpSched(openNext(), 0, note, tries + 1);
+  } });
+}
+const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+// the main menu's card for the next open race: its circuit and a countdown
+function menuOpen() {
+  const el = $('menuOpen'); el.classList.toggle('hidden', !!mp); if (mp) return;
+  const at = openNext(), c = circuitOf(schedCircuit(at, SCHED)), html = `<i class="live"></i><b>Open race</b><span>${esc(c ? c.name || c.id : schedCircuit(at, SCHED))} · 3 laps</span><u>starts in <time>${mmss(at - Date.now())}</time></u><em>Join</em>`;
+  if (el.dataset.at !== String(at)) { el.dataset.at = at; el.innerHTML = html; } else el.querySelector('time').textContent = mmss(at - Date.now());
+}
+const schedNote = () => (mp.lobby ? `The race starts by itself in ${mmss(mp.sched - (clock() + (mp.offset || 0)))}. Others can join until then.` : 'This open race has started. The next one is on the main menu.');
+setInterval(() => { if (state === 'menu') menuOpen(); if (mp && mp.sched && state === 'multi' && !$('mpNote').classList.contains('help')) $('mpNote').textContent = schedNote(); }, 1000);
+$('menuOpen').onclick = () => { if (!mp && !busy) mpSched(openNext()); };
 async function mpQuickRace() {
   if (mp) return; $('mpMsg').textContent = 'Finding a race';
   try { const r = await account.rooms(true); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true;
@@ -1564,14 +1591,14 @@ function drawLobby() {
   $('mpOut').classList.toggle('hidden', !!mp); $('mpIn').classList.toggle('hidden', !mp); $('mpTop').classList.toggle('hidden', !mp); if (!mp) { mpRowsDrawn = ''; return void drawFind(); }
   const host = mp.host === mp.id, c = circuitOf(mp.circuit), hostName = (mp.players.find(p => p.id === mp.host) || {}).name || 'the host', lock = !host || !mp.lobby;
   $('mpRoom').textContent = mp.room; $('mpTitle').textContent = c ? c.name || c.id : mp.circuit;
-  $('mpMeta').innerHTML = lapsText(mp.laps) + ' · ' + MP_CONTACT[mp.contact].short + ' · ' + (mp.open ? '<i>Open to everyone</i>' : mp.locked ? 'Invite only, password' : 'Invite only');
+  $('mpMeta').innerHTML = lapsText(mp.laps) + ' · ' + MP_CONTACT[mp.contact].short + ' · ' + (mp.sched ? '<i>Open race, starts by itself</i>' : mp.open ? '<i>Open to everyone</i>' : mp.locked ? 'Invite only, password' : 'Invite only');
   const others = mp.players.filter(p => p.id !== mp.host), ready = others.filter(p => p.ready), bestOf = p => (p.best ? fmtLap(p.best / 1000) : '');
-  const seat = p => { const t = teamOf(p.team), st = !mp.lobby || p.id === mp.host ? '' : `<i class="st${p.ready ? ' ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</i>`;
+  const seat = p => { const t = teamOf(p.team), st = !mp.lobby || p.id === mp.host || mp.sched ? '' : `<i class="st${p.ready ? ' ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</i>`;
     const tags = [st, p.id === mp.host ? 'Host' : '', p.id === mp.id ? 'You' : '', p.best ? 'Best ' + bestOf(p) : ''].filter(Boolean).join(' · ');
-    return `<div class="${p.id === mp.id ? 'me' : ''}" data-id="${p.id}"><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${esc(p.name)}</b><small>${tags}</small></p><span class="pg"><i class="ping" data-ping="${p.id}"></i></span>${p.id !== mp.id ? `<button class="more" data-more="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : '<span></span>'}</div>`; };
-  const taken = mp.players.length, free = Math.max(0, mp.seats - taken), botsIn = mp.open ? 0 : Math.min(mp.bots, MP_SEATS);
+    return `<div class="${p.id === mp.id ? 'me' : ''}" data-id="${p.id}"><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${esc(p.name)}</b><small>${tags}</small></p><span class="pg"><i class="ping" data-ping="${p.id}"></i></span>${p.id !== mp.id ? (host && mp.lobby ? `<button class="kick${kickAsk.id === p.id && performance.now() < kickAsk.until ? ' ask' : ''}" data-kick="${p.id}" aria-label="Remove ${esc(p.name)} from the room">${kickAsk.id === p.id && performance.now() < kickAsk.until ? 'Remove?' : 'Remove'}</button>` : '') + `<button class="more" data-more="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : '<span></span>'}</div>`; };
+  const taken = mp.players.length, free = Math.max(0, mp.seats - taken), botsIn = mp.open ? 0 : Math.max(0, Math.min(mp.bots, CARS_MAX - taken));
   $('mpPlayers').classList.toggle('many', taken > 8); $('mpPlayers').innerHTML = mp.players.map(seat).join('') + (free ? `<div class="open">${free === 1 ? 'One open seat' : free + ' open seats'}${botsIn ? ` · ${botsIn} AI cars join the grid` : ''}</div>` : ''); mpNet();
-  $('mpCount').textContent = taken + ' of ' + mp.seats + (mp.lobby && others.length ? ' · ' + ready.length + ' ready' : ''); $('mpTabN').textContent = taken;
+  $('mpCount').textContent = taken + ' of ' + mp.seats + (mp.lobby && others.length && !mp.sched ? ' · ' + ready.length + ' ready' : ''); $('mpTabN').textContent = taken;
   $('mpFr').classList.toggle('hidden', !$('mpFrList').querySelector('.frRow'));
   // the event: the circuit's outline, name and what the race will be
   const evPath = $('mpEvMap').querySelector('path'); evPath.setAttribute('d', c && c.def ? outline(c.def.pts, 64, 44, 3) : ''); if (c && !c.def) circuitDef(c).then(() => { if (mp && mp.circuit === c.id) evPath.setAttribute('d', outline(c.def.pts, 64, 44, 3)); }).catch(() => {}); $('mpEvName').textContent = c ? c.fullName || c.name : mp.circuit;
@@ -1579,11 +1606,11 @@ function drawLobby() {
   const best = Math.min(...mp.players.map(p => p.best || 1e9)), mins = c && c.lengthKm ? Math.max(1, Math.round(mp.laps * c.lengthKm / 3.2)) : 0; // about 190 km/h a lap on average
   $('mpEvFacts').innerHTML = `<span><b>${lapsText(mp.laps)}</b>race length</span>${mins ? `<span><b>~${mins} min</b>race time</span>` : ''}${best < 1e9 ? `<span><b>${fmtLap(best / 1000)}</b>best in this room</span>` : ''}`;
   $('mpPick').classList.toggle('hidden', lock);
-  $('mpCircuitV').textContent = 'Circuit · ' + (c ? c.fullName || c.name : mp.circuit) + (host ? '' : ' · the host chooses');
+  $('mpCircuitV').textContent = 'Circuit · ' + (c ? c.fullName || c.name : mp.circuit) + (host || mp.sched ? '' : ' · the host chooses');
   // the settings, as rows; a guest reads them, only the host can press them
   $('mpLapsV').textContent = lapsText(mp.laps); $('mpGridV').textContent = MP_GRID[mp.grid].name; $('mpContactV').textContent = MP_CONTACT[mp.contact].name;
   $('mpRulesV').textContent = (mpRule() || { short: (mp.drive ? 'Set' : 'Own settings') + (mp.reset ? '' : ', no reset') }).short; $('mpRulesV').title = (mpRule() || {}).name || ''; $('mpLineV').textContent = mp.line === 'off' ? 'Off for all' : 'Own settings';
-  $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None'; $('mpLevelV').textContent = AI_LEVELS[mp.level][0]; $('mpSeatsV').textContent = mp.seats;
+  { const fit = Math.max(0, Math.min(mp.bots, CARS_MAX - mp.players.length)); $('mpBotsV').textContent = !mp.bots ? 'None' : fit === mp.bots ? mp.bots + ' cars' : fit ? fit + ' cars (14 max)' : 'None (room full)'; } /* AI cars only fill empty seats */ $('mpLevelV').textContent = AI_LEVELS[mp.level][0]; $('mpSeatsV').textContent = mp.seats;
   $('mpOpenV').textContent = mp.open ? 'Anyone' : 'Invite only'; $('mpLockV').textContent = mp.open ? 'Only for invite-only rooms' : mp.locked ? 'Set' : 'None'; $('mpSpecV').textContent = mp.spectators ? 'Allowed' : 'Not allowed';
   $('mpBots').classList.toggle('hidden', mp.open); $('mpLevel').classList.toggle('hidden', mp.open || !mp.bots); $('mpLock').classList.toggle('hidden', !host && !mp.locked); // an open room is players only, and has no password
   for (const id of ['mpLaps', 'mpGrid', 'mpContact', 'mpRules', 'mpLine', 'mpBots', 'mpLevel', 'mpSeats', 'mpOpen', 'mpSpec']) $(id).disabled = lock;
@@ -1593,11 +1620,11 @@ function drawLobby() {
   const notYet = others.filter(p => !p.ready).map(p => p.name);
   $('mpStart').disabled = lock; $('mpStart').classList.toggle('hidden', !host);
   $('mpStartSub').textContent = !others.length ? 'Or wait for others to join' : notYet.length ? `${ready.length} of ${others.length} ready · waiting for ${notYet.slice(0, 2).join(', ')}${notYet.length > 2 ? ' and ' + (notYet.length - 2) + ' more' : ''}` : 'Everyone is ready';
-  const meP = mp.players.find(p => p.id === mp.id) || {}; $('mpReady').classList.toggle('hidden', host || !mp.lobby || !!mp.watching); $('mpReady').classList.toggle('on', !!meP.ready);
+  const meP = mp.players.find(p => p.id === mp.id) || {}; $('mpReady').classList.toggle('hidden', host || !mp.lobby || !!mp.watching || !!mp.sched); $('mpReady').classList.toggle('on', !!meP.ready);
   $('mpReady').firstChild.textContent = meP.ready ? 'Ready' : 'Ready up'; $('mpReadySub').textContent = meP.ready ? 'Press again if you are not' : `Tell ${hostName} you are set (R)`;
   mpStrip(host); $('s-multi').classList.toggle('mpGuest', !host);
   const help = mpHelp && MP_HELP[mpHelp]; $('mpNote').classList.toggle('help', !!help);
-  $('mpNote').textContent = help ? help() : !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : '';
+  $('mpNote').textContent = help ? help() : mp.sched ? schedNote() : !mp.lobby ? 'A race is on. The host can start the next one when it is over.' : !host ? `Waiting for ${hostName} to start the race.` : mp.open ? 'Start when you are ready. Others can join until you do.' : mp.players.length < 2 ? 'Share the code with your friends. You can also start alone.' : '';
   drawChat();
 }
 // The name the others see in a room: what the player typed on the Multiplayer screen, else the handle, else "Player".
@@ -1645,8 +1672,17 @@ $('mpPwSet').onsubmit = e => { e.preventDefault(); const v = $('mpPwNew').value.
 $('mpPick').onclick = () => { const on = $('mpIn').classList.toggle('picking'); $('mpPick').textContent = on ? 'Done' : 'Change circuit'; const b = $('mpCircuits').querySelector('.sel') || $('mpCircuits').firstElementChild; if (on && b) requestAnimationFrame(() => { cardInView(b); b.focus(); }); };
 const mpReadyNow = on => { if (mp && mp.lobby && mp.host !== mp.id && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'ready', on })); };
 $('mpReady').onclick = () => { const me = mp && mp.players.find(p => p.id === mp.id); mpReadyNow(!(me && me.ready)); };
-// the ⋯ beside a driver: mute for anyone; make host and remove for the host
+// the ⋯ beside a driver: mute for anyone; make host and remove for the host. The host also has Remove on each row:
+// pressed once it asks "Remove?" for 3 s, pressed again it removes that player (the room's 'kick')
+let kickAsk = { id: 0, until: 0 };
 $('mpPlayers').onclick = e => {
+  const k = e.target.closest('[data-kick]');
+  if (k && mp && mp.host === mp.id) {
+    const id = +k.dataset.kick, now = performance.now();
+    if (kickAsk.id === id && now < kickAsk.until) { kickAsk = { id: 0, until: 0 }; if (mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'kick', id })); }
+    else { kickAsk = { id, until: now + 3000 }; setTimeout(() => { if (mp && kickAsk.id === id) drawLobby(); }, 3050); }
+    drawLobby(); e.stopPropagation(); return;
+  }
   const b = e.target.closest('[data-more]'), menu = $('mpMenu'); if (!b || !mp) return; const id = +b.dataset.more, p = mp.players.find(q => q.id === id); if (!p) return;
   const host = mp.host === mp.id, r = b.getBoundingClientRect();
   menu.innerHTML = `<b>${esc(p.name)}</b><button data-a="mute">${mp.muted.has(id) ? 'Unmute in chat' : 'Mute in chat'}</button>` + (host ? `<button data-a="host">Make host</button><button data-a="kick" class="bad">Remove from room</button>` : '');
@@ -1807,12 +1843,12 @@ function mpLate(r, raw, o) {
 // A report has come in. The car is not jumped to where the new report puts it: the difference from where it was being
 // shown (ex, ey, ez, eh) is kept and faded out over a few frames.
 function mpHeard(m, r, p) {
-  const ts = clock() + m.offset, q = r.last, L = m.links.get(r.via);
+  const ts = clock() + m.offset, q = r.last, L = m.links.get(r.via), real = p.length >= 14;
   if (p.length >= 15 && L && L.dc != null) p[13] = p[13] - p[14] - L.dc + m.offset; // the time of the report, by the clocks set over the direct link
   if (q && p[13] <= q[13]) return; // a report that arrives after a newer one (the direct link does not keep them in order)
   if (p.length < 14) { p[10] = Math.sin(p[3]) * p[6]; p[11] = Math.cos(p[3]) * p[6]; p[12] = 0; p[13] = ts - 60; }
   let ox = 0, oy = 0, oz = 0, oh = 0; if (q) { const w = mpWhere(r, ts, W); ox = w.x; oy = w.y; oz = w.z; oh = w.h; }
-  r.last = p; r.s = p[8]; r.crossings = p[9];
+  r.last = p; r.s = p[8]; r.crossings = p[9]; if (real && r.hist && tapeOn) r.hist.push(p); // kept for the replay: tapeTrue
   const gap = q ? (p[13] - q[13]) / 1000 : 0;
   if (gap > 0.01 && gap < 0.25) { r.af = clamp((p[6] - q[6]) / gap, -60, 30); r.vy = clamp((p[1] - q[1]) / gap, -15, 15); } else r.af = r.vy = 0;
   if (!q) return;
@@ -2471,7 +2507,7 @@ if (PHONE) {
 $('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (Q.has('duel') && !mp) { openSingle(); openSetup(); } else if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) { if (PHONE) phoneFirst(); else startLessons(); } else show('menu'); }; // ?duel: straight to the race settings, set to one on one against the quickest Pro car, also on a first visit (the lessons and their easy first race would change those settings) // a first visit goes straight to the lessons
 
 // ── loop ──
-const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0, perfN = 0, perfSum = 0;
+const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0, perfN = 0, perfSum = 0, roomPerf = { key: null, n: 0, sum: 0 };
 // The physics runs in fixed 2 ms steps and a frame rarely ends exactly on one, so the car is drawn part-way between its last two steps.
 let R = null;
 function renderCar(car, a) { if (!R || Object.getPrototypeOf(R) !== car) R = Object.create(car); return between(car, a, R); }
@@ -2524,9 +2560,17 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   frames++; worst = Math.max(worst, now - prevNow); prevNow = now;
   if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now;
-    if (state === 'drive' && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
+    const roomRace = !!(mp && mp.racing && !mp.warm && mp.goAt);
+    if (state === 'drive' && !roomRace && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
+    // and once per room race, from the lights: the frame rate with the number of cars on track (players and AI), so the
+    // admin page shows whether big rooms run slower on players' own computers
+    if (roomRace && state === 'drive' && !document.hidden) { const key = mp.room + ':' + mp.goAt; if (roomPerf.key !== key) roomPerf = { key, n: 0, sum: 0 };
+      if (roomPerf.n < 20) { roomPerf.sum += fps; if (++roomPerf.n === 20) stat('perf', { fps: Math.round(roomPerf.sum / 20), q: level, circuit: S.c.id, room: mp.room, n: 1 + mp.remotes.size + (S.rivals && mp.host === mp.id ? S.rivals.list.length : 0) }); } }
     if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
   if (!S || land.on) return; // behind the still pictures nothing needs drawing
+  // The menu's garage frames the shared camera onto part of its picture (studio.js); every way out of the room must give
+  // the whole window back, or the race is drawn shifted and stretched. Loading a circuit from the menu did not.
+  if (camera.view && camera.view.enabled && !(studio && scenePass.scene === studio.scene)) { camera.clearViewOffset(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
   if (globe && scenePass.scene === globe.scene) { globe.frame(camera, dt); composer.render(dt); return; }
   if (ROOM.includes(state) && inRoom()) { studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, null, true); composer.render(dt); return; }
   if (state === 'lineup' && lineup) {
@@ -2614,13 +2658,15 @@ function tapeBegin() {
   if (mp && mp.racing) for (const r of mp.remotes.values()) L.push({ team: r.team.id, bot: r.bot, paint: r.bot ? '' : (mp.players.find(p => p.id === r.id) || {}).paint || '', name: tapeWho(r.name), key: r.id, get: () => ({ car: r.car, dist: raceDistance(S.T, r.crossings, r.s), gone: !!r.out || !r.last }) });
   tape = makeTape({ circuit: S.c.id, shape: shapeOf(S.c.def.pts), name: S.c.name || S.c.id, laps: raceLaps(), at: Date.now(), cars: L.map(e => ({ team: e.team, name: e.name, paint: e.paint || '', me: !!e.me, bot: !!e.bot })) });
   tape.src = L; tapeT = tapeNext = 0; tapeOn = true;
+  if (mp) for (const r of mp.remotes.values()) r.hist = [];
 }
 // one frame of a race: a sample every twentieth of a second of race time (the grid included)
 function tapeStep(dt) {
   if (!tape || !tapeOn || !race) return; tapeT += dt; // no race yet (a room's warm-up or its restart): nothing to record
   while (tapeT >= tapeNext) {
     const lag = tapeT - tapeNext; tapeNext += 1 / TAPE_HZ; // the sample's moment has just passed: each car is put back to where it was then
-    tape.add(tape.src.map(e => { const o = e.get(), c = o.car, sh = Math.sin(c.h), ch = Math.cos(c.h), vy = c.vy || 0; return { x: c.x - (sh * c.vx + ch * vy) * lag, y: c.y, z: c.z - (ch * c.vx - sh * vy) * lag, h: c.h - (c.r || 0) * lag, roll: c.roll, pitch: c.pitch, delta: c.delta, v: c.vx, dist: o.dist - c.vx * lag, rpm: c.rpm || 0, thr: c.thr || 0, gear: c.gear || 0, brake: (c.brk || 0) > 0.05 || (c.ax || 0) < -6, hidden: o.gone }; }));
+    const when = mp && mp.racing ? clock() + mp.offset - lag * 1000 : 0;
+    tape.add(tape.src.map(e => { const o = e.get(), c = o.car, sh = Math.sin(c.h), ch = Math.cos(c.h), vy = c.vy || 0; return { x: c.x - (sh * c.vx + ch * vy) * lag, y: c.y, z: c.z - (ch * c.vx - sh * vy) * lag, h: c.h - (c.r || 0) * lag, roll: c.roll, pitch: c.pitch, delta: c.delta, v: c.vx, dist: o.dist - c.vx * lag, rpm: c.rpm || 0, thr: c.thr || 0, gear: c.gear || 0, brake: (c.brk || 0) > 0.05 || (c.ax || 0) < -6, hidden: o.gone }; }), when);
     if (tapeT > 7200) { tapeOn = false; break; } // two hours: enough
   }
 }
@@ -2655,6 +2701,7 @@ async function startReplay(tp, from) {
   const me = Math.max(0, h.cars.findIndex(c => c.me));
   play = { tp, cars, extra, t: from ?? Math.max(0, (+h.lights || 0) - 3), len: (tp.n - 1) / tp.hz, speed: 1, on: true, k: me, cam: 'dir', spot: null, snap: true, from: state, shots: planShots(tp) };
   $('rpCircuit').textContent = (h.name || '') + (h.laps ? ' · ' + h.laps + ' laps' : '');
+  $('rpGame').classList.toggle('hidden', !tp.link); $('rpExit').classList.toggle('hidden', !!tp.link); rpShown = null; rpIdle = performance.now(); rpLaps(play);
   show('replay'); rpDraw(); stat('replay', { why: own ? 'watch' : 'link', circuit: h.circuit });
 }
 function endReplay() {
@@ -2665,13 +2712,15 @@ function endReplay() {
   if (view) { view.root.visible = true; if (!view.root.parent) S.world.scene.add(view.root); }
   for (const c of p.cars) c.v.root.visible = true;
   if (p.tp.own && p.from === 'results') { view.update(S.car, S.T, 0); if (S.rivals) for (const r of S.rivals.list) r.view.update(r.car, S.T, 0); toResults(); }
+  else if (p.tp.link) { toGrid(); rpToGame(); } // a replay link: on to the game itself
   else { toGrid(); show('menu'); }
 }
 // Director: trackside cameras, and the director picks the car (director.js); TV: the same cameras on the car chosen
 const rpCams = () => { const c = play.cars[play.k]; return [{ id: 'dir', name: 'Director' }, { id: 'tv', name: 'TV' }, ...driveCams(c.v.info)]; };
 const trackside = cam => cam === 'dir' || cam === 'tv';
 function replayFrame(dt) {
-  const p = play, T = S.T; if (p.on) p.t = Math.min(p.len, p.t + dt * p.speed); if (p.t >= p.len) p.on = false;
+  const p = play, T = S.T; if (p.want != null) { p.t = p.want; p.want = null; p.snap = true; if (!p.scrub) p.spot = null; }
+  if (p.on) p.t = Math.min(p.len, p.t + dt * p.speed); if (p.t >= p.len) p.on = false;
   const step = p.on ? dt * p.speed : 0;
   for (let k = 0; k < p.cars.length; k++) {
     const c = p.cars[k], o = poseAt(p.tp, k, p.t, c.pose), q = c.q;
@@ -2680,15 +2729,18 @@ function replayFrame(dt) {
     c.v.root.visible = !o.hidden; c.v.update(q, T, p.on ? dt : 0);
   }
   if (p.cam === 'dir' && !p.photo) { const sh = shotAt(p.shots, p.t); if (sh.k !== p.k && !p.cars[sh.k].pose.hidden) { p.k = sh.k; p.spot = null; p.snap = true; } } // a cut
-  const c = p.cars[p.k], q = c.q; locate(T, q.x, q.z, q.idx, q);
+  const c = p.cars[p.k], q = c.q; locate(T, q.x, q.z, p.snap || q.idx < 0 ? -1 : q.idx, q); // after a cut or a jump the whole road is searched: the car may be anywhere since it was last followed
   if (p.photo) photoCam(p, q);
   else if (trackside(p.cam)) {
     const ahead = s => { let d = s - q.s; if (d < -T.len / 2) d += T.len; if (d > T.len / 2) d -= T.len; return d; };
     // a new spot when the car has gone past or is far off, or when something has stood between camera and car for half a second
     // a camera is kept at least 2.5 s (a cut sooner reads as the picture flickering); after that a new one when the car
     // has gone 70 m past it or is far off, or when something has stood between camera and car for a second
-    p.look = (p.look || 0) + dt; p.held = (p.held || 0) + dt; if (p.spot && p.look > 0.25) { p.look = 0; p.hidden = sees(p.spot, q.x, q.y + 0.8, q.z) ? 0 : (p.hidden || 0) + 0.25; }
-    if (!p.spot || (p.held > 2.5 && (ahead(p.spot.s) < -70 || ahead(p.spot.s) > 260 || p.hidden >= 1))) { p.spot = tvSpot(q.idx, p.spot && p.hidden >= 1 ? 70 : 120 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; p.held = 0; }
+    // after that a new one when the car has gone 70 m past it or is far off; at once when something has stood between
+    // camera and car for a third of a second (a blocked view is worse than an early cut)
+    if (p.scrub) { if (!p.spot || Math.hypot(p.spot.x - q.x, p.spot.z - q.z) > 220) { p.spot = spotAhead(q.idx, 90, false, 13); p.snap = true; } p.hidden = 0; p.look = 0; p.held = 0; }
+    else { p.look = (p.look || 0) + dt; p.held = (p.held || 0) + dt; if (p.spot && p.look > 0.1) { p.hidden = (p.spot.roof ? roofed(q) : sees(p.spot, q.x, q.y + 0.8, q.z)) ? 0 : (p.hidden || 0) + p.look; p.look = 0; }
+    if (!p.spot || p.hidden >= 0.33 || (p.held > 2.5 && (ahead(p.spot.s) < -70 || ahead(p.spot.s) > 260))) { p.spot = tvSpot(q.idx, p.hidden >= 0.33 ? 70 : 120 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; p.held = 0; } }
     cams.tv(p.spot, q, dt, p.snap, rpBeside(p));
   } else { const cam = rpCams().find(x => x.id === p.cam) || rpCams()[1]; cams.drive(cam, q, T, c.v, dt, p.snap); }
   p.snap = false;
@@ -2722,45 +2774,81 @@ function rpTags() {
 function rpBeside(p) { const q = p.cars[p.k].q; let best = null, g = 25; p.cars.forEach((c, k) => { if (k === p.k || c.pose.hidden) return; const d = Math.hypot(c.q.x - q.x, c.q.z - q.z); if (d < g) { g = d; best = c.q; } }); return best; }
 // where a trackside camera stands, metres up the road from sample i, on the side with more room, inside the barrier
 function spotAhead(i0, metres, flip = false, up = 4.2) {
-  const T = S.T, i = (i0 + Math.round(metres / T.ds)) % T.N, side = (!T.runL || T.runL[i] >= T.runR[i] ? 1 : -1) * (flip ? -1 : 1), run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
+  const T = S.T, i = ((i0 + Math.round(metres / T.ds)) % T.N + T.N) % T.N, side = (!T.runL || T.runL[i] >= T.runR[i] ? 1 : -1) * (flip ? -1 : 1), run = T.runL ? (side > 0 ? T.runL[i] : T.runR[i]) : 6, off = (T.halfW + clamp(run * 0.5, 0.6, 3)) * side; // well inside the barrier and above it, so walls and fences are not in the way
   return { x: T.x[i] + T.nx[i] * off, y: T.y[i] + up, z: T.z[i] + T.nz[i] * off, s: i * T.ds };
 }
 // Is the line from a camera spot to a point clear of stands, buildings, fences, walls, boards, trees and hills (not cars,
 // road, kerbs or grass)? A height map of the circuit's surroundings (sight.js), made the first time it is asked.
 const SIGHT = /^(stand|building|fence|fence-posts|wall|barrier|trees|adverts|pit|Mesh)$/; let sightOf = null, sightGrid = null;
+// a car with something more than 3 m above it: in a tunnel
+const roofed = q => sightGrid && sightGrid.tallest(q.x, q.z, 1) > q.y + 3;
 function sees(a, x, y, z) {
   if (sightOf !== S.world) { sightOf = S.world; sightGrid = sightMap(S.world.scene, o => SIGHT.test(o.name || 'Mesh')); }
-  return sightGrid.sees(a, x, y, z);
+  return a ? sightGrid.sees(a, x, y, z) : true;
 }
-// A trackside camera for the stretch the car is about to drive: spots `metres` up the road and a little either side of
-// that, on both sides of the road, at 4.2 m and then 9 m up; the first one that sees the road all the way from where the
-// car is now to 30 m past the spot is taken (else the one that sees most of it).
+// A trackside camera for the car about to be shown. Spots are tried in this order: 6, 9, 13 and 20 m up, `metres` up the
+// road and a little either side of that, both sides of the road. A spot is only taken if it stands in open air (1 m clear
+// above anything within 2 m: never inside a stand, building or tree) and sees the car now; the first that also sees the
+// car all through the next 4 s of the replay is taken, else the one that sees it most. If none sees the car, a crane
+// 30-45 m up, 35 m behind the car. Under a roof (a tunnel) a low camera in it.
 function tvSpot(i0, metres) {
-  const T = S.T, best = { spot: null, seen: -1 };
-  for (const y of [4.2, 9]) for (const m of [metres, metres - 30, metres + 30, metres - 55]) for (const flip of [false, true]) {
+  const T = S.T, q = play && play.cars[play.k].q, best = { spot: null, seen: -1 }; sees(null); // builds the map if needed
+  const open = sp => sightGrid.tallest(sp.x, sp.z, 2) < sp.y - 1;
+  // under a roof (a tunnel): a low camera in it, 45 m up the road, looking along it (the map cannot see under roofs)
+  if (q && roofed(q)) { const spot = spotAhead(i0, 45, false, 2.4); spot.roof = true; return spot; }
+  const carSeen = sp => !q || sees(sp, q.x, q.y + 0.8, q.z);
+  for (const y of [6, 9, 13, 20]) for (const m of [metres, metres - 30, metres + 30, metres - 60, 45]) for (const flip of [false, true]) {
     if (m < 35) continue;
-    const spot = spotAhead(i0, m, flip, y), i1 = (i0 + Math.round(m / T.ds)) % T.N; let seen = 0, all = 0;
-    for (let d = -m; d <= 30; d += 12) { const i = (i1 + Math.round(d / T.ds) + T.N) % T.N; all++; if (sees(spot, T.x[i], T.y[i] + 0.8, T.z[i])) seen++; }
+    const spot = spotAhead(i0, m, flip, y); if (!open(spot) || !carSeen(spot)) continue;
+    // where the car will really be over the next 4 s (the replay knows), else the middle of the road up to 30 m past
+    let seen = 0, all = 0;
+    if (play) for (let dt = 0.25; dt <= 4; dt += 0.25) { const o = poseAt(play.tp, play.k, Math.min(play.len, play.t + dt), {}); all++; if (sees(spot, o.x, o.y + 0.8, o.z)) seen++; }
+    else { const i1 = (i0 + Math.round(m / T.ds)) % T.N; for (let d = -m; d <= 30; d += 12) { const i = (i1 + Math.round(d / T.ds) + T.N) % T.N; all++; if (sees(spot, T.x[i], T.y[i] + 0.8, T.z[i])) seen++; } }
     if (seen === all) return spot;
     if (seen / all > best.seen) { best.seen = seen / all; best.spot = spot; }
   }
-  return best.spot;
+  if (best.spot) return best.spot;
+  for (const y of [30, 45]) for (const flip of [false, true]) { const spot = spotAhead(i0, -35, flip, y); if (open(spot) && carSeen(spot)) return spot; }
+  return spotAhead(i0, -35, false, 45);
 }
 const fmtClock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-let rpTowerAt = 0;
+let rpTowerAt = 0, rpShown = null, rpIdle = 0;
+// the seek bar: the knob follows the pointer at once; the race is moved there at most once a frame (replayFrame), and
+// while the bar is held the trackside cameras take a plain spot instead of searching for the best one (which costs a
+// frame or more), so dragging stays smooth; the proper camera is found when the bar is let go
+const seekEl = $('rpSeek'), seekAt = e => { const r = seekEl.getBoundingClientRect(); return clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1); };
+function rpKnob(f) { const pc = (f * 100).toFixed(3) + '%'; seekEl.querySelector('.knob').style.left = pc; seekEl.querySelector('.done').style.width = pc; seekEl.setAttribute('aria-valuenow', Math.round(f * 100)); }
+function rpScrub(f) { const p = play; p.want = f * p.len; rpKnob(f); $('rpTime').textContent = fmtClock(p.want); }
+function rpTip(f) { const t = seekEl.querySelector('.tip'); t.style.left = (f * 100).toFixed(2) + '%'; t.textContent = fmtClock(f * (play ? play.len : 0)); }
+seekEl.addEventListener('pointerdown', e => { const p = play; if (!p || clipRec || e.button > 0) return; e.preventDefault(); seekEl.focus(); try { seekEl.setPointerCapture(e.pointerId); } catch { /* a made-up pointer (the checks) */ } seekEl.classList.add('drag'); p.scrub = { on: p.on }; p.on = false; const f = seekAt(e); rpTip(f); rpScrub(f); });
+seekEl.addEventListener('pointermove', e => { const p = play; if (!p) return; const f = seekAt(e); rpTip(f); if (p.scrub) rpScrub(f); });
+function rpScrubEnd() { const p = play; seekEl.classList.remove('drag'); if (!p || !p.scrub) return; const was = p.scrub.on; p.scrub = null; if (p.want != null) { p.t = p.want; p.want = null; } p.on = was && p.t < p.len; p.spot = null; p.snap = true; rpDraw(); }
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) seekEl.addEventListener(t, rpScrubEnd);
+// the lap marks along the bar: where the leader started each lap
+function rpLaps(p) {
+  const el = seekEl.querySelector('.laps'), laps = p.tp.head.laps || 0, len = S.T.len, o = {}; el.textContent = ''; if (laps < 2) return;
+  let lap = 1;
+  for (let t = 0; t <= p.len && lap < laps; t += 0.5) { let d = 0; for (let k = 0; k < p.cars.length; k++) { poseAt(p.tp, k, t, o); if (!o.hidden) d = Math.max(d, o.dist || 0); } if (d >= lap * len) { lap++; const f = (t / p.len * 100).toFixed(2) + '%', i = document.createElement('i'), b = document.createElement('b'); i.style.left = b.style.left = f; b.textContent = 'L' + lap; el.append(i, b); } }
+}
+// the controls step aside while the race plays and nobody touches anything, like a video player; any move brings them back
+function rpCalm(p) { const calm = p.on && !p.scrub && !clipRec && !p.photo && performance.now() - rpIdle > 3500 && !$('rpBar').matches(':hover'); $('s-replay').classList.toggle('calm', calm); }
+for (const t of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(t, () => { rpIdle = performance.now(); if (state === 'replay' && play) rpCalm(play); }, { passive: true, capture: true });
 function rpDraw() {
   const p = play; if (!p) return; const h = p.tp.head, c = p.cars[p.k], len = S.T.len;
-  $('rpPlay').textContent = p.on ? 'Pause' : p.t >= p.len ? 'Again' : 'Play';
-  if (document.activeElement !== $('rpSeek')) $('rpSeek').value = Math.round(p.t / Math.max(0.001, p.len) * 1000);
-  $('rpTime').textContent = fmtClock(p.t) + ' / ' + fmtClock(p.len);
+  $('rpPlay').classList.toggle('paused', !p.on); $('rpPlay').setAttribute('aria-label', p.on ? 'Pause' : p.t >= p.len ? 'Watch again' : 'Play');
+  if (!p.scrub) { rpKnob(p.t / Math.max(0.001, p.len)); $('rpTime').textContent = fmtClock(p.t); }
+  $('rpLen').textContent = fmtClock(p.len);
+  $('rpEnd').classList.toggle('hidden', !(p.tp.link && p.t >= p.len && !p.on && !p.scrub && !clipRec));
+  rpCalm(p);
   $('rpSpeed').textContent = (p.speed < 1 ? p.speed : p.speed + '') + '×';
   $('rpCam').textContent = p.cam === 'dir' ? 'Director' : p.cam === 'tv' ? 'TV' : CAM_NAMES[p.cam] || p.cam;
-  $('rpWho').textContent = c.name; $('rpWho').style.borderColor = c.team.colour;
+  if (rpShown !== c) { rpShown = c; $('rpName').textContent = c.name; $('rpWho').style.setProperty('--team', c.team.colour); $('rpLogo').src = '/teams/' + c.team.id + '.png'; }
   const now = performance.now(); if (now - rpTowerAt < 250) return; rpTowerAt = now;
   const order = p.cars.map((x, k) => ({ x, k, d: x.pose.dist || 0 })).filter(e => !e.x.pose.hidden).sort((a, b) => b.d - a.d);
   const lap = clamp(Math.floor(order.length ? order[0].d / len : 0) + 1, 1, h.laps || 1);
   $('rpLap').textContent = 'Lap ' + lap + (h.laps ? ' / ' + h.laps : '');
   const ol = $('rpTower'); ol.textContent = '';
+  $('rpPos').textContent = 'P' + (Math.max(0, order.findIndex(e => e.k === p.k)) + 1);
   for (const e of order) { const li = document.createElement('li'), u = document.createElement('u'), b = document.createElement('b'); u.style.background = e.x.team.colour; b.textContent = e.x.name; li.append(u, b); if (e.k === p.k) li.className = 'me'; li.onclick = () => { p.k = e.k; p.snap = true; p.spot = null; }; ol.append(li); }
 }
 function rpSeek(t) { const p = play; if (clipRec) return; p.t = clamp(t, 0, p.len); p.snap = true; p.spot = null; if (p.t < p.len) p.on = p.on || false; rpDraw(); }
@@ -2781,7 +2869,8 @@ function rpCar(d) { const p = play; if (p.cam === 'dir') p.cam = 'tv'; // pickin
 function rpPick(d) { const p = play, ord = p.cars.map((x, k) => ({ k, d: x.pose.dist || 0, hid: x.pose.hidden })).filter(e => !e.hid).sort((a, b) => b.d - a.d), i = ord.findIndex(e => e.k === p.k); p.k = ord[(Math.max(0, i) + d + ord.length) % ord.length].k; p.snap = true; p.spot = null; rpDraw(); }
 function rpCamStep() { const p = play, L = rpCams(), i = L.findIndex(c => c.id === p.cam); p.cam = L[(i + 1) % L.length].id; p.snap = true; p.spot = null; rpDraw(); }
 $('rpPlay').onclick = rpToggle; $('rpBack').onclick = () => rpSeek(play.t - 10); $('rpFwd').onclick = () => rpSeek(play.t + 10);
-$('rpSeek').oninput = e => rpSeek(e.target.value / 1000 * play.len);
+$('rpPlayGame').onclick = $('rpEndGame').onclick = () => { if (play) endReplay(); };
+$('rpAgain').onclick = () => { const p = play; if (!p) return; p.t = Math.max(0, (+p.tp.head.lights || 0) - 3); p.snap = true; p.spot = null; p.on = true; rpDraw(); };
 $('rpSpeed').onclick = () => { if (clipRec) return; const p = play, i = RP_SPEEDS.indexOf(p.speed); p.speed = RP_SPEEDS[(i + 1) % RP_SPEEDS.length]; rpDraw(); };
 $('rpCam').onclick = rpCamStep; $('rpPrev').onclick = () => rpCar(-1); $('rpNext').onclick = () => rpCar(1);
 $('rpExit').onclick = endReplay;
@@ -2874,11 +2963,51 @@ async function shareReplay(tp) {
 }
 $('rpShare').onclick = () => { if (play) shareReplay(play.tp); };
 $('rpCopy').onclick = async () => { const u = $('rpUrl'); u.select(); try { await navigator.clipboard.writeText(u.value); $('rpMsg').textContent = 'Link copied.'; } catch { document.execCommand && document.execCommand('copy'); } };
+// The tape with every other player's car (and the AI cars another player's game drove) redrawn from that game's own
+// reports (trueCar in replay.js), so each one moves smoothly in the replay whatever the connection was like during the
+// race. ?rawpaths: as drawn during the race, for comparing.
+function tapeTrue() {
+  let tp = tape; if (Q.has('rawpaths') || !mp) return tp;
+  tape.src.forEach((e, k) => { const r = e.key !== undefined && mp.remotes.get(e.key); if (r && r.hist && r.hist.length > 1) tp = trueCar(tp, k, r.hist, roadFill); });
+  return tp;
+}
+// For a stretch with no reports: the car goes along the road from where report a put it to where report b did, at the
+// speeds the two reported (a smooth curve in distance along the road: Hermite, kept from going backwards), its place
+// across the road, height and angle to the road eased from a's to b's. False when the two cannot be one drive along
+// the road in that time (the car was put back on the road, a lap counted wrong): then the samples stay as recorded.
+const FILL = new WeakMap(), FL = {};
+function roadFill(a, b, u, o) {
+  const T = S.T, N = T.N, G = (b[13] - a[13]) / 1000;
+  let f = FILL.get(a);
+  if (!f || f.b !== b) {
+    const end = p => { locate(T, p[0], p[2], ((Math.round(p[8] / T.ds) % N) + N) % N, FL); if (Math.abs(FL.d) > 40) locate(T, p[0], p[2], -1, FL); const i = Math.floor(FL.s / T.ds) % N; return { s: FL.s, d: FL.d, y: p[1] - FL.y, turned: Math.atan2(Math.sin(p[3] - T.th[i]), Math.cos(p[3] - T.th[i])) }; };
+    const A = end(a), B = end(b), ds = ((B.s - A.s) % T.len + T.len) % T.len, want = (Math.max(0, a[6]) + Math.max(0, b[6])) / 2 * G;
+    const ok = Math.abs(A.d) < 30 && Math.abs(B.d) < 30 && Math.abs(ds - want) < 0.5 * want + 25 && ds > 0.5;
+    f = { b, ok, A, B, ds, m0: ok ? clamp(Math.max(0, a[6]) * G / ds, 0, 3) : 0, m1: ok ? clamp(Math.max(0, b[6]) * G / ds, 0, 3) : 0 }; FILL.set(a, f);
+  }
+  if (!f.ok) return false;
+  const u2 = u * u, u3 = u2 * u, w = u2 * (3 - 2 * u), s = f.A.s + f.ds * ((u3 - 2 * u2 + u) * f.m0 + (-2 * u3 + 3 * u2) + (u3 - u2) * f.m1);
+  const at = ((s % T.len) + T.len) % T.len, i = Math.min(N - 1, Math.floor(at / T.ds)), j = (i + 1) % N, q = clamp(at / T.ds - i, 0, 1), mix = A => A[i] + (A[j] - A[i]) * q;
+  const th = T.th[i] + Math.atan2(Math.sin(T.th[j] - T.th[i]), Math.cos(T.th[j] - T.th[i])) * q, d = f.A.d + (f.B.d - f.A.d) * w, L = k => a[k] + (b[k] - a[k]) * u;
+  o.x = mix(T.x) + mix(T.nx) * d; o.z = mix(T.z) + mix(T.nz) * d; o.y = mix(T.y) + f.A.y + (f.B.y - f.A.y) * w;
+  o.h = th + f.A.turned + (f.B.turned - f.A.turned) * w; o.v = L(6); o.roll = L(4); o.pitch = L(5); o.delta = L(7);
+  return true;
+}
+// for tools/mp/replay-lag-check.mjs: where each car is in this race's replay, sample by sample, as drawn during the race
+// (raw) and rebuilt from the reports (fix), after the smoothing a watched replay gets
+async function tapeCompare() {
+  const out = { me: mp && mp.id, at: Array.from(tape.at.subarray(0, tape.n)), cars: tape.src.map(e => ({ key: e.me ? mp && mp.id : e.key, bot: !!e.bot })) }, o = {};
+  for (const fix of [false, true]) {
+    const tp = await unpackTape(await packToFit(fix ? tapeTrue() : tape, {})); smoothTape(tp); out.n = tp.n;
+    tape.src.forEach((e, k) => { const L = []; for (let i = 0; i < tp.n; i++) { poseAt(tp, k, i / tp.hz, o); L.push([+o.x.toFixed(3), +o.z.toFixed(3), +o.h.toFixed(4)]); } out.cars[k][fix ? 'fix' : 'raw'] = L; });
+  }
+  return out;
+}
 // the race just driven, as a tape to watch: the recording itself, read through the same packing a shared one goes through
 async function ownTape() {
   if (!tape || !tape.n) return null;
   if (tape.watch && tape.watch.n === tape.n) return tape.watch;
-  const results = tapeResults(), file = await packToFit(tape, { results, lights: +lightsOutAt.toFixed(3) }), tp = await unpackTape(file);
+  const results = tapeResults(), file = await packToFit(tapeTrue(), { results, lights: +lightsOutAt.toFixed(3) }), tp = await unpackTape(file);
   tp.own = tape.src.map(e => e.me ? view : e.key !== undefined ? (mp && mp.remotes.get(e.key) || {}).view : (S.rivals && S.rivals.list.find(r => r.id === e.team) || {}).view);
   tp.rec = tape; tp.file = file; tp.head.results = results; tape.watch = tp; return tp;
 }
@@ -2891,20 +3020,24 @@ function cleanTape(tp) {
   for (const car of tp.data) for (const col of car) for (let i = 0; i < col.length; i++) if (!Number.isFinite(col[i]) || Math.abs(col[i]) > 1e7) col[i] = 0;
   return tp;
 }
-async function openReplayLink(code) {
-  loader.open('Replay', 'Fetching the race');
-  try {
-    const r = await fetch('/api/replay/' + code); if (!r.ok) throw new Error(r.status === 404 ? 'This replay is no longer here. Replays are kept for 30 days.' : 'The replay could not be fetched.');
-    const tp = cleanTape(await unpackTape(new Uint8Array(await r.arrayBuffer())));
-    const c = everyCircuit.find(x => x.id === tp.head.circuit) || circuits.find(x => x.id === tp.head.circuit); if (!c) throw new Error('This replay is of a circuit that is not in the game.');
-    loader.close();
-    if (S.c !== c) { if (!circuits.includes(c)) circuits.push(c); await circuitDef(c); await swapCircuit(c); }
-    if (shapeOf(S.c.def.pts) !== tp.head.shape) throw new Error('This circuit has been changed since the race was driven, so the replay no longer fits it.');
-    const teamsNeeded = [...new Set(tp.head.cars.map(c => c.team))].filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb');
-    if (teamsNeeded.length) { loader.open('Replay', 'Bringing the cars'); try { await loader.download(teamsNeeded); } finally { loader.close(); } }
-    view.root.visible = false; if (S.rivals) for (const r of S.rivals.list) r.view.root.visible = false;
-    tp.code = code; await startReplay(tp);
-  } catch (e) { loader.close(); show('title'); $('replayNote').textContent = e.message || 'This replay could not be opened.'; $('replayNote').classList.remove('hidden'); }
+// a shared replay, fetched and checked: the tape, or an error whose message is for the player
+async function fetchReplay(code) {
+  const r = await fetch('/api/replay/' + code); if (!r.ok) throw new Error(r.status === 404 ? 'This replay is no longer here. Replays are kept for 30 days.' : 'The replay could not be fetched.');
+  const tp = cleanTape(await unpackTape(new Uint8Array(await r.arrayBuffer())));
+  const c = everyCircuit.find(x => x.id === tp.head.circuit) || circuits.find(x => x.id === tp.head.circuit); if (!c) throw new Error('This replay is of a circuit that is not in the game.');
+  if (!circuits.includes(c)) circuits.push(c);
+  tp.code = code; tp.link = true; tp.circuitOf = c; return tp;
+}
+const replayCars = tp => [...new Set(tp.head.cars.map(c => c.team))].filter(id => !carViews.has(id) && id !== carId).map(id => '/cars/' + id + '.glb');
+// the game's own files a replay link did not need (the garage behind the menus, the driver figure)
+const GAME_FILES = () => [...(Q.has('teamroom') || Q.has('still') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/driver/driver.glb'];
+let gameReady = !RP_CODE;
+// from a replay link to the game itself: its address loses the replay, the files it skipped come, then the title screen
+async function rpToGame() {
+  history.replaceState(null, '', location.pathname);
+  if (!gameReady) { loader.open('Browser GP', 'Loading the game'); try { await loader.download(GAME_FILES()); if (!STILL) await studio.prepare(); } catch { /* the plain room stands in */ } finally { loader.close(); } gameReady = true; }
+  const dc = dailyCircuit(); if (dc) { await Promise.race([Promise.all([circuitDef(dc), daily.load()]).catch(() => {}), new Promise(r => setTimeout(r, 2500))]); menuDaily(); }
+  show('title');
 }
 
 // ── start-up ──
@@ -2928,23 +3061,28 @@ if (device === 'phone' && !PHONE) {
   if (DAILY) phoneDaily();
   await new Promise(() => {});
 }
-loader.open('Browser GP', 'Loading the game');
+loader.open(RP_CODE ? 'Replay' : 'Browser GP', RP_CODE ? 'Loading the race' : 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
-await loader.download([...(Q.has('teamroom') || Q.has('still') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/cars/' + carId + '.glb', '/driver/driver.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
+let rpTape = null, rpFail = '';
+if (RP_CODE) { try { await loadCircuitList(); rpTape = await fetchReplay(RP_CODE); } catch (e) { rpFail = e.message || 'This replay could not be opened.'; gameReady = true; } }
+await loader.download([...(rpTape ? replayCars(rpTape) : GAME_FILES()), '/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 studio = makeStudio();
-await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
+await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL || rpTape ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
-await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
+await openSession((rpTape && rpTape.circuitOf) || circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
 // The full-size ground pictures and sky come behind the game (src/world.js); a phone keeps the half-size ones.
 if (!PHONE && !Q.has('halfonly')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.skyFile)).then(ok => { fullHere = ok; }), 3000);
+if (rpTape && shapeOf(S.c.def.pts) !== rpTape.head.shape) { rpFail = 'This circuit has been changed since the race was driven, so the replay no longer fits it.'; rpTape = null; }
+if (rpTape) { view.root.visible = false; loader.end(); await startReplay(rpTape); prefsSync(); } // a replay link: the race, nothing else
+else if (rpFail) { await rpToGame(); $('replayNote').textContent = rpFail; $('replayNote').classList.remove('hidden'); prefsSync(); }
+else {
 { const dc = dailyCircuit(); if (dc && !mp) await Promise.race([Promise.all([circuitDef(dc), daily.load()]).catch(() => {}), new Promise(r => setTimeout(r, 2500))]); menuDaily(); } // the Today's track card built behind the title, so it is whole when the menu opens
 show('title'); loader.hold(); prefsSync();
+}
 stat('loaded', { time: Math.round(performance.now()) / 1000 }); try { sessionStorage.removeItem('apex.booting'); } catch { /* no session storage */ }
 presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined })); // a spectator is on the site, not driving and not in a room
-// opened from a replay link (/?replay=abcdefghij): the race, played in the game
-{ const code = (Q.get('replay') || '').toLowerCase(); if (/^[a-z0-9]{10}$/.test(code)) { history.replaceState(null, '', location.pathname); openReplayLink(code); } }
 // opened from an invite link (/?room=ABCD): straight into that room
 { const code = (Q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }
@@ -2953,8 +3091,8 @@ presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ scr
 window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => show('news'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
   get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, badOfLast5: perf.bad.filter(Boolean).length }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
-  lightsOut() { seqT = lightsOutAt; },
-  get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
+  lightsOut() { seqT = lightsOutAt; }, tapeCompare, get opts() { return opts; },
+  sees: (...a) => sees(...a), tvSpot: (...a) => tvSpot(...a), get sightGrid() { return sightGrid; }, get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
   get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
   // at up to five places across the road:

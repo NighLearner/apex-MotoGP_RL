@@ -172,6 +172,7 @@ td.name { font-weight: 600; }
     <h2>How well it runs</h2>
     <div class="cols">
       <div class="card"><h3>Frame rate while driving</h3><p class="desc">One reading per visit: the first 20 seconds on track</p><div class="bars" id="fps"></div></div>
+      <div class="card"><h3>Frame rate in room races, by cars on track</h3><p class="desc">Average frames a second over the first 20 s after the lights (players and AI cars); share under 30</p><div class="bars" id="fpsRoom"></div></div>
       <div class="card"><h3>Frame rate by device</h3><p class="desc">Average frames a second</p><div class="bars" id="fpsBy"></div></div>
       <div class="card"><h3>Picture quality level</h3><p class="desc">0 is full quality; the game steps down on slow machines</p><div class="bars" id="quality"></div></div>
       <div class="card"><h3>Time to load</h3><p class="desc">From opening the page to the title screen</p><div class="bars" id="loads"></div></div>
@@ -312,6 +313,7 @@ async function loadSummary() {
   bars('leaves', d.leaves.map(r => [SCREEN[r.k] || r.k, r.n, dur(r.avg_time)]), 'yellow');
   const filled = (rows, names) => names.map((nm, k) => [nm, (rows.find(r => r.k === k) || {}).n || 0]);
   bars('stays', d.leaves.length ? filled(d.stays, STAY) : [], 'yellow'); bars('loads', d.loads.length ? filled(d.loads, LOAD) : [], 'yellow'); bars('fps', d.fps.length ? filled(d.fps, FPS) : [], 'green');
+  bars('fpsRoom', (d.fpsRoom || []).map(r => [['1-2 cars', '3-5 cars', '6-9 cars', '10-14 cars', '15+ cars'][r.k], r.avg, r.n + (r.n === 1 ? ' race' : ' races') + ', ' + Math.round(100 * r.slow / r.n) + '% under 30', Math.round(r.avg)]), 'green');
   bars('fpsBy', d.fpsBy.map(r => [DEVICE[r.k] || r.k, r.avg, r.n + (r.n === 1 ? ' reading' : ' readings'), Math.round(r.avg)]), 'green'); bars('quality', d.quality.map(r => ['Level ' + r.k, r.n]), 'green');
   const B = d.board || {};
   tiles('tiles', [
@@ -319,6 +321,7 @@ async function loadSummary() {
     ['Laps on the leaderboard', n0(B.laps), 'one best lap per handle and circuit · all time'],
     ['Drove in a room', n0(d.room_drivers), `${n0(d.joiners)} people joined someone else's room`],
     ['Joined from an invite link', n0(d.link_joins), 'the rest typed the room code'],
+    ['Chose all-wheel drive', (d.picked_awd || d.picked_rwd) ? Math.round(100 * d.picked_awd / (d.picked_awd + d.picked_rwd)) + '%' : '-', `${n0(d.picked_awd)} all-wheel, ${n0(d.picked_rwd)} rear-wheel, when first asked`],
     ['Room races started', n0(d.rooms.races), `${n0(d.rooms.with_ai)} rooms added AI cars`],
     ['Biggest room', n0(d.rooms.biggest), 'most players in one room'],
     ['Sessions per driver', d.drivers ? (d.drives / d.drivers).toFixed(1) : '0', 'how often people go again'],

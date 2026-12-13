@@ -1,0 +1,10 @@
+# Runs before every commit in this repository (the pre-commit tool is installed on this Mac).
+repos:
+  - repo: local
+    hooks:
+      - id: comment-check
+        name: no code hidden after a // comment
+        entry: node aaa/tools/checks/comment-check.mjs
+        language: system
+        files: '\.m?js$'
+        pass_filenames: false

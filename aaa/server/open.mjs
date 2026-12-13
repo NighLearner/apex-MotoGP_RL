@@ -40,7 +40,7 @@ export const cleanPose = (m, id, host, bots) => {
   return out.p || out.l ? out : null;
 };
 export const QUIET = new Set(['ping', 'pose', 'bots', 'sig', 'ready', 'finish', 'retire', 'best']); // messages that do not show a player is there
-export const idleFor = R => (R.state !== 'race' ? IDLE.lobby : R.over ? IDLE.after : IDLE.race);
+export const idleFor = R => (R.state !== 'race' ? (R.sched ? 0 : IDLE.lobby) : R.over ? IDLE.after : IDLE.race); // a scheduled race's lobby waits for its time, however long
 export const QUICK = ['Ready', 'Good luck', 'Starting soon', 'Wait for me', 'Good race', 'One more?'];
 // How hard a private room's AI cars drive: the host chooses (the levels of the game's "Opponents' level").
 export const AI_LEVELS = ['easy', 'normal', 'hard', 'pro'], AI_LEVEL = 'normal';
@@ -93,8 +93,12 @@ export const moreInfo = R => ({ contact: R.contact !== 'off', contactMode: R.con
 export const playerRow = (R, p) => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '', best: p.best || 0, ready: R.state === 'lobby' && !!p.lobbyReady });
 // a player's best lap as told in { t: 'best', circuit, ms }, or 0 when it is not one to keep
 export const cleanBest = (R, m) => (Number.isInteger(m.ms) && m.ms >= BEST_MIN && m.ms <= BEST_MAX && m.circuit === R.circuit ? m.ms : 0);
-// the grid for a start: seats = the players in the order they joined, bots = how many AI cars (numbers 101 up)
+// A room holds 14 cars in all: AI cars only fill the seats players leave empty. 14 players plus 10 AI cars made the host's
+// browser (which drives the AI cars) stutter on slow computers (tools/mp/full-room.mjs, 13 Dec 2026).
+export const CARS_MAX = 14;
+// the grid for a start: seats = the players in the order they joined, bots = how many AI cars asked for (numbers 101 up)
 export function makeGrid(how, seats, bots) {
+  bots = Math.max(0, Math.min(bots, CARS_MAX - seats.length));
   const draw = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const ai = []; for (let k = 1; k <= bots; k++) ai.push(100 + k);
   if (how !== 'best' && how !== 'reverse') return draw([...seats.map(p => p.id), ...ai]);
@@ -113,7 +117,7 @@ export function cleanChat(s) {
   return t.replace(RUDE, w => '*'.repeat(w.length));
 }
 // one open room as the list shows it. players = [{ name, team }]; seats = their teams
-export const listRow = (code, R, players, hostName) => ({ code, circuit: R.circuit, laps: R.laps, state: R.state, host: hostName, players: players.length, seats: players.map(p => p.team), of: R.seats || 8 });
+export const listRow = (code, R, players, hostName) => ({ code, circuit: R.circuit, laps: R.laps, state: R.state, host: hostName, players: players.length, seats: players.map(p => p.team), of: R.seats || 8, sched: R.sched || 0 });
 // the list in the order it is shown: rooms that are waiting first, the fullest first
 export const listOrder = rows => rows.sort((a, b) => (a.state === 'lobby' ? 0 : 1) - (b.state === 'lobby' ? 0 : 1) || b.seats.length - a.seats.length || (a.code < b.code ? -1 : 1));
 
@@ -131,3 +135,23 @@ export function cleanLapInfo(x, time) {
   }
   return Object.keys(o).length ? o : null;
 }
+
+// Scheduled open races: one every SCHED_MS, at the same moment for everyone in the world (whole multiples of SCHED_MS
+// since 1 Jan 1970 UTC), on a circuit that changes each time, SCHED_LAPS laps. Nobody hosts one: the room for a race is
+// made by the first player who asks for it (?sched=<start, ms>&k=<which room of that race>), nobody can change its
+// circuit, laps or rules, and it starts by itself at its time, with the usual warm-up. Open rooms have no AI cars, so a
+// race with fewer than SCHED_MIN players at its time does not start: its players are told { t: 'moved', at: the next
+// race } and the room closes with MOVED_CODE, and their game takes them to the next one. A room holds 14 players; when
+// it is full the game asks for the next room of the same race (k + 1), up to SCHED_ROOMS. A race that has started takes
+// nobody new (LATE_CODE): the game asks for the next race instead.
+// The code of a scheduled race's room starts with O, a letter the codes drawn for other rooms never use.
+export const SCHED_MS = 20 * 60000, SCHED_LAPS = 3, SCHED_MIN = 2, SCHED_ROOMS = 8, MOVED_CODE = 4008, FULL_CODE = 4009, LATE_CODE = 4010;
+export const SCHED_CIRCUITS = ['monza', 'oval', 'spa', 'trioval', 'silverstone', 'paperclip', 'suzuka', 'eight', 'interlagos', 'monaco'];
+// ms: the time between races; only the checks give another (SCHED_TEST_MS on a server of this computer, ?schedms= in the game)
+export const schedNext = (now, ms = SCHED_MS) => Math.floor(now / ms) * ms + ms;
+export const schedCircuit = (at, ms = SCHED_MS) => SCHED_CIRCUITS[Math.round(at / ms) % SCHED_CIRCUITS.length];
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const schedCode = (at, k, ms = SCHED_MS) => { let n = (Math.round(at / ms) * SCHED_ROOMS + k) % 13824, c = 'O'; for (let i = 0; i < 3; i++) { c += CODE_LETTERS[n % 24]; n = Math.floor(n / 24); } return c; };
+// a race a player may ask for: one that has not started yet and is at most one race ahead (with a minute for a clock that is off)
+export const schedOk = (at, k, now, ms = SCHED_MS) => Number.isInteger(at) && at % ms === 0 && at > now && at <= now + ms + 60000 && Number.isInteger(k) && k >= 0 && k < SCHED_ROOMS;
+export const SCHED_GONE = 'That race has started. Join the next one.', SCHED_FULL = 'That race is full.', SCHED_ALONE = 'Nobody else joined that race, so you have been moved to the next one.';

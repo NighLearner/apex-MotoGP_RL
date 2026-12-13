@@ -3,6 +3,10 @@
 // The head turns into the corner and is pushed outwards by the cornering load, the body leans a little, and the hands
 // stay on the wheel as it turns. All the sums are done in the car body's own frame: x to the car's left, y up, z forward.
 import * as THREE from 'three';
+// The animated drivers' own shadow material, set up as three.js's own (WebGLShadowMap). Without it the one shadow material
+// three.js shares between every object switched to and from animated for each driver, every frame, and three.js worked out
+// its shader settings again each time (about 50 MB of rubbish a second in a replay, and the pauses to clear it).
+export const SKIN_DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, RAD = Math.PI / 180, ELBOW_OUT = 0.2; // how far the elbows point outwards, as a share of how far they point down
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -25,7 +29,7 @@ export function makeDriver(body, sw) {
     arm[s] = { l1: S.distanceTo(E), l2: f.length(), u: E.clone().sub(S).normalize(), f: f.clone().normalize(), twist: Math.sign(column.dot(f)) || 1 };
   }
   // the helmet is hidden for the cockpit camera, which sits at the driver's eyes
-  const helmet = []; body.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; if (/helmet/i.test(o.material.name)) helmet.push(o); } });
+  const helmet = []; body.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.customDepthMaterial = SKIN_DEPTH; if (/helmet/i.test(o.material.name)) helmet.push(o); } });
   const eye = get('driver_eye');
 
   const st = { yaw: 0, tilt: 0, nod: 0, lean: 0 };

@@ -1,0 +1,17 @@
+name: checks
+on:
+  push:
+  pull_request:
+jobs:
+  comments:
+    name: no code hidden after a // comment
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save acorn@8.19.2
+        working-directory: aaa
+      - run: node tools/checks/comment-check.mjs
+        working-directory: aaa

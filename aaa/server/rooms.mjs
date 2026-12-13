@@ -38,7 +38,7 @@
 // room = { room, host, state: 'lobby' | 'race', circuit, laps, contactMode, line, grid, seats, locked, spectators (open.mjs moreInfo), bots (how many AI cars: always 0 in an open room), level (how hard they drive: open.mjs), open, drive, reset, contact, wait (the host's rules for the race: open.mjs), players: [{ id, name, team, paint, best, ready }] }
 import { WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
-import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, listOrder, cleanPaint, cleanPose, fillRoom, setupMore, moreInfo, playerRow, cleanBest, makeGrid, KICK_CODE, KICK_WHY, PW_CODE, PW_NEED, PW_WRONG, NO_WATCH } from './open.mjs';
+import { QUICK, CHAT_GAP, AI_LEVELS, AI_LEVEL, DRIVES, WAITS, WARM_MS, LEAD_MS, IDLE_WARN, IDLE_BYE, QUIET, idleFor, cleanChat, listRow, listOrder, cleanPaint, cleanPose, fillRoom, setupMore, moreInfo, playerRow, cleanBest, makeGrid, KICK_CODE, KICK_WHY, PW_CODE, PW_NEED, PW_WRONG, NO_WATCH, SCHED_MIN, SCHED_MS, SCHED_LAPS, schedCircuit, schedCode, schedOk, MOVED_CODE, FULL_CODE, LATE_CODE, SCHED_GONE, SCHED_FULL, SCHED_ALONE } from './open.mjs';
 
 const WATCH_MAX = 8, MAX = 14, SLUG = /^[a-z0-9-]{2,24}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LAP_MAX = 60, BOTS = [0, 3, 5, 10], CLOCK = 45000, GRACE = 20000; // CLOCK = ms the others have once the first player has finished; GRACE = ms a player whose connection dropped keeps the seat
 const clean = s => String(s || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16) || 'Player';
@@ -46,11 +46,12 @@ const named = (s, id) => { const n = clean(s); return n === 'Player' ? 'Player '
 
 // opts.warmMs: a warm-up shorter than WARM_MS, for tools/mp/warm-check.mjs
 export function makeRooms(opts = {}) {
+  const schedMs = +process.env.SCHED_TEST_MS || SCHED_MS; // SCHED_TEST_MS: races a minute apart (say), for the checks
   const warmMs = opts.warmMs ?? WARM_MS, idleScale = opts.idleScale ?? 1; // idleScale: only for the checks, which cannot wait minutes
   const rooms = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
   const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const hostOf = R => R.players.get(R.host) || {};
-  const info = R => ({ room: R.code, host: R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, wait: R.wait, ...moreInfo(R), watchers: R.watchers.size, players: [...R.players.values()].map(p => playerRow(R, p)) });
+  const info = R => ({ room: R.code, sched: R.sched || 0, host: R.sched ? 0 : R.host, state: R.state, circuit: R.circuit, laps: R.laps, bots: R.bots, level: R.level, open: R.open, drive: R.drive, reset: R.reset, wait: R.wait, ...moreInfo(R), watchers: R.watchers.size, players: [...R.players.values()].map(p => playerRow(R, p)) });
   const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.players.values()) if (p.id !== but && p.ws.readyState === 1) p.ws.send(s); toWatchers(R, s); };
   // Spectators (an open room only, WATCH_MAX at most): connections that hear everything the players hear and every car's
   // reports, but take no seat, are not players (not listed, not on the grid, not waited for) and say nothing but 'ping' and 'leave'
@@ -75,13 +76,31 @@ export function makeRooms(opts = {}) {
   const go = R => { if (!R.warm) return; R.warm = false; clearTimeout(R.warmer); R.last = { ...R.last, warm: false, at: Date.now() + LEAD_MS }; all(R, { t: 'go', at: R.last.at }); };
   // with wait 'auto' it ends as soon as every player still connected is ready: a dropped connection is not waited for
   const goIfReady = R => { if (!R.warm || R.wait !== 'auto') return; const here = [...R.players.values()].filter(p => !p.away); if (here.length && here.every(p => p.ready)) go(R); };
+  const start = R => {
+    R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer); clearTimeout(R.warmer);
+    const grid = makeGrid(R.grid, [...R.players.values()], R.bots); // AI cars are numbers above 100
+    // the warm-up begins: no time for the lights yet ('go' brings it). by = when it ends by itself; 0 = only when the host says go
+    R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + warmMs : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact !== 'off', contactMode: R.contact, line: R.line, wait: R.wait }; all(R, R.last); // driver: whose browser runs the AI cars; kept for a player who comes back after a dropped connection
+    if (R.wait === 'auto') R.warmer = setTimeout(() => go(R), warmMs);
+  };
+  // a scheduled race at its time: it starts with SCHED_MIN players or more; with fewer they are sent to the next race
+  const schedStart = R => {
+    if (rooms.get(R.code) !== R || R.state !== 'lobby') return;
+    if ([...R.players.values()].filter(p => !p.away).length >= SCHED_MIN) return start(R);
+    for (const p of [...R.players.values()]) { p.left = true; clearTimeout(p.away); send(p.ws, { t: 'moved', at: R.sched + schedMs }); send(p.ws, { t: 'bye', why: SCHED_ALONE }); try { p.ws.close(MOVED_CODE, 'moved'); } catch { /* closed already */ } }
+    R.players.clear(); clearTimeout(R.timer); clearTimeout(R.warmer); clearTimeout(R.idle); clearTimeout(R.idleEnd); closeWatchers(R, SCHED_ALONE); rooms.delete(R.code);
+  };
   const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[Math.floor(Math.random() * LETTERS.length)]; if (!rooms.has(c)) return c; } };
 
   function join(ws, q) {
     if (q.get('watch') === '1') return watch(ws, q);
     let code = String(q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     const team = SLUG.test(q.get('team') || '') ? q.get('team') : 'ferrari';
-    if (!code) { code = newCode(); rooms.set(code, { code, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: 'on', wait: 'auto', warm: false, warmer: null, botDone: new Set(), endAt: 0, over: false, timer: null, watchers: new Set() }); fillRoom(rooms.get(code)); }
+    const sched = q.has('sched') ? +q.get('sched') : 0, sk = +q.get('k') || 0; // a scheduled race (open.mjs): its room is made by the first player who asks for it
+    if (q.has('sched')) { if (!schedOk(sched, sk, Date.now(), schedMs)) { send(ws, { t: 'bye', why: SCHED_GONE }); return ws.close(LATE_CODE, 'late'); } code = schedCode(sched, sk, schedMs); }
+    if (!code || (sched && !rooms.has(code))) { code = code || newCode(); rooms.set(code, { code, players: new Map(), host: 0, next: 1, state: 'lobby', circuit: SLUG.test(q.get('circuit') || '') ? q.get('circuit') : 'monza', laps: 3, bots: 0, level: AI_LEVEL, open: q.get('open') === '1', drive: 'free', reset: true, contact: 'on', wait: 'auto', warm: false, warmer: null, botDone: new Set(), endAt: 0, over: false, timer: null, watchers: new Set() }); fillRoom(rooms.get(code));
+      if (sched) { const N = rooms.get(code); Object.assign(N, { sched, open: true, circuit: schedCircuit(sched, schedMs), laps: SCHED_LAPS, seats: MAX, wait: 'auto' }); N.schedTimer = setTimeout(() => schedStart(N), sched - Date.now()); } // nobody may change these: there is no host
+    }
     const R = rooms.get(code), bye = (why, c) => { send(ws, { t: 'bye', why }); if (c) ws.close(c, why); else ws.close(); }; // c: a close code the game can tell apart (open.mjs)
     if (!R) return bye('There is no room with that code.');
     // A player whose connection dropped comes back with the seat's number and the key it was given: the seat was kept
@@ -90,8 +109,8 @@ export function makeRooms(opts = {}) {
     if (back && R.kicked.includes(back)) return bye(KICK_WHY, KICK_CODE);
     if (back && !(old && old.key === q.get('key'))) return bye('Your seat in that room is gone.');
     if (!old && R.password && q.get('pw') !== R.password) return bye(q.get('pw') ? PW_WRONG : PW_NEED, PW_CODE);
-    if (!old && R.players.size >= Math.min(MAX, R.seats)) return bye('That room is full.');
-    if (!old && R.state !== 'lobby') return bye('That room is in the middle of a race. Try again when it ends.');
+    if (!old && R.players.size >= Math.min(MAX, R.seats)) return R.sched ? bye(SCHED_FULL, FULL_CODE) : bye('That room is full.');
+    if (!old && R.state !== 'lobby') return R.sched ? bye(SCHED_GONE, LATE_CODE) : bye('That room is in the middle of a race. Try again when it ends.');
     const id = old ? old.id : R.next++, me = old || { id, ws, name: named(q.get('name'), id), team, paint: cleanPaint(q.get('paint')), done: 0, out: false, ready: false, lobbyReady: false, best: 0, ping: -1, key: crypto.randomBytes(12).toString('hex'), away: null, left: false };
     if (old) { clearTimeout(me.away); me.away = null; const was = me.ws; me.ws = ws; try { was.close(); } catch { /* closed already */ } }
     // is the race decided? Over when nobody is still racing, or when the clock has run out.
@@ -121,7 +140,7 @@ export function makeRooms(opts = {}) {
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!QUIET.has(m.t)) queueMicrotask(rest);
-      const host = R.host === id;
+      const host = R.host === id && !R.sched; // a scheduled race has nobody in charge of it
       if (m.t === 'ping') { // answered with the server's clock and everyone's ping (each player reports their own)
         if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) me.ping = Math.max(-1, Math.min(9999, Math.round(m.ms)));
         send(ws, { t: 'pong', c: m.c, now: Date.now(), pings: [...R.players.values()].map(p => [p.id, p.ping]) });
@@ -135,13 +154,7 @@ export function makeRooms(opts = {}) {
       else if (m.t === 'team' && R.state === 'lobby' && SLUG.test(m.team || '')) { me.team = m.team; me.paint = cleanPaint(m.paint); all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'name' && R.state === 'lobby' && typeof m.name === 'string' && m.name.length <= 64) { me.name = named(m.name, id); all(R, { t: 'room', ...info(R) }); }
       else if (m.t === 'setup' && host && R.state === 'lobby') { const was = { circuit: R.circuit, laps: R.laps }; if (SLUG.test(m.circuit || '')) R.circuit = m.circuit; if (Number.isInteger(m.laps) && m.laps >= 1 && m.laps <= LAP_MAX) R.laps = m.laps; if (typeof m.open === 'boolean' && m.open !== R.open) { R.open = m.open; R.bots = 0; } if (!R.open && BOTS.includes(m.bots)) R.bots = m.bots; if (AI_LEVELS.includes(m.level)) R.level = m.level; if (DRIVES.includes(m.drive)) R.drive = m.drive; if (typeof m.reset === 'boolean') R.reset = m.reset; if (WAITS.includes(m.wait)) R.wait = m.wait; setupMore(R, m); setupDone(R, was); all(R, { t: 'room', ...info(R) }); }
-      else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) { // restart: the same race again from the grid, for everyone, at any moment of it
-        R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer); clearTimeout(R.warmer);
-        const grid = makeGrid(R.grid, [...R.players.values()], R.bots); // AI cars are numbers above 100
-        // the warm-up begins: no time for the lights yet ('go' brings it). by = when it ends by itself; 0 = only when the host says go
-        R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + warmMs : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact !== 'off', contactMode: R.contact, line: R.line, wait: R.wait }; all(R, R.last); // driver: whose browser runs the AI cars; kept for a player who comes back after a dropped connection
-        if (R.wait === 'auto') R.warmer = setTimeout(() => go(R), warmMs);
-      }
+      else if ((m.t === 'start' && host && R.state === 'lobby') || (m.t === 'restart' && host && R.state === 'race')) start(R); // restart: the same race again from the grid, for everyone, at any moment of it
       else if (m.t === 'ready' && R.state === 'race') { me.ready = true; all(R, { t: 'ready', ids: readyIds(R) }); goIfReady(R); }
       else if (m.t === 'ready' && R.state === 'lobby' && typeof m.on === 'boolean') { queueMicrotask(rest); if (me.lobbyReady !== m.on) { me.lobbyReady = m.on; all(R, { t: 'room', ...info(R) }); } } // ready in the lobby: starts nothing
       else if (m.t === 'best' && R.state === 'lobby') { const ms = cleanBest(R, m); if (ms && me.best !== ms) { me.best = ms; all(R, { t: 'room', ...info(R) }); } }
@@ -173,7 +186,7 @@ export function makeRooms(opts = {}) {
     });
     const gone = me.gone = () => { // out of the room for good
       if (R.players.get(id) !== me) return; clearTimeout(me.away); R.players.delete(id);
-      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); clearTimeout(R.idle); clearTimeout(R.idleEnd); closeWatchers(R, 'Everyone has left that room.'); return void rooms.delete(code); }
+      if (!R.players.size) { clearTimeout(R.timer); clearTimeout(R.warmer); clearTimeout(R.schedTimer); clearTimeout(R.idle); clearTimeout(R.idleEnd); closeWatchers(R, 'Everyone has left that room.'); return void rooms.delete(code); }
       if (R.host === id) R.host = R.players.keys().next().value;
       all(R, { t: 'room', ...info(R) }); goIfReady(R); settle(); // the one who left may have been the last not ready, or the last still racing
     };

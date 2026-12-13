@@ -63,7 +63,7 @@ export async function intake(req, env, ctx, kind) {
 function rowOf(b, req, ts) {
   const type = pick(b.type, EVENTS); if (!type) return null;
   const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
-  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : null;
+  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend', 'sched']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : null;
   return [ts, type, b.vid, b.sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
     roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)];
 }
@@ -192,7 +192,7 @@ export class Stats extends DurableObject {
         COUNT(DISTINCT CASE WHEN type = 'drive' AND mode = 'room' THEN vid END) room_drivers,
         SUM(type = 'drive') drives, SUM(type = 'lap') laps, SUM(type = 'lap' AND n = 1) clean_laps, SUM(type = 'finish') finishes, SUM(type = 'finish' AND n = 1) wins,
         SUM(type = 'room_create') creates, COUNT(DISTINCT CASE WHEN type = 'room_join' THEN vid END) joiners, SUM(type = 'room_join' AND why = 'link') link_joins,
-        SUM(type = 'handle') handles, SUM(type = 'handle' AND why = 'google') google_handles, COUNT(DISTINCT country) country_count,
+        SUM(type = 'drive_pick' AND n = 1) picked_awd, SUM(type = 'drive_pick' AND n = 0) picked_rwd, SUM(type = 'handle') handles, SUM(type = 'handle' AND why = 'google') google_handles, COUNT(DISTINCT country) country_count,
         AVG(CASE WHEN type = 'leave' THEN time END) avg_stay, AVG(CASE WHEN type = 'loaded' THEN time END) avg_load FROM events WHERE ts >= ?`, since),
       circuits: this.all(`SELECT circuit k, COUNT(DISTINCT CASE WHEN type = 'drive' THEN vid END) drivers, SUM(type = 'drive') drives, SUM(type = 'lap') laps, SUM(type = 'lap' AND n = 1) clean,
         MIN(CASE WHEN type = 'lap' AND n = 1 THEN time END) best, AVG(CASE WHEN type = 'lap' AND n = 1 THEN time END) avg, SUM(type = 'finish') finishes
@@ -207,6 +207,7 @@ export class Stats extends DurableObject {
       stays: this.all(`SELECT CASE WHEN time < 30 THEN 0 WHEN time < 120 THEN 1 WHEN time < 300 THEN 2 WHEN time < 900 THEN 3 ELSE 4 END k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'leave' AND time IS NOT NULL GROUP BY k ORDER BY k`, since),
       loads: this.all(`SELECT CASE WHEN time < 5 THEN 0 WHEN time < 15 THEN 1 WHEN time < 30 THEN 2 WHEN time < 60 THEN 3 ELSE 4 END k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'loaded' AND time IS NOT NULL GROUP BY k ORDER BY k`, since),
       fps: this.all(`SELECT CASE WHEN fps < 30 THEN 0 WHEN fps < 50 THEN 1 WHEN fps < 70 THEN 2 WHEN fps < 110 THEN 3 ELSE 4 END k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'perf' AND fps IS NOT NULL GROUP BY k ORDER BY k`, since),
+      fpsRoom: this.all(`SELECT CASE WHEN n <= 2 THEN 0 WHEN n <= 5 THEN 1 WHEN n <= 9 THEN 2 WHEN n <= 14 THEN 3 ELSE 4 END k, COUNT(*) n, AVG(fps) avg, SUM(fps < 30) slow FROM events WHERE ts >= ? AND type = 'perf' AND room IS NOT NULL AND n IS NOT NULL AND fps IS NOT NULL GROUP BY k ORDER BY k`, since),
       fpsBy: this.all(`SELECT device k, COUNT(*) n, AVG(fps) avg FROM events WHERE ts >= ? AND type = 'perf' AND fps IS NOT NULL AND device IS NOT NULL GROUP BY device ORDER BY n DESC`, since),
       quality: this.all(`SELECT q k, COUNT(*) n FROM events WHERE ts >= ? AND type = 'perf' AND q IS NOT NULL GROUP BY q ORDER BY q`, since),
       rooms: one('SELECT COUNT(*) rooms, SUM(max_players >= 2) together, SUM(races) races, SUM(bots > 0) with_ai, MAX(max_players) biggest FROM rooms WHERE created_at >= ?', since),
