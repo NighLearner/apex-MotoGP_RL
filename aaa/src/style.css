@@ -399,7 +399,24 @@ tr.top td{color:var(--purple)}
 #dialRow{display:grid;grid-template-columns:1fr 92px 1fr;align-items:stretch;height:74px;background:rgba(9,10,15,.9);transform:skewX(-10deg)}
 #dialRow>*{transform:skewX(10deg)}
 #gearBox{transform:none!important;background:var(--red);margin:-10px 0 0;display:flex;align-items:center;justify-content:center}
-#gear{transform:skewX(10deg);font-size:70px;font-weight:900;font-style:italic;font-stretch:112%;line-height:1;color:#fff}
+#gear,#gearOld{transform:skewX(10deg);font-size:70px;font-weight:900;font-style:italic;font-stretch:112%;line-height:1;color:#fff}
+#gearBox{position:relative}
+#gearWin{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;justify-content:center}
+#gearOld{position:absolute;opacity:0}
+/* a gear change: the old number slides up and fades as the new one comes in from below (the other way round on a downshift) */
+#gearWin.up #gear{animation:gearInUp .2s ease-out}#gearWin.up #gearOld{animation:gearOutUp .2s ease-in forwards}
+#gearWin.down #gear{animation:gearInDown .2s ease-out}#gearWin.down #gearOld{animation:gearOutDown .2s ease-in forwards}
+@keyframes gearInUp{from{transform:skewX(10deg) translateY(60%);opacity:0;filter:blur(2px)}to{transform:skewX(10deg);opacity:1;filter:none}}
+@keyframes gearOutUp{from{transform:skewX(10deg);opacity:1;filter:none}to{transform:skewX(10deg) translateY(-60%);opacity:0;filter:blur(2px)}}
+@keyframes gearInDown{from{transform:skewX(10deg) translateY(-60%);opacity:0;filter:blur(2px)}to{transform:skewX(10deg);opacity:1;filter:none}}
+@keyframes gearOutDown{from{transform:skewX(10deg);opacity:1;filter:none}to{transform:skewX(10deg) translateY(60%);opacity:0;filter:blur(2px)}}
+/* shift lights: light one by one as the revs reach the point where the gearbox shifts up, and flash there */
+#shift{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:6px;display:flex;gap:3px;padding:3px 5px;border-radius:6px;background:rgba(9,10,15,.85)}
+#shift i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.14)}
+#shift i.on{background:#ff5fb3;box-shadow:0 0 6px #ff5fb3}
+#shift.max i.on{animation:shiftFlash .14s steps(1) infinite}
+@keyframes shiftFlash{50%{background:#fff;box-shadow:0 0 8px #fff}}
+@media (prefers-reduced-motion:reduce){#gearWin #gear,#gearWin #gearOld{animation:none!important}#gearWin #gearOld{opacity:0}#shift.max i.on{animation:none}}
 #rpm,#speed{display:flex;flex-direction:column;justify-content:center;line-height:1.05;padding:0 20px}
 #speed{text-align:right;align-items:flex-end}#rpm{text-align:left;align-items:flex-start}
 #speed b{font-size:38px;font-weight:700;font-stretch:108%}#rpm b{font-family:var(--mono);font-size:20px;font-weight:600}
@@ -1397,3 +1414,4 @@ html.phone #menuInstall{min-height:52px;padding:0 12px;margin:0}
 #installCard svg{flex:none;width:30px;height:30px;fill:none;stroke:#4da3ff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #installCard img{flex:none;width:30px;height:30px;border-radius:7px}
 #installCard .primary{display:block;margin-left:auto;padding:10px 28px;font-size:17px}
+html.phone #gearOld{font-size:52px}
