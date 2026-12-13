@@ -29,7 +29,7 @@ const row = (k, d) => ev(`document.querySelector('#assistList [data-a=${k}] [dat
 await open();
 await ev(`document.querySelector('#menuList [data-go=settings]').click(); 1`); await sleep(300);
 const S = await tiles('settingsTiles');
-check('Settings shows six choices, Assists first, at Beginner', (S || []).length === 6 && /^Assists: Beginner$/.test(S[0]), S);
+check('Settings shows seven choices, Assists first, at Beginner', (S || []).length === 7 && /^Assists: Beginner$/.test(S[0]), S);
 await ev(`document.querySelector('#settingsTiles [data-tile=assists]').click(); 1`); await sleep(300);
 const A = await ast();
 check('the Assists list: Driving proficiency Beginner, then seven assists, each on', await ev(`__apx.state === 'assists'`) && JSON.stringify(A) === JSON.stringify(['Driving proficiency: Beginner', 'Steering assist: On', 'Braking assist: High', 'Anti-lock brakes: On', 'Traction control: On', 'Racing line: On', 'Back on the road: Automatic', 'Drive: Rear (RWD)', 'Grass and gravel: Forgiving']), A);
