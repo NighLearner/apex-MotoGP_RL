@@ -252,7 +252,7 @@ async function loadCircuitList1() {
   } catch { /* no real circuits installed yet: the test circuit is still there */ }
 }
 async function circuitDef(c) {
-  if (!c.def) { const d = await (await fetch('/circuits/' + c.id + '.json')).json(); Object.assign(c, d, { def: { name: d.name, width: d.width || 12, pts: d.pts, gravel: d.gravel, scene: d.scene, kerbs: d.kerbs, paint: d.paint, paved: d.paved, sides: d.sides, kerbColours: d.kerbColours } }); }
+  if (!c.def) { const d = await (await fetch('/circuits/' + c.id + '.json')).json(); Object.assign(c, d, { def: { name: d.name, width: d.width || 12, pts: d.pts, gravel: d.gravel, scene: d.scene, tunnels: d.tunnels, kerbs: d.kerbs, paint: d.paint, paved: d.paved, sides: d.sides, kerbColours: d.kerbColours } }); }
   return c.def;
 }
 

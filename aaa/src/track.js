@@ -72,6 +72,7 @@ export function buildTrack(def) {
   T.k = smooth(raw, 3); // + = turning left
   if (def.gravel) realGravel(T, def.gravel, def.sides);
   if (def.scene) T.scene = def.scene; // what really stands round it (realscene.js)
+  if (def.tunnels) { T.tunnel = new Uint8Array(N); for (const [m0, m1] of def.tunnels) for (let i = 0; i < N; i++) { const m = i * ds; if (m >= m0 && m <= m1) T.tunnel[i] = 1; } } // roofed stretches, in metres along the lap (world.js draws the roof, walls and lights)
   if (def.kerbs) realKerbs(T, def.kerbs, def.paint || [], def.paved || []);
   if (def.sides) { T.sides = def.sides; realAreas(T, def.sides); }
   // Asphalt run-off read off the aerial photo at every sample (ground_map.py, circuits with nothing traced by hand): how

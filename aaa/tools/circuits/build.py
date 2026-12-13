@@ -773,6 +773,8 @@ def build(c):
     }
     if c.get('figureEight'):
         doc['figureEight'] = True
+    if c['id'] in TUNNELS:
+        doc['tunnels'] = TUNNELS[c['id']]
     scn = real_scene(c, D, frame, cx, cy)
     if scn:
         doc['scene'] = scn
@@ -916,6 +918,10 @@ def real_gravel(c, D, frame, cx, cy):
             continue
         out.append([[round(x - cx, 1), round(-(y - cy), 1)] for x, y in P])
     return out
+
+
+# Covered stretches of a lap, in metres from the start, read off the map's tunnel ways (Monaco: Boulevard Louis II under the hotel).
+TUNNELS = {'monaco': [[1491, 1853]]}
 
 
 def write_doc(doc):

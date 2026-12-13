@@ -468,6 +468,17 @@ export async function buildWorld(renderer, T, line) {
   }
   // the underside of a bridge deck, so it is solid when seen from the road below
   if (T.bridge && T.bridge.some(v => v)) strip(scene, T, [{ d: j => H[j] + T.runL[j] + 0.75, h: -1.0 }, { d: j => -(H[j] + T.runR[j] + 0.75), h: -1.0 }], { on: j => T.bridge[j] === 1 }, new THREE.MeshStandardMaterial({ color: 0x77797c, roughness: 0.95, side: THREE.DoubleSide }), { castShadow: true, name: 'bridge deck' });
+  // a tunnel (Monaco's, under the hotel): a roof and tall side walls round the road, and a row of lights on the roof. The roof faces down only,
+  // so a camera above it still sees the car; it casts a shadow, which is what darkens the road inside.
+  if (T.tunnel && T.tunnel.some(v => v)) {
+    const TH = 5.8, wallTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#6b6d70'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1400; i++) { const v = 90 + Math.random() * 50 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},0.35)`; g.fillRect(Math.random() * w, Math.random() * h, 3 + Math.random() * 14, 2 + Math.random() * 8); } g.strokeStyle = 'rgba(30,30,32,0.5)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); }),
+      lightTex = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff3cf'; g.fillRect(0, 10, w, 44); }, true),
+      inTunnel = j => T.tunnel[j] === 1, edge = (s, j) => s * (H[j] + run(s, j) + 0.12);
+    const shell = new THREE.MeshStandardMaterial({ map: wallTex, color: 0x8a8c90, roughness: 0.92, envMapIntensity: 0.3, emissive: 0x2a2b2e, side: THREE.DoubleSide });
+    strip(scene, T, [{ d: j => edge(-1, j), h: TH }, { d: j => edge(1, j), h: TH }], { on: inTunnel, uTile: 6, vTile: 6 }, new THREE.MeshStandardMaterial({ map: wallTex, color: 0x77797d, roughness: 0.95, envMapIntensity: 0.25, emissive: 0x3a3b40 }), { castShadow: true, name: 'tunnel roof' });
+    for (const s of [1, -1]) strip(scene, T, [{ d: j => edge(s, j), h: 0 }, { d: j => edge(s, j), h: TH }], { on: inTunnel, uTile: 6, vTile: 6 }, shell, { castShadow: true, receiveShadow: true, name: 'tunnel wall' });
+    for (const d of [-2.6, 2.6]) strip(scene, T, [{ d: d - 0.5, h: TH - 0.06 }, { d, h: TH - 0.06 }], { on: inTunnel, uTile: 0.5, vTile: 4 }, new THREE.MeshBasicMaterial({ map: lightTex, color: 0xfff1c8 }), { name: 'tunnel lights' });
+  }
   {
     const step = 2, count = Math.floor(T.N / step) * 2, posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 1.0, 0.12), new THREE.MeshStandardMaterial({ color: 0x8d9296, metalness: 1, roughness: 0.55 }), count), M = new THREE.Matrix4();
     let q = 0;
