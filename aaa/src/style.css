@@ -1532,3 +1532,10 @@ html.phone #gearOld{font-size:52px}
 #rdThr{left:calc(50% + 50px);background:linear-gradient(#b7ff68,#8bf151 68%,#d0f6ae)}
 :root.rdash #padView{right:calc(50% + 205px)}
 :root.phone.rdash #dial{--k:.56;bottom:6px}
+/* Player profile: a long list of best laps scrolls inside its own box, so the friend and back buttons always stay on screen */
+#s-profile.on{display:flex;flex-direction:column;align-items:flex-start;padding-bottom:3vh}
+#s-profile>*{flex:none}
+#s-profile #proLaps{flex:0 1 auto;min-height:90px;display:flex;flex-direction:column}
+#s-profile #proLaps table{display:block;overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+#s-profile #proLaps tbody{display:table;width:100%}
+#s-profile #proNav{margin-top:2vh}
