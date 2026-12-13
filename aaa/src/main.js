@@ -2527,6 +2527,9 @@ function frame(now) {
     if (state === 'drive' && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
     if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
   if (!S || land.on) return; // behind the still pictures nothing needs drawing
+  // The menu's garage frames the shared camera onto part of its picture (studio.js); every way out of the room must give
+  // the whole window back, or the race is drawn shifted and stretched. Loading a circuit from the menu did not.
+  if (camera.view && camera.view.enabled && !(studio && scenePass.scene === studio.scene)) { camera.clearViewOffset(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
   if (globe && scenePass.scene === globe.scene) { globe.frame(camera, dt); composer.render(dt); return; }
   if (ROOM.includes(state) && inRoom()) { studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, null, true); composer.render(dt); return; }
   if (state === 'lineup' && lineup) {
