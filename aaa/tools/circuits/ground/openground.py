@@ -14,6 +14,8 @@ from photo import sample, SRC, ID
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODE = SRC.get('open', 'green')
 SAT, DARK, ROUGH = SRC.get('paveSat', 22), SRC.get('paveDark', 15), SRC.get('paveRough', 13)
+# ('paveFloor': 200 in sources.json switches this off: at COTA the January sun lays the grandstand's shadow on the
+# straight, and shadowed ground was being drawn beside the road as a dark blue strip.)
 FLOOR = SRC.get('paveFloor', 55)   # run-off asphalt is often newer and darker than the racing surface (La Source at Spa): anything smooth and grey above this counts
 
 def road_low(T):   # the road's darkest twentieth, from 1.5 m either side of its middle all round the lap

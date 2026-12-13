@@ -29,7 +29,7 @@
   "open": "asphalt"
  },
  "cota": {
-  "label": "StratMap 2021 CapArea, Brazos & Kerr Imagery, Texas Geographic Information Office (flown January 2021, 0.15 m a pixel)",
+  "label": "StratMap 2021 CapArea, Brazos & Kerr Imagery, Texas Geographic Information Office (flown 3 January 2021, 0.15 m a pixel)",
   "publisher": "Texas Geographic Information Office (TxGIO) with CAPCOG, City of Austin and partners",
   "year": 2021,
   "licence": "CC0 1.0 (licence field of TxGIO's own catalogue record, read 13 Dec 2026; the web page of the record could not be opened from here)",
@@ -44,7 +44,14 @@
   "threads": 3,
   "pause": 0.2,
   "grip": true,
-  "open": "asphalt"
+  "open": "asphalt",
+  "ask": 512,
+  "alts": [
+   "&mosaicRule=%7B%22mosaicMethod%22%3A%22esriMosaicAttribute%22%2C%22sortField%22%3A%22OBJECTID%22%2C%22ascending%22%3Afalse%7D",
+   "&mosaicRule=%7B%22mosaicMethod%22%3A%22esriMosaicNorthwest%22%2C%22ascending%22%3Afalse%7D",
+   "&mosaicRule=%7B%22mosaicMethod%22%3A%22esriMosaicCenter%22%7D"
+  ],
+  "paveFloor": 200
  },
  "redbullring": {
   "label": "basemap.at Orthofoto (flown 20 July 2022, about 0.2 m a pixel)",
@@ -60,7 +67,11 @@
   "zoom": 18,
   "fine": 19,
   "grip": true,
-  "open": "asphalt"
+  "open": "asphalt",
+  "lineRise": 14,
+  "linePeak": 20,
+  "pair": true,
+  "recentre": true
  },
  "imola": {
   "label": "Ortofoto APC settembre 2024 RGB, Regione Emilia-Romagna (flown 28 September 2024, 0.10 m a pixel)",

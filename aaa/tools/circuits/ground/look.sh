@@ -21,8 +21,8 @@ PY
 PLAN=${SPOTS%|*}; VIEWS=${SPOTS#*|}
 cd ../../..
 clean() { pkill -f browser-gp-look-chrome 2>/dev/null || true; rm -rf /tmp/browser-gp-look-chrome 2>/dev/null || { perl -e 'select(undef,undef,undef,2)'; rm -rf /tmp/browser-gp-look-chrome 2>/dev/null || true; }; }
-clean; perl -e 'alarm 500; exec @ARGV' env W=900 H=900 DSF=1 SHARP=1 COVER=1 PLAN="$PLAN" BASE=$BASE node tools/look/stills.mjs "$OUT" $ID 2 2>&1 | tail -2 | cut -c1-300
-clean; perl -e 'alarm 500; exec @ARGV' env W=1280 H=720 DSF=1 SHARP=1 VIEWS="$VIEWS" BASE=$BASE node tools/look/stills.mjs "$OUT" $ID 2 2>&1 | tail -1 | cut -c1-160
+clean; perl -e 'alarm 500; exec @ARGV' env Q='&all' W=900 H=900 DSF=1 SHARP=1 COVER=1 PLAN="$PLAN" BASE=$BASE node tools/look/stills.mjs "$OUT" $ID 2 2>&1 | tail -2 | cut -c1-300
+clean; perl -e 'alarm 500; exec @ARGV' env Q='&all' W=1280 H=720 DSF=1 SHARP=1 VIEWS="$VIEWS" BASE=$BASE node tools/look/stills.mjs "$OUT" $ID 2 2>&1 | tail -1 | cut -c1-160
 cd tools/circuits/ground
 PHOTO_ID=$ID $PY - "$ID" "$OUT" "$PLAN" <<'PY'
 import sys, numpy as np

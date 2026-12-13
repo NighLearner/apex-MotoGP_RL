@@ -8,7 +8,7 @@
 #   kind 'cache' nothing is fetched: only the tiles already on disk
 # 'zoom' is the level the ground tools read (18, about 0.4 m a pixel: their colour and roughness tests were set at that
 # size); 'fine' is the level the white-line reader uses where the photo is sharper than that.
-import json, math, os, sys, time, threading, urllib.request
+import io, json, math, os, sys, time, threading, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
@@ -34,18 +34,30 @@ _tiles, _new, _failed, _lock = {}, [0], [0], threading.Lock()
 def metres(zoom=None):   # the photo's pixel size on the ground at this circuit
     return 2 * R / (256 * 2 ** (zoom or SRC['zoom'])) * math.cos(phi)
 
+# 'ask': the size asked of a wms server per tile (then shrunk to 256). 'alts': endings for the address, tried in turn
+# when the server sends its black and white placeholder (Texas's image server does where the sheet it would pick is
+# missing; asking for the sheets in another order gets the photo).
+ASK = SRC.get('ask', 256)
+
 def _path(z, x, y): return f'{DIR}/{z}_{x}_{y}.jpg'
 
 def _fetch(key):
     z, x, y = key; f = _path(z, x, y)
     if os.path.exists(f) or SRC['kind'] == 'cache': return
     size = 2 * R / 2 ** z
-    url = SRC['url'].format(z=z, x=x, y=y, minx=-R + x * size, maxx=-R + (x + 1) * size, maxy=R - y * size, miny=R - (y + 1) * size, size=256)
-    for attempt in range(4):
+    ask = ASK; alt = 0; alts = [''] + SRC.get('alts', [])
+    for attempt in range(3 + len(alts)):
         try:
+            url = SRC['url'].format(z=z, x=x, y=y, minx=-R + x * size, maxx=-R + (x + 1) * size, maxy=R - y * size, miny=R - (y + 1) * size, size=ask) + alts[alt % len(alts)]
             req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0', **SRC.get('headers', {})})
             data = urllib.request.urlopen(req, timeout=40).read()
             if data[:2] not in (b'\xff\xd8', b'\x89P') and data[:4] != b'RIFF': raise ValueError('not a picture: ' + data[:80].decode('latin1'))
+            if ASK != 256 or SRC.get('alts'):
+                im = Image.open(io.BytesIO(data)).convert('RGB'); g = np.asarray(im.convert('L'))
+                if SRC.get('alts') and (g < 6).mean() > 0.003 and (g > 249).mean() > 0.003:   # also a tile that is only partly placeholder
+                    alt += 1; raise ValueError('the server sent its black and white placeholder, not a photo')
+                if ask != 256:
+                    out = io.BytesIO(); im.resize((256, 256), Image.BOX).save(out, 'JPEG', quality=93); data = out.getvalue()
             tmp = f + '.part'; open(tmp, 'wb').write(data); os.replace(tmp, f); time.sleep(SRC.get('pause', 0.15)); return
         except Exception as e:
             err = e; time.sleep(1.5 * (attempt + 1))

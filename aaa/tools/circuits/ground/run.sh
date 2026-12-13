@@ -1,6 +1,6 @@
 # Ground map, barrier lines, grass colour and road colour for a circuit, from the cached aerial photo: sh run.sh monza
 # (barriers are measured against the game's own barriers, so the auto lines are taken out first)
-set -e
+set -e; set -o pipefail   # a step that fails behind "| tail" stops the run
 ID=${1:-monza}; cd "$(dirname "$0")"; PY="env UV_INDEX_URL=https://pypi.org/simple UV_EXTRA_INDEX_URL= uv run --no-config --with numpy --with pillow --with scipy python"
 FLAGS="--realwidth"; [ "$ID" = monza ] && FLAGS="--realwidth --noheights"   # Monza is flat; the others keep their hills
 build() { (cd .. && python3 build.py $ID $FLAGS > /dev/null && cd ../.. && git checkout -q public/circuits/index.json && node tools/circuits/ground/export-track.mjs $ID > tools/circuits/cache/ground/$ID-track.json); }

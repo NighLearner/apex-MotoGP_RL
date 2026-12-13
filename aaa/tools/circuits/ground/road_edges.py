@@ -23,12 +23,43 @@ ds = np.linalg.norm(np.roll(D, -1, 0) - D, axis=1).mean()
 # line, which can lie a few metres off the road's middle: the photo is read from 1.5 m from that line out to 7 m beyond
 # the guess. FROM=photo: start from the edges already read (a second pass, with the usual narrow reading).
 WIDE, AGAIN = os.environ.get('WIDE') == '1', os.environ.get('FROM') == 'photo'
+# How much brighter than the asphalt the line must be (of 255): 28 where it starts, 40 at its brightest. A soft, pale photo
+# (Red Bull Ring's: asphalt 155, lines hardly 25 above it) names smaller figures in sources.json ('lineRise', 'linePeak').
+from photo import SRC
+RISE, PEAK = float(os.environ.get('LINE_RISE', SRC.get('lineRise', 28))), float(os.environ.get('LINE_PEAK', SRC.get('linePeak', 40)))
 EDGES = os.path.join(HERE, '../traced', ID + '-edges.json')
 if AGAIN: _prev = json.load(open(EDGES)); assert _prev['n'] == n; d['dL'] = [a - 0.25 for a in _prev['dL']]; d['dR'] = [a - 0.25 for a in _prev['dR']]
-LO = min(min(d['dL']), min(d['dR'])) - 1.5 if WIDE else 3.0; HI = 7.0 if WIDE else 5.0
-offs = np.arange(-LO, HI + 0.01, 0.1); out = {}; found = {}
+GUESS = {'dL': np.array(d['dL'], float), 'dR': np.array(d['dR'], float)}
+# 'recentre' in sources.json: the first guess's middle can sit a few metres to one side of the real road (Red Bull Ring
+# at 3500 m: 1.9 m). One white line is then inside the stretch the reader takes for asphalt and goes unread, and the
+# reader finds the barrier's bright edge instead. So first, at each point, the band of asphalt that holds the middle
+# line is measured across 10 m each way (grey, and within 22 of 255 of the brightness at the middle); where the band is
+# about as wide as the guess (1.5 m narrower to 2.5 m wider), both guesses are moved to sit about the band's middle
+# (the move's middle value over 40 m, 3.5 m at most).
+if SRC.get('recentre') and not WIDE and not AGAIN:
+    co = np.arange(-10, 10.01, 0.2); Pc = D[:, None, :] + nl[:, None, :] * co[None, :, None]
+    pc = sample(Pc[..., 0] - cx, -(Pc[..., 1] - cy), fine=True).astype(np.float32); vc = pc.mean(-1); sc = pc.max(-1) - pc.min(-1)
+    z0 = len(co) // 2; v0 = np.median(vc[:, z0 - 7:z0 + 8], 1); asph = (sc < 14) & (np.abs(vc - v0[:, None]) < 22)
+    mv = np.full(n, np.nan)
+    for i in range(n):
+        if not asph[i, z0]: continue
+        a_ = z0
+        while a_ > 0 and asph[i, a_ - 1]: a_ -= 1
+        b_ = z0
+        while b_ < len(co) - 1 and asph[i, b_ + 1]: b_ += 1
+        wb = co[b_] - co[a_] + 0.4; wg = GUESS['dL'][i] + GUESS['dR'][i]
+        if a_ > 0 and b_ < len(co) - 1 and wg - 1.5 < wb + 1.0 < wg + 2.5: mv[i] = (co[a_] + co[b_]) / 2 - (GUESS['dL'][i] - GUESS['dR'][i]) / 2
+    w_ = int(round(20 / ds)); m_ = np.zeros(n)
+    for i in range(n):
+        q = mv[np.arange(i - w_, i + w_ + 1) % n]; q = q[~np.isnan(q)]
+        if len(q) >= 0.4 * (2 * w_ + 1): m_[i] = np.median(q)
+    m_ = ndi.gaussian_filter1d(np.clip(m_, -3.5, 3.5), 10 / ds, mode='wrap')
+    GUESS['dL'] = GUESS['dL'] + m_; GUESS['dR'] = GUESS['dR'] - m_
+    print('guess moved sideways onto the asphalt: over 1 m at %d%% of the lap, most %.1f m (band measured at %d%% of points)' % (100 * (np.abs(m_) > 1).mean(), np.abs(m_).max(), 100 * (~np.isnan(mv)).mean()))
+LO = min(GUESS['dL'].min(), GUESS['dR'].min()) - 1.5 if WIDE else 3.0; HI = 7.0 if WIDE else 5.0
+offs = np.arange(-LO, HI + 0.01, 0.1); out = {}; found = {}; gaps = {}; near = {}; M2 = {}
 _dt = np.roll(t, -1, 0) - np.roll(t, 1, 0); curv = np.abs(t[:, 0] * _dt[:, 1] - t[:, 1] * _dt[:, 0]) / (2 * ds); curv = ndi.gaussian_filter1d(curv, 10 / ds, mode='wrap')   # 1 / the bend's radius
-for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR']))):
+for name, sgn, d0 in (('dL', 1, GUESS['dL']), ('dR', -1, GUESS['dR'])):
     r = d0[:, None] + offs[None, :]
     P = D[:, None, :] + sgn * nl[:, None, :] * r[..., None]
     px = sample(P[..., 0] - cx, -(P[..., 1] - cy), fine=True).astype(np.float32)   # the game's x east, z south
@@ -36,10 +67,10 @@ for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR'])
     base = np.median(v[:, :19], 1)                       # the asphalt, 3 m to 1.2 m inside the database's edge (WIDE: the 1.8 m nearest the map's line)
     mid = np.full(n, np.nan)
     for i in range(n):
-        up = np.nonzero((v[i, 18:] > base[i] + 28) & white[i, 18:])[0]
+        up = np.nonzero((v[i, 18:] > base[i] + RISE) & white[i, 18:])[0]
         if not len(up): continue
         k = 18 + up[0]; peak = v[i, k:k + 7].max()
-        if peak < base[i] + 40: continue
+        if peak < base[i] + PEAK: continue
         half = base[i] + (peak - base[i]) / 2; j = k
         while j > 0 and v[i, j - 1] >= half: j -= 1
         while v[i, j] < half: j += 1
@@ -50,6 +81,28 @@ for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR'])
     for i in range(n):
         q = mid[np.arange(i - w, i + w + 1) % n]; q = q[~np.isnan(q)]
         if len(q) >= 0.3 * (2 * w + 1): m2[i] = np.median(q)
+    ok = ~np.isnan(m2)
+    g_ = []; i = 0                                        # stretches over 30 m with no reading (their edge is filled from both ends)
+    while i < n:
+        if ok[i]: i += 1; continue
+        j = i
+        while j < n and not ok[j]: j += 1
+        if (j - i) * ds > 30: g_.append([int(i * ds), int(j * ds)])
+        i = j
+    gaps[name] = g_; near[name] = float(ok.mean())
+    M2[name] = m2
+# 'pair' in sources.json: where one side's line is read and the other's is not, the unread side is put at the road's
+# width (as read where both lines show, carried along the lap) from the read one. The database's middle line can sit a
+# few metres to one side of the real road (Red Bull Ring at 3600 m: 2.5 m): one line is then inside the stretch the
+# reader takes for asphalt and goes unread, and filling it from its own ends would leave the road 3 m too wide there.
+if SRC.get('pair'):
+    L_, R_ = M2['dL'], M2['dR']; both = ~np.isnan(L_) & ~np.isnan(R_); idx = np.arange(n)
+    if both.sum() > 10:
+        wid = np.interp(idx, np.concatenate([idx[both] - n, idx[both], idx[both] + n]), np.tile((L_ + R_)[both], 3))
+        a_ = np.isnan(L_) & ~np.isnan(R_); b_ = np.isnan(R_) & ~np.isnan(L_)
+        L_[a_] = wid[a_] - R_[a_]; R_[b_] = wid[b_] - L_[b_]; print('filled from the other side: left %d points, right %d points' % (a_.sum(), b_.sum()))
+for name, sgn, d0 in (('dL', 1, GUESS['dL']), ('dR', -1, GUESS['dR'])):
+    m2 = M2[name]
     ok = ~np.isnan(m2); idx = np.arange(n)
     m3 = np.interp(idx, np.concatenate([idx[ok] - n, idx[ok], idx[ok] + n]), np.tile(m2[ok], 3))
     m3 = ndi.gaussian_filter1d(np.clip(m3, 1.8 - LO, HI - 0.5), 6 / ds, mode='wrap')
@@ -65,5 +118,13 @@ for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR'])
         ds * max((len(s_) for s_ in ''.join('x' if b else ' ' for b in np.concatenate([ok, ok])).split('x')), default=0)))
 W0, W1 = np.array(d['dL']) + np.array(d['dR']), out['dL'] + out['dR']
 print('width: database middle %.2f m (%.1f to %.1f), photo middle %.2f m (%.1f to %.1f)' % (np.median(W0), W0.min(), W0.max(), np.median(W1), W1.min(), W1.max()))
-json.dump({'source': LABEL, 'origin': [cx, cy], 'n': n, 'found': found,
+over = (W1 - W0) > 3.0; wide = []; i = 0      # stretches of 20 m or more read over 3 m wider than the first guess: a pit lane joining, or a misreading
+while i < n:
+    if not over[i]: i += 1; continue
+    j = i
+    while j < n and over[j]: j += 1
+    if (j - i) * ds >= 20: wide.append([int(i * ds), int(j * ds), round(float((W1 - W0)[i:j].max()), 1)])
+    i = j
+if wide: print('read over 3 m wider than the guess:', wide)
+json.dump({'source': LABEL, 'origin': [cx, cy], 'n': n, 'found': found, 'near': near, 'gaps': gaps, 'wide': wide,
            'dL': [round(float(a), 3) for a in out['dL']], 'dR': [round(float(a), 3) for a in out['dR']]}, open(EDGES, 'w'))
