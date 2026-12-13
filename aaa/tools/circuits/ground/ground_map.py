@@ -107,6 +107,42 @@ for o in (json.load(open(OV))['areas'] if os.path.exists(OV) else []):
     surf[region == rid] = 0 if o['surface'] == 'skip' else SURF.index(o['surface'])
     regions[rid - 1]['set'] = o['surface']
 surf[~band] = 255
+# For the game's grip (a circuit marked 'grip' in sources.json; Monza's is traced by hand): at every sample of the lap,
+# along the line square to the road, how far paved ground (tarmac, pale concrete, paint) reaches from the edge, and
+# where gravel begins and ends. Same rules as track.js realGravel: a trap starts within 25 m, is at least 1.5 m deep,
+# a gap over 1.5 m ends it, at least 3 samples in a row; then the middle value over 5 samples.
+from photo import SRC
+if SRC.get('grip'):
+    N_, E = len(x), np.arange(0.25, 70.01, 0.5); pg = {'n': N_}
+    for s, name in ((1, 'L'), (-1, 'R')):
+        d = (hw[:, None] + E[None, :]) * s
+        cc = ((x[:, None] + nx[:, None] * d - X0) / CELL).astype(int).clip(0, W - 1); rr = ((z[:, None] + nz[:, None] * d - Z0) / CELL).astype(int).clip(0, H - 1)
+        sv = surf[rr, cc]; front = (edge[rr, cc] < np.where(s > 0, runL, runR)[:, None] + 1.5)   # (not beyond the barrier)
+        grav = (sv == 3) & front; pav = ((sv == 1) | (sv == 2) | (sv == 5)) & front
+        G = np.zeros((N_, 2)); P = np.zeros(N_)
+        for i in range(N_):
+            a = b = -1; gap = 0.0
+            for k in range(len(E)):
+                if grav[i, k]:
+                    if a < 0: a = E[k]
+                    b = E[k]; gap = 0.0
+                elif a >= 0:
+                    gap += 0.5
+                    if gap > 1.5: break
+            if a >= 0 and a < 25 and b - a >= 1.5: G[i] = (max(1.0, a - 0.25), b + 0.25)
+            k = 0; miss = 0
+            while k < len(E) and (pav[i, k] or miss < 2):
+                miss = 0 if pav[i, k] else miss + 1; k += 1
+            P[i] = max(0.0, E[max(k - 1 - miss, 0)] + 0.25) if pav[i, :3].any() else 0.0
+        has = G[:, 1] > 0
+        keep = ndi.uniform_filter1d(has.astype(float), 5, mode='wrap') >= 0.59; G[~keep] = 0
+        M = G.copy()
+        for i in np.nonzero(G[:, 1] > 0)[0]:
+            q = G[np.arange(i - 2, i + 3) % N_]; q = q[q[:, 1] > 0]; M[i] = np.median(q, 0)
+        P = ndi.median_filter(P, 7, mode='wrap')
+        pg['gravel' + name] = [round(float(v), 1) for v in M.reshape(-1)]; pg['paved' + name] = [round(float(v), 1) for v in P]
+        print('%s: gravel beside %d m of the lap, paved ground (2 m or more) beside %d m' % (name, (M[:, 1] > 0).sum() * T['ds'], (P >= 2).sum() * T['ds']))
+    _t = json.load(open(TR)); _t.setdefault('sides', {})['photoGround'] = pg; json.dump(_t, open(TR, 'w'), indent=1)
 os.makedirs(CACHE, exist_ok=True)
 np.savez_compressed(os.path.join(CACHE, ID + '.npz'), surf=surf, region=region, lum=L.astype(np.uint8), edge=np.clip(edge, -50, 200).astype(np.float16), run=np.clip(run, 0, 200).astype(np.float16), X0=X0, Z0=Z0, CELL=CELL)
 json.dump(regions, open(os.path.join(CACHE, ID + '-regions.json'), 'w'), indent=0)
