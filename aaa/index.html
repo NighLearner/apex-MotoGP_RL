@@ -91,7 +91,7 @@
   <h1 class="mark small">Browser <b>GP</b></h1>
   <nav id="menuList" aria-label="Main menu">
     <div class="main">
-      <button data-go="story" class="soon" data-help="Coming soon: a story told across a season, from a seat at the back of the grid to a fight for the title.">Story</button>
+      <button data-go="story" data-help="A story told across a season: a reserve driver called up at the back of the grid, six races, and a fight for the title.">Story</button>
       <button data-go="career" class="soon" data-help="Coming soon: sign for a team, race a full season and choose where you go next.">Career</button>
       <button data-go="single" data-help="Race the AI cars on any circuit. You pick the circuit, the team and the race length.">Grand Prix</button>
       <button data-go="world" data-help="Time trial, the leaderboards and today's track, and the lessons, the latest changes and our Discord.">GP World</button>
@@ -115,6 +115,30 @@
   <button id="menuNews" data-help="What has changed in the game lately. Press for the full list."></button>
   <button id="menuOpen" class="hidden" data-help="A race for everyone, every 20 minutes, at the same moment all over the world. Join and wait in the room: it starts by itself."></button>
   <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest of the day score points for the week."></button>
+</section>
+
+<section id="s-story" class="screen" data-back="menu">
+  <div id="stFigs" aria-hidden="true"><img id="stFigB" class="hidden" alt=""><img id="stFigA" class="hidden" alt=""></div>
+  <div id="stTop"><small id="stPart"></small><h2 id="stTitle"></h2><p id="stSub"></p></div>
+  <div id="stDots" aria-hidden="true"></div>
+  <div id="stLeft">
+    <nav id="stList" aria-label="Story">
+      <button id="stGo" class="go">Go to race</button>
+      <button id="stScene">Messages</button>
+      <button id="stChapBtn">Chapters</button>
+      <button id="stMenu">Main menu</button>
+    </nav>
+    <div id="stGoal" class="goalBox"><small>Your goal</small><b id="stGoalB"></b><span id="stGoalS"></span></div>
+  </div>
+  <div id="stSay" class="hidden"><em><b id="stWho"></b><span id="stRole"></span></em><p id="stLine"></p><div id="stAsk"></div><button id="stNext">Next</button></div>
+  <div id="stChapters" class="hidden"><h3>Chapters</h3><div id="stChList"></div><button id="stChBack">Back</button><button id="stReset">New season</button></div>
+  <div id="stBegin" class="hidden">
+    <h2>Story</h2>
+    <p>Rafa Duarte, your team's driver, has broken his wrist. Two hours before the race the team calls its reserve driver: you. Six races, from the back of the grid to the last race of the season.</p>
+    <h3>Choose the difficulty</h3>
+    <nav id="stBeginList"><button data-d="easy">Easy</button><button data-d="medium">Medium</button><button data-d="hard">Hard</button></nav>
+    <p id="stBeginHelp"></p>
+  </div>
 </section>
 
 <section id="s-single" class="screen panel" data-back="menu">
@@ -364,6 +388,8 @@
 
 <section id="s-intro" class="screen">
   <div id="introCard"><p id="introPlace"></p><h2 id="introName"></h2><p id="introFacts"></p></div>
+  <div id="storyCard" class="hidden"><h2 id="scGp"></h2><p class="sub" id="scSub"></p><h3 id="scCh"></h3><p class="txt" id="scTxt"></p><div class="goalBox"><small>Your goal</small><b id="scGoal"></b></div></div>
+  <img id="scFig" class="hidden" src="/story/you.webp" alt="">
   <p class="skip">Enter to skip</p><p class="skip tap">Tap to skip</p>
 </section>
 
@@ -408,6 +434,8 @@
     <circle id="pvY" class="b" cx="112" cy="37" r="5"/><circle id="pvA" class="b" cx="112" cy="57" r="5"/><circle id="pvX" class="b" cx="102" cy="47" r="5"/><circle id="pvB" class="b" cx="122" cy="47" r="5"/>
   </svg>
   <div id="towTag">Slipstream</div>
+  <div id="storyBox" class="hidden"><small>Goal</small><b id="sbGoal"></b><span id="sbNow"></span></div>
+  <div id="storyBig" class="hidden"></div>
   <div id="radio"></div>
   <div id="camName"></div>
   <div id="fps"></div>
@@ -466,8 +494,12 @@
       <p id="savedLine"></p>
       <p id="savedHow"></p><b id="savedCode"></b>
     </div>
+    <div id="storyEnd" class="hidden"><img id="seFig" alt=""><div><small id="seTag"></small><b id="seHead"></b><p id="seLine"></p></div></div>
     <nav class="list tight" id="resultsList">
       <button data-result="watch" class="hidden"><b>Watch the race</b><span>Follow the cars still racing</span></button>
+      <button data-result="story-next" class="hidden"><b>Continue the story</b><span>Back to the team</span></button>
+      <button data-result="story-retry" class="hidden"><b>Try again</b><span>The same chapter, from the grid</span></button>
+      <button data-result="story-easier" class="hidden"><b>Make it easier</b><span id="storyEasier">Slower opponents for this chapter</span></button>
       <button data-result="again"><b>Race again</b></button>
       <button data-result="replay" class="hidden"><b>Watch replay</b><span>Any car, any camera. Share it with a link</span></button>
       <button data-result="room"><b>Back to the room</b></button>
