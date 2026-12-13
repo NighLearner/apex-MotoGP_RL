@@ -71,7 +71,8 @@
   "lineRise": 14,
   "linePeak": 20,
   "pair": true,
-  "recentre": true
+  "recentre": true,
+  "smooth": 7
  },
  "imola": {
   "label": "Ortofoto APC settembre 2024 RGB, Regione Emilia-Romagna (flown 28 September 2024, 0.10 m a pixel)",

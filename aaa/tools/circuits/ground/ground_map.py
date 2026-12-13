@@ -167,6 +167,10 @@ for _ in range(12):   # each pass spreads the colour of good cells one cell into
     fill[grow] = avg[grow]; ok |= grow
 rgb = np.where((kerb & openm)[..., None], fill, rgb).astype(np.uint8)
 print('kerb paint removed over %.0f m2' % ((kerb & openm).sum() * CELL * CELL))
+from photo import SRC as _SRC
+if _SRC.get('smooth'):   # a faint year stamp printed across the photo (basemap.at's "2022"): plain, low-colour ground takes its colour's middle value over a few metres
+    _k = int(_SRC['smooth']); _med = np.stack([ndi.median_filter(rgb[..., c], _k) for c in range(3)], -1)
+    rgb = np.where(((rgb.max(-1).astype(np.int16) - rgb.min(-1)) < 30)[..., None], _med, rgb).astype(np.uint8)
 # alpha carries the surface for the game's fine grain: 255 tarmac or paint, 224 pale, 192 gravel, 176 dirt, 0 none
 ALPHA = np.array([0, 255, 224, 192, 176, 255, 0] + [0] * 249, np.uint8)
 sa = ALPHA[np.where(surf == 255, 0, surf)]; sa[openm & (sa == 0)] = 255          # (the strip reached under the road's edge)

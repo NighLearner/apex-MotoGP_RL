@@ -20,7 +20,11 @@ $PY balance.py $ID
 found() { python3 -c "import json;print(int(100*min(json.load(open('../traced/$ID-edges.json'))['found'].values())))"; }
 echo "$ID: edge database: $FIT (fit in metres)"
 A=0
-case "$FIT" in database*) $PY road_edges.py $ID; A=$(found); cp ../traced/$ID-edges.json ../cache/ground/$ID-edges-narrow.json ;; esac
+case "$FIT" in
+  database*) $PY road_edges.py $ID ;;
+  *) BAND=1 $PY road_edges.py $ID ;;   # no database: the first guess is the band of asphalt about the map's line (road_edges.py)
+esac
+A=$(found); cp ../traced/$ID-edges.json ../cache/ground/$ID-edges-narrow.json
 if [ "$A" -lt 80 ]; then
   WIDE=1 $PY road_edges.py $ID; B=$(found)
   if [ "$A" -ge "$B" ] && [ "$A" -gt 0 ]; then cp ../cache/ground/$ID-edges-narrow.json ../traced/$ID-edges.json; echo "$ID: kept the narrow reading ($A% against $B%)"; else echo "$ID: kept the wide reading ($B% against $A%)"; fi

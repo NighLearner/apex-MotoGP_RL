@@ -36,11 +36,12 @@ GUESS = {'dL': np.array(d['dL'], float), 'dR': np.array(d['dR'], float)}
 # line is measured across 10 m each way (grey, and within 22 of 255 of the brightness at the middle); where the band is
 # about as wide as the guess (1.5 m narrower to 2.5 m wider), both guesses are moved to sit about the band's middle
 # (the move's middle value over 40 m, 3.5 m at most).
-if SRC.get('recentre') and not WIDE and not AGAIN:
-    co = np.arange(-10, 10.01, 0.2); Pc = D[:, None, :] + nl[:, None, :] * co[None, :, None]
+BAND = os.environ.get('BAND') == '1'   # no edge database: the guesses are the asphalt band's own two ends (14 m each way)
+if (SRC.get('recentre') or BAND) and not WIDE and not AGAIN:
+    co = np.arange(-14, 14.01, 0.2) if BAND else np.arange(-10, 10.01, 0.2); Pc = D[:, None, :] + nl[:, None, :] * co[None, :, None]
     pc = sample(Pc[..., 0] - cx, -(Pc[..., 1] - cy), fine=True).astype(np.float32); vc = pc.mean(-1); sc = pc.max(-1) - pc.min(-1)
     z0 = len(co) // 2; v0 = np.median(vc[:, z0 - 7:z0 + 8], 1); asph = (sc < 14) & (np.abs(vc - v0[:, None]) < 22)
-    mv = np.full(n, np.nan)
+    mv = np.full(n, np.nan); eL = np.full(n, np.nan); eR = np.full(n, np.nan)
     for i in range(n):
         if not asph[i, z0]: continue
         a_ = z0
@@ -49,13 +50,27 @@ if SRC.get('recentre') and not WIDE and not AGAIN:
         while b_ < len(co) - 1 and asph[i, b_ + 1]: b_ += 1
         wb = co[b_] - co[a_] + 0.4; wg = GUESS['dL'][i] + GUESS['dR'][i]
         if a_ > 0 and b_ < len(co) - 1 and wg - 1.5 < wb + 1.0 < wg + 2.5: mv[i] = (co[a_] + co[b_]) / 2 - (GUESS['dL'][i] - GUESS['dR'][i]) / 2
+        if BAND and a_ > 0 and b_ < len(co) - 1 and 6 < wb < 26: eL[i] = co[b_] + 0.2; eR[i] = -co[a_] + 0.2
+    if BAND:
+        w_ = int(round(20 / ds)); idx = np.arange(n)
+        for key, e_ in (('dL', eL), ('dR', eR)):
+            m_ = np.full(n, np.nan)
+            for i in range(n):
+                q = e_[np.arange(i - w_, i + w_ + 1) % n]; q = q[~np.isnan(q)]
+                if len(q) >= 0.4 * (2 * w_ + 1): m_[i] = np.median(q)
+            ok_ = ~np.isnan(m_)
+            if ok_.sum() < 0.3 * n: sys.exit('%s: the asphalt band was measured at only %d%% of the lap; no guess to read from' % (ID, 100 * ok_.mean()))
+            m_ = np.interp(idx, np.concatenate([idx[ok_] - n, idx[ok_], idx[ok_] + n]), np.tile(m_[ok_], 3))
+            GUESS[key] = ndi.gaussian_filter1d(m_, 10 / ds, mode='wrap') - 0.5
+        print('guesses taken from the asphalt band (measured at %d%% of points): width middle %.1f m (%.1f to %.1f)' % (100 * (~np.isnan(eL)).mean(), np.median(GUESS['dL'] + GUESS['dR']) + 1, (GUESS['dL'] + GUESS['dR']).min() + 1, (GUESS['dL'] + GUESS['dR']).max() + 1))
+        mv[:] = np.nan
     w_ = int(round(20 / ds)); m_ = np.zeros(n)
     for i in range(n):
         q = mv[np.arange(i - w_, i + w_ + 1) % n]; q = q[~np.isnan(q)]
         if len(q) >= 0.4 * (2 * w_ + 1): m_[i] = np.median(q)
     m_ = ndi.gaussian_filter1d(np.clip(m_, -3.5, 3.5), 10 / ds, mode='wrap')
-    GUESS['dL'] = GUESS['dL'] + m_; GUESS['dR'] = GUESS['dR'] - m_
-    print('guess moved sideways onto the asphalt: over 1 m at %d%% of the lap, most %.1f m (band measured at %d%% of points)' % (100 * (np.abs(m_) > 1).mean(), np.abs(m_).max(), 100 * (~np.isnan(mv)).mean()))
+    if not BAND: GUESS['dL'] = GUESS['dL'] + m_; GUESS['dR'] = GUESS['dR'] - m_
+    if not BAND: print('guess moved sideways onto the asphalt: over 1 m at %d%% of the lap, most %.1f m (band measured at %d%% of points)' % (100 * (np.abs(m_) > 1).mean(), np.abs(m_).max(), 100 * (~np.isnan(mv)).mean()))
 LO = min(GUESS['dL'].min(), GUESS['dR'].min()) - 1.5 if WIDE else 3.0; HI = 7.0 if WIDE else 5.0
 offs = np.arange(-LO, HI + 0.01, 0.1); out = {}; found = {}; gaps = {}; near = {}; M2 = {}
 _dt = np.roll(t, -1, 0) - np.roll(t, 1, 0); curv = np.abs(t[:, 0] * _dt[:, 1] - t[:, 1] * _dt[:, 0]) / (2 * ds); curv = ndi.gaussian_filter1d(curv, 10 / ds, mode='wrap')   # 1 / the bend's radius
@@ -116,7 +131,7 @@ for name, sgn, d0 in (('dL', 1, GUESS['dL']), ('dR', -1, GUESS['dR'])):
     print('%s: line found at %d%% of points; the photo\'s edge against the database\'s: middle %+.2f m, from %+.2f to %+.2f; longest stretch with no line %d m' % (
         'left ' if sgn > 0 else 'right', 100 * found[name], np.median(m3 + 0.25), (m3 + 0.25).min(), (m3 + 0.25).max(),
         ds * max((len(s_) for s_ in ''.join('x' if b else ' ' for b in np.concatenate([ok, ok])).split('x')), default=0)))
-W0, W1 = np.array(d['dL']) + np.array(d['dR']), out['dL'] + out['dR']
+W0, W1 = (GUESS['dL'] + GUESS['dR'] if BAND else np.array(d['dL']) + np.array(d['dR'])), out['dL'] + out['dR']
 print('width: database middle %.2f m (%.1f to %.1f), photo middle %.2f m (%.1f to %.1f)' % (np.median(W0), W0.min(), W0.max(), np.median(W1), W1.min(), W1.max()))
 over = (W1 - W0) > 3.0; wide = []; i = 0      # stretches of 20 m or more read over 3 m wider than the first guess: a pit lane joining, or a misreading
 while i < n:
