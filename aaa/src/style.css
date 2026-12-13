@@ -421,7 +421,7 @@ tr.top td{color:var(--purple)}
 #speed{text-align:right;align-items:flex-end}#rpm{text-align:left;align-items:flex-start}
 #speed b{font-size:38px;font-weight:700;font-stretch:108%}#rpm b{font-family:var(--mono);font-size:20px;font-weight:600}
 #rpm span,#speed span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:rgba(244,243,239,.5)}
-#rdBack,#rdRing,#rdState,#rdPed,#rdIcons,#rdMarks{display:none} /* parts of the Round dash (at the end of this file) */
+#rdGlass,#rdBack,#rdRing,#rdState,#rdPed,#rdIcons{display:none} /* parts of the Round dash (at the end of this file) */
 
 /* settings as tiles, as the official game lays them out: a tall Start tile, then rows of option tiles */
 #s-setup h2{position:absolute;left:5vw;top:8vh}
@@ -1417,59 +1417,70 @@ html.phone #menuInstall{min-height:52px;padding:0 12px;margin:0}
 #installCard .primary{display:block;margin-left:auto;padding:10px 28px;font-size:17px}
 html.phone #gearOld{font-size:52px}
 
-/* The Round dash (Settings, Dash), laid out like EA's updated F1 25 dash: a ring on the left (the revs), the gear in the
-   middle with the shift lights above it, a status word (Slipstream) and the pedals under it, and a round gauge on the
-   right (speed, then rpm). Every size is in the dash's own 460 x 192 units and the whole dash is scaled by --k. Selectors
-   start :root.rdash so they outrank the Classic and phone rules above without depending on their order. */
-:root.rdash #dial{width:460px;height:192px;bottom:14px;transform:translateX(-50%) scale(var(--k));transform-origin:50% 100%;--k:.82;--lime:#d8f057}
+/* The Round dash (Settings, Dash), laid out like EA's updated F1 25 dash (sizes measured off its reel): a dial of revs on
+   the left, the gear in the middle with the shift lights above it and a fuel-pump icon beside it, a status word
+   (Slipstream) under it and the pedal bars on the panel's bottom rim, and a dial on the right with the speed and rpm.
+   Every size is in the dash's own 460 x 192 units and the whole dash is scaled by --k. Selectors start :root.rdash so
+   they outrank the Classic and phone rules above without depending on their order. */
+:root.rdash #dial{width:460px;height:192px;bottom:14px;transform:translateX(-50%) scale(var(--k));transform-origin:50% 100%;--k:.82;font-variant-numeric:tabular-nums;font-stretch:125%;--lab:#aeb6c0}
 :root.rdash #revs,:root.rdash #towTag{display:none}
+:root.rdash #rdGlass{display:block;position:absolute;inset:0;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
 :root.rdash #rdBack{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-#rdBack .slab{fill:rgba(10,12,19,.84);stroke:rgba(255,255,255,.07);stroke-width:1}
-#rdBack .disc{fill:rgba(9,10,16,.84);stroke:rgba(255,255,255,.1);stroke-width:1}
-#rdBack .strip{stroke:rgba(255,255,255,.13);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:0 12}
-#rdBack .ticks{stroke:rgba(255,255,255,.2);stroke-width:1.3}
-#rdBack .inner{fill:none;stroke:rgba(255,255,255,.06);stroke-width:1}
-#rdBack .fa,#rdBack .fb,#rdBack .sa,#rdBack .sb{fill:none}
-#rdBack .fa{stroke:#7fdc3c;stroke-width:8}#rdBack .fb{stroke:#c9ee55;stroke-width:3.5}
-#rdBack.hot .fa{stroke:#ff2f45}#rdBack.hot .fb{stroke:#ff8a6a}
-#rdBack .sa{stroke:rgba(255,255,255,.17);stroke-width:2.2}#rdBack .sb{stroke:rgba(244,243,239,.5);stroke-width:2.2}
-#rdBack .up circle{fill:#0b0c12;stroke:rgba(255,255,255,.3);stroke-width:1.4}#rdBack .up path{fill:none;stroke:rgba(255,255,255,.4);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#rdBack .up.on circle{stroke:#ff2f45}#rdBack .up.on path{stroke:#ff4a5a}
+#rdBack .shell{fill:#07080f;opacity:.84}
+#rdBack .edge{fill:none;stroke:rgba(74,82,92,.42);stroke-width:1.2}
+#rdBack .strip{stroke:rgba(84,90,100,.6);stroke-width:3.600;stroke-linecap:square}
+#rdBack .ticks{stroke:rgba(170,172,186,.72);stroke-width:1.100}
+#rdBack .tail{fill:none;stroke:#34343e;stroke-width:5}
+#rdBack .fa,#rdBack .fb{fill:none;transition:stroke .11s}
+#rdBack .fa{stroke:#8fdf62;stroke-width:5;filter:drop-shadow(0 0 3px rgba(143,223,98,.55))}
+#rdBack .fb{stroke:url(#rdBand);stroke-width:8.500;filter:drop-shadow(0 0 4px rgba(226,251,66,.45))}
+#rdBack.hot .fa{stroke:#ff2a3c;filter:drop-shadow(0 0 4px rgba(255,42,60,.7))}#rdBack.hot .fb{stroke:#ff4a55;filter:drop-shadow(0 0 5px rgba(255,42,60,.7))}
+#rdBack .rimR{fill:none;stroke:url(#rdRimR);stroke-width:2}
+#rdBack .inR{fill:none;stroke:rgba(74,82,92,.45);stroke-width:1.4}
+#rdBack .up circle{fill:#07080f;stroke:rgba(74,82,92,.6);stroke-width:1}
+#rdBack .up .rim{fill:none;stroke:#e1263a;stroke-width:3;stroke-linecap:round}
+#rdBack .up .ch{fill:none;stroke:#e8f55c;stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round;transition:stroke .11s}
+#rdBack .up.on .ch{stroke:#ff4a55;filter:drop-shadow(0 0 3px #ff2a3c)}
 :root.rdash #rdRing{display:block;position:absolute;left:0;top:0;width:156px;height:172px;text-align:center}
-#rdRing span{position:absolute;left:0;right:0;top:43px;font-size:14px;line-height:16px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:rgba(240,246,214,.86)}
-#rdRing b{position:absolute;left:0;right:0;top:61px;font-size:34px;line-height:34px;font-weight:800;font-stretch:112%;color:var(--lime)}
-#rdRing.hot b{color:#ff4a5a}
+#rdRing span{position:absolute;left:0;right:0;top:47px;font-size:14px;line-height:16px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:rgba(236,246,160,.92)}
+#rdRing b{position:absolute;left:0;right:0;top:64px;font-size:32px;line-height:32px;font-weight:700;color:#f4ff4d;text-shadow:0 0 8px rgba(244,255,77,.3);transition:color .11s}
+#rdRing.hot b{color:#ff4a55;text-shadow:0 0 8px rgba(255,42,60,.45)}
 :root.rdash #dialRow{position:absolute;inset:0;display:block;height:auto;background:none;transform:none}
 :root.rdash #dialRow>*{transform:none}
-:root.rdash #speed,:root.rdash #rpm{position:absolute;left:314px;width:146px;padding:0;flex-direction:column-reverse;justify-content:flex-start;align-items:center;text-align:center}
-:root.rdash #speed{top:40px}:root.rdash #rpm{top:95px}
-:root.rdash #speed span,:root.rdash #rpm span{font-family:var(--wide);font-size:13px;line-height:15px;font-weight:500;letter-spacing:.06em;color:rgba(244,243,239,.78)}
-:root.rdash #rpm span{font-size:12px;line-height:14px}
-:root.rdash #speed b{font-size:35px;line-height:35px;font-weight:800;font-stretch:115%}
-:root.rdash #rpm b{font-family:var(--wide);font-size:20px;line-height:21px;font-weight:800;font-stretch:112%}
-:root.rdash #gearBox{position:absolute;left:156px;width:158px;top:28px;height:164px;margin:0;background:none;display:block}
-:root.rdash #shift{top:9px;bottom:auto;margin:0;padding:0;gap:6px;background:none;border-radius:0}
-:root.rdash #shift i{background:none}
-:root.rdash #shift i.on{background:#ff5fb3}
-:root.rdash #gearWin{inset:auto 0;top:24px;height:100px}
-:root.rdash #gear,:root.rdash #gearOld{font-size:88px;font-style:normal;font-weight:800;font-stretch:118%;transform:none}
+:root.rdash #speed,:root.rdash #rpm{position:absolute;left:309px;width:146px;padding:0;flex-direction:column-reverse;justify-content:flex-start;align-items:center;text-align:center}
+:root.rdash #speed{top:50px}:root.rdash #rpm{top:99px}
+:root.rdash #speed span,:root.rdash #rpm span{font-family:var(--wide);font-size:11.500px;line-height:14px;font-weight:500;letter-spacing:.06em;color:var(--lab)}
+:root.rdash #speed b{font-size:36px;line-height:34px;font-weight:700;text-shadow:0 0 8px rgba(255,255,255,.18)}
+:root.rdash #rpm b{font-family:var(--wide);font-size:20px;line-height:21px;font-weight:600;text-shadow:0 0 6px rgba(255,255,255,.15)}
+:root.rdash #gearBox{position:absolute;left:151px;width:158px;top:28px;height:164px;margin:0;background:none;display:block}
+:root.rdash #shift{top:10.800px;bottom:auto;margin:0;padding:0;gap:5.100px;background:none;border-radius:0}
+:root.rdash #shift i{position:relative;width:6.400px;height:6.400px;background:rgba(255,59,142,0);box-shadow:0 0 0 0 transparent;transition:background-color 60ms,box-shadow 60ms}
+:root.rdash #shift i::after{content:'';position:absolute;inset:1.700px;border-radius:50%;background:#fff;opacity:0;transition:opacity 60ms}
+:root.rdash #shift i.on::after{opacity:.85;transition-duration:80ms}
+:root.rdash #shift i:nth-child(5){--c:#ee39b8}:root.rdash #shift i:nth-child(6){--c:#de38dc}:root.rdash #shift i:nth-child(7){--c:#cc38ff}
+:root.rdash #shift i.on{background:var(--c,#ff3b8e);box-shadow:0 0 6px 1px var(--c,#ff3b8e);transition-duration:80ms}
+:root.rdash #shift.max i.on{animation:rdGlow .45s ease-in-out infinite alternate}
+@keyframes rdGlow{to{box-shadow:0 0 9px 2px var(--c,#ff3b8e)}}
+:root.rdash #gearWin{inset:auto 0;top:25px;height:96px;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+:root.rdash #gear,:root.rdash #gearOld{font-size:86px;line-height:.8;font-style:normal;font-weight:780;font-stretch:125%;transform:none;text-shadow:0 0 10px rgba(255,255,255,.16)}
+:root.rdash #gearWin.up #gear,:root.rdash #gearWin.down #gear,:root.rdash #gearWin.up #gearOld,:root.rdash #gearWin.down #gearOld{animation-duration:.15s;animation-timing-function:cubic-bezier(.215,.61,.355,1)}
 :root.rdash #gearWin.up #gear{animation-name:rdInUp}:root.rdash #gearWin.up #gearOld{animation-name:rdOutUp}
 :root.rdash #gearWin.down #gear{animation-name:rdInDown}:root.rdash #gearWin.down #gearOld{animation-name:rdOutDown}
-@keyframes rdInUp{from{transform:translateY(42%);opacity:0;filter:blur(2px)}to{transform:none;opacity:1;filter:none}}
-@keyframes rdOutUp{from{transform:none;opacity:1;filter:none}to{transform:translateY(-42%);opacity:0;filter:blur(2px)}}
-@keyframes rdInDown{from{transform:translateY(-42%);opacity:0;filter:blur(2px)}to{transform:none;opacity:1;filter:none}}
-@keyframes rdOutDown{from{transform:none;opacity:1;filter:none}to{transform:translateY(42%);opacity:0;filter:blur(2px)}}
-:root.rdash #rdState{display:block;position:absolute;left:-12px;right:-12px;top:119px;font-style:normal;font-size:14.5px;line-height:17px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;text-align:center;color:var(--lime);white-space:nowrap;opacity:0;transition:opacity .25s}
+@keyframes rdInUp{from{transform:translateY(76%);opacity:0}to{transform:none;opacity:1}}
+@keyframes rdOutUp{from{transform:none;opacity:1}to{transform:translateY(-76%);opacity:0}}
+@keyframes rdInDown{from{transform:translateY(-76%);opacity:0}to{transform:none;opacity:1}}
+@keyframes rdOutDown{from{transform:none;opacity:1}to{transform:translateY(76%);opacity:0}}
+:root.rdash #rdIcons{display:block;position:absolute;left:15px;top:24px;width:24px;height:46px;overflow:visible}
+#rdIcons .pill{fill:none;stroke:rgba(214,220,228,.85);stroke-width:1.600;transition:stroke .2s}
+#rdIcons .tow{fill:none;stroke:rgba(214,220,228,.85);stroke-width:1.500;stroke-linecap:round;transition:stroke .2s}
+#rdIcons .pump{fill:rgba(214,220,228,.88)}
+#rdIcons .hose{fill:none;stroke:rgba(214,220,228,.88);stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round}
+#rdIcons.on .pill,#rdIcons.on .tow{stroke:#8fd8ff;filter:drop-shadow(0 0 3px #8fd8ff)}
+:root.rdash #rdState{display:block;position:absolute;left:-14px;right:-14px;top:112.500px;font-style:normal;font-size:15px;line-height:17px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;text-align:center;color:#dde98a;white-space:nowrap;opacity:0;transition:opacity .2s;text-shadow:0 0 8px rgba(221,233,138,.3)}
 :root.rdash #rdState.on{opacity:1}
-:root.rdash #rdPed{display:block;position:absolute;left:10px;right:10px;top:146px;height:5px;transform:skewX(-35deg);background:linear-gradient(90deg,rgba(255,255,255,.1) 0 47%,transparent 47% 53%,rgba(255,255,255,.1) 53%)}
+:root.rdash #rdPed{display:block;position:absolute;left:-58px;width:274px;top:143px;height:8px;filter:drop-shadow(0 0 4px rgba(0,0,0,0));background:linear-gradient(90deg,rgba(255,255,255,.035) 0 92px,transparent 92px 182px,rgba(255,255,255,.035) 182px)}
 #rdPed i{position:absolute;top:0;bottom:0;width:0}
-#rdBrk{right:53%;background:#ff3a5c}#rdThr{left:53%;background:#86e03e}
-:root.rdash #rdIcons{display:block;position:absolute;left:14px;top:42px;width:20px;height:44px;overflow:visible}
-#rdIcons .tow{fill:none;stroke:rgba(236,240,232,.72);stroke-width:2.2;stroke-linecap:round;transition:stroke .2s}
-#rdIcons .fuel{fill:rgba(236,240,232,.72)}
-#rdIcons.on .tow{stroke:#8fd8ff}
-:root.rdash #rdMarks{display:block;position:absolute;right:12px;top:42px;width:14px;height:44px}
-#rdMarks path{fill:rgba(255,255,255,.1)}
-#rdBack .vee{fill:rgba(255,255,255,.045)}
+#rdBrk{right:calc(50% + 45px);background:#ff263b;clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,6px 100%);box-shadow:0 0 6px #ff263b}
+#rdThr{left:calc(50% + 45px);background:#9cf55a;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);box-shadow:0 0 6px #9cf55a}
 :root.rdash #padView{right:calc(50% + 205px)}
 :root.phone.rdash #dial{--k:.66;bottom:6px}

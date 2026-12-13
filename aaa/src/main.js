@@ -316,21 +316,31 @@ const DASH = { classic: 'Classic', round: 'Round' };
 let dashKind = DASH[settings.get('dash', 'classic')] ? settings.get('dash', 'classic') : 'classic';
 const setDash = () => document.documentElement.classList.toggle('rdash', dashKind === 'round');
 function nextDash() { dashKind = next(Object.keys(DASH), dashKind); settings.set('dash', dashKind); setDash(); }
-// The Round dash's drawn parts, in its own 460 x 192 units: the middle slab, the two discs, the ring of ticks the revs
-// fill (fa, fb), the thin arc of the speed gauge (sa, sb) and the small shift-up lamp in the ring's gap. An arc is a
-// circle whose dash is the filled part, turned so that it starts at RD.from (degrees clockwise from the top).
-const RD = { l: [78, 86, 78], r: [387, 86, 73], from: 222, sweep: 300 };
+// The Round dash's drawn parts, in its own 460 x 192 units, measured off EA's updated F1 25 dash: two dials of the same
+// size joined by a panel whose top steps down to a shelf over the shift lights and whose bottom rim, a little below the
+// dials, carries the pedal bars. Left dial: a green rim up to the revs where all seven shift lights are on (RD.rim) and a
+// grey one after it, a ring of ticks inside, and the revs band filling over the ticks (fb). Right dial: a faint rim,
+// brightest at the top right. An arc is a circle whose dash is the filled part, turned to start at RD.from (degrees
+// clockwise from the top). The panel and dials are one shape, drawn at once so they do not darken where they overlap,
+// with the same shape cut out of the blurred glass behind (#rdGlass).
+const RD = { l: [78, 86, 78], r: [382, 86, 78], from: 225, sweep: 270, rim: 0.91 };
 function drawRoundDash() {
-  const [lx, ly, lr] = RD.l, [rx, ry, rr] = RD.r, turn = (x, y) => `transform="rotate(${RD.from - 90} ${x} ${y})"`;
+  const [lx, ly] = RD.l, [rx, ry] = RD.r, turn = (x, y) => `transform="rotate(${RD.from - 90} ${x} ${y})"`;
   const at = (x, y, r, d) => { const a = (RD.from + d - 90) * Math.PI / 180; return (x + r * Math.cos(a)).toFixed(1) + ' ' + (y + r * Math.sin(a)).toFixed(1); };
-  let ticks = ''; for (let d = 0; d <= RD.sweep; d += 4) ticks += `M${at(lx, ly, lr - 12, d)}L${at(lx, ly, lr - 3, d)}`;
-  const arc = (cls, x, y, r) => `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}" pathLength="360" stroke-dasharray="0 360" ${turn(x, y)}/>`;
-  $('rdBack').innerHTML = `<path class="slab" d="M130 30H330Q340 30 340 40V150L312 190H148L120 150V40Q120 30 130 30Z"/><path class="strip" d="M175 40H295.5"/><path class="vee" d="M206 164H264L245 190H225Z"/>`
-    + `<circle class="disc" cx="${lx}" cy="${ly}" r="${lr}"/><path class="ticks" d="${ticks}"/><circle class="inner" cx="${lx}" cy="${ly}" r="${lr - 22}"/>`
-    + arc('fa', lx, ly, lr - 7.5) + arc('fb', lx, ly, lr - 15)
-    + `<circle class="disc" cx="${rx}" cy="${ry}" r="${rr}"/>` + arc('sa', rx, ry, rr - 4) + arc('sb', rx, ry, rr - 4)
-    + `<g class="up"><circle cx="${lx}" cy="${ly + lr - 4}" r="10"/><path d="M${lx - 4.5} ${ly + lr - 2}l4.5-4.5 4.5 4.5"/></g>`;
-  $('rdBack').querySelector('.sa').setAttribute('stroke-dasharray', RD.sweep + ' 360');
+  const arc = (cls, x, y, r, part = 0) => `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}" pathLength="360" stroke-dasharray="${(part * RD.sweep).toFixed(1)} 360" ${turn(x, y)}/>`;
+  const shell = 'M120 22H166.500L178.500 34H281.500L293.500 22H340L382 86L384 160L363 186H97L76 160L78 86Z';
+  const disc = x => `M${x - 78} 86a78 78 0 1 1 156 0a78 78 0 1 1 -156 0Z`;
+  let ticks = ''; for (let d = 0; d <= RD.sweep; d += 3) ticks += `M${at(lx, ly, 63, d)}L${at(lx, ly, 72.500, d)}`;
+  let dots = ''; for (let k = -7; k <= 7; k++) dots += `M${230 + k * 11.500} 42h0`;
+  const tail = `<circle class="tail" cx="${lx}" cy="${ly}" r="75.500" pathLength="360" stroke-dasharray="0 ${(RD.rim * RD.sweep).toFixed(1)} ${((1 - RD.rim) * RD.sweep).toFixed(1)} 360" ${turn(lx, ly)}/>`;
+  $('rdBack').innerHTML = `<defs><linearGradient id="rdBand" gradientUnits="userSpaceOnUse" x1="20" y1="150" x2="150" y2="20"><stop offset="0" stop-color="#f2ff4a"/><stop offset=".45" stop-color="#e2fb42"/><stop offset="1" stop-color="#86dc3a"/></linearGradient>`
+    + `<linearGradient id="rdRimR" gradientUnits="userSpaceOnUse" x1="304" y1="130" x2="440" y2="20"><stop offset="0" stop-color="#aeb6c0" stop-opacity="0"/><stop offset=".55" stop-color="#aeb6c0" stop-opacity=".22"/><stop offset="1" stop-color="#c8d0da" stop-opacity=".6"/></linearGradient></defs>`
+    + `<g class="shell"><path class="slab" d="${shell}"/><path class="disc" d="${disc(lx)}"/><path class="disc" d="${disc(rx)}"/></g>`
+    + `<path class="edge" d="M122 22H166.500L178.500 34H281.500L293.500 22H338M148 52H312M79 167L97 186H363L381 167"/><path class="strip" d="${dots}"/>`
+    + `<path class="ticks" d="${ticks}"/>${tail}` + arc('fa', lx, ly, 75.500, RD.rim) + arc('fb', lx, ly, 68.750)
+    + `<circle class="rimR" cx="${rx}" cy="${ry}" r="76.500"/><path class="inR" d="M${at(rx, ry, 67, 10)}A67 67 0 0 1 ${at(rx, ry, 67, 78)}"/>`
+    + `<g class="up"><circle cx="${lx}" cy="155" r="11"/><path class="rim" d="M${lx + 12.500 * Math.sin(3.1)} ${155 - 12.500 * Math.cos(3.1)}A12.500 12.500 0 0 1 ${lx + 12.500 * Math.sin(5.6)} ${155 - 12.500 * Math.cos(5.6)}"/><path class="ch" d="M${lx - 4.500} 157.500l4.500-4.500 4.500 4.500"/></g>`;
+  $('rdGlass').style.clipPath = `path('${shell}${disc(lx)}${disc(rx)}')`;
 }
 drawRoundDash(); setDash();
 function nextMap() { mapKind = next(Object.keys(MAPS), mapKind); settings.set('map', mapKind); setMap(); $('camName').textContent = 'Track map: ' + MAPS[mapKind]; $('camName').classList.add('on'); camToastT = performance.now() + 1400; }
@@ -2302,23 +2312,22 @@ function drawSectors() {
   const p = show && v.predicted != null ? fmtLap(v.predicted).slice(0, -1) : '–'; if ($('predT').textContent !== p) $('predT').textContent = p; // the lap this one is heading for: the best lap and the gap so far
   $('lap').classList.toggle('off', v.on && !v.counts);
 }
-// the Round dash's moving parts, every frame: the ring and its number (revs, red once they reach the shift point, where all
-// seven shift lights are on), the speed arc (full at 360 km/h) and the pedals (brake left of the middle, throttle right)
-function roundDash(car, f, sp, hot) {
-  const g = $('rdBack'), pct = Math.round(f * 100) + '%', fill = (f * RD.sweep).toFixed(1) + ' 360';
-  g.querySelector('.fa').setAttribute('stroke-dasharray', fill); g.querySelector('.fb').setAttribute('stroke-dasharray', fill);
-  g.querySelector('.sb').setAttribute('stroke-dasharray', (clamp(sp * 3.6 / 360, 0, 1) * RD.sweep).toFixed(1) + ' 360');
+// the Round dash's moving parts, every frame: the revs band and its number (red once all seven shift lights are on, which
+// is where the band passes the end of the green rim) and the pedal bars (brake out to the left, throttle to the right)
+function roundDash(car, f, hot) {
+  const g = $('rdBack'), pct = Math.round(f * 100) + '%';
+  g.querySelector('.fb').setAttribute('stroke-dasharray', (f * RD.sweep).toFixed(1) + ' 360');
   g.classList.toggle('hot', hot); $('rdRing').classList.toggle('hot', hot); if ($('rdRev').textContent !== pct) $('rdRev').textContent = pct;
-  $('rdBrk').style.width = clamp(car.brk || 0, 0, 1) * 47 + '%'; $('rdThr').style.width = clamp(car.thr || 0, 0, 1) * 47 + '%';
+  $('rdBrk').style.width = (clamp(car.brk || 0, 0, 1) * 92).toFixed(1) + 'px'; $('rdThr').style.width = (clamp(car.thr || 0, 0, 1) * 92).toFixed(1) + 'px';
 }
 function hud(now) {
   const car = S.car, sp = Math.hypot(car.vx, car.vy);
-  $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = Math.round((car.rpmReal || 0) / 10) * 10;
+  $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = dashKind === 'round' ? Math.round(car.rpmReal || 0) : Math.round((car.rpmReal || 0) / 10) * 10;
   $('revs').firstElementChild.style.width = clamp((car.rpm - 4000) / 8500, 0, 1) * 100 + '%';
   $('revs').classList.toggle('hot', car.rpm > 11300);
-  { const f = clamp((car.rpm - 4000) / 8500, 0, 1), n = car.gear > 0 ? Math.round(clamp((f - 0.72) / (0.94 - 0.72), 0, 1) * 7) : 0, sh = $('shift'); // the gearbox shifts up at about 0.94
+  { const f = clamp((car.rpm - 4000) / 8500, 0, 1), n = car.gear > 0 ? Math.round(clamp(dashKind === 'round' ? (f - 0.8) / (0.91 - 0.8) : (f - 0.72) / (0.94 - 0.72), 0, 1) * 7) : 0, sh = $('shift'); // the gearbox shifts up at about 0.94; Round lights its row later, from 85% of that, so an upshift empties it
     if (sh.dataset.n !== String(n)) { sh.dataset.n = n; [...sh.children].forEach((d, k) => d.classList.toggle('on', k < n)); sh.classList.toggle('max', n === 7); $('rdBack').querySelector('.up').classList.toggle('on', n === 7); }
-    if (dashKind === 'round') roundDash(car, f, sp, n === 7); } $('autoTag').classList.toggle('hidden', !auto);
+    if (dashKind === 'round') roundDash(car, f, n === 7); } $('autoTag').classList.toggle('hidden', !auto);
   drawMap(car); if (tut) coach(now);
   if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
