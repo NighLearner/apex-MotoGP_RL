@@ -8,7 +8,7 @@
 import json, os, sys, numpy as np
 from scipy import ndimage as ndi
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from agea import sample
+from photo import sample
 ID = sys.argv[1] if len(sys.argv) > 1 else 'monza'
 T = json.load(open(os.path.join(HERE, '../cache/ground', ID + '-track.json')))
 x, z, nx, nz, hw = (np.array(T[k]) for k in ('x', 'z', 'nx', 'nz', 'hw')); N, ds = len(x), T['ds']

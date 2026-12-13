@@ -3,12 +3,11 @@
 # Writes cache/ground/<id>.npz (surf: 0 grass or road, 1 tarmac, 2 pale, 3 gravel, 4 dirt, 5 painted, 255 away from the
 # track; region: open area id per cell; lum: photo brightness) and cache/ground/<id>-regions.json (one row per area).
 # Colour cannot always tell pale tarmac from pale gravel: traced/<id>-ground.json sets an area's surface by hand.
-# The photo sampler (agea.py) reads the cached AGEA 2024 tiles: AGEA's licence must be confirmed before anything made
-# from them ships.
+# The photo comes through photo.py: which one, and its licence, is in sources.json.
 import json, os, sys, numpy as np
 from scipy import ndimage as ndi
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from agea import sample
+from photo import sample
 
 ID = sys.argv[1] if len(sys.argv) > 1 else 'monza'
 CACHE = os.path.join(HERE, '../cache/ground')

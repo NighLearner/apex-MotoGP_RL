@@ -2,7 +2,7 @@
 import json, os, sys, numpy as np
 from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from agea import sample
+from photo import sample
 ID, OUT = sys.argv[1], sys.argv[2]; STEP = float(sys.argv[3]) if len(sys.argv) > 3 else 200
 G = np.load(os.path.join(HERE, '../cache/ground', ID + '.npz')); cls, reg, ed = G['surf'], G['region'], G['edge']; X0, Z0, C = float(G['X0']), float(G['Z0']), float(G['CELL'])
 R = {a['id']: a for a in json.load(open(os.path.join(HERE, '../cache/ground', ID + '-regions.json')))}

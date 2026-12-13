@@ -776,11 +776,13 @@ def build(c):
     traced = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'traced', c['id'] + '.json')
     if os.path.exists(traced):  # kerbs and paint traced by hand from an aerial photo (traced/<id>.json says which)
         t = json.load(open(traced))
-        doc['kerbs'], doc['paint'], doc['paved'] = t.get('kerbs', []), t.get('paint', []), t.get('paved', [])
+        if 'kerbs' in t:  # (a circuit with nothing traced by hand keeps the game's own rule for where kerbs go)
+            doc['kerbs'], doc['paint'], doc['paved'] = t.get('kerbs', []), t.get('paint', []), t.get('paved', [])
         if t.get('sides'): doc['sides'] = t['sides']
         if t.get('kerbColours'): doc['kerbColours'] = t['kerbColours']
         if t.get('kerbBlock'): doc['kerbBlock'] = t['kerbBlock']
-        doc['sourceLicence'] += '; kerbs and painted areas: traced from Ortofoto AgEA 2024 (CC BY 4.0 as reported, confirmation pending)'
+        src = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ground', 'sources.json'))).get(c['id'])
+        if src: doc['sourceLicence'] += '; ' + src['licenceLine']
     gravel = real_gravel(c, D, frame, cx, cy)
     if gravel:
         doc['gravel'] = gravel

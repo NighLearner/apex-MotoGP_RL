@@ -7,7 +7,7 @@
 # kerbPhoto = the photo's red, white, green).
 import json, sys, os, numpy as np
 from scipy import ndimage as ndi
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from agea import sample
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from photo import sample
 cid = sys.argv[1]; here = os.path.dirname(os.path.abspath(__file__))
 t = json.load(open(os.path.join(here, '..', 'cache', 'ground', cid + '-track.json'))); ds = t['ds']; N = t['N']; LEN = t['len']
 x, z, nx, nz, hw = (np.array(t[k]) for k in ('x', 'z', 'nx', 'nz', 'hw'))

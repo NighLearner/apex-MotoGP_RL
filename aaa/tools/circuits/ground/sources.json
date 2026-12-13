@@ -1,0 +1,13 @@
+{
+ "monza": {
+  "label": "Ortofoto AgEA 2024 (WMTS level 18, about 0.42 m a pixel)",
+  "publisher": "AGEA, Agenzia per le Erogazioni in Agricoltura (Italy)",
+  "year": 2024,
+  "licence": "reported as CC BY 4.0; NOT confirmed by AGEA: nothing made from it ships until it is",
+  "confirmed": false,
+  "licenceLine": "kerbs and painted areas: traced from Ortofoto AgEA 2024 (CC BY 4.0 as reported, confirmation pending)",
+  "kind": "cache",
+  "dir": "agea2024_monza",
+  "zoom": 18
+ }
+}

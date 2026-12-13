@@ -8,12 +8,11 @@
 # 0.25 m beyond that (the game paints its line 0.25 m inside the edge).
 # Along the lap: the middle value over 20 m, gaps (shadow, a worn line, a pit lane joining) filled from both ends,
 # then smoothed over 6 m, and held to 4 cm a metre along the straights. Written to traced/<id>-edges.json, which build.py uses in place of the database's edges.
-# The photo sampler (agea.py) reads the cached AGEA 2024 tiles: AGEA's licence must be confirmed before anything made
-# from them ships.
+# The photo comes through photo.py: which one, and its licence, is in sources.json.
 import json, os, sys, numpy as np
 from scipy import ndimage as ndi
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from agea import sample
+from photo import sample, LABEL
 ID = sys.argv[1] if len(sys.argv) > 1 else 'monza'
 d = json.load(open(os.path.join(HERE, '../cache/ground', ID + '-dense.json')))
 D = np.array(d['D']); cx, cy = d['origin']; n = len(D)
@@ -25,7 +24,7 @@ _dt = np.roll(t, -1, 0) - np.roll(t, 1, 0); curv = np.abs(t[:, 0] * _dt[:, 1] - 
 for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR']))):
     r = d0[:, None] + offs[None, :]
     P = D[:, None, :] + sgn * nl[:, None, :] * r[..., None]
-    px = sample(P[..., 0] - cx, -(P[..., 1] - cy)).astype(np.float32)   # the game's x east, z south
+    px = sample(P[..., 0] - cx, -(P[..., 1] - cy), fine=True).astype(np.float32)   # the game's x east, z south
     v = px.mean(-1); white = (px.max(-1) - px.min(-1) < 40) & (px.sum(-1) > 0)
     base = np.median(v[:, :19], 1)                       # the asphalt, 3 m to 1.2 m inside the database's edge
     mid = np.full(n, np.nan)
@@ -59,5 +58,5 @@ for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR'])
         ds * max((len(s_) for s_ in ''.join('x' if b else ' ' for b in np.concatenate([ok, ok])).split('x')), default=0)))
 W0, W1 = np.array(d['dL']) + np.array(d['dR']), out['dL'] + out['dR']
 print('width: database middle %.2f m (%.1f to %.1f), photo middle %.2f m (%.1f to %.1f)' % (np.median(W0), W0.min(), W0.max(), np.median(W1), W1.min(), W1.max()))
-json.dump({'source': 'Ortofoto AgEA 2024 (WMTS level 18, about 0.42 m a pixel)', 'origin': [cx, cy], 'n': n, 'found': found,
+json.dump({'source': LABEL, 'origin': [cx, cy], 'n': n, 'found': found,
            'dL': [round(float(a), 3) for a in out['dL']], 'dR': [round(float(a), 3) for a in out['dR']]}, open(os.path.join(HERE, '../traced', ID + '-edges.json'), 'w'))

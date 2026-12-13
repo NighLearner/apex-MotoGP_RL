@@ -10,7 +10,7 @@ import json, os, sys, numpy as np
 from scipy import ndimage as ndi
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from agea import sample
+from photo import sample
 ID, DIRS, PLAN = sys.argv[1], [sys.argv[2]] + sys.argv[4:5], [tuple(map(float, a.split(','))) for a in sys.argv[3].strip().split(';')]
 G = np.load(os.path.join(HERE, '../cache/ground', ID + '.npz')); X0, Z0, C = float(G['X0']), float(G['Z0']), float(G['CELL'])
 surf, edge = G['surf'], G['edge'].astype(np.float32)

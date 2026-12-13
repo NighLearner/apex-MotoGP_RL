@@ -3,12 +3,11 @@
 # Every STEP metres: the middle colour (median) of the photo across the road, a metre and a half in from its edges, over
 # the 40 m round that point (so a tree's shadow or a painted mark does not set it), held within a quarter of the lap's
 # own middle colour either way. Written into traced/<id>.json as sides.roadTone = { step, rgb: [[r, g, b], ...] } (0-255).
-# The photo sampler (agea.py) reads the cached AGEA 2024 tiles: AGEA's licence must be confirmed before anything made
-# from them ships.
+# The photo comes through photo.py: which one, and its licence, is in sources.json.
 import json, os, sys, numpy as np
 from scipy import ndimage as ndi
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from agea import sample
+from photo import sample
 ID = sys.argv[1] if len(sys.argv) > 1 else 'monza'; STEP = 10.0
 T = json.load(open(os.path.join(HERE, '../cache/ground', ID + '-track.json')))
 x, z, nx, nz, hw = (np.array(T[k]) for k in ('x', 'z', 'nx', 'nz', 'hw')); N, ds = len(x), T['ds']
