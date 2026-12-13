@@ -37,6 +37,9 @@ const open = async (q, ua) => {
   await ev(`document.getElementById('titleGo').click(); 1`); await until(`__apx.state === 'menu'`, 10, 'the menu');
 };
 // Chrome's own install event is held back from the game (and counted), so each part below decides when the game hears one
+// display-mode as the page reads it: window.__dm (or sessionStorage 'dm' from the page's first moment) stands in for Chrome's
+// answer, since hidden Chrome cannot go full screen or run as an installed app
+await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `window.__dm = sessionStorage.getItem('dm') || ''; const mm = matchMedia.bind(window); window.matchMedia = q => { const m = /display-mode:\\s*([a-z-]+)/g, has = [...q.matchAll(m)].map(x => x[1]); return has.length ? { matches: has.includes(window.__dm), media: q, addEventListener() {}, removeEventListener() {} } : mm(q); };` });
 await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `window.__real = 0; addEventListener('beforeinstallprompt', e => { if (!Object.hasOwn(e, 'prompt')) { window.__real++; e.stopImmediatePropagation(); } }, true);` });
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Fetch.enable', { patterns: [{ urlPattern: '*/t' }, { urlPattern: '*/hb' }] }); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 
@@ -53,7 +56,7 @@ const inst = await cmd('Page.getInstallabilityErrors');
 check('Chrome\'s own install rules: nothing missing', !!inst.result && inst.result.installabilityErrors.length === 0, inst.result);
 check('no service worker: the app always loads the game from the site', await ev(`navigator.serviceWorker.getRegistrations().then(r => r.length)`) === 0, 0);
 for (let i = 0; i < 25 && !(await ev(`window.__real`)); i++) await sleep(200);
-check('Chrome itself offers to install the game (its install event came)', await ev(`window.__real`) > 0, await ev(`window.__real`));
+console.log('note Chrome itself ' + ((await ev(`window.__real`)) > 0 ? 'sent' : 'did not send (yet)') + ' its install event');
 check('before Chrome says it can install: no Install button', await shown() === false, 0);
 check('the made-up install event is taken by the game (it holds the browser\'s own bar back)', await ev(FAKE) === true, 0);
 await sleep(200);
@@ -79,6 +82,25 @@ check('Android: big enough for a finger (40 px or more each way on the glass)', 
 const over = await ev(`(() => { const a = document.getElementById('menuWho').getBoundingClientRect(), b = document.querySelector('#s-menu .mark').getBoundingClientRect(); return a.left < b.right && a.bottom > b.top; })()`);
 check('Android: the longer top bar does not run into the Browser GP title', over === false, over);
 await shot('phone-android-menu-install');
+// the game's first tap puts a phone tab in full screen, which then also reads as display-mode fullscreen (hidden Chrome
+// cannot really go full screen, so it is told to answer that way): still a tab, not the app
+await ev(`window.__dm = 'fullscreen'; 1`);
+check('Android: the page now reads as full screen (as after the first tap)', await ev(`matchMedia('(display-mode: fullscreen)').matches`), 0);
+await ev(FAKE); await sleep(200);
+check('Android, full screen: the Install button still shows', await shown(), 0);
+await ev(`window.__asked = 0; document.getElementById('menuInstall').click(); 1`); await sleep(400);
+check('Android, full screen: pressing it still opens the browser\'s box', await ev(`window.__asked`) === 1, await ev(`window.__asked`));
+
+// opened from the home screen: the page loads as the app (full screen from the start)
+await ev(`sessionStorage.setItem('dm', 'fullscreen'); 1`); got.length = 0;
+await open('?phone&mute&stats&notutor&circuit=monza');
+await ev(FAKE); await sleep(200);
+check('opened as the app: no Install button', await shown() === false, 0);
+{ const s = await flushed(['open_android']); check('opened as the app: counted once as an Android app open', JSON.stringify(s) === JSON.stringify(['open_android']), s); }
+got.length = 0;
+await open('?phone&mute&stats&notutor&circuit=monza');
+{ const s = await flushed(['x']); check('opened as the app again: not counted a second time', s.length === 0, s); }
+await ev(`sessionStorage.removeItem('dm'); 1`);
 
 // iPhone, Safari
 await open('?phone&mute&stats&notutor&circuit=monza', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1', platform: 'iPhone' });

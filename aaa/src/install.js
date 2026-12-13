@@ -9,7 +9,11 @@ const ua = navigator.userAgent;
 const IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|WhatsApp|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\/|Twitter|LinkedInApp|GSA\//i.test(ua);
 const SAFARI = IOS && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|DuckDuckGo/.test(ua);
-export const installed = () => navigator.standalone === true || matchMedia('(display-mode: fullscreen), (display-mode: standalone), (display-mode: minimal-ui)').matches;
+// Decided once, as the page loads: a browser tab that goes full screen later (the game's first tap on a phone, F11 on a
+// computer) also reads as display-mode fullscreen. An installed app on a computer opens as standalone, never fullscreen.
+const DESKTOP = !IOS && !/Mobi|Android/i.test(ua);
+const APP = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: minimal-ui)').matches || (!DESKTOP && !document.fullscreenElement && matchMedia('(display-mode: fullscreen)').matches);
+export const installed = () => APP;
 
 let ask = null, tell = () => {};
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; tell(); });
