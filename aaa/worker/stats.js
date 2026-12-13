@@ -4,6 +4,8 @@
 // in the browser tells one visitor from another, and the country comes from Cloudflare.
 import { DurableObject } from 'cloudflare:workers';
 import ADMIN_HTML from './admin.html';
+import SIGNIN_HTML from './signin.html';
+import { makeGoogleCheck } from '../server/google.mjs';
 
 const ONLINE_MS = 330000;     // pages check in every 5 minutes
 const ROOM_QUIET_MS = 6 * 3600000; // a live room with no news for this long is taken as gone
@@ -72,12 +74,26 @@ function rowOf(b, req, ts) {
 }
 
 const enc = new TextEncoder();
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+// Who is calling: { role: 'owner' | 'viewer', who }. The ADMIN_KEY is always the owner. A Google sign-in session (a random token the Stats object
+// holds only as a hash) gets the role its email has on the access list right now, so taking a person off the list cuts them off at once.
 async function authed(req, env) {
   const h = req.headers.get('Authorization') || '', got = h.startsWith('Bearer ') ? h.slice(7) : '';
-  if (!env.ADMIN_KEY || !got) return false;
-  const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(got)), crypto.subtle.digest('SHA-256', enc.encode(env.ADMIN_KEY))]);
-  return crypto.subtle.timingSafeEqual(a, b);
+  if (!got) return null;
+  if (env.ADMIN_KEY) {
+    const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(got)), crypto.subtle.digest('SHA-256', enc.encode(env.ADMIN_KEY))]);
+    if (crypto.subtle.timingSafeEqual(a, b)) return { role: 'owner', who: 'key' };
+  }
+  if (!/^[A-Za-z0-9_-]{40,64}$/.test(got)) return null;
+  return statsOf(env).session(await sha(got));
 }
+const SESSION_MS = 30 * 86400000, EMAIL = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/;
+const SIGNIN_HEADERS = { ...{ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' },
+  // this page only loads Google's sign-in button; the page with the numbers keeps the stricter rules below
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
+let googleCheck = null, googleFor = '';
+const googleOf = env => { const id = env.GOOGLE_CLIENT_ID || ''; if (!id) return null; if (!googleCheck || googleFor !== id) { googleFor = id; googleCheck = makeGoogleCheck(id, env.GOOGLE_KEYS_URL ? async () => (await (await fetch(env.GOOGLE_KEYS_URL)).json()).keys : undefined); } return googleCheck; };
 const PAGE_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow',
   'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -87,9 +103,34 @@ const json = (v, status = 200) => Response.json(v, { status, headers: { 'Cache-C
 // /admin (the page: it holds nothing until a key is typed) and /admin/api/* (the numbers, for a caller with the key)
 export async function admin(req, env, url) {
   if (url.pathname === '/admin' || url.pathname === '/admin/') return new Response(ADMIN_HTML, { headers: PAGE_HEADERS });
+  if (url.pathname === '/admin/signin') return new Response(SIGNIN_HTML.replace('__GOOGLE_ID__', env.GOOGLE_CLIENT_ID || ''), { headers: SIGNIN_HEADERS });
   if (limited(req, 'admin', 120)) return json({ error: 'Too many requests' }, 429);
-  if (!(await authed(req, env))) return json({ error: 'Wrong key' }, 401);
+  if (url.pathname === '/admin/api/google' && req.method === 'POST') { // the sign-in page hands over Google's note; an email on the access list gets a session
+    if (limited(req, 'adminlogin', 15)) return json({ error: 'Too many tries' }, 429);
+    const check = googleOf(env); if (!check) return json({ error: 'Google sign-in is not set up.' }, 404);
+    const text = await req.text(); if (text.length > 4000) return json({ error: 'That request could not be read' }, 400);
+    let who; try { const c = await check.claims(JSON.parse(text).credential); who = c.email_verified === true || c.email_verified === 'true' ? String(c.email || '').toLowerCase() : ''; } catch { return json({ error: 'Google did not confirm that sign-in. Try again.' }, 403); }
+    const token = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(33)))).replace(/\+/g, '-').replace(/\//g, '_'), me = who && await statsOf(env).signIn(who, await sha(token), Date.now() + SESSION_MS);
+    return me ? json({ token, email: who, role: me.role, days: 30 }) : json({ error: 'That Google account does not have access.' }, 403);
+  }
+  const me = await authed(req, env);
+  if (!me) return json({ error: 'Wrong key' }, 401);
   const api = url.pathname.slice('/admin/api/'.length), now = Date.now();
+  // a person added from the People page can look but not change anything: leaderboard laps, announcements and the access list are the owner's
+  if (me.role !== 'owner' && req.method !== 'GET') return json({ error: 'Only the owner can do that.' }, 403);
+  if (api === 'me') return json({ role: me.role, who: me.who });
+  if (api === 'signout' && req.method === 'POST') { const g = (req.headers.get('Authorization') || '').slice(7); if (me.who !== 'key') await statsOf(env).endSession(await sha(g)); return json({ ok: true }); }
+  if (api === 'people') { // the access list: GET lists it; POST { email, role } adds or changes someone; DELETE ?email= takes someone off. Owner only.
+    if (me.role !== 'owner') return json({ error: 'Only the owner can see or change who has access.' }, 403);
+    if (req.method === 'GET') return json({ rows: await statsOf(env).people() });
+    if (req.method === 'POST') {
+      let b; try { b = await req.json(); } catch { return json({ error: 'That request could not be read' }, 400); }
+      const email = String(b && b.email || '').trim().toLowerCase(), role = b && b.role === 'owner' ? 'owner' : 'viewer';
+      if (!EMAIL.test(email)) return json({ error: 'That does not look like an email address.' }, 400);
+      return json({ rows: await statsOf(env).addPerson(email, role, me.who) });
+    }
+    if (req.method === 'DELETE') { const email = (url.searchParams.get('email') || '').toLowerCase(); return json({ rows: await statsOf(env).removePerson(email) }); }
+  }
   if (api === 'live') return json({ now, ...(await statsOf(env).live()) });
   if (api === 'soon' && req.method === 'POST') { // announce an update: ?minutes=5 (0 takes the announcement back). Every open page shows a countdown within a check-in
     const m = +url.searchParams.get('minutes'); if (!(m >= 0 && m <= 60)) return json({ error: 'Minutes from 0 to 60' }, 400);
@@ -134,6 +175,8 @@ export class Stats extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER, circuit TEXT,
       max_players INTEGER NOT NULL DEFAULT 0, joins INTEGER NOT NULL DEFAULT 0, races INTEGER NOT NULL DEFAULT 0, bots INTEGER NOT NULL DEFAULT 0, country TEXT, state TEXT, players INTEGER NOT NULL DEFAULT 0, laps INTEGER)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS rooms_created ON rooms (created_at)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS admins (email TEXT PRIMARY KEY, role TEXT NOT NULL, added_at INTEGER NOT NULL, added_by TEXT)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS admin_sessions (h TEXT PRIMARY KEY, email TEXT NOT NULL, exp INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS notes (k TEXT PRIMARY KEY, v INTEGER)'); const soon = [...this.sql.exec("SELECT v FROM notes WHERE k = 'soon'")][0]; this.soon = soon ? soon.v : 0; // when an announced update lands (ms), kept because this object is unloaded when idle
     // Cloudflare drops this object from memory when it has been idle, so the rooms still open are read back from the database
     for (const r of this.all('SELECT * FROM rooms WHERE closed_at IS NULL AND updated_at > ?', Date.now() - ROOM_QUIET_MS))
@@ -153,6 +196,20 @@ export class Stats extends DurableObject {
     const vids = new Set(), drv = new Set(); for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) { vids.add(q.vid); if (q.screen === 'drive' || q.screen === 'grid' || q.screen === 'pause') drv.add(q.vid); }
     return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), on: vids.size, drv: drv.size };
   }
+  // the admin access list and the sign-in sessions (a session is only a hash of a random token, kept 30 days)
+  signIn(email, hash, exp) {
+    const p = this.all('SELECT role FROM admins WHERE email = ?', email)[0]; if (!p) return null;
+    this.sql.exec('DELETE FROM admin_sessions WHERE exp < ?', Date.now());
+    this.sql.exec('INSERT INTO admin_sessions (h, email, exp) VALUES (?, ?, ?)', hash, email, exp); return { role: p.role };
+  }
+  session(hash) {
+    const r = this.all('SELECT s.email, s.exp, a.role FROM admin_sessions s JOIN admins a ON a.email = s.email WHERE s.h = ?', hash)[0];
+    return r && r.exp > Date.now() ? { role: r.role, who: r.email } : null;
+  }
+  endSession(hash) { this.sql.exec('DELETE FROM admin_sessions WHERE h = ?', hash); }
+  people() { return this.all('SELECT email, role, added_at, added_by, (SELECT COUNT(*) FROM admin_sessions s WHERE s.email = admins.email AND s.exp > ?) sessions FROM admins ORDER BY added_at', Date.now()); }
+  addPerson(email, role, by) { this.sql.exec('INSERT INTO admins (email, role, added_at, added_by) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET role = excluded.role', email, role, Date.now(), by); return this.people(); }
+  removePerson(email) { this.sql.exec('DELETE FROM admins WHERE email = ?', email); this.sql.exec('DELETE FROM admin_sessions WHERE email = ?', email); return this.people(); }
   setSoon(minutes) { this.soon = minutes > 0 ? Date.now() + minutes * 60000 : 0; this.sql.exec("INSERT INTO notes (k, v) VALUES ('soon', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", this.soon); return { soon: this.soon, minutes }; }
 
   // called by a Room each time it changes: kind = open, join, leave, setup, start, lobby or close; s = the room afterwards

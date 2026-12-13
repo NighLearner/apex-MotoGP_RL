@@ -163,6 +163,22 @@ td.pos, th.pos { width: 44px; color: var(--faint); }
 .login p { color: var(--soft); font-size: 13px; margin: 0 0 16px; }
 .login input { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line2); background: var(--raise); font-size: 14px; }
 .login .btn { width: 100%; margin-top: 12px; background: var(--ink); color: var(--bg); border-color: var(--ink); padding: 9px; font-weight: 600; }
+.login .or { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; color: var(--faint); font-size: 12px; }
+.login .or::before, .login .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+a.btn.google { display: block; text-align: center; text-decoration: none; padding: 9px; font-weight: 600; background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.who { font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px 6px; }
+.add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.add input[type=email] { flex: 1 1 240px; min-width: 0; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }
+.add select { background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--ink); }
+.add .btn.go { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; padding: 8px 14px; }
+.people { list-style: none; margin: 14px 0 0; padding: 0; }
+.people li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.people .em { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.people .em small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+.people .role { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--soft); }
+.people .role.owner { color: #ff8896; border-color: #5b2430; }
+.msg { font-size: 13px; min-height: 20px; margin-top: 6px; color: var(--soft); }
+.msg.bad { color: var(--red); }
 .err { color: var(--red); font-size: 13px; min-height: 20px; margin-top: 8px; }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12px; padding: 5px 9px; border-radius: 7px; z-index: 9; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 
@@ -185,12 +201,14 @@ td.pos, th.pos { width: 44px; color: var(--faint); }
 <section id="login" hidden>
   <div class="card login">
     <div class="brand"><i>GP</i><span>Browser GP<small>Admin</small></span></div>
-    <p>Private. Type the admin key to see the numbers.</p>
+    <p>Private. Sign in with Google, or type the admin key.</p>
     <form id="loginForm" autocomplete="off">
       <input id="key" type="password" placeholder="Admin key" aria-label="Admin key" autocomplete="current-password">
       <div class="err" id="loginErr"></div>
       <button class="btn" type="submit">Open the admin</button>
     </form>
+    <div class="or">or</div>
+    <a class="btn google" href="/admin/signin">Sign in with Google</a>
   </div>
 </section>
 
@@ -205,9 +223,11 @@ td.pos, th.pos { width: 44px; color: var(--faint); }
       <button data-go="rooms"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Rooms</button>
       <button data-go="performance"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Performance</button>
       <button data-go="activity"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Activity</button>
+      <button data-go="people" id="navPeople" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.7-4 3.4-6 7-6s6.3 2 7 6"/><path d="M19 3v4M17 5h4"/></svg>Access</button>
     </nav>
     <div class="sidefoot">
       <div class="status"><span class="dot" id="dot"></span><span id="updated">Loading</span></div>
+      <div class="who" id="who"></div>
       <button class="btn ghost" id="signOut">Sign out</button>
     </div>
   </aside>
@@ -290,6 +310,16 @@ td.pos, th.pos { width: 44px; color: var(--faint); }
         <h2>Recent activity <small>anonymous: a short code per visitor, never a name</small></h2>
         <div class="card tbl"><div class="filters" id="feedFilters"></div><ul class="feed" id="feed"></ul><div class="foot" id="feedFoot"></div></div>
       </section>
+      <section class="page" data-page="people">
+        <h2>Who can open this page <small>they sign in with Google and can look, not change anything</small></h2>
+        <div class="card">
+          <form class="add" id="addForm"><input type="email" id="addEmail" placeholder="name@gmail.com" aria-label="Email to give access" autocomplete="off" required>
+            <select id="addRole" aria-label="Access"><option value="viewer">Can look</option><option value="owner">Owner (can also change things and add people)</option></select>
+            <button class="btn go" type="submit">Give access</button></form>
+          <div class="msg" id="peopleMsg" role="status"></div>
+          <ul class="people" id="peopleList"></ul>
+        </div>
+      </section>
     </div>
   </div>
 </div>
@@ -306,12 +336,13 @@ const land = c => { if (!c || c === 'unknown') return 'Unknown'; let name = c; t
 const SCREEN = { boot: 'Loading', title: 'Title screen', menu: 'Main menu', multi: 'Multiplayer room', account: 'Player screen', single: 'Circuit list', setup: 'Race settings', team: 'Team select', board: 'Leaderboard', settings: 'Settings', intro: 'Circuit fly-over', grid: 'Start lights', drive: 'Driving', pause: 'Paused', results: 'Results' };
 const MODE = { solo: 'Alone, against the clock', ai: 'Race against AI cars', room: 'Multiplayer room' }, DEVICE = { desktop: 'Computer', phone: 'Phone', tablet: 'Tablet', unknown: 'Unknown' }, CTL = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
 const STAY = ['Under 30 s', '30 s to 2 min', '2 to 5 min', '5 to 15 min', 'Over 15 min'], LOAD = ['Under 5 s', '5 to 15 s', '15 to 30 s', '30 to 60 s', 'Over a minute'], FPS = ['Under 30', '30 to 50', '50 to 70', '70 to 110', 'Over 110'];
-const PAGES = { overview: ['Overview', 'The numbers for the range you pick'], live: ['Live now', 'Who has the game open this second'], players: ['Players', 'Who plays, on what, and where they came from'], circuits: ['Circuits', 'Every circuit, side by side'],
+const PAGES = { people: ['Access', 'Who can open this page'], overview: ['Overview', 'The numbers for the range you pick'], live: ['Live now', 'Who has the game open this second'], players: ['Players', 'Who plays, on what, and where they came from'], circuits: ['Circuits', 'Every circuit, side by side'],
   rooms: ['Rooms', 'Multiplayer rooms, open now and before'], performance: ['Performance', 'How well the game runs on people’s machines'], activity: ['Activity', 'What visitors just did'] };
 const RANGES = { today: 'Today', '24h': 'The last 24 hours', week: 'The last 7 days', month: 'The last 30 days', all: 'All time' };
 const RANGED = ['overview', 'players', 'circuits', 'rooms', 'performance'];
 
-let key = ''; try { key = sessionStorage.getItem('apx.admin') || ''; } catch {}
+let key = '', token = '', me = null; try { key = sessionStorage.getItem('apx.admin') || ''; token = localStorage.getItem('apx.admin.token') || ''; } catch {}
+if (!key) key = token;
 let range = 'today', page = 'overview', liveEvery = 15, topN = 12, liveT = 0, sumT = 0, lastSum = null;
 try { range = localStorage.getItem('apx.admin.range') || range; liveEvery = +(localStorage.getItem('apx.admin.every') ?? 15); page = (location.hash || '').slice(1) || localStorage.getItem('apx.admin.page') || 'overview'; } catch {}
 if (!RANGES[range]) range = 'today'; if (![0, 15, 60].includes(liveEvery)) liveEvery = 15; if (!PAGES[page]) page = 'overview';
@@ -320,15 +351,15 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const api = async (path, tries = 3) => {
   for (let i = 0; i < tries; i++) {
     let r; try { r = await fetch('/admin/api/' + path, { headers: { Authorization: 'Bearer ' + key } }); } catch { r = null; }
-    if (r && r.status === 401) { signOut('That key is not right.'); throw new Error('key'); }
+    if (r && r.status === 401) { signOut(token && key === token ? 'Your sign-in has ended. Sign in again.' : 'That key is not right.'); throw new Error('key'); }
     if (r && r.ok) return r.json();
     if (i < tries - 1) await wait(1200 * (i + 1)); // a cold server answers its first call with a 503
   }
   throw new Error('down');
 };
-function signOut(msg) { key = ''; try { sessionStorage.removeItem('apx.admin'); } catch {} clearInterval(liveT); clearInterval(sumT); $('app').hidden = true; $('login').hidden = false; $('loginErr').textContent = msg || ''; $('key').value = ''; $('key').focus(); }
+function signOut(msg, bye) { if (bye && token && key === token) fetch('/admin/api/signout', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(() => {}); key = ''; token = ''; me = null; try { sessionStorage.removeItem('apx.admin'); localStorage.removeItem('apx.admin.token'); } catch {} clearInterval(liveT); clearInterval(sumT); $('app').hidden = true; $('login').hidden = false; $('loginErr').textContent = msg || ''; $('key').value = ''; $('key').focus(); }
 $('loginForm').onsubmit = e => { e.preventDefault(); key = $('key').value.trim(); if (!key) return; try { sessionStorage.setItem('apx.admin', key); } catch {} start(); };
-$('signOut').onclick = () => signOut('');
+$('signOut').onclick = () => signOut('', true);
 const save = (k, v) => { try { localStorage.setItem('apx.admin.' + k, v); } catch {} };
 
 /* ---------- pieces ---------- */
@@ -539,7 +570,7 @@ function go(p, push) {
   $('pageTitle').textContent = PAGES[page][0]; $('pageSub').textContent = pageSub(); document.title = PAGES[page][0] + ' · Browser GP admin';
   $('rangeSeg').style.display = RANGED.includes(page) ? '' : 'none'; $('topSeg').style.display = page === 'players' ? '' : 'none';
   for (const id in CH) if ($(id).clientWidth) columns(id, ...CH[id]);
-  if (page === 'activity' && feedDirty) loadFeed(true); scrollTo(0, 0);
+  if (page === 'activity' && feedDirty) loadFeed(true); if (page === 'people') loadPeople(); scrollTo(0, 0);
 }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.go); };
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (PAGES[h] && h !== page) go(h, false); });
@@ -552,8 +583,17 @@ function schedule() {
   clearInterval(liveT); clearInterval(sumT);
   if (liveEvery) { liveT = setInterval(() => { if (!document.hidden) loadLive(); }, liveEvery * 1000); sumT = setInterval(() => { if (!document.hidden) loadSummary(); }, (range === 'all' || range === 'month' ? 180 : 60) * 1000); }
 }
+const send = async (method, path, body) => { const r = await fetch('/admin/api/' + path, { method, headers: { Authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); const d = await r.json().catch(() => ({})); if (r.status === 401) { signOut('Your sign-in has ended. Sign in again.'); throw new Error('key'); } if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; };
+const said = (t, bad) => { $('peopleMsg').textContent = t || ''; $('peopleMsg').className = 'msg' + (bad ? ' bad' : ''); };
+function drawPeople(rows) {
+  $('peopleList').innerHTML = rows.length ? rows.map(p => `<li><div class="em">${esc(p.email)}<small>added ${new Date(p.added_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}${p.added_by && p.added_by !== 'key' ? ' by ' + esc(p.added_by) : ''}${p.sessions ? ' · signed in on ' + p.sessions + (p.sessions === 1 ? ' device' : ' devices') : ''}</small></div><span class="role ${p.role}">${p.role === 'owner' ? 'Owner' : 'Can look'}</span><button class="btn" data-rm="${esc(p.email)}">Remove</button></li>`).join('') : '<li class="em" style="color:var(--faint)">Nobody yet.</li>';
+}
+async function loadPeople() { try { drawPeople((await send('GET', 'people')).rows); } catch (e) { if (e.message !== 'key') said(e.message, true); } }
+$('addForm').onsubmit = async e => { e.preventDefault(); const email = $('addEmail').value.trim(); if (!email) return; said('Adding…'); try { drawPeople((await send('POST', 'people', { email, role: $('addRole').value })).rows); $('addEmail').value = ''; said(email + ' can now sign in with Google.'); } catch (x) { if (x.message !== 'key') said(x.message, true); } };
+$('peopleList').onclick = async e => { const b = e.target.closest('button[data-rm]'); if (!b) return; const em = b.dataset.rm; if (!confirm('Take away access for ' + em + '? They are signed out at once.')) return; try { drawPeople((await send('DELETE', 'people?email=' + encodeURIComponent(em))).rows); said(em + ' no longer has access.'); } catch (x) { if (x.message !== 'key') said(x.message, true); } };
+async function who() { try { me = await api('me', 1); } catch { return; } $('who').textContent = me.who === 'key' ? 'Admin key' : me.who + (me.role === 'owner' ? ' · owner' : ''); $('navPeople').hidden = me.role !== 'owner'; if (me.role !== 'owner' && page === 'people') go('overview'); }
 function start() {
-  $('login').hidden = true; $('app').hidden = false; press('rangeSeg', range); press('refreshSeg', liveEvery); press('topSeg', topN); skeleton('kpis', 8); skeleton('tiles', 8); skeleton('roomTiles', 4);
+  who(); $('login').hidden = true; $('app').hidden = false; press('rangeSeg', range); press('refreshSeg', liveEvery); press('topSeg', topN); skeleton('kpis', 8); skeleton('tiles', 8); skeleton('roomTiles', 4);
   drawFeed(); go(page, false); loadLive(); loadSummary(); schedule();
 }
 if (key) start(); else { $('login').hidden = false; $('key').focus(); }

@@ -10,8 +10,8 @@ const part = s => JSON.parse(new TextDecoder().decode(bytes(s)));
 export function makeGoogleCheck(clientId, getKeys) {
   let keys = null, until = 0;
   const load = getKeys || (async () => { const r = await fetch(KEYS_URL); if (!r.ok) throw new Error('Google keys'); return (await r.json()).keys; });
-  // resolves to the Google account number (a string of digits); throws if the note is not a good one
-  return async function check(token) {
+  // resolves to what the note says (account number `sub`, and `email` with `email_verified`); throws if the note is not a good one
+  async function claims(token) {
     const bits = String(token || '').split('.'); if (bits.length !== 3) throw new Error('not a token');
     const head = part(bits[0]), body = part(bits[1]);
     if (head.alg !== 'RS256') throw new Error('wrong kind of signature');
@@ -23,6 +23,10 @@ export function makeGoogleCheck(clientId, getKeys) {
     if (!ISSUERS.includes(body.iss) || body.aud !== clientId) throw new Error('made for someone else');
     if (!(body.exp * 1000 > Date.now() - 60e3)) throw new Error('too old');
     if (!body.sub) throw new Error('no account');
-    return String(body.sub);
-  };
+    return body;
+  }
+  // resolves to the Google account number (a string of digits); throws if the note is not a good one
+  const check = async token => String((await claims(token)).sub);
+  check.claims = claims;
+  return check;
 }
