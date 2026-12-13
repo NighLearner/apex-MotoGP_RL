@@ -315,7 +315,26 @@ async function part(req, env) {
 // life. An answer from the copy carries x-bgp-c: hit.
 const LIVES = { rooms: 5, board: 20, boards: 30, daily: 30, standings: 60, config: 300 };
 const matchRegion = req => req.cf?.continent || 'local';
+// The menu's online count rides on the open-rooms list the menu already asks for every 8 s. One copy per Cloudflare
+// location is kept 15 s, so this adds at most one call to the Stats store per location every 15 s.
+async function online(env, ctx) {
+  const key = new Request('https://counts.local/online'), cache = caches.default;
+  const hit = await cache.match(key).catch(() => null); if (hit) return hit.json();
+  const c = await statsOf(env).counts().catch(() => null); if (!c) return null;
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(c), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=15' } })).catch(() => {}));
+  return c;
+}
 async function boards(req, env, ctx, url) {
+  if (url.pathname === '/api/rooms' && req.method === 'GET') {
+    const [res, c] = await Promise.all([boardsAsk(req, env, ctx, url), online(env, ctx)]);
+    if (!c || res.status !== 200) return res;
+    let d; try { d = await res.clone().json(); } catch { return res; }
+    const h = new Headers(res.headers); h.delete('content-length');
+    return new Response(JSON.stringify({ ...d, online: c }), { status: 200, headers: h });
+  }
+  return boardsAsk(req, env, ctx, url);
+}
+async function boardsAsk(req, env, ctx, url) {
   if (url.pathname === '/api/rooms') {
     url.searchParams.set('region', matchRegion(req));
     req = new Request(url, req);

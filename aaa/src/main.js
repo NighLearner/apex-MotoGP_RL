@@ -29,7 +29,7 @@ import { record } from './record.js';
 import { makeTow } from './tow.js';
 import { FEATURED, outline, trackPic, placeName, boardHtml, boardSub, nextLine, fitText } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
-import { stat, presence, device, onlineNow } from './stats.js';
+import { stat, presence, device, onlineNow, onTrackChanged } from './stats.js';
 import { liveScreen, drawScreen } from './buildings.js';
 import { makeLanding } from './landing.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
@@ -418,6 +418,7 @@ function show(name) {
   if (state === 'lineup' && name !== 'lineup') lineupOff();
   if (name === 'single' || name === 'world') globeOn(name); else globeOff();
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more' && name !== 'assists' && name !== 'keys') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
+  const racing = s => s === 'drive' || s === 'grid' || s === 'pause'; if (racing(state) !== racing(name)) setTimeout(onTrackChanged, 0);
   state = name; busyQuiet(name === 'drive' || name === 'grid' || name === 'lineup' || name === 'intro' || name === 'podium');
   for (const s of SCREENS) $('s-' + s).classList.toggle('on', s === name);
   if (name === 'menu') ticker.start(); else ticker.stop();
@@ -1616,7 +1617,7 @@ const searching = () => quickInfo.deadline > Date.now() ? quickInfo.players : 0;
 const seatDots = (seats, n = MP_SEATS) => Array.from({ length: n }, (_, i) => { const t = seats[i] && teamOf(seats[i]); return t ? `<i style="background:${t.colour};border-color:${t.colour}"></i>` : '<i></i>'; }).join('');
 const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
 onBusy(() => { if (!mp) $('mpMsg').textContent = roomsOff(); }); // the server is full for the day (busy.js)
-async function mpPoll(now) { if (!['menu', 'multi'].includes(state) || mp || serverFull()) return; try { const r = await account.rooms(now === true); quickInfo = r.quick || {}; if (state === 'menu') menuOpen(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true; if (state === 'multi' && !mp) drawFind(); }
+async function mpPoll(now) { if (!['menu', 'multi'].includes(state) || mp || serverFull()) return; try { const r = await account.rooms(now === true); quickInfo = r.quick || {}; if (r.online && r.online.on > 0) { Object.assign(onlineNow, { n: r.online.on, d: r.online.drv, at: Date.now() }); if (state === 'menu') drawOnline(); } if (state === 'menu') menuOpen(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true; if (state === 'multi' && !mp) drawFind(); }
 setInterval(mpPoll, 8000);
 function drawFind() {
   const n = searching(), id = n ? quickInfo.circuit : matchTrack(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id, mpKnown, n]);

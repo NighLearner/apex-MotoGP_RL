@@ -21,7 +21,9 @@ export const onlineNow = { n: 0, d: 0, at: 0, cb: null }; // d = how many of the
 // Events wait in the page and go with the next check-in (each request to the server is billed), so most visits send only a
 // handful of requests. Each one carries how long ago it happened (ago, ms), so the server still files it at its own time.
 // Before presence() starts, or once 40 are waiting, they go at once.
-const queue = [], WAIT_MAX = 40; let checkIn = null;
+const queue = [], WAIT_MAX = 40; let checkIn = null, nudge = () => {};
+// tell the server at once when this tab goes on track or comes off it, so the "on track" count does not wait for the 5-minute check-in (at most one every 20 s)
+export const onTrackChanged = () => nudge();
 export const stat = (type, data) => {
   if (dead) return;
   queue.push({ type, ...data, at: performance.now() });
@@ -34,6 +36,7 @@ export function presence(where) {
   if (off) return;
   const here = bye => { const ev = queue.length ? { ev: taken() } : {}; post('/hb', bye ? { bye: true, ...ev } : { ...where(), ...ev }, !bye); };
   checkIn = () => here(document.hidden);
+  let lastNudge = 0; nudge = () => { const t = Date.now(); if (t - lastNudge > 20000) { lastNudge = t; here(); } };
   setInterval(() => { if (!document.hidden) here(); }, 300000);
   addEventListener('visibilitychange', () => here(document.hidden));
   addEventListener('pagehide', () => { stat('leave', { why: where().screen, time: Math.round(performance.now() / 1000) }); here(true); });

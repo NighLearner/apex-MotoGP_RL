@@ -193,8 +193,13 @@ export class Stats extends DurableObject {
   hb(p, rows) { // answers with the seconds until an announced update (0 = none) and how many players have the game open; rows = events that came with it
     if (Array.isArray(rows)) for (const r of rows) this.event(r);
     const now = Date.now(); if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });
-    const vids = new Set(), drv = new Set(); for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) { vids.add(q.vid); if (q.screen === 'drive' || q.screen === 'grid' || q.screen === 'pause') drv.add(q.vid); }
-    return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), on: vids.size, drv: drv.size };
+    return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), ...this.counts() };
+  }
+  // open game tabs (one player may have several) and how many of them are on track: the same count the admin's Live page shows
+  counts() {
+    const now = Date.now(); let on = 0, drv = 0;
+    for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) { on++; if (q.screen === 'drive' || q.screen === 'grid' || q.screen === 'pause') drv++; }
+    return { on, drv };
   }
   // the admin access list and the sign-in sessions (a session is only a hash of a random token, kept 30 days)
   signIn(email, hash, exp) {
