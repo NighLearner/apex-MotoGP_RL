@@ -180,12 +180,35 @@ function realGravel(T, polys, sides) {
   }
 }
 
+// Where the open ground of a run-off ends and no barrier is drawn (track.js: T.openL / openR), the physics still has its
+// wall. A wall you cannot see is a fault, so each such stretch gets a row of tyres along the line the physics uses:
+// returns those lines as [{ p: [[x, z], ...] }]. A point whose wall lies within 3.5 m of a barrier that is drawn (its own
+// stretch's or another's) needs none.
+export function openEnds(T, hasWall, run) {
+  if (!T.openL) return [];
+  const N = T.N, H = T.hw, at = (s, j, r) => [T.x[j] + T.nx[j] * s * (H[j] + r), T.z[j] + T.nz[j] * s * (H[j] + r)], drawn = [], out = [];
+  for (const s of [1, -1]) for (let j = 0; j < N; j++) if (hasWall(s, j)) drawn.push(at(s, j, run(s, j)));
+  const seen = p => drawn.some(q => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < 3.5 * 3.5);
+  for (const s of [1, -1]) {
+    const open = s > 0 ? T.openL : T.openR, R = s > 0 ? T.runL : T.runR, hid = new Uint8Array(N);
+    for (let j = 0; j < N; j++) if (open[j] && !seen(at(s, j, R[j]))) hid[j] = 1;
+    for (let j = 0; j < N; j++) {
+      if (!hid[j] || hid[(j + N - 1) % N]) continue;
+      const p = [], a = (j + N - 1) % N; if (!open[a]) p.push(at(s, a, R[a])); // the row begins at the drawn barrier it leaves
+      let k = j; while (hid[k]) { p.push(at(s, k, R[k])); k = (k + 1) % N; if (k === j) break; }
+      if (!open[k]) p.push(at(s, k, R[k]));
+      if (p.length > 1) out.push({ p });
+    }
+  }
+  return out;
+}
+
 // Nearest track sample to a point. hint < 0 searches the whole lap.
-export function locate(T, x, z, hint, out) {
+export function locate(T, x, z, hint, out, span = 40) {
   const N = T.N; let best = 1e18, bi = 0;
   const test = i => { const dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } };
   if (hint < 0) for (let i = 0; i < N; i++) test(i);
-  else for (let q = -40; q <= 40; q++) test((hint + q + N) % N);
+  else for (let q = -span; q <= span; q++) test((hint + q + N) % N);
   const dx = x - T.x[bi], dz = z - T.z[bi], along = dx * T.tx[bi] + dz * T.tz[bi];
   out.idx = bi; out.s = (bi * T.ds + along + T.len) % T.len; out.d = dx * T.nx[bi] + dz * T.nz[bi];
   const j = along >= 0 ? (bi + 1) % N : (bi - 1 + N) % N, f = Math.min(1, Math.abs(along) / T.ds);
@@ -282,6 +305,34 @@ export function fitRunoff(T, base = 11) {
       if (wall[i] && run[i] < wall[i] - 1 && T.onTarmac(T.x[i] + T.nx[i] * d, T.z[i] + T.nz[i] * d)) { open[i] = Math.max(1, Math.min(255, Math.round(run[i]))); run[i] = wall[i] - 0.3; } // open[i] keeps the drawn sides' width
     }
     for (const [run, open] of [[T.runL, T.openL], [T.runR, T.openR]]) for (const [i, mid] of tips(run)) { open[i] = Math.max(1, Math.min(255, Math.round(run[i]))); run[i] = mid; }
+    // Across open ground the barrier may not step: the physics takes the wall of the nearest point of the lap, so where one
+    // point's wall is 10 m out and the next one's 50 m, a car driving along the far wall is suddenly 40 m past the near one
+    // and is thrown back. So no point of the lap takes more than STEP beyond its neighbour (2 m further round the lap): open
+    // ground ends on a slanting line, which world.js marks with a row of tyres where no barrier stands (T.openL / openR = 1+).
+    // Ground that two parts of the lap share (the tarmac inside a chicane) needs no rule here: torcsGround.js keeps a car
+    // with the part of the lap it came from for as long as it is inside that part's barrier.
+    T.farL = Float32Array.from(T.runL); T.farR = Float32Array.from(T.runR); // the real walls round the open ground, for the tools that cut the ground picture out of the photo
+    // Towards the inside of a bend the lines square to the road run together. Past the spot where this point's line meets
+    // the line of a point up to 80 m further round the lap, "the nearest point of the lap" is no longer this one, and on
+    // the way there it jumps about. An ordinary barrier stops 1.5 m short of the bend's middle (fitRunoff); deep ground
+    // stops at six tenths of the way to the first such meeting, and never nearer than an ordinary barrier's 12 m.
+    for (const [sg, run, open, wall] of [[1, T.runL, T.openL, T.wallL], [-1, T.runR, T.openR, T.wallR]]) for (let i = 0; i < N; i++) {
+      if (run[i] <= 12) continue;
+      let meet = 1e9; const dx = T.nx[i] * sg, dz = T.nz[i] * sg;
+      for (let m = -40; m <= 40; m++) {
+        if (!m) continue; const j = (i + m + N) % N, ex = T.nx[j] * sg, ez = T.nz[j] * sg, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-6) continue;
+        const ax = T.x[j] - T.x[i], az = T.z[j] - T.z[i], t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den;
+        if (t > 0 && u > 0) meet = Math.min(meet, t);
+      }
+      const cap = Math.max(12, 0.6 * meet - H[i]);
+      if (run[i] > cap) { if (!open[i] && wall[i]) open[i] = Math.max(1, Math.min(255, Math.round(cap))); run[i] = cap; }
+    }
+    const STEP = 2;
+    const slope = () => { for (const [run, open] of [[T.runL, T.openL], [T.runR, T.openR]]) for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < 2 * N; i++) { const j = i % N; run[j] = Math.min(run[j], run[(j + N - 1) % N] + STEP); }
+      for (let i = 2 * N - 1; i >= 0; i--) { const j = i % N; run[j] = Math.min(run[j], run[(j + 1) % N] + STEP); }
+    } };
+    slope();
   }
   return T;
 }

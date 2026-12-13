@@ -6,7 +6,7 @@ import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js
 import { CAR } from './car.js';
 import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
-import { fitRunoff, gridSlot, pitSpot, kerbAt } from './track.js';
+import { fitRunoff, gridSlot, pitSpot, kerbAt, openEnds } from './track.js';
 import { buildPit } from './pit.js';
 import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
 import { cacheShadows } from './shadows.js';
@@ -389,7 +389,7 @@ export async function buildWorld(renderer, T, line) {
   }
   // tyre walls traced from the photo: stacks of tyres, banded red and white, along their real line
   if (T.sides) {
-    const tyres = (T.sides.lines || []).filter(l => l.k === 'tyres'), list = [];
+    const tyres = (T.sides.lines || []).filter(l => l.k === 'tyres').concat(openEnds(T, hasWall, run)), list = [];
     const near = (x, z) => { let b = 1e18, bi = 0; for (let i = 0; i < T.N; i += 2) { const d = (x - T.x[i]) ** 2 + (z - T.z[i]) ** 2; if (d < b) { b = d; bi = i; } } return bi; };
     for (const { p } of tyres) for (let k = 0; k + 1 < p.length; k++) {
       const [ax, az] = p[k], [bx, bz] = p[k + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 0.62));

@@ -39,9 +39,24 @@ export function makeGround(T, runoff) {
   const main = { name: 'main', type: TR_STR, surface: ROAD, width: 2 * T.halfW, radius: 0, angle: [0, 0, 0, 0, 0, 0, 0], side: [null, null], barrier: [null, null] };
   main.barrier[TR_SIDE_LFT] = barL; main.barrier[TR_SIDE_RGT] = barR;
 
-  const L = {}; let hint = -1, lastKL = 0, lastKR = 0, lastI = 0;
+  const L = {}, L2 = {}, SHARED = !!T.openL; let hint = -1, homeA = -1, homeB = -1, lastKL = 0, lastKR = 0, lastI = 0;
   function find(X, Y) {
-    locate(T, Y, X, hint, L); hint = L.idx;
+    locate(T, Y, X, hint, L);
+    // Open ground shared by two parts of the lap (track.js, T.openL): the nearest point of the lap may belong to the other
+    // part, whose own barrier is nearer than this spot. The car is not past a barrier it never met: it is still inside
+    // the barrier of the part it came from, and stays with that part until it leaves that part's barrier too. The car's
+    // wheels and corners are looked up one after another and may lie on different parts, so the last two parts any of
+    // them was found inside are remembered (homeA, homeB).
+    if (SHARED && hint >= 0) {
+      const inside = l => Math.abs(l.d) <= H[l.idx] + (l.d > 0 ? T.runL : T.runR)[l.idx] + 0.6;
+      if (!inside(L)) for (const h of [homeA, homeB]) {
+        if (h < 0) continue;
+        locate(T, Y, X, h, L2, 6);
+        if (inside(L2)) { L.idx = L2.idx; L.s = L2.s; L.d = L2.d; L.y = L2.y; break; }
+      }
+      if (inside(L)) { const gap = Math.abs(L.idx - homeA), far = homeA < 0 || Math.min(gap, N - gap) > 12; if (far) homeB = homeA; homeA = L.idx; }
+    }
+    hint = L.idx;
     let along = L.s - L.idx * T.ds; if (along > T.len / 2) along -= T.len; else if (along < -T.len / 2) along += T.len;
     L.along = along; return L;
   }
@@ -91,7 +106,7 @@ export function makeGround(T, runoff) {
     return y + sf.kRoughness * Math.sin(sf.kRoughWaveLen * d) * Math.sin(sf.kRoughWaveLen * s);
   }
   return {
-    reset() { hint = -1; },
+    reset() { hint = -1; homeA = -1; homeB = -1; },
     // The official game's "Surface Type: Simplified": grass that is easy to drive over. It grips nearly as the road does
     // and drags more, so a car that runs wide is slowed and can be steered back, where real grass (a third of the road's
     // grip) sends it on. For this car only; the road itself is never changed.
