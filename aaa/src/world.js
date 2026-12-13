@@ -263,18 +263,18 @@ export async function buildWorld(renderer, T, line) {
   const GFIT = [[0.593, 0.573, 0.501], [0.951, 0.896, 0.816]];
   const GB = T.sides && T.sides.ground, GM = GB && (() => { // the picture covers GB.w x GB.h cells of GB.cell metres from (x0, z0)
     const gTex = new THREE.TextureLoader().load('/circuits/' + GB.file); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = aniso; gTex.flipY = false;
-    const m = new THREE.MeshStandardMaterial({ map: gTex, alphaTest: 0.5, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const m = new THREE.MeshStandardMaterial({ map: gTex, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     // the picture is laid by world position, not by the strip's own texture coordinates; a grain finer than the photo's
     // half metre keeps it from looking smeared up close
     m.onBeforeCompile = sh => {
       sh.uniforms.gBox = { value: new THREE.Vector4(GB.x0, GB.z0, GB.w * GB.cell, GB.h * GB.cell) };
       // what to feed the lighting so that the game shows the photo's own colour: S * colour ^ G for each of red, green, blue, then
-      // a fifth more colourful (the game's tone curve washes colour out: gravel came out greyer, green paint duller),
+      // a tenth more colourful (the game's tone curve washes colour out: gravel came out greyer, green paint duller),
       // fitted from pictures taken straight down against the photo (tools/circuits/ground/colour_check.py)
       sh.uniforms.gS = { value: new THREE.Vector3(...GFIT[0]) }; sh.uniforms.gG = { value: new THREE.Vector3(...GFIT[1]) };
       sh.uniforms.gAsph = { value: tex('asphalt_track_diff.webp', 1, 1, true, aniso) }; sh.uniforms.gGrav = { value: gravelMaterial(aniso).map };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; varying vec2 vGround;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvec4 gw = modelMatrix * vec4(position, 1.0); vGround = (gw.xz - gBox.xy) / gBox.zw;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; uniform vec3 gS, gG; uniform sampler2D gAsph, gGrav; varying vec2 vGround;').replace('#include <map_fragment>', ['vec4 sampledDiffuseColor = texture2D(map, vGround); sampledDiffuseColor.rgb = gS * pow(sampledDiffuseColor.rgb, gG); { float y = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); sampledDiffuseColor.rgb = max(y + (sampledDiffuseColor.rgb - y) * 1.22, 0.0); } diffuseColor *= sampledDiffuseColor; vec2 gq = vGround * gBox.zw;',
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 gBox; uniform vec3 gS, gG; uniform sampler2D gAsph, gGrav; varying vec2 vGround;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); /* lit as level ground whichever way a triangle lies: the 40 m strip folds over itself inside a tight corner */').replace('#include <map_fragment>', ['vec4 sampledDiffuseColor = texture2D(map, vGround); sampledDiffuseColor.rgb = gS * pow(sampledDiffuseColor.rgb, gG); { float y = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); sampledDiffuseColor.rgb = max(y + (sampledDiffuseColor.rgb - y) * 1.1, 0.0); } diffuseColor *= sampledDiffuseColor; vec2 gq = vGround * gBox.zw;',
         // the photo gives the colour at half a metre; the grain under it comes from the surface: asphalt on tarmac and paint, stones on pale, gravel and dirt (as light and dark only: the hue is the photo's)
         'float gw = smoothstep(0.86, 0.97, sampledDiffuseColor.a); const vec3 gY = vec3(0.2126, 0.7152, 0.0722); float ga = dot(texture2D(gAsph, gq / 3.6).rgb, gY) / max(dot(textureLod(gAsph, vec2(0.5), 12.0).rgb, gY), 0.02); float gg = dot(texture2D(gGrav, gq / 1.7).rgb, gY) / max(dot(textureLod(gGrav, vec2(0.5), 12.0).rgb, gY), 0.02);',
         'diffuseColor.rgb *= clamp(mix(mix(1.0, gg, 0.7), mix(1.0, ga, 0.8), gw), 0.4, 1.6);'].join('\n'));
@@ -403,8 +403,7 @@ export async function buildWorld(renderer, T, line) {
   }
   // painted run-off traced from the aerial photo (T.paint, track.js): the green bands behind the kerbs at the exits, and other patches
   const PAINT_COL = { green: 0x3d8a5f, blue: 0x7aa9c8, red: 0xb5322f, white: 0xe6e4dc };
-  const handBox = T.sides && T.sides.treeBox, byHand = p => { if (!handBox) return false; const j = Math.round((p.a + ((p.b - p.a + T.N) % T.N) / 2)) % T.N; return T.x[j] >= handBox[0] && T.x[j] <= handBox[0] + handBox[2] && T.z[j] >= handBox[1] && T.z[j] <= handBox[1] + handBox[2]; };
-  for (const p of (T.paint || []).filter(p => !GM || byHand(p))) { // (the photo's ground map holds the paint in its real colour; the corner traced by hand keeps its bands)
+  for (const p of (GM ? [] : T.paint || [])) { // (the photo's ground map holds the paint in its real colour; the corner traced by hand keeps its bands)
     if (!PAINT_COL[p.kind]) continue;
     const inside = j => p.a <= p.b ? j >= p.a && j <= p.b : j >= p.a || j <= p.b, s = p.s;
     const F4 = [0, 0.04, 0.18, 0.82, 0.96, 1]; // the outer columns fade into the tarmac: a painted edge is worn, not cut
