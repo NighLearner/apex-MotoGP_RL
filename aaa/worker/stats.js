@@ -8,7 +8,10 @@ import ADMIN_HTML from './admin.html';
 const ONLINE_MS = 330000;     // pages check in every 5 minutes
 const ROOM_QUIET_MS = 6 * 3600000; // a live room with no news for this long is taken as gone
 const MAX_BODY = 1024, HB_BODY = 16384, HB_EVENTS = 40, AGO_MAX = 900000; // a check-in carries up to 40 waiting events, each up to 15 minutes old
-const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave', 'replay', 'drive_pick'];
+const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave', 'replay', 'drive_pick', 'app'];
+// installing the game as an app (src/install.js): Install pressed, the browser's box answered yes or no, the browser says it
+// installed it, the iPhone steps shown, and the first time the game runs as the installed app on a device (by system)
+const APP_WHY = ['tap', 'yes', 'no', 'installed', 'steps', 'open_ios', 'open_android', 'open_other'];
 const SCREENS = ['boot', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'grid', 'drive', 'pause', 'results', 'replay'];
 const DEVICES = ['phone', 'tablet', 'desktop'], MODES = ['solo', 'ai', 'room'], CTLS = ['keys', 'pad', 'touch'];
 const SLUG = /^[a-z0-9-]{2,24}$/;
@@ -63,7 +66,7 @@ export async function intake(req, env, ctx, kind) {
 function rowOf(b, req, ts) {
   const type = pick(b.type, EVENTS); if (!type) return null;
   const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
-  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend', 'sched']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : null;
+  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend', 'sched']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : type === 'app' ? pick(b.why, APP_WHY) : null;
   return [ts, type, b.vid, b.sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
     roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)];
 }
@@ -193,6 +196,9 @@ export class Stats extends DurableObject {
         SUM(type = 'drive') drives, SUM(type = 'lap') laps, SUM(type = 'lap' AND n = 1) clean_laps, SUM(type = 'finish') finishes, SUM(type = 'finish' AND n = 1) wins,
         SUM(type = 'room_create') creates, COUNT(DISTINCT CASE WHEN type = 'room_join' THEN vid END) joiners, SUM(type = 'room_join' AND why = 'link') link_joins,
         SUM(type = 'drive_pick' AND n = 1) picked_awd, SUM(type = 'drive_pick' AND n = 0) picked_rwd, SUM(type = 'handle') handles, SUM(type = 'handle' AND why = 'google') google_handles, COUNT(DISTINCT country) country_count,
+        COUNT(DISTINCT CASE WHEN type = 'app' AND why LIKE 'open%' THEN vid END) app_opens, COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'open_ios' THEN vid END) app_ios,
+        COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'open_android' THEN vid END) app_android, COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'installed' THEN vid END) app_installed,
+        COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'tap' THEN vid END) app_taps, COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'yes' THEN vid END) app_yes, COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'steps' THEN vid END) app_steps,
         AVG(CASE WHEN type = 'leave' THEN time END) avg_stay, AVG(CASE WHEN type = 'loaded' THEN time END) avg_load FROM events WHERE ts >= ?`, since),
       circuits: this.all(`SELECT circuit k, COUNT(DISTINCT CASE WHEN type = 'drive' THEN vid END) drivers, SUM(type = 'drive') drives, SUM(type = 'lap') laps, SUM(type = 'lap' AND n = 1) clean,
         MIN(CASE WHEN type = 'lap' AND n = 1 THEN time END) best, AVG(CASE WHEN type = 'lap' AND n = 1 THEN time END) avg, SUM(type = 'finish') finishes

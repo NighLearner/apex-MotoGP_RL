@@ -45,6 +45,7 @@ import { sightMap } from './sight.js';
 import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
 import { makeTicker } from './ticker.js';
 import { NEWS, newSince } from './news.js';
+import { installWay, installNow, onInstallChange } from './install.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
@@ -2353,6 +2354,15 @@ let controls = null; // made on first use (pad is declared further down)
 const openControls = name => (controls || (controls = makeControls({ $, padNow, pad, PHONE, openKeys, ACTIONS, keysOf, label, getState: () => state, show }))).open(name);
 $('menuDev').onclick = () => openControls();
 $('menuDev').onmouseenter = () => $('menuDev').focus(); $('menuDev').onfocus = () => { $('menuHelp').textContent = $('menuDev').dataset.help; };
+// Install the game as an app: the browser's own box, or on an iPhone the Share steps (src/install.js)
+const installShow = () => $('menuInstall').classList.toggle('hidden', !installWay());
+const installSteps = on => { $('installCard').classList.toggle('hidden', !on); if (on) $('installOk').focus(); else if (state === 'menu') $('menuInstall').focus(); };
+onInstallChange(installShow); installShow();
+$('menuInstall').onclick = () => installNow(() => installSteps(true));
+$('menuInstall').onmouseenter = () => $('menuInstall').focus(); $('menuInstall').onfocus = () => { $('menuHelp').textContent = $('menuInstall').dataset.help; };
+$('installOk').onclick = () => installSteps(false);
+$('installCard').onclick = e => { if (e.target === $('installCard')) installSteps(false); };
+addEventListener('keydown', e => { if (e.code === 'Escape' && !$('installCard').classList.contains('hidden')) { e.stopImmediatePropagation(); installSteps(false); } }, true);
 function startCapture(id, k) {
   capture = { id, k }; drawKeys(); slotButton(id, k).focus();
   $('keysNote').textContent = PHONE ? 'Press the new key. Tap it again to cancel.' : 'Press the new key. Esc cancels.';
