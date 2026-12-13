@@ -2553,6 +2553,15 @@ function watchFrames(now, gap) {
   perf.bad = []; perf.good = 0; perf.holdUntil = now + 8000; applyStep();
 }
 let showFps = Q.has('fps'), worst = 0, prevNow = performance.now();
+// Eyes in a tunnel: the picture is dark on entering and brightens over about a second; coming out it is washed out for half a second.
+let eyes = 1;
+function eyesStep(dt) {
+  const T = S.T, inside = !!(T.tunnel && S.car && T.tunnel[S.car.idx] === 1 && (state === 'drive' || state === 'after'));
+  if (!T.tunnel && eyes === 1) return;
+  const to = inside ? 1.45 : 1, rate = (to > eyes ? 0.5 : 1.0) * dt;
+  eyes += Math.abs(to - eyes) < rate ? to - eyes : Math.sign(to - eyes) * rate;
+  renderer.toneMappingExposure = 0.78 * eyes;
+}
 function frame(now) {
   pollPad(now);
   if (!podium) view.driver?.showHelmet(!(state === 'drive' && CAMS[camIdx].id === 'cockpit')); // the cockpit camera sits at the driver's eyes, inside his helmet
@@ -2568,6 +2577,7 @@ function frame(now) {
       if (roomPerf.n < 20) { roomPerf.sum += fps; if (++roomPerf.n === 20) stat('perf', { fps: Math.round(roomPerf.sum / 20), q: level, circuit: S.c.id, room: mp.room, n: 1 + mp.remotes.size + (S.rivals && mp.host === mp.id ? S.rivals.list.length : 0) }); } }
     if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
   if (!S || land.on) return; // behind the still pictures nothing needs drawing
+  eyesStep(dt);
   // The menu's garage frames the shared camera onto part of its picture (studio.js); every way out of the room must give
   // the whole window back, or the race is drawn shifted and stretched. Loading a circuit from the menu did not.
   if (camera.view && camera.view.enabled && !(studio && scenePass.scene === studio.scene)) { camera.clearViewOffset(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
