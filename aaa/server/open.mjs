@@ -145,7 +145,7 @@ export function cleanLapInfo(x, time) {
 // it is full the game asks for the next room of the same race (k + 1), up to SCHED_ROOMS. A race that has started takes
 // nobody new (LATE_CODE): the game asks for the next race instead.
 // The code of a scheduled race's room starts with O, a letter the codes drawn for other rooms never use.
-export const SCHED_MS = 20 * 60000, SCHED_LAPS = 3, SCHED_MIN = 2, SCHED_ROOMS = 8, MOVED_CODE = 4008, FULL_CODE = 4009, LATE_CODE = 4010;
+export const SCHED_MS = 10 * 60000, SCHED_LAPS = 3, SCHED_MIN = 2, SCHED_ROOMS = 8, MOVED_CODE = 4008, FULL_CODE = 4009, LATE_CODE = 4010;
 export const SCHED_CIRCUITS = ['monza', 'oval', 'spa', 'trioval', 'silverstone', 'paperclip', 'suzuka', 'eight', 'interlagos', 'monaco'];
 // ms: the time between races; only the checks give another (SCHED_TEST_MS on a server of this computer, ?schedms= in the game)
 export const schedNext = (now, ms = SCHED_MS) => Math.floor(now / ms) * ms + ms;

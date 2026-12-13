@@ -1559,7 +1559,7 @@ function drawFind() {
   if (atCode) { const b = h.querySelector(`${atW ? '.mpW' : '.mpR'}[data-code="${atCode}"]:not([disabled])`); (b || $('mpQuickGo')).focus(); }
 }
 // Quick race: the fullest open room that is waiting; if it has just filled or started, the next one; with none, a new open room
-// Scheduled open races (server/open.mjs): one every 20 minutes for everyone, at the same moment; no host, it starts by
+// Scheduled open races (server/open.mjs): one every 10 minutes for everyone, at the same moment; no host, it starts by
 // itself. Joining asks the room server for the next one; a full room sends the player to that race's next room, and a
 // race that has just started to the race after it. ?schedms= (this computer only) for the checks: races a minute apart.
 const SCHED = Q.has('schedms') && /^(localhost|127\.)/.test(location.hostname) ? +Q.get('schedms') : SCHED_MS;
