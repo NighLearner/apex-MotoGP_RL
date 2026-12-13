@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { tintGrass } from './grasstint.js';
 import { facadeMaps, BAY, FLOOR } from './facades.js';
+import { device } from './stats.js';
 
 const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
 // how high a building stands when the map does not say (metres), and its wall and roof colours
@@ -159,7 +160,9 @@ export function realScene(scene, T, S, { open, groundAt }) {
 
   // trees: a jittered grid over every wood, closer near the circuit and wider apart further out
   const trees = [], inside = (p, x, z) => { let c = false; for (let a = 0, q = p.length - 1; a < p.length; q = a++) { const [xa, za] = p[a], [xq, zq] = p[q]; if ((za > z) !== (zq > z) && x < (xq - xa) * (z - za) / (zq - za) + xa) c = !c; } return c; };
-  const MAX = 15000, REACH = 450;
+  // phones and tablets keep the 2,500 trees nearest the circuit: Monza's 15,000 took an iPhone tab past its memory limit
+  const QR = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+  const MAX = !QR.has('nophone') && (QR.has('phone') || device !== 'desktop') ? 2500 : 15000, REACH = 450;
   // with the tree cover map: one tree on every tree-covered square within REACH of the circuit
   if (cover) {
     const { x0, z0, dx, dz, cols, rows, on } = cover;
