@@ -66,15 +66,22 @@
   <div id="rpTags"></div>
   <div id="rpTop"><b>Replay</b><span id="rpCircuit"></span><span id="rpLap"></span></div>
   <ol id="rpTower"></ol>
+  <div id="rpGame" class="hidden"><p><b>Browser GP</b>Formula racing in your browser. Free, nothing to install.</p><button id="rpPlayGame" class="go">Play the game</button></div>
   <div id="rpBar">
-    <span id="rpWho"></span>
-    <button id="rpPrev" aria-label="Car ahead">▲</button><button id="rpNext" aria-label="Car behind">▼</button>
-    <button id="rpBack" aria-label="Back 10 seconds">−10</button><button id="rpPlay">Pause</button><button id="rpFwd" aria-label="Forward 10 seconds">+10</button>
-    <input id="rpSeek" type="range" min="0" max="1000" value="0" aria-label="Time in the race"><span id="rpTime"></span>
-    <button id="rpSpeed">1×</button><button id="rpCam">TV</button>
-    <span id="rpRec" role="status"><i></i><b id="rpRecT">0.0 s</b><em><u id="rpRecBar"></u></em><button id="rpStop">Stop</button></span>
-    <button id="rpClip" aria-label="Save up to 30 seconds as a video file">Save clip</button><button id="rpPhoto">Photo</button><button id="rpShare" class="go">Share</button><button id="rpExit">Exit</button>
+    <div id="rpLine">
+      <span id="rpTime">0:00</span>
+      <div id="rpSeek" role="slider" tabindex="0" aria-label="Time in the race" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="track"><i class="done"></i><span class="laps"></span></div><b class="knob"></b><em class="tip"></em></div>
+      <span id="rpLen">0:00</span>
+    </div>
+    <div id="rpRow">
+      <div class="who"><button id="rpPrev" aria-label="Car ahead">‹</button><span id="rpWho"><i id="rpPos"></i><img id="rpLogo" alt=""><b id="rpName"></b></span><button id="rpNext" aria-label="Car behind">›</button></div>
+      <div class="go"><button id="rpBack" aria-label="Back 10 seconds" title="Back 10 s (←: 5 s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z"/></svg></button><button id="rpPlay" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/><path class="i-play" d="M8 5v14l11-7z"/></svg></button><button id="rpFwd" aria-label="Forward 10 seconds" title="Forward 10 s (→: 5 s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/></svg></button><button id="rpSpeed" title="Speed">1×</button></div>
+      <div class="tools"><button id="rpCam" title="Camera (C)">Director</button>
+        <span id="rpRec" role="status"><i></i><b id="rpRecT">0.0 s</b><em><u id="rpRecBar"></u></em><button id="rpStop">Stop</button></span>
+        <button id="rpClip" aria-label="Save up to 30 seconds as a video file">Save clip</button><button id="rpPhoto">Photo</button><button id="rpShare">Share</button><button id="rpExit">Exit</button></div>
+    </div>
   </div>
+  <div id="rpEnd" class="hidden"><p>That was the race</p><div><button id="rpAgain">Watch again</button><button id="rpEndGame" class="go">Play Browser GP</button></div></div>
   <p id="rpNote" class="hidden" role="status"></p>
   <div id="rpPhotoBox"><span id="rpPhotoMsg"></span><button id="rpPhotoSave">Save photo</button><button id="rpPhotoBack">Back</button></div>
   <div id="rpLink" class="hidden"><input id="rpUrl" readonly aria-label="Link to this replay"><button id="rpCopy">Copy</button><p id="rpMsg"></p></div>

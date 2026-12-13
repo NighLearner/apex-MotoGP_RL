@@ -47,6 +47,8 @@ import { makeTicker } from './ticker.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
+// a shared replay link (/?replay=abcdefghij) opens that race alone: no trailer, no title, no garage; the rest of the game loads when asked for
+const RP_CODE = (c => /^[a-z0-9]{10}$/.test(c) ? c : '')((Q.get('replay') || '').toLowerCase());
 // A phone or a tablet plays by touch (touch.js), held sideways. ?phone gives a computer the same, for trying it;
 // ?nophone gives a phone the old screen that says the game is made for a laptop. The page is laid out 1040 wide
 // whatever the phone's own width, and the browser scales it to fit: every screen is then fitted to one size (about
@@ -169,7 +171,7 @@ const loader = (() => {
   // The film is not asked about first (each question was a request to the server): it is given to the player, and if
   // it cannot be played the still stands in.
   shot.addEventListener('error', () => { if (filmOver) return; box.classList.remove('shot'); snd.classList.add('hidden'); box.classList.add('still'); box.style.backgroundImage = 'url(/media/boot.jpg)'; }, { once: true });
-  if (!Q.has('still')) { shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {}); } // with the still landing page (landing.js) there is no film to download
+  if (!Q.has('still') && !RP_CODE) { shot.poster = '/media/boot.jpg'; shot.src = '/media/boot.mp4'; box.classList.add('shot'); snd.classList.remove('hidden'); if (box.classList.contains('on')) shot.play().catch(() => {}); } // with the still landing page (landing.js) there is no film to download
   // while the trailer has not started, or has stopped to wait for more of itself: say so, beside the sound button
   const filmWait = $('bootWait'), waitOn = on => filmWait.classList.toggle('hidden', !on || filmOver || !box.classList.contains('shot'));
   waitOn(true); shot.addEventListener('waiting', () => waitOn(true)); shot.addEventListener('playing', () => waitOn(false)); shot.addEventListener('error', () => waitOn(false));
@@ -238,7 +240,9 @@ const loader = (() => {
 const RUNOFF = { monaco: 1.8 }; // metres between the road and the barrier where it is not the usual 11: Monaco's walls are at the kerb
 const circuits = [{ id: 'harbor', name: 'Harbor Ring', fullName: 'Harbor Ring test circuit', country: 'Browser GP test circuit', def: HARBOR }];
 const ticker = makeTicker($('ticker'), $('tickerRow'), { nameOf: id => { const c = circuitOf(id); return c ? c.name || c.id : id; }, lap: t => fmtLap(t) });
-async function loadCircuitList() {
+let circuitList = null; // asked for once: a replay link asks for it before the rest of the start-up
+function loadCircuitList() { return circuitList || (circuitList = loadCircuitList1()); }
+async function loadCircuitList1() {
   try {
     const list = await (await fetch('/circuits/index.json')).json();
     const all = (list.circuits || list).map(c => typeof c === 'string' ? { id: c } : c);
@@ -2663,6 +2667,7 @@ async function startReplay(tp, from) {
   const me = Math.max(0, h.cars.findIndex(c => c.me));
   play = { tp, cars, extra, t: from ?? Math.max(0, (+h.lights || 0) - 3), len: (tp.n - 1) / tp.hz, speed: 1, on: true, k: me, cam: 'dir', spot: null, snap: true, from: state, shots: planShots(tp) };
   $('rpCircuit').textContent = (h.name || '') + (h.laps ? ' · ' + h.laps + ' laps' : '');
+  $('rpGame').classList.toggle('hidden', !tp.link); $('rpExit').classList.toggle('hidden', !!tp.link); rpShown = null; rpIdle = performance.now(); rpLaps(play);
   show('replay'); rpDraw(); stat('replay', { why: own ? 'watch' : 'link', circuit: h.circuit });
 }
 function endReplay() {
@@ -2673,13 +2678,15 @@ function endReplay() {
   if (view) { view.root.visible = true; if (!view.root.parent) S.world.scene.add(view.root); }
   for (const c of p.cars) c.v.root.visible = true;
   if (p.tp.own && p.from === 'results') { view.update(S.car, S.T, 0); if (S.rivals) for (const r of S.rivals.list) r.view.update(r.car, S.T, 0); toResults(); }
+  else if (p.tp.link) { toGrid(); rpToGame(); } // a replay link: on to the game itself
   else { toGrid(); show('menu'); }
 }
 // Director: trackside cameras, and the director picks the car (director.js); TV: the same cameras on the car chosen
 const rpCams = () => { const c = play.cars[play.k]; return [{ id: 'dir', name: 'Director' }, { id: 'tv', name: 'TV' }, ...driveCams(c.v.info)]; };
 const trackside = cam => cam === 'dir' || cam === 'tv';
 function replayFrame(dt) {
-  const p = play, T = S.T; if (p.on) p.t = Math.min(p.len, p.t + dt * p.speed); if (p.t >= p.len) p.on = false;
+  const p = play, T = S.T; if (p.want != null) { p.t = p.want; p.want = null; p.snap = true; if (!p.scrub) p.spot = null; }
+  if (p.on) p.t = Math.min(p.len, p.t + dt * p.speed); if (p.t >= p.len) p.on = false;
   const step = p.on ? dt * p.speed : 0;
   for (let k = 0; k < p.cars.length; k++) {
     const c = p.cars[k], o = poseAt(p.tp, k, p.t, c.pose), q = c.q;
@@ -2697,8 +2704,9 @@ function replayFrame(dt) {
     // has gone 70 m past it or is far off, or when something has stood between camera and car for a second
     // after that a new one when the car has gone 70 m past it or is far off; at once when something has stood between
     // camera and car for a third of a second (a blocked view is worse than an early cut)
-    p.look = (p.look || 0) + dt; p.held = (p.held || 0) + dt; if (p.spot && p.look > 0.1) { p.hidden = (p.spot.roof ? roofed(q) : sees(p.spot, q.x, q.y + 0.8, q.z)) ? 0 : (p.hidden || 0) + p.look; p.look = 0; }
-    if (!p.spot || p.hidden >= 0.33 || (p.held > 2.5 && (ahead(p.spot.s) < -70 || ahead(p.spot.s) > 260))) { p.spot = tvSpot(q.idx, p.hidden >= 0.33 ? 70 : 120 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; p.held = 0; }
+    if (p.scrub) { if (!p.spot || Math.hypot(p.spot.x - q.x, p.spot.z - q.z) > 220) { p.spot = spotAhead(q.idx, 90, false, 13); p.snap = true; } p.hidden = 0; p.look = 0; p.held = 0; }
+    else { p.look = (p.look || 0) + dt; p.held = (p.held || 0) + dt; if (p.spot && p.look > 0.1) { p.hidden = (p.spot.roof ? roofed(q) : sees(p.spot, q.x, q.y + 0.8, q.z)) ? 0 : (p.hidden || 0) + p.look; p.look = 0; }
+    if (!p.spot || p.hidden >= 0.33 || (p.held > 2.5 && (ahead(p.spot.s) < -70 || ahead(p.spot.s) > 260))) { p.spot = tvSpot(q.idx, p.hidden >= 0.33 ? 70 : 120 + Math.random() * 60); p.snap = true; p.hidden = 0; p.look = 0; p.held = 0; } }
     cams.tv(p.spot, q, dt, p.snap, rpBeside(p));
   } else { const cam = rpCams().find(x => x.id === p.cam) || rpCams()[1]; cams.drive(cam, q, T, c.v, dt, p.snap); }
   p.snap = false;
@@ -2770,20 +2778,43 @@ function tvSpot(i0, metres) {
   return spotAhead(i0, -35, false, 45);
 }
 const fmtClock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-let rpTowerAt = 0;
+let rpTowerAt = 0, rpShown = null, rpIdle = 0;
+// the seek bar: the knob follows the pointer at once; the race is moved there at most once a frame (replayFrame), and
+// while the bar is held the trackside cameras take a plain spot instead of searching for the best one (which costs a
+// frame or more), so dragging stays smooth; the proper camera is found when the bar is let go
+const seekEl = $('rpSeek'), seekAt = e => { const r = seekEl.getBoundingClientRect(); return clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1); };
+function rpKnob(f) { const pc = (f * 100).toFixed(3) + '%'; seekEl.querySelector('.knob').style.left = pc; seekEl.querySelector('.done').style.width = pc; seekEl.setAttribute('aria-valuenow', Math.round(f * 100)); }
+function rpScrub(f) { const p = play; p.want = f * p.len; rpKnob(f); $('rpTime').textContent = fmtClock(p.want); }
+function rpTip(f) { const t = seekEl.querySelector('.tip'); t.style.left = (f * 100).toFixed(2) + '%'; t.textContent = fmtClock(f * (play ? play.len : 0)); }
+seekEl.addEventListener('pointerdown', e => { const p = play; if (!p || clipRec || e.button > 0) return; e.preventDefault(); seekEl.focus(); try { seekEl.setPointerCapture(e.pointerId); } catch { /* a made-up pointer (the checks) */ } seekEl.classList.add('drag'); p.scrub = { on: p.on }; p.on = false; const f = seekAt(e); rpTip(f); rpScrub(f); });
+seekEl.addEventListener('pointermove', e => { const p = play; if (!p) return; const f = seekAt(e); rpTip(f); if (p.scrub) rpScrub(f); });
+function rpScrubEnd() { const p = play; seekEl.classList.remove('drag'); if (!p || !p.scrub) return; const was = p.scrub.on; p.scrub = null; if (p.want != null) { p.t = p.want; p.want = null; } p.on = was && p.t < p.len; p.spot = null; p.snap = true; rpDraw(); }
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) seekEl.addEventListener(t, rpScrubEnd);
+// the lap marks along the bar: where the leader started each lap
+function rpLaps(p) {
+  const el = seekEl.querySelector('.laps'), laps = p.tp.head.laps || 0, len = S.T.len, o = {}; el.textContent = ''; if (laps < 2) return;
+  let lap = 1;
+  for (let t = 0; t <= p.len && lap < laps; t += 0.5) { let d = 0; for (let k = 0; k < p.cars.length; k++) { poseAt(p.tp, k, t, o); if (!o.hidden) d = Math.max(d, o.dist || 0); } if (d >= lap * len) { lap++; const f = (t / p.len * 100).toFixed(2) + '%', i = document.createElement('i'), b = document.createElement('b'); i.style.left = b.style.left = f; b.textContent = 'L' + lap; el.append(i, b); } }
+}
+// the controls step aside while the race plays and nobody touches anything, like a video player; any move brings them back
+function rpCalm(p) { const calm = p.on && !p.scrub && !clipRec && !p.photo && performance.now() - rpIdle > 3500 && !$('rpBar').matches(':hover'); $('s-replay').classList.toggle('calm', calm); }
+for (const t of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(t, () => { rpIdle = performance.now(); if (state === 'replay' && play) rpCalm(play); }, { passive: true, capture: true });
 function rpDraw() {
   const p = play; if (!p) return; const h = p.tp.head, c = p.cars[p.k], len = S.T.len;
-  $('rpPlay').textContent = p.on ? 'Pause' : p.t >= p.len ? 'Again' : 'Play';
-  if (document.activeElement !== $('rpSeek')) $('rpSeek').value = Math.round(p.t / Math.max(0.001, p.len) * 1000);
-  $('rpTime').textContent = fmtClock(p.t) + ' / ' + fmtClock(p.len);
+  $('rpPlay').classList.toggle('paused', !p.on); $('rpPlay').setAttribute('aria-label', p.on ? 'Pause' : p.t >= p.len ? 'Watch again' : 'Play');
+  if (!p.scrub) { rpKnob(p.t / Math.max(0.001, p.len)); $('rpTime').textContent = fmtClock(p.t); }
+  $('rpLen').textContent = fmtClock(p.len);
+  $('rpEnd').classList.toggle('hidden', !(p.tp.link && p.t >= p.len && !p.on && !p.scrub && !clipRec));
+  rpCalm(p);
   $('rpSpeed').textContent = (p.speed < 1 ? p.speed : p.speed + '') + '×';
   $('rpCam').textContent = p.cam === 'dir' ? 'Director' : p.cam === 'tv' ? 'TV' : CAM_NAMES[p.cam] || p.cam;
-  $('rpWho').textContent = c.name; $('rpWho').style.borderColor = c.team.colour;
+  if (rpShown !== c) { rpShown = c; $('rpName').textContent = c.name; $('rpWho').style.setProperty('--team', c.team.colour); $('rpLogo').src = '/teams/' + c.team.id + '.png'; }
   const now = performance.now(); if (now - rpTowerAt < 250) return; rpTowerAt = now;
   const order = p.cars.map((x, k) => ({ x, k, d: x.pose.dist || 0 })).filter(e => !e.x.pose.hidden).sort((a, b) => b.d - a.d);
   const lap = clamp(Math.floor(order.length ? order[0].d / len : 0) + 1, 1, h.laps || 1);
   $('rpLap').textContent = 'Lap ' + lap + (h.laps ? ' / ' + h.laps : '');
   const ol = $('rpTower'); ol.textContent = '';
+  $('rpPos').textContent = 'P' + (Math.max(0, order.findIndex(e => e.k === p.k)) + 1);
   for (const e of order) { const li = document.createElement('li'), u = document.createElement('u'), b = document.createElement('b'); u.style.background = e.x.team.colour; b.textContent = e.x.name; li.append(u, b); if (e.k === p.k) li.className = 'me'; li.onclick = () => { p.k = e.k; p.snap = true; p.spot = null; }; ol.append(li); }
 }
 function rpSeek(t) { const p = play; if (clipRec) return; p.t = clamp(t, 0, p.len); p.snap = true; p.spot = null; if (p.t < p.len) p.on = p.on || false; rpDraw(); }
@@ -2804,7 +2835,8 @@ function rpCar(d) { const p = play; if (p.cam === 'dir') p.cam = 'tv'; // pickin
 function rpPick(d) { const p = play, ord = p.cars.map((x, k) => ({ k, d: x.pose.dist || 0, hid: x.pose.hidden })).filter(e => !e.hid).sort((a, b) => b.d - a.d), i = ord.findIndex(e => e.k === p.k); p.k = ord[(Math.max(0, i) + d + ord.length) % ord.length].k; p.snap = true; p.spot = null; rpDraw(); }
 function rpCamStep() { const p = play, L = rpCams(), i = L.findIndex(c => c.id === p.cam); p.cam = L[(i + 1) % L.length].id; p.snap = true; p.spot = null; rpDraw(); }
 $('rpPlay').onclick = rpToggle; $('rpBack').onclick = () => rpSeek(play.t - 10); $('rpFwd').onclick = () => rpSeek(play.t + 10);
-$('rpSeek').oninput = e => rpSeek(e.target.value / 1000 * play.len);
+$('rpPlayGame').onclick = $('rpEndGame').onclick = () => { if (play) endReplay(); };
+$('rpAgain').onclick = () => { const p = play; if (!p) return; p.t = Math.max(0, (+p.tp.head.lights || 0) - 3); p.snap = true; p.spot = null; p.on = true; rpDraw(); };
 $('rpSpeed').onclick = () => { if (clipRec) return; const p = play, i = RP_SPEEDS.indexOf(p.speed); p.speed = RP_SPEEDS[(i + 1) % RP_SPEEDS.length]; rpDraw(); };
 $('rpCam').onclick = rpCamStep; $('rpPrev').onclick = () => rpCar(-1); $('rpNext').onclick = () => rpCar(1);
 $('rpExit').onclick = endReplay;
@@ -2914,20 +2946,24 @@ function cleanTape(tp) {
   for (const car of tp.data) for (const col of car) for (let i = 0; i < col.length; i++) if (!Number.isFinite(col[i]) || Math.abs(col[i]) > 1e7) col[i] = 0;
   return tp;
 }
-async function openReplayLink(code) {
-  loader.open('Replay', 'Fetching the race');
-  try {
-    const r = await fetch('/api/replay/' + code); if (!r.ok) throw new Error(r.status === 404 ? 'This replay is no longer here. Replays are kept for 30 days.' : 'The replay could not be fetched.');
-    const tp = cleanTape(await unpackTape(new Uint8Array(await r.arrayBuffer())));
-    const c = everyCircuit.find(x => x.id === tp.head.circuit) || circuits.find(x => x.id === tp.head.circuit); if (!c) throw new Error('This replay is of a circuit that is not in the game.');
-    loader.close();
-    if (S.c !== c) { if (!circuits.includes(c)) circuits.push(c); await circuitDef(c); await swapCircuit(c); }
-    if (shapeOf(S.c.def.pts) !== tp.head.shape) throw new Error('This circuit has been changed since the race was driven, so the replay no longer fits it.');
-    const teamsNeeded = [...new Set(tp.head.cars.map(c => c.team))].filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb');
-    if (teamsNeeded.length) { loader.open('Replay', 'Bringing the cars'); try { await loader.download(teamsNeeded); } finally { loader.close(); } }
-    view.root.visible = false; if (S.rivals) for (const r of S.rivals.list) r.view.root.visible = false;
-    tp.code = code; await startReplay(tp);
-  } catch (e) { loader.close(); show('title'); $('replayNote').textContent = e.message || 'This replay could not be opened.'; $('replayNote').classList.remove('hidden'); }
+// a shared replay, fetched and checked: the tape, or an error whose message is for the player
+async function fetchReplay(code) {
+  const r = await fetch('/api/replay/' + code); if (!r.ok) throw new Error(r.status === 404 ? 'This replay is no longer here. Replays are kept for 30 days.' : 'The replay could not be fetched.');
+  const tp = cleanTape(await unpackTape(new Uint8Array(await r.arrayBuffer())));
+  const c = everyCircuit.find(x => x.id === tp.head.circuit) || circuits.find(x => x.id === tp.head.circuit); if (!c) throw new Error('This replay is of a circuit that is not in the game.');
+  if (!circuits.includes(c)) circuits.push(c);
+  tp.code = code; tp.link = true; tp.circuitOf = c; return tp;
+}
+const replayCars = tp => [...new Set(tp.head.cars.map(c => c.team))].filter(id => !carViews.has(id) && id !== carId).map(id => '/cars/' + id + '.glb');
+// the game's own files a replay link did not need (the garage behind the menus, the driver figure)
+const GAME_FILES = () => [...(Q.has('teamroom') || Q.has('still') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/driver/driver.glb'];
+let gameReady = !RP_CODE;
+// from a replay link to the game itself: its address loses the replay, the files it skipped come, then the title screen
+async function rpToGame() {
+  history.replaceState(null, '', location.pathname);
+  if (!gameReady) { loader.open('Browser GP', 'Loading the game'); try { await loader.download(GAME_FILES()); if (!STILL) await studio.prepare(); } catch { /* the plain room stands in */ } finally { loader.close(); } gameReady = true; }
+  const dc = dailyCircuit(); if (dc) { await Promise.race([Promise.all([circuitDef(dc), daily.load()]).catch(() => {}), new Promise(r => setTimeout(r, 2500))]); menuDaily(); }
+  show('title');
 }
 
 // ── start-up ──
@@ -2951,23 +2987,28 @@ if (device === 'phone' && !PHONE) {
   if (DAILY) phoneDaily();
   await new Promise(() => {});
 }
-loader.open('Browser GP', 'Loading the game');
+loader.open(RP_CODE ? 'Replay' : 'Browser GP', RP_CODE ? 'Loading the race' : 'Loading the game');
 document.fonts.load('900 100px Archivo').catch(() => {});
-await loader.download([...(Q.has('teamroom') || Q.has('still') ? [] : Q.has('day') ? ['/menu/garage.webp'] : ['/menu/garage-night.webp', '/menu/garage-night.hdr']), '/cars/' + carId + '.glb', '/driver/driver.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
+let rpTape = null, rpFail = '';
+if (RP_CODE) { try { await loadCircuitList(); rpTape = await fetchReplay(RP_CODE); } catch (e) { rpFail = e.message || 'This replay could not be opened.'; gameReady = true; } }
+await loader.download([...(rpTape ? replayCars(rpTape) : GAME_FILES()), '/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 studio = makeStudio();
-await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
+await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL || rpTape ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
-await openSession(circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
+await openSession((rpTape && rpTape.circuitOf) || circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 await loader.settle(); loader.release();
 renderer.setAnimationLoop(frame);
 // The full-size ground pictures and sky come behind the game (src/world.js); a phone keeps the half-size ones.
 if (!PHONE && !Q.has('halfonly')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.skyFile)).then(ok => { fullHere = ok; }), 3000);
+if (rpTape && shapeOf(S.c.def.pts) !== rpTape.head.shape) { rpFail = 'This circuit has been changed since the race was driven, so the replay no longer fits it.'; rpTape = null; }
+if (rpTape) { view.root.visible = false; loader.end(); await startReplay(rpTape); prefsSync(); } // a replay link: the race, nothing else
+else if (rpFail) { await rpToGame(); $('replayNote').textContent = rpFail; $('replayNote').classList.remove('hidden'); prefsSync(); }
+else {
 { const dc = dailyCircuit(); if (dc && !mp) await Promise.race([Promise.all([circuitDef(dc), daily.load()]).catch(() => {}), new Promise(r => setTimeout(r, 2500))]); menuDaily(); } // the Today's track card built behind the title, so it is whole when the menu opens
 show('title'); loader.hold(); prefsSync();
+}
 stat('loaded', { time: Math.round(performance.now()) / 1000 }); try { sessionStorage.removeItem('apex.booting'); } catch { /* no session storage */ }
 presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ screen: state, circuit: S.c.id, mode: state === 'drive' || state === 'grid' || state === 'pause' ? playMode() : undefined, room: mp ? mp.room : undefined })); // a spectator is on the site, not driving and not in a room
-// opened from a replay link (/?replay=abcdefghij): the race, played in the game
-{ const code = (Q.get('replay') || '').toLowerCase(); if (/^[a-z0-9]{10}$/.test(code)) { history.replaceState(null, '', location.pathname); openReplayLink(code); } }
 // opened from an invite link (/?room=ABCD): straight into that room
 { const code = (Q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }

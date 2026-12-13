@@ -53,7 +53,7 @@ export function makeLineView(T, line) {
   }
   const g = new THREE.BufferGeometry(), colour = new THREE.BufferAttribute(col, 4);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', colour); g.setIndex(new THREE.BufferAttribute(idx, 1));
-  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
   mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 2;
   function update(car, on) {
     mesh.visible = on; if (!on) return;

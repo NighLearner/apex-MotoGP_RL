@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneFigure } from 'three/addons/utils/SkeletonUtils.js';
+import { SKIN_DEPTH } from './driver.js';
 
 const STEP = [{ x: 0, h: 0.75 }, { x: -1.5, h: 0.5 }, { x: 1.5, h: 0.3 }];            // first, second, third
 const WALL = { w: 8.4, h: 3.5, z: -0.75, door: 0.92, doorH: 2.15 }, BACK = -2.2;      // the sponsor wall, and how far back the steps run behind it
@@ -72,7 +73,7 @@ export async function makePodium(scene, T, sunDir, entries, names) {
   const men = [];
   for (let k = 0; k < n; k++) {
     const body = cloneFigure(file.scene), s = STEP[k]; let mesh = null;
-    body.traverse(o => { if (o.isSkinnedMesh) { mesh = o; o.castShadow = true; o.frustumCulled = false; o.material = o.material.clone(); o.material.map = tex[k]; o.material.clippingPlanes = null; junk.push(o.material); } });
+    body.traverse(o => { if (o.isSkinnedMesh) { mesh = o; o.castShadow = true; o.frustumCulled = false; o.material = o.material.clone(); o.material.map = tex[k]; o.material.clippingPlanes = null; o.customDepthMaterial = SKIN_DEPTH; junk.push(o.material); } });
     body.position.set(s.x, s.h, WALK.from); root.add(body);
     const mixer = new THREE.AnimationMixer(body), clip = name => file.animations.find(a => a.name === name);
     // the walk, kept on the spot: the figure is carried forward here, at the speed its feet are walking

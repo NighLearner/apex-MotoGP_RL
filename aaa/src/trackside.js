@@ -155,7 +155,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
     let prof = [{ d: j => d(j, -0.38), h: 0.0 }, { d: j => d(j, -0.38), h: 1.15 }, { d: j => d(j, -0.2), h: 1.15 }]; if (s < 0) prof.reverse();
     // the lettering is on the road's side only; from behind (across a hairpin, say) a wall is plain grey
     for (const m of strip(scene, T, prof, { on: j => advertOn(s, j), uTile: 1.15, vTile: block }, board, { receiveShadow: true, name: 'adverts' })) { const back = new THREE.Mesh(m.geometry, plain); back.name = 'adverts'; scene.add(back); }
-    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: 0xd6dade, roughness: 0.5, metalness: 0.6, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: 0xd6dade, roughness: 0.5, metalness: 0.6, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); // one pass: three.js draws a see-through two-sided material twice otherwise, marking it changed each time (its shader settings worked out again, every frame)
     prof = [{ d: j => d(j, 0.02), h: 1.17 }, { d: j => d(j, 0.02), h: 3.5 }, { d: j => d(j, -0.55), h: 4.25 }]; if (s < 0) prof.reverse();
     strip(scene, T, prof, { on: j => wallOn(s, j), uTile: 0.3, vTile: 0.3 }, mesh, { name: 'fence', renderOrder: 2 });
   }
