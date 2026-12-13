@@ -141,5 +141,7 @@ Image.fromarray(rgba).save(os.path.join(CACHE, ID + '-ground.png'))
 Image.fromarray(np.where(openm, surf, 0).astype(np.uint8)).save(os.path.join(CACHE, ID + '-surf.png'), optimize=True)
 OUTD = os.path.join(HERE, '../../../public/circuits/ground'); os.makedirs(OUTD, exist_ok=True)
 os.system(f"cwebp -quiet -q 82 -alpha_q 100 '{os.path.join(CACHE, ID + '-ground.png')}' -o '{os.path.join(OUTD, ID + '.webp')}'")
-json.dump({'file': 'ground/' + ID + '.webp', 'x0': round(X0, 3), 'z0': round(Z0, 3), 'cell': CELL, 'w': W, 'h': H}, open(os.path.join(CACHE, ID + '-ground-box.json'), 'w'))
+box = {'file': 'ground/' + ID + '.webp', 'x0': round(X0, 3), 'z0': round(Z0, 3), 'cell': CELL, 'w': W, 'h': H}
+json.dump(box, open(os.path.join(CACHE, ID + '-ground-box.json'), 'w'))
+_t = json.load(open(TR)); _t.setdefault('sides', {})['ground'] = box; json.dump(_t, open(TR, 'w'), indent=1)   # the game finds the picture through the circuit's file
 print('ground picture', os.path.getsize(os.path.join(OUTD, ID + '.webp')) // 1024, 'KB')

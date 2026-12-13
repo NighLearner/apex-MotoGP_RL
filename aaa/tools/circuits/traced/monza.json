@@ -8384,11 +8384,11 @@
   ],
   "ground": {
    "file": "ground/monza.webp",
-   "x0": -679.804,
-   "z0": -1134.205,
+   "x0": -680.361,
+   "z0": -1134.389,
    "cell": 0.5,
-   "w": 2719,
-   "h": 4537
+   "w": 2721,
+   "h": 4534
   },
   "grass": {
    "file": "ground/monza-grass.webp",

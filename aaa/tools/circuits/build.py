@@ -679,10 +679,14 @@ def build(c):
     if c['id'] in FIA_WIDTH:  # the official figure wins; the satellite-measured one is kept beside it
         width, wsrc = FIA_WIDTH[c['id']][0], f"FIA list of licensed circuits ({FIA_WIDTH[c['id']][1]}), reference width"
     W = None
-    if '--realwidth' in sys.argv and c['tum'] and q['max'] < 12:
+    tum_ok = bool(c['tum']) and q['max'] < 12
+    has_photo = c['id'] in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ground', 'sources.json')))
+    if '--realwidth' in sys.argv and (tum_ok or has_photo):
         # The real width all round the lap: our line moves to the middle between the real edges and every point
         # carries the road's width there.
-        dL, dR = real_edges(c, q, D)
+        # (a circuit the database does not hold, but with an aerial photo: the official width about the map's line, as
+        # the first guess ground/road_edges.py starts from)
+        dL, dR = real_edges(c, q, D) if tum_ok else ([width / 2] * n, [width / 2] * n)
         dense = {'D': D, 'dL': dL, 'dR': dR}   # the line the edges are measured from, kept for tools/circuits/ground/road_edges.py
         # Edges read off an aerial photo (traced/<id>-edges.json, written by ground/road_edges.py) replace the file's:
         # each is the distance from the same line D to the road's edge, a quarter metre outside the white line's middle.
@@ -703,9 +707,10 @@ def build(c):
             shift.append((D[i][0] - ty / l * o, D[i][1] + tx / l * o))
         D, W = shift, [a + b for a, b in zip(dL, dR)]
         rep.update(realWidthMin=min(W), realWidthMax=max(W), realShiftMax=max(abs(a - b) / 2 for a, b in zip(dL, dR)))
-        width, wsrc = round(statistics.median(W), 1), 'TUMFTM/racetrack-database (satellite-measured edges), real width at every point; this figure is the median'
+        if tum_ok or photo:
+            width, wsrc = round(statistics.median(W), 1), 'TUMFTM/racetrack-database (satellite-measured edges), real width at every point; this figure is the median'
         if photo:
-            wsrc = 'white lines read off ' + photo['source'] + ' at every point (TUMFTM/racetrack-database where no line shows); this figure is the median'
+            wsrc = 'white lines read off ' + photo['source'] + ' at every point (' + ('TUMFTM/racetrack-database' if tum_ok else 'the official width about the map line') + ' where no line shows); this figure is the median'
 
     # heights
     H, flat, hsrc = [0.0] * n, True, 'flat (no believable height data)'
@@ -764,7 +769,7 @@ def build(c):
         'startLonLat': [round(start_ll[0], 6), round(start_ll[1], 6)],
         'pts': out_pts,
         'source': source + '. Heights: ' + hsrc + '. Start/finish line and direction: ' + rep['startFrom'] + '.',
-        'sourceLicence': licence + ('; road width: LGPL-3.0, TUMFTM/racetrack-database' if W else '') + ('' if flat else ('; heights: Licence Ouverte 2.0, IGN' if rep.get('demPick', '').startswith('ign') else '; heights: no open licence (Formula 1 timing data via OpenF1)' if rep.get('demPick') == 'car' else '; heights: open elevation model served by opentopodata.org')),
+        'sourceLicence': licence + ('; road width: LGPL-3.0, TUMFTM/racetrack-database' if W and tum_ok else '') + ('' if flat else ('; heights: Licence Ouverte 2.0, IGN' if rep.get('demPick', '').startswith('ign') else '; heights: no open licence (Formula 1 timing data via OpenF1)' if rep.get('demPick') == 'car' else '; heights: open elevation model served by opentopodata.org')),
     }
     if c.get('figureEight'):
         doc['figureEight'] = True
