@@ -1426,7 +1426,7 @@ html.phone #gearOld{font-size:52px}
 :root.rdash #revs,:root.rdash #towTag{display:none}
 :root.rdash #rdGlass{display:block;position:absolute;inset:0;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
 :root.rdash #rdBack{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-#rdBack .shell{fill:#07080f;opacity:.84}
+#rdBack .shell{fill:#07080f;opacity:.84;filter:drop-shadow(0 0 5px rgba(222,228,236,.55)) drop-shadow(0 0 14px rgba(206,214,224,.5)) drop-shadow(0 0 34px rgba(190,198,210,.42))}
 #rdBack .edge{fill:none;stroke:rgba(74,82,92,.42);stroke-width:1.2}
 #rdBack .strip{stroke:rgba(84,90,100,.6);stroke-width:3.600;stroke-linecap:square}
 #rdBack .ticks{stroke:rgba(170,172,186,.72);stroke-width:1.100}
