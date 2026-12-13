@@ -1397,3 +1397,100 @@ html.phone #menuInstall{min-height:52px;padding:0 12px;margin:0}
 #installCard svg{flex:none;width:30px;height:30px;fill:none;stroke:#4da3ff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #installCard img{flex:none;width:30px;height:30px;border-radius:7px}
 #installCard .primary{display:block;margin-left:auto;padding:10px 28px;font-size:17px}
+/* Story mode: the team room (figures in front of the garage, moving a little with the pointer), the chapter card over the
+   fly-over, the goal box in the race and the story's own result */
+#s-story{--px:0;--py:0}
+#stFigs{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#stFigs img{position:absolute;bottom:-2vh;height:94vh;width:auto;transition:opacity .3s,filter .3s}
+#stFigA{right:3vw;transform:translateX(calc(var(--px) * -46px))}
+#stFigB{right:22vw;height:82vh!important;filter:brightness(.55) saturate(.8);transform:translateX(calc(var(--px) * -26px))}
+#stFigs img.in{animation:stIn .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes stIn{from{opacity:0;margin-right:-3vw}to{opacity:1;margin-right:0}}
+#stTop{position:absolute;left:5.2vw;top:7vh}
+#stTop small{display:block;color:var(--yl);font-weight:900;letter-spacing:.14em;text-transform:uppercase;font-size:clamp(11px,1.05vw,15px)}
+#stTop h2{margin:.6vh 0 0;font-weight:900;font-style:italic;font-stretch:125%;text-transform:uppercase;font-size:clamp(30px,4.6vw,72px);line-height:.95;letter-spacing:-.01em;max-width:46vw}
+#stTop p{margin:.8vh 0 0;color:var(--dim);font-size:clamp(12px,1.1vw,16px)}
+#stDots{position:absolute;right:4vw;top:7.4vh;display:flex;gap:6px}
+#stDots u{display:block;width:30px;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}#stDots u.d{background:#2fd27a}#stDots u.n{background:var(--yl)}
+#stList{position:absolute;left:5.2vw;top:31vh;display:flex;flex-direction:column;align-items:flex-start;gap:.6vh}
+#stList button{background:none;border:0;color:var(--ink);font:inherit;font-weight:900;font-style:italic;text-transform:uppercase;font-size:clamp(15px,1.45vw,22px);padding:.8vh 1vw;margin-left:-1vw;cursor:pointer;border:2px solid transparent;border-radius:6px;text-align:left}
+#stList button.go{font-size:clamp(22px,2.6vw,40px)}
+#stList button.go span{display:block;font-size:.42em;font-style:normal;letter-spacing:.08em;color:var(--dim);font-weight:700}
+#stList button:hover,#stList button:focus{border-color:#fff;background:rgba(20,22,30,.6);outline:none}
+.goalBox{border-left:4px solid var(--yl);padding:.6vh 0 .6vh 14px}
+.goalBox small{display:block;font-size:11px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:var(--yl)}
+.goalBox b{display:block;font-size:clamp(17px,1.6vw,24px);font-weight:900;font-style:italic;text-transform:uppercase;margin-top:2px}
+.goalBox span{display:block;font-size:13px;color:var(--dim);margin-top:3px}
+#stGoal{position:absolute;left:5.2vw;top:63vh;max-width:36vw}
+#stSay{position:absolute;left:5.2vw;bottom:6vh;width:min(46vw,640px);padding:16px 20px 14px;background:rgba(8,9,14,.84);border-left:4px solid var(--yl);box-sizing:border-box}
+#stSay em{display:block;font-style:normal;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+#stSay em b{color:var(--yl);font-weight:900;margin-right:10px}#stSay em span{color:var(--dim);font-weight:700}
+#stSay p{margin:8px 0 10px;font-size:clamp(15px,1.35vw,20px);line-height:1.38}
+#stSay #stNext,#stAsk button{font:inherit;font-weight:900;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;border-radius:4px}
+#stNext{float:right;background:none;border:1px solid rgba(255,255,255,.35);color:var(--ink);padding:7px 14px}
+#stNext:hover,#stNext:focus{background:#fff;color:#0a0b12;outline:none}
+#stAsk{display:flex;gap:8px;flex-wrap:wrap}#stAsk:empty{display:none}
+#stAsk button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.3);color:var(--ink);padding:9px 14px;font-size:13px;letter-spacing:.02em;text-transform:none}
+#stAsk button:hover,#stAsk button:focus{background:var(--yl);border-color:var(--yl);color:#0a0b12;outline:none}
+#stChapters{position:absolute;left:5.2vw;top:28vh;width:min(42vw,560px);padding:18px 20px;background:rgba(8,9,14,.9)}
+#stChapters h3,#stBegin h3{margin:0 0 10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--yl)}
+#stChList{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+#stChList button{display:grid;grid-template-columns:28px 1fr;align-items:center;text-align:left;gap:0 10px;padding:8px 10px;background:rgba(255,255,255,.04);border:2px solid transparent;border-radius:5px;color:var(--ink);font:inherit;cursor:pointer}
+#stChList button i{grid-row:span 2;font-style:italic;font-weight:900;font-size:20px;color:var(--dim)}
+#stChList button b{font-weight:900;text-transform:uppercase;font-style:italic}#stChList button span{font-size:12px;color:var(--dim)}
+#stChList button:hover,#stChList button:focus{border-color:#fff;outline:none}#stChList button:disabled{opacity:.4;cursor:default}
+#stChBack{background:none;border:1px solid rgba(255,255,255,.35);color:var(--ink);font:inherit;font-weight:900;font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:7px 14px;border-radius:4px;cursor:pointer}
+#stChBack:focus,#stChBack:hover{background:#fff;color:#0a0b12;outline:none}
+#s-story.begin #stList,#s-story.begin #stGoal,#s-story.begin #stTop,#s-story.begin #stDots{display:none}
+#stBegin{position:absolute;left:5.2vw;top:12vh;width:min(46vw,620px)}
+#stBegin h2{margin:0 0 2vh;font-weight:900;font-style:italic;font-stretch:125%;text-transform:uppercase;font-size:clamp(36px,5vw,80px);line-height:.95}
+#stBegin>p{font-size:clamp(14px,1.3vw,19px);line-height:1.45;margin:0 0 4vh;max-width:40vw}
+#stBeginList{display:flex;flex-direction:column;align-items:flex-start;gap:.5vh}
+#stBeginList button{background:none;border:2px solid transparent;border-radius:6px;color:var(--ink);font:inherit;font-weight:900;font-style:italic;text-transform:uppercase;font-size:clamp(18px,1.9vw,28px);padding:.6vh 1vw;margin-left:-1vw;cursor:pointer}
+#stBeginList button:hover,#stBeginList button:focus{border-color:#fff;background:rgba(20,22,30,.6);outline:none}
+#stBeginHelp{color:var(--dim);font-size:14px;min-height:2.6em;margin-top:2vh}
+/* the chapter card, over the fly-over */
+#storyCard{position:absolute;left:5vw;top:12vh;width:min(40vw,560px);padding:26px 28px;background:rgba(8,9,14,.82);border-left:6px solid var(--red);animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
+#storyCard h2{margin:0;font-weight:900;font-style:italic;font-stretch:125%;text-transform:uppercase;font-size:clamp(26px,3vw,46px);line-height:.95}
+#storyCard .sub{margin:6px 0 0;color:var(--dim);font-size:13px;letter-spacing:.1em;text-transform:uppercase;font-weight:700}
+#storyCard h3{margin:18px 0 6px;color:var(--yl);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+#storyCard .txt{margin:0 0 16px;font-size:clamp(14px,1.2vw,18px);line-height:1.45}
+#scFig{position:absolute;right:8vw;bottom:0;height:86vh;pointer-events:none;animation:stIn .8s .15s cubic-bezier(.2,.8,.2,1) both}
+#s-intro.story #introCard{display:none}
+/* the goal box in the race, below the tower */
+#storyBox{position:absolute;left:38px;bottom:150px;width:232px;padding:10px 14px;background:var(--pane,rgba(10,12,16,.75));border-left:4px solid var(--yl);text-shadow:none;box-sizing:border-box}
+#storyBox small{display:block;font-size:10.5px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:var(--yl)}
+#storyBox b{display:block;font-size:15px;font-weight:900;font-style:italic;text-transform:uppercase;margin-top:2px}
+#storyBox span{display:block;font-size:13px;margin-top:4px;font-weight:700}
+#storyBox.ok{border-left-color:#2fd27a}#storyBox.ok span{color:#2fd27a}#storyBox.no span{color:#ff7a8a}
+#storyBig{position:absolute;left:50%;top:22vh;transform:translateX(-50%);padding:12px 26px;background:rgba(8,9,14,.82);border-top:4px solid var(--yl);font-size:clamp(18px,2vw,30px);font-weight:900;font-style:italic;text-transform:uppercase;white-space:nowrap;animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+#hud.after #storyBox,#hud.after #storyBig{display:none}
+/* the story's own result: who speaks, and whether the goal was met */
+#storyEnd{display:flex;align-items:flex-end;gap:18px;margin:0 0 18px;padding:14px 18px 0;background:rgba(8,9,14,.7);border-left:4px solid var(--yl);overflow:hidden}
+#storyEnd img{height:150px;width:auto;flex:none;margin-bottom:-2px}
+#storyEnd div{padding-bottom:14px}
+#storyEnd small{display:block;font-size:11px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:var(--yl)}
+#storyEnd b{display:block;font-size:22px;font-weight:900;font-style:italic;text-transform:uppercase;margin-top:3px}
+#storyEnd p{margin:6px 0 0;font-size:15px;line-height:1.4}
+#storyEnd.ok{border-left-color:#2fd27a}#storyEnd.ok small{color:#2fd27a}#storyEnd.no{border-left-color:#ff4d61}#storyEnd.no small{color:#ff7a8a}
+html.phone #stFigs img{height:96vh}html.phone #stFigB{display:none}
+html.phone #stTop{top:5vh}html.phone #stTop h2{font-size:34px;max-width:52vw}
+html.phone #stList{top:28vh}html.phone #stList button{font-size:17px;padding:8px 12px;min-height:40px}html.phone #stList button.go{font-size:26px}
+html.phone #stGoal{display:none}
+html.phone #stSay{width:56vw;bottom:4vh;padding:10px 14px}html.phone #stSay p{font-size:15px;margin:5px 0 8px}html.phone #stNext,html.phone #stAsk button{min-height:40px}
+html.phone #stChapters{top:20vh;width:56vw;max-height:72vh;overflow:auto}
+html.phone #stBegin{top:8vh;width:58vw}html.phone #stBegin>p{max-width:none;font-size:15px}html.phone #stBeginList button{font-size:22px;min-height:44px}
+html.phone #storyCard{top:6vh;width:56vw;padding:16px 18px}html.phone #storyCard .txt{font-size:14px}html.phone #scFig{right:4vw;height:90vh}
+html.phone #storyBox{left:auto;right:16px;bottom:auto;top:120px;width:200px}
+html.phone #storyEnd img{height:100px}
+#s-story.chap #stList,#s-story.chap #stSay,#s-story.chap #stGoal{display:none}
+html.phone #stTop{left:140px;top:calc(8vh - 5px)}html.phone #stBegin{top:calc(8vh - 5px)}html.phone #stBegin h2{margin-left:125px;font-size:34px}
+html.phone #storyEnd{padding:8px 12px 0;margin-bottom:10px}html.phone #storyEnd b{font-size:17px}html.phone #storyEnd p{font-size:13px}
+#stReset{float:right;background:none;border:1px solid rgba(255,77,97,.5);color:#ff7a8a;font:inherit;font-weight:900;font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:7px 14px;border-radius:4px;cursor:pointer}
+#stReset:hover,#stReset:focus{background:rgba(232,17,45,.2);color:#fff;outline:none}#stReset.ask{background:#e8112d;border-color:#e8112d;color:#fff}
+#stGoal{top:57vh}
+@media (max-height:780px){#storyEnd{margin-bottom:10px;padding-top:8px}#storyEnd img{height:92px}#storyEnd div{padding-bottom:9px}#storyEnd b{font-size:18px}#storyEnd p{font-size:13.5px;margin-top:3px}}
+#stLeft{position:absolute;left:5.2vw;top:31vh}#stLeft #stList{position:static}#stLeft #stGoal{position:static;margin-top:3vh;max-width:36vw}
+@media (max-height:700px){#stLeft{top:28vh}}
+html.phone #stLeft{top:28vh}
+#stFigs img{bottom:0;height:min(94vh,62vw)}#stFigB{height:min(82vh,54vw)!important}html.phone #stFigs img{height:96vh}
