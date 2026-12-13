@@ -7,22 +7,22 @@ BASE=${BASE:-http://localhost:5395/}; mkdir -p "$OUT"
 SPOTS=$(python3 - "$ID" "$N" <<'PY'
 import json, sys
 ID, n = sys.argv[1], int(sys.argv[2])
-R = sorted(json.load(open('../cache/ground/%s-regions.json' % ID)), key=lambda r: -r['m2'])
-T = json.load(open('../cache/ground/%s-track.json' % ID)); L = T['len']
-pick = []
-for r in R:   # the biggest areas, no two within 250 m of lap of each other
-    m = (r['lap_m'][0] + r['lap_m'][1]) / 2
-    if all(min(abs(m - q[0]), L - abs(m - q[0])) > 250 for q in pick): pick.append((m, r))
+T = json.load(open('../cache/ground/%s-track.json' % ID)); L = T['len']; N = T['N']; ds = T['ds']
+room = [max(a, b) for a, b in zip(T['gameRunL'], T['gameRunR'])]
+pick = [0]                                     # the start straight always, then the widest run-offs, 350 m of lap apart
+for i in sorted(range(N), key=lambda i: -room[i]):
+    if all(min(abs(i - q), N - abs(i - q)) * ds > 350 for q in pick): pick.append(i)
     if len(pick) == n: break
-plan = ';'.join('%.0f,%.0f,%d' % (r['centre'][0], r['centre'][1], max(110, min(220, int(1.6 * (r['lap_m'][1] - r['lap_m'][0]) + 60)))) for m, r in pick)
-views = ';'.join('%d,0,1.5,%d,0,0.5' % ((r['lap_m'][0] - 70) % L, (r['lap_m'][0] + 20) % L) for m, r in pick)
+plan = ';'.join('%.0f,%.0f,%d' % (T['x'][i], T['z'][i], 170) for i in pick)
+views = ';'.join('%d,0,1.5,%d,0,0.5' % ((i * ds - 90) % L, (i * ds) % L) for i in pick)
 print(plan + '|' + views)
 PY
 )
 PLAN=${SPOTS%|*}; VIEWS=${SPOTS#*|}
 cd ../../..
-rm -rf /tmp/browser-gp-look-chrome; perl -e 'alarm 500; exec @ARGV' env W=900 H=900 DSF=1 SHARP=1 COVER=1 PLAN="$PLAN" BASE=$BASE node tools/look/stills.mjs "$OUT" $ID 2 2>&1 | tail -2 | cut -c1-300
-rm -rf /tmp/browser-gp-look-chrome; perl -e 'alarm 500; exec @ARGV' env W=1280 H=720 DSF=1 SHARP=1 VIEWS="$VIEWS" BASE=$BASE node tools/look/stills.mjs "$OUT" $ID 2 2>&1 | tail -1 | cut -c1-160
+clean() { pkill -f browser-gp-look-chrome 2>/dev/null || true; rm -rf /tmp/browser-gp-look-chrome 2>/dev/null || { perl -e 'select(undef,undef,undef,2)'; rm -rf /tmp/browser-gp-look-chrome 2>/dev/null || true; }; }
+clean; perl -e 'alarm 500; exec @ARGV' env W=900 H=900 DSF=1 SHARP=1 COVER=1 PLAN="$PLAN" BASE=$BASE node tools/look/stills.mjs "$OUT" $ID 2 2>&1 | tail -2 | cut -c1-300
+clean; perl -e 'alarm 500; exec @ARGV' env W=1280 H=720 DSF=1 SHARP=1 VIEWS="$VIEWS" BASE=$BASE node tools/look/stills.mjs "$OUT" $ID 2 2>&1 | tail -1 | cut -c1-160
 cd tools/circuits/ground
 PHOTO_ID=$ID $PY - "$ID" "$OUT" "$PLAN" <<'PY'
 import sys, numpy as np

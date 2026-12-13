@@ -11,7 +11,7 @@ my = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi); mx = 11
 lons = [lon0 + (p[0] - x0) / mx for p in c['pts']]; lats = [lat0 - (p[1] - z0) / my for p in c['pts']]
 pad = 150 / my; box = '%.5f,%.5f,%.5f,%.5f' % (min(lats) - pad, min(lons) - pad * 1.5, max(lats) + pad, max(lons) + pad * 1.5)
 q = f'[out:json][timeout:60];(way["natural"~"^(sand|shingle)$"]({box});way["surface"~"^(gravel|sand|fine_gravel|pebblestone)$"]({box}););out body geom;'
-for url in ('https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'):
+for url in ('https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter') * 3:
     try:
         req = urllib.request.Request(url, data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'Mozilla/5.0'})
         b = urllib.request.urlopen(req, timeout=90).read()

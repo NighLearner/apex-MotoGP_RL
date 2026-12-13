@@ -24,6 +24,10 @@ _c = json.load(open(os.path.join(HERE, '../../../public/circuits', ID + '.json')
 lonS, latS = _c['startLonLat']; x0, z0 = _c['pts'][0][0], _c['pts'][0][1]; phi = math.radians(latS)
 my = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi); mx = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi) + 0.118 * math.cos(5 * phi)
 R = 20037508.342789244
+# A photo taken in cool morning light or haze has a colour cast. balance.py measures it on the asphalt of the lap (taken
+# as neutral grey) and writes three multipliers into traced/<id>.json (photoBalance); every reading goes through them.
+_tr = os.path.join(HERE, '../traced', ID + '.json')
+BAL = (json.load(open(_tr)).get('photoBalance') if os.path.exists(_tr) else None) if not os.environ.get('PHOTO_RAW') else None
 MAX_NEW = int(os.environ.get('PHOTO_MAX_TILES', 6000))   # most tiles one run may fetch
 _tiles, _new, _failed, _lock = {}, [0], [0], threading.Lock()
 
@@ -74,4 +78,5 @@ def sample(X, Z_, fine=False):   # game metres (x east, z south), arrays of one 
         t = _tiles[(z, a, b)]
         if t is None: continue
         m = (tx == a) & (ty == b); out[m] = t[iy[m], ix[m]]
+    if BAL: out = np.clip(out.astype(np.float32) * np.array(BAL, np.float32), 0, 255).astype(np.uint8)
     return out

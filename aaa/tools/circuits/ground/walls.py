@@ -23,6 +23,13 @@ inpit = np.zeros(N, bool)
 if pit:
     for q in range(pit['count'] + 10): inpit[(pit['from'] - 5 + q) % N] = True
 
+import openground as OG
+if OG.MODE == 'asphalt':
+    LOW = OG.road_low(T); GX0, GZ0 = x.min() - 60, z.min() - 60
+    GRAV = OG.gravel_grid(GX0, GZ0, 0.5, int((x.max() + 60 - GX0) / 0.5), int((z.max() + 60 - GZ0) / 0.5))
+# how far from the road's edge the open ground may begin: within 2 m, or 6 m where kerbs and the strip behind them do not
+# read as paved (a photo read by the asphalt rule: a blend of red and white blocks is neither grey nor bright)
+START = 6 if OG.MODE == 'asphalt' else 2
 walls = {}
 for s, name in ((1, 'L'), (-1, 'R')):
     d = (hw[:, None] + OUT[None, :]) * s
@@ -32,6 +39,10 @@ for s, name in ((1, 'L'), (-1, 'R')):
     sat = rgb.max(-1) - rgb.min(-1); v = rgb.mean(-1)
     green = (g > r + 4) & (g >= b - 2) & (sat > 14) & ~(v > 110) & ~(b > r + 12)        # same test as ground_map.py, along each line
     open_ = ~green & (v > 60)                                         # very dark = tree shadow or a fence's shade
+    if OG.MODE == 'asphalt':   # a photo where vegetation is not green (openground.py); roughness here is along the line, over 2.5 m
+        vf = v.astype(np.float32); m = ndi.uniform_filter1d(vf, 5, axis=1); rough = np.sqrt(np.maximum(ndi.uniform_filter1d(vf * vf, 5, axis=1) - m * m, 0))
+        pv, pt = OG.paved_paint(rgb.clip(0, 255).astype(np.uint8), rough, LOW)
+        open_ = pv | pt | GRAV[((Z - GZ0) / 0.5).astype(int).clip(0, GRAV.shape[0] - 1), ((X - GX0) / 0.5).astype(int).clip(0, GRAV.shape[1] - 1)]
     far = np.zeros(N)
     for i in range(N):
         e, gap = -1, 0
@@ -39,7 +50,7 @@ for s, name in ((1, 'L'), (-1, 'R')):
             if open_[i, k]: e, gap = k, 0
             else:
                 gap += STEP
-                if gap >= GAP or (e < 0 and OUT[k] > 3): break
+                if (e >= 0 and gap >= GAP) or (e < 0 and OUT[k] >= START): break
         far[i] = OUT[e] if e >= 0 else 0
     far = ndi.median_filter(far, 9, mode='wrap')                      # 18 m: single gaps and spikes
     walls[name] = far

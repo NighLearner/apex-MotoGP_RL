@@ -7,14 +7,22 @@ ID=$1; cd "$(dirname "$0")"; PY="env UV_INDEX_URL=https://pypi.org/simple UV_EXT
 FLAGS="--realwidth"; [ "$ID" = monza ] && FLAGS="--realwidth --noheights"
 rm -f ../traced/$ID-edges.json
 python3 gravel_fetch.py $ID || true   # the map's gravel traps, where it has them (build.py reads them)
-# The first guess of the edges is the edge database's where it holds the circuit and fits our line well (0.7 m or better,
-# root mean square); otherwise the reading starts wide (1.5 m from the line outwards), because a guess 2 m off would
-# lock the narrow reading onto a kerb or a run-off's line.
+# The first guess of the edges is the edge database's where it holds the current layout: the narrow reading (from 1.2 m
+# inside the guess) is tried first. Where it finds the white line at fewer than 80% of points on a side, or the database
+# has no entry, the reading starts wide (1.5 m from the map's line outwards) and the better of the two is kept.
+# (Spa, database fit 0.84 m: narrow found 94% and 96%; wide locked onto markings inside the road and found 34%.)
 FIT=$(cd .. && python3 build.py $ID $FLAGS | python3 -c "
 import sys, json
 r = [json.loads(l) for l in sys.stdin if l.startswith('{')][-1]
-print('narrow' if r.get('tumRms') is not None and r['tumRms'] <= 0.7 and r['tumMax'] < 12 else 'wide', r.get('tumRms'))")
+print('database' if r.get('tumRms') is not None and r['tumMax'] < 12 else 'none', r.get('tumRms'))")
 (cd ../../.. && git checkout -q public/circuits/index.json)
-echo "$ID: first guess of the edges: $FIT (reading, fit of the edge database in metres)"
-case "$FIT" in wide*) WIDE=1 $PY road_edges.py $ID ;; *) $PY road_edges.py $ID ;; esac
+$PY balance.py $ID
+found() { python3 -c "import json;print(int(100*min(json.load(open('../traced/$ID-edges.json'))['found'].values())))"; }
+echo "$ID: edge database: $FIT (fit in metres)"
+A=0
+case "$FIT" in database*) $PY road_edges.py $ID; A=$(found); cp ../traced/$ID-edges.json ../cache/ground/$ID-edges-narrow.json ;; esac
+if [ "$A" -lt 80 ]; then
+  WIDE=1 $PY road_edges.py $ID; B=$(found)
+  if [ "$A" -ge "$B" ] && [ "$A" -gt 0 ]; then cp ../cache/ground/$ID-edges-narrow.json ../traced/$ID-edges.json; echo "$ID: kept the narrow reading ($A% against $B%)"; else echo "$ID: kept the wide reading ($B% against $A%)"; fi
+fi
 sh run.sh $ID
