@@ -19,7 +19,7 @@
   45.616315
  ],
  "source": "OpenStreetMap ways tagged highway=raceway, joined along the bacinger/f1-circuits line of the current Formula 1 layout. Heights: flat (no believable height data). Start/finish line and direction: first point and running order of a lap of Formula 1 car positions (MultiViewer API, 2021 race).",
- "sourceLicence": "ODbL 1.0, © OpenStreetMap contributors; road width: LGPL-3.0, TUMFTM/racetrack-database; buildings, woods, land use and roads beside the circuit: ODbL, OpenStreetMap contributors; tree cover: CC BY 4.0, ESA WorldCover 2021; kerbs and painted areas: traced from Ortofoto AgEA 2024 (CC BY 4.0 as reported, confirmation pending); gravel traps: ODbL, OpenStreetMap contributors",
+ "sourceLicence": "ODbL 1.0, © OpenStreetMap contributors; road width: LGPL-3.0, TUMFTM/racetrack-database; buildings, woods, land use and roads beside the circuit: ODbL, OpenStreetMap contributors; tree cover: CC BY 4.0, ESA WorldCover 2021; ground picture, ground and road colours, kerbs and painted areas: derived from Ortofoto AgEA 2024, AGEA, CC BY 4.0, modified; gravel traps: ODbL, OpenStreetMap contributors",
  "kerbColours": [
   "#ac756d",
   "#fffff0",
