@@ -32,7 +32,7 @@ for (const id of ids) {
       tc.autoInput(line.v, own, who === 'pad' || who === 'eager' || who === 'flick' ? 0.97 : who === 'late' ? 1.08 : 0.9, line);
       still = Math.hypot(car.vx, car.vy) < 1 && back <= 0 ? still + tc.H : 0; if (still > 2) { back = 2; still = 0; } back -= tc.H;
       if (who === 'pad' || who === 'eager' || who === 'flick') {
-        if (who === 'flick') inp.steer = Math.abs(own.wheel) > 0.08 ? -Math.sign(own.wheel) : 0; else inp.wheel = own.wheel; // flick: the stick as the game reads it (+ = right), so the steering help sees it inp.brakeAxis = own.brakeAxis;
+        if (who === 'flick') inp.steer = Math.abs(own.wheel) > 0.08 ? -Math.sign(own.wheel) : 0; else inp.wheel = own.wheel; inp.brakeAxis = own.brakeAxis; // flick: the stick as the game reads it (+ = right), so the steering help sees it
         inp.accelAxis = who === 'eager' && (own.accelAxis || 0) > 0.15 && !(own.brakeAxis > 0) ? 1 : own.accelAxis;
         if (back > 0) { inp.accelAxis = 0; inp.brakeAxis = 1; }
       } else {

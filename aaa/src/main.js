@@ -704,7 +704,7 @@ $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccou
 
 // single player: circuit and options
 // Assists, one by one, as the official game's Assists screen has them. steer: the steering is steadied (torcsCar.js steady,
-// keySteer); brake: how early the car brakes for corners (BRAKE_AST: pace of the game's own driver it copies, lower = earlier;
+// keySteer); brake: how early the car brakes for corners (BRAKE_AST: pace of the game's own driver it copies, lower means earlier;
 // 1 brakes only where a clean lap itself brakes, so it costs a driver who brakes properly nothing, tools/circuits/level-feel.mjs);
 // abs, tc: TORCS's own anti-lock brakes and traction control (human.js); back: a stuck or lost car is put back on the road by
 // itself; grass: grass is easy to drive over. AST_PRESET: the room rules a host can set for everybody, and where a saved

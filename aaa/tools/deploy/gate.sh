@@ -10,6 +10,9 @@ PORT=5398 BASE="http://localhost:5398/" LOG=/tmp/browser-gp-gate
 mkdir -p "$LOG"
 free=$(sysctl -n kern.memorystatus_level 2>/dev/null || echo 100)
 if [ "$free" -lt 25 ]; then echo "gate: only $free% of memory free; close something and run again"; exit 2; fi
+# code hidden after a // comment never runs (tools/checks/comment-check.mjs): checked first, it takes a moment
+echo "gate: comments"; node tools/checks/comment-check.mjs >"$LOG/comments.log" 2>&1 || { echo "gate: FAILED: code hidden after a // comment:"; grep -E "^FAIL" "$LOG/comments.log" | head -15; echo "gate: FAILED: nothing is deployed"; exit 1; }
+echo "      passed"
 echo "gate: building"; npm run build >"$LOG/build.log" 2>&1 || { echo "gate: FAILED: build (see $LOG/build.log)"; exit 1; }
 npx vite preview --port $PORT --strictPort >"$LOG/preview.log" 2>&1 & PREVIEW=$!
 trap 'kill $PREVIEW 2>/dev/null' EXIT INT TERM
@@ -23,6 +26,8 @@ run() { # name, then the command; each check gets its own time limit so a hung b
 # nothing cut, overlapping or covered (a button a tap cannot reach), on every screen
 run screens-desktop node tools/checks/cut-check.mjs "$LOG/desktop"
 run screens-phone env PHONE=1 node tools/checks/cut-check.mjs "$LOG/phone"
+# the race drawn with the window's own shape after leaving the menu (13 Dec 2026: stretched sideways)
+run camera-shape node tools/checks/camera-shape-check.mjs
 # the main menu, its room and every screen the menu leads to
 run menu node tools/checks/menu-check.mjs
 # leaderboards: the board, its page, saving a lap and what it is sent with
