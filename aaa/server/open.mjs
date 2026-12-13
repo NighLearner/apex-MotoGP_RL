@@ -147,3 +147,7 @@ export function prepareMatch(R, pings) {
   const best = pings.filter(([, ms]) => ms >= 0).sort((a, b) => a[1] - b[1])[0];
   if (best) R.host = best[0];
 }
+
+// The "what should we build next?" question on the results screen (src/poll.js, worker/stats.js). One vote per visitor;
+// the last choice, OTHER, carries a typed line (cleanChat). Change POLL_ID for a new question: old votes stay under the old id.
+export const POLL_ID = 'next1', POLL = ['circuits', 'career', 'setups', 'weather', 'phone'], POLL_OTHER = POLL.length;

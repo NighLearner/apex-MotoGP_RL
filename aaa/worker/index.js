@@ -11,7 +11,7 @@ import { addRecord } from '../server/record.mjs';
 import { playerRow, listPlayers } from '../server/players.mjs';
 import { friends, invite } from '../server/friends.mjs';
 import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
-import { Stats, intake, admin, FULL, full, statsOf } from './stats.js';
+import { Stats, intake, admin, FULL, full, statsOf, poll } from './stats.js';
 import { BUILD } from './build.js';
 import { feedItems, FEED_MS } from '../server/feed.mjs';
 import { LIST_FOR, listOrder, cleanPaints, cleanLapInfo, QM_WAIT, matchTrack } from '../server/open.mjs';
@@ -408,6 +408,7 @@ async function route(req, env, ctx) {
       return new Response('No room could be made.', { status: 503 });
     }
     if (url.pathname === '/api/replay' || url.pathname.startsWith('/api/replay/')) return replay(req, env, url);
+    if (url.pathname === '/api/poll') return poll(req, env, ctx);
     if (url.pathname === '/api/feed') return feed(req, env, ctx);
     if (url.pathname.startsWith('/api/')) return boards(req, env, ctx, url);
     if (url.pathname === '/__perf') return new Response(null, { status: 404 }); // frame-time reports are kept only when the game runs from a computer; the game stops sending after this answer

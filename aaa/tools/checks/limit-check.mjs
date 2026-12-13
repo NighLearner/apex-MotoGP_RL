@@ -61,7 +61,7 @@ try {
   await B.go(BASE + '?mute&stats&notutor&nolineup&nopodium&circuit=monza&pr=0.5');
   await B.until(`window.__apx && window.__apx.state === 'title'`, 240, 'the game to load with the server refusing');
   console.log('     loaded in ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s with the server refusing; refused: ' + [...B.refused].join(' '));
-  await sleep(600); let n = await B.ev(notice);
+  await B.until(`(() => { const b = document.getElementById('busy'); return !!b && !b.hidden; })()`, 15, 'the notice (it waits for a second refused answer, about 4 s)').catch(() => {}); let n = await B.ev(notice);
   check('the notice is up on the title screen', !!n && n.shown, n);
   check('it says what works, when the rest is back, and links to X', !!n && /Racing against AI still works/.test(n.text) && /back at \d/.test(n.text) && n.link === 'https://x.com/gourav_io', n);
   await B.shot('limit-title');
@@ -82,7 +82,7 @@ try {
   check('a race against AI starts and the car drives (' + kmh + ' km/h after 4 s)', kmh > 60, kmh);
   check('the notice is out of the way during the race', !!n && !n.shown, n);
   await B.shot('limit-race'); await B.ev(`__apx.key('ArrowUp', false); 1`);
-  await B.go(BASE + 'leaderboard?c=monza'); await B.until(`document.getElementById('sub') && !/Loading/.test(document.getElementById('sub').textContent)`, 30, 'the leaderboard page'); await sleep(500);
+  await B.go(BASE + 'leaderboard?c=monza'); await B.until(`document.getElementById('sub') && /resting/.test(document.getElementById('sub').textContent)`, 20, 'the leaderboard page to say the boards are resting').catch(() => {}); await sleep(300);
   n = await B.ev(notice); const sub = await B.ev(`document.getElementById('sub').textContent`);
   check('the leaderboard page shows the notice and says the boards are resting', !!n && n.shown && /leaderboards are resting/.test(sub), [n, sub]);
   await B.shot('limit-leaderboard');

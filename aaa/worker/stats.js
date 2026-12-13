@@ -4,6 +4,7 @@
 // in the browser tells one visitor from another, and the country comes from Cloudflare.
 import { DurableObject } from 'cloudflare:workers';
 import ADMIN_HTML from './admin.html';
+import { cleanChat, POLL_ID, POLL, POLL_OTHER } from '../server/open.mjs';
 import SIGNIN_HTML from './signin.html';
 import { makeGoogleCheck } from '../server/google.mjs';
 
@@ -40,7 +41,7 @@ function limited(req, bucket, max) {
 }
 
 // x-bgp: full = one of the server's own stores is over its allowance for the day (Cloudflare's free plan); see index.js
-export const FULL = /exceed|limit|quota|free tier|overloaded/i;
+export const FULL = /exceed|limit|quota|free tier/i; // the day's allowance is used up (an 'overloaded' store is a busy moment that passes, not this)
 export const full = () => new Response(JSON.stringify({ error: 'More drivers came today than the server can take. Back tomorrow.' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-bgp': 'full' } });
 
 // POST /t (one event) and POST /hb (still here)
@@ -127,6 +128,7 @@ export async function admin(req, env, url) {
   // a person added from the People page can look but not change anything: leaderboard laps, announcements and the access list are the owner's
   if (me.role !== 'owner' && req.method !== 'GET') return json({ error: 'Only the owner can do that.' }, 403);
   if (api === 'me') return json({ role: me.role, who: me.who });
+  if (api === 'poll') return json(await statsOf(env).pollAdmin());
   if (api === 'signout' && req.method === 'POST') { const g = (req.headers.get('Authorization') || '').slice(7); if (me.who !== 'key') await statsOf(env).endSession(await sha(g)); return json({ ok: true }); }
   if (api === 'people') { // the access list: GET lists it; POST { email, role } adds or changes someone; DELETE ?email= takes someone off. Owner only.
     if (me.role !== 'owner') return json({ error: 'Only the owner can see or change who has access.' }, 403);
@@ -183,6 +185,7 @@ export class Stats extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER, circuit TEXT,
       max_players INTEGER NOT NULL DEFAULT 0, joins INTEGER NOT NULL DEFAULT 0, races INTEGER NOT NULL DEFAULT 0, bots INTEGER NOT NULL DEFAULT 0, country TEXT, state TEXT, players INTEGER NOT NULL DEFAULT 0, laps INTEGER)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS rooms_created ON rooms (created_at)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS votes (vid TEXT NOT NULL, poll TEXT NOT NULL, pick INTEGER NOT NULL, text TEXT, device TEXT, country TEXT, ts INTEGER NOT NULL, PRIMARY KEY (vid, poll))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS admins (email TEXT PRIMARY KEY, role TEXT NOT NULL, added_at INTEGER NOT NULL, added_by TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS admin_sessions (h TEXT PRIMARY KEY, email TEXT NOT NULL, exp INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS notes (k TEXT PRIMARY KEY, v INTEGER)'); const soon = [...this.sql.exec("SELECT v FROM notes WHERE k = 'soon'")][0]; this.soon = soon ? soon.v : 0; // when an announced update lands (ms), kept because this object is unloaded when idle
@@ -210,6 +213,22 @@ export class Stats extends DurableObject {
     return { on, drv };
   }
   // the admin access list and the sign-in sessions (a session is only a hash of a random token, kept 30 days)
+  // the results-screen question: one row per visitor and question (a second vote replaces the first)
+  vote(vid, pick, text, device, country) {
+    this.sql.exec('INSERT OR REPLACE INTO votes (vid, poll, pick, text, device, country, ts) VALUES (?, ?, ?, ?, ?, ?, ?)', vid, POLL_ID, pick, text || null, device || null, country || null, Date.now());
+    return this.pollCounts();
+  }
+  pollCounts() {
+    const n = Array(POLL.length + 1).fill(0); let total = 0;
+    for (const r of this.sql.exec('SELECT pick, COUNT(*) AS c FROM votes WHERE poll = ? GROUP BY pick', POLL_ID)) { if (r.pick >= 0 && r.pick < n.length) n[r.pick] = r.c; total += r.c; }
+    return { poll: POLL_ID, total, n };
+  }
+  pollAdmin() {
+    const dev = {}; for (const r of this.sql.exec('SELECT device, pick, COUNT(*) AS c FROM votes WHERE poll = ? GROUP BY device, pick', POLL_ID)) (dev[r.device || 'unknown'] ||= Array(POLL.length + 1).fill(0))[r.pick] = r.c;
+    const text = [...this.sql.exec('SELECT text, device, country, ts FROM votes WHERE poll = ? AND text IS NOT NULL ORDER BY ts DESC LIMIT 200', POLL_ID)];
+    const days = [...this.sql.exec("SELECT strftime('%Y-%m-%d', ts / 1000, 'unixepoch', '+330 minutes') AS d, COUNT(*) AS c FROM votes WHERE poll = ? GROUP BY d ORDER BY d", POLL_ID)];
+    return { ...this.pollCounts(), options: POLL, dev, text, days };
+  }
   signIn(email, hash, exp) {
     const p = this.all('SELECT role FROM admins WHERE email = ?', email)[0]; if (!p) return null;
     this.sql.exec('DELETE FROM admin_sessions WHERE exp < ?', Date.now());
@@ -305,4 +324,29 @@ export class Stats extends DurableObject {
     this.cache.set(key, { at: Date.now(), v });
     return v;
   }
+}
+
+// /api/poll: GET = how everyone voted so far (kept 60 s at each Cloudflare location, so a busy results screen costs the store
+// little); POST { vid, pick, text } = one visitor's vote, answered with the counts including it
+const POLL_KEY = 'https://poll.local/' + POLL_ID;
+export async function poll(req, env, ctx) {
+  try {
+    if (req.method === 'GET') {
+      const cache = caches.default, hit = await cache.match(POLL_KEY); if (hit) return hit;
+      const res = Response.json(await statsOf(env).pollCounts(), { headers: { 'Cache-Control': 'public, max-age=60' } });
+      ctx.waitUntil(cache.put(POLL_KEY, res.clone())); return res;
+    }
+    if (req.method !== 'POST') return json({ error: 'GET or POST' }, 405);
+    if (limited(req, 'poll', 12)) return json({ error: 'Too many tries' }, 429);
+    const raw = await req.text(); if (raw.length > 1024) return json({ error: 'Too long' }, 400);
+    let b; try { b = JSON.parse(raw); } catch { return json({ error: 'That request could not be read' }, 400); }
+    const vid = id(b && b.vid), pick = b && Number.isInteger(b.pick) && b.pick >= 0 && b.pick <= POLL_OTHER ? b.pick : -1;
+    if (!vid || pick < 0) return json({ error: 'That vote could not be read' }, 400);
+    const text = pick === POLL_OTHER ? cleanChat(b.text) : '';
+    if (pick === POLL_OTHER && !text) return json({ error: 'Write a few words (no links)' }, 400);
+    const device = ['desktop', 'phone', 'tablet'].includes(b.device) ? b.device : null, country = req.cf && /^[A-Z]{2}$/.test(req.cf.country || '') ? req.cf.country : null;
+    const counts = await statsOf(env).vote(vid, pick, text, device, country);
+    ctx.waitUntil(caches.default.delete(POLL_KEY));
+    return json(counts);
+  } catch (e) { console.error('poll', e); if (FULL.test(String(e && e.message))) return full(); return json({ error: 'The vote could not be saved. Try again.' }, 503); }
 }

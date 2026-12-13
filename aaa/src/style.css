@@ -1539,3 +1539,40 @@ html.phone #gearOld{font-size:52px}
 #s-profile #proLaps table{display:block;overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
 #s-profile #proLaps tbody{display:table;width:100%}
 #s-profile #proNav{margin-top:2vh}
+/* "What should we build next?" beside the race result (src/poll.js) */
+#s-results.polled.on{grid-auto-flow:column;align-items:center;column-gap:40px}
+#pollCard{width:330px;box-sizing:border-box;background:#0f1117f2;border:1px solid #ffffff24;border-radius:14px;padding:22px 22px 16px;box-shadow:0 18px 60px #0008;color:var(--ink)}
+#pollCard .k{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;color:#a4a5b0}#pollCard .k i{width:7px;height:7px;border-radius:50%;background:#ffcf00}
+#pollCard h3{margin:0 0 4px;font-size:24px;line-height:1.1;font-weight:850;font-stretch:108%;letter-spacing:-.01em;text-transform:none}
+#pollCard .sub{margin:0 0 16px;font-size:14px;color:#a4a5b0}
+#pollCard .g,#pollCard .bars{display:grid;gap:8px}
+#pollCard .o{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:12px 14px;box-sizing:border-box;overflow:hidden;border-radius:10px;border:1px solid #ffffff1f;background:#ffffff08;color:var(--ink);font:inherit;font-size:15.5px;font-weight:650;line-height:1.2;text-align:left;text-transform:none;letter-spacing:0;cursor:pointer}
+#pollCard button.o:hover,#pollCard button.o:focus{border-color:#fff;background:#ffffff14;outline:none}
+#pollCard .o.other{display:none}
+#pollCard .o s{position:absolute;left:0;top:0;bottom:0;background:#ffcf0026;text-decoration:none}#pollCard .o span,#pollCard .o em{position:relative}
+#pollCard .o em{font-style:normal;font-weight:750;font-size:14px;color:#c9cad2}
+#pollCard .o.me{border-color:#ffcf00}#pollCard .o.me s{background:#ffcf0040}#pollCard .o.me em{color:#ffcf00}
+#pollCard.voted .o{cursor:default}
+#pollCard .t{display:flex;gap:8px;margin-top:10px}
+#pollCard .t input{flex:1;min-width:0;padding:11px 12px;border-radius:10px;border:1px solid #ffffff1f;background:#ffffff08;color:#fff;font:inherit;font-size:14.5px}
+#pollCard .t input:focus{border-color:#fff;outline:none}
+#pollCard .send{padding:0 14px;border-radius:10px;border:0;background:var(--red);color:#fff;font:inherit;font-weight:750;font-size:14px;text-transform:none;letter-spacing:0;cursor:pointer}
+#pollCard .send:focus,#pollCard .send:hover{outline:2px solid #fff;outline-offset:2px}
+#pollCard .msg{margin:8px 0 0;font-size:13.5px;color:var(--yellow,#ffcf00)}#pollCard .msg:empty{display:none}
+#pollCard .x{display:block;margin:12px auto 0;padding:4px 10px;background:none;border:0;color:#a4a5b0;font:inherit;font-size:13.5px;text-transform:none;letter-spacing:0;cursor:pointer}
+#pollCard .x:hover,#pollCard .x:focus{color:var(--ink);outline:none;text-decoration:underline}
+#pollCard .ok{margin:10px 0 0;font-size:14px;line-height:1.4;color:#c9cad2}
+@media (max-width:1060px){#s-results.polled.on{column-gap:24px}}
+html.phone #s-results.polled.on{column-gap:20px;align-content:center}
+html.phone #pollCard{width:316px;padding:14px 14px 10px;border-radius:12px}
+html.phone #pollCard .k{margin:0 0 4px;font-size:12px}
+html.phone #pollCard h3{font-size:19px;margin:0 0 10px}
+html.phone #pollCard .sub{display:none}html.phone #pollCard.voted .sub{display:block;margin:-6px 0 8px;font-size:12px}
+html.phone #pollCard .g{grid-template-columns:1fr 1fr;gap:6px}
+html.phone #pollCard .g .o{height:46px;padding:0 10px;font-size:13.5px;line-height:1.15;border-radius:9px}
+html.phone #pollCard .o.other{display:flex}
+html.phone #pollCard .t{display:none}html.phone #pollCard.typing .t{display:flex}html.phone #pollCard.typing .g{display:none}
+html.phone #pollCard .bars{gap:5px}html.phone #pollCard .bars .o{height:32px;padding:0 10px;font-size:13px}
+html.phone #pollCard .ok{font-size:12px;margin-top:6px}
+html.phone #pollCard .x{margin-top:6px;font-size:12.5px}
+html.phone #pollCard{width:300px}html.phone #s-results.polled #resultsBox{width:min(620px,calc(100vw - 300px - 48px))}

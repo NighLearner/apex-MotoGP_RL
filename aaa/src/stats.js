@@ -7,6 +7,7 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => 'a
 let vid = null, fresh = 0;
 try { vid = localStorage.getItem('apx.vid'); if (!vid) { vid = rid(); fresh = 1; localStorage.setItem('apx.vid', vid); } } catch { vid = rid(); fresh = 1; }
 const sid = rid(), ua = navigator.userAgent;
+export const myVid = () => vid;
 export const device = /iPad|Tablet/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'phone' : 'desktop';
 let dead = off; // also set when the server has no counts (the game run from a computer with npm run dev)
 

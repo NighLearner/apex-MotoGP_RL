@@ -30,6 +30,7 @@ import { makeTow } from './tow.js';
 import { FEATURED, outline, trackPic, placeName, boardHtml, boardSub, nextLine, fitText } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device, onlineNow, onTrackChanged } from './stats.js';
+import { pollShow, pollHide, pollRaceDone } from './poll.js';
 import { liveScreen, drawScreen } from './buildings.js';
 import { makeLanding } from './landing.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
@@ -1225,6 +1226,7 @@ function finishRace() {
   const st = standings(), me = st.findIndex(e => e.me);
   rec.mark('finish', { t: +raceT.toFixed(3), place: me + 1, of: st.length, order: st.map(e => e.me ? 'YOU' : e.name || (e.team && e.team.driver) || '?') });
   stat('finish', { mode: playMode(), circuit: S.c.id, team: carId, time: +raceT.toFixed(3), n: me + 1 });
+  pollRaceDone(); pollReady = true;
   bankDrive(); if (st.length > 1) record.add({ races: 1, wins: me === 0 ? 1 : 0, podiums: me < 3 ? 1 : 0, rooms: mp && mp.racing && mp.players.length > 1 ? 1 : 0 }); record.sync(); // a race needs someone to race: a run alone counts its laps and distance only
   for (const k in keys) keys[k] = false;
   after = { why: 'finish', t: 0, spot: finishSpot(), rest: S.everyone && S.rivals ? S.everyone.slice(1) : [], watch: null, snap: true };
@@ -1237,7 +1239,8 @@ function finishSpot() {
 }
 function endAfter() { endPodium(); after = null; if (view) view.root.visible = true; $('miniCar').style.display = ''; $('hud').classList.remove('after', 'moment'); $('watchBar').classList.remove('on'); $('raceClock').classList.add('hidden'); }
 const resultFocus = () => { const b = [...$('resultsList').children].find(q => !q.classList.contains('hidden')); if (b) b.focus(); }; // the keyboard starts on the result's own buttons, not on Save lap above them
-const toResults = () => { if (!(mp && mp.racing && !mp.over)) tapeOn = false; audio.quiet(); drawResults(); askSave(); show('results'); resultFocus(); };
+let pollReady = false; // a race was finished since the results screen last opened: the build-next question may be asked
+const toResults = () => { if (!(mp && mp.racing && !mp.over)) tapeOn = false; audio.quiet(); drawResults(); askSave(); show('results'); resultFocus(); if (pollReady) { pollReady = false; pollShow(resultFocus); } else pollHide(); };
 // A player with no handle and a clean lap here is asked, on the result, to put a name on it: one field, one button, and
 // where the lap would stand on the circuit's leaderboard once that has been fetched. saved = what the result shows after
 // the name is claimed, until the next race: the place, and the handle's code (the server gives it once).

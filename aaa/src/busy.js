@@ -78,8 +78,14 @@ function heads(r) {
 }
 
 const real = window.fetch.bind(window);
-window.fetch = (u, o) => { const p = real(u, o); if (mine(u)) p.then(r => { if (!on && refused(r)) set(); heads(r); }, () => { /* no internet is not a full server */ }); return p; };
+// One failed answer is not a full server: a deploy or a crowd arriving at once can fail a request for a few seconds. So a
+// refusal is checked by asking once more a few seconds later, and the notice goes away by itself once the server answers again.
+let checking = false;
+const confirm = () => { if (on || checking) return; checking = true; setTimeout(() => real('/api/daily').then(r => { checking = false; if (refused(r)) set(); }, () => { checking = false; }), 4000); };
+const fine = r => r.ok && r.headers.has('x-bgp') && r.headers.get('x-bgp') !== 'full';
+function clear() { if (!on) return; on = false; if (box) { box.remove(); box = null; } for (const f of told) { try { f(); } catch { /* a listener's own trouble */ } } }
+window.fetch = (u, o) => { const p = real(u, o); if (mine(u)) p.then(r => { if (refused(r)) confirm(); else if (on && fine(r)) clear(); heads(r); }, () => { /* no internet is not a full server */ }); return p; };
 // after something fetch cannot see went wrong (a room connection that never opened): one plain question to the server
-export const ask = () => { if (!on) real('/api/rooms?fresh=1').then(r => { if (refused(r)) set(); }).catch(() => {}); };
+export const ask = () => { if (!on) real('/api/rooms?fresh=1').then(r => { if (refused(r)) confirm(); }).catch(() => {}); };
 
 if (new URLSearchParams(location.search).has('limited')) { if (document.body) set(); else addEventListener('DOMContentLoaded', set); }

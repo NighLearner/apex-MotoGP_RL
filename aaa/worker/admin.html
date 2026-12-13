@@ -223,6 +223,7 @@ a.btn.google { display: block; text-align: center; text-decoration: none; paddin
       <button data-go="rooms"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Rooms</button>
       <button data-go="performance"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Performance</button>
       <button data-go="activity"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Activity</button>
+      <button data-go="feedback"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Feedback</button>
       <button data-go="people" id="navPeople" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.7-4 3.4-6 7-6s6.3 2 7 6"/><path d="M19 3v4M17 5h4"/></svg>Access</button>
     </nav>
     <div class="sidefoot">
@@ -310,6 +311,15 @@ a.btn.google { display: block; text-align: center; text-decoration: none; paddin
         <h2>Recent activity <small>anonymous: a short code per visitor, never a name</small></h2>
         <div class="card tbl"><div class="filters" id="feedFilters"></div><ul class="feed" id="feed"></ul><div class="foot" id="feedFoot"></div></div>
       </section>
+      <section class="page" data-page="feedback">
+        <div class="grid g4" id="pollTiles"></div>
+        <div class="grid g2">
+          <div class="card"><h3>What should we build next?</h3><p class="desc">One vote per player, asked after a finished race</p><div class="bars" id="pollBars"></div></div>
+          <div class="card"><h3>By device</h3><p class="desc">Each device's own top pick</p><div class="bars" id="pollDev"></div></div>
+        </div>
+        <h2>Their own ideas <small>newest first, from "Something else"</small></h2>
+        <div class="card tbl" id="pollText"></div>
+      </section>
       <section class="page" data-page="people">
         <h2>Who can open this page <small>they sign in with Google and can look, not change anything</small></h2>
         <div class="card">
@@ -337,7 +347,7 @@ const SCREEN = { boot: 'Loading', title: 'Title screen', menu: 'Main menu', mult
 const MODE = { solo: 'Alone, against the clock', ai: 'Race against AI cars', room: 'Multiplayer room' }, DEVICE = { desktop: 'Computer', phone: 'Phone', tablet: 'Tablet', unknown: 'Unknown' }, CTL = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
 const STAY = ['Under 30 s', '30 s to 2 min', '2 to 5 min', '5 to 15 min', 'Over 15 min'], LOAD = ['Under 5 s', '5 to 15 s', '15 to 30 s', '30 to 60 s', 'Over a minute'], FPS = ['Under 30', '30 to 50', '50 to 70', '70 to 110', 'Over 110'];
 const PAGES = { people: ['Access', 'Who can open this page'], overview: ['Overview', 'The numbers for the range you pick'], live: ['Live now', 'Who has the game open this second'], players: ['Players', 'Who plays, on what, and where they came from'], circuits: ['Circuits', 'Every circuit, side by side'],
-  rooms: ['Rooms', 'Multiplayer rooms, open now and before'], performance: ['Performance', 'How well the game runs on people’s machines'], activity: ['Activity', 'What visitors just did'] };
+  rooms: ['Rooms', 'Multiplayer rooms, open now and before'], performance: ['Performance', 'How well the game runs on people’s machines'], activity: ['Activity', 'What visitors just did'], feedback: ['Feedback', 'What players asked us to build next'] };
 const RANGES = { today: 'Today', '24h': 'The last 24 hours', week: 'The last 7 days', month: 'The last 30 days', all: 'All time' };
 const RANGED = ['overview', 'players', 'circuits', 'rooms', 'performance'];
 
@@ -570,7 +580,7 @@ function go(p, push) {
   $('pageTitle').textContent = PAGES[page][0]; $('pageSub').textContent = pageSub(); document.title = PAGES[page][0] + ' · Browser GP admin';
   $('rangeSeg').style.display = RANGED.includes(page) ? '' : 'none'; $('topSeg').style.display = page === 'players' ? '' : 'none';
   for (const id in CH) if ($(id).clientWidth) columns(id, ...CH[id]);
-  if (page === 'activity' && feedDirty) loadFeed(true); if (page === 'people') loadPeople(); scrollTo(0, 0);
+  if (page === 'activity' && feedDirty) loadFeed(true); if (page === 'people') loadPeople(); if (page === 'feedback') loadPoll(); scrollTo(0, 0);
 }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.go); };
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (PAGES[h] && h !== page) go(h, false); });
@@ -587,6 +597,17 @@ const send = async (method, path, body) => { const r = await fetch('/admin/api/'
 const said = (t, bad) => { $('peopleMsg').textContent = t || ''; $('peopleMsg').className = 'msg' + (bad ? ' bad' : ''); };
 function drawPeople(rows) {
   $('peopleList').innerHTML = rows.length ? rows.map(p => `<li><div class="em">${esc(p.email)}<small>added ${new Date(p.added_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}${p.added_by && p.added_by !== 'key' ? ' by ' + esc(p.added_by) : ''}${p.sessions ? ' · signed in on ' + p.sessions + (p.sessions === 1 ? ' device' : ' devices') : ''}</small></div><span class="role ${p.role}">${p.role === 'owner' ? 'Owner' : 'Can look'}</span><button class="btn" data-rm="${esc(p.email)}">Remove</button></li>`).join('') : '<li class="em" style="color:var(--faint)">Nobody yet.</li>';
+}
+const POLL_LABEL = { circuits: 'More circuits', career: 'Career / championship', setups: 'Car setups & upgrades', weather: 'Rain and night races', phone: 'Better phone controls' };
+async function loadPoll() {
+  let d; try { d = await api('poll'); } catch (e) { if (e.message !== 'key') said(e.message, true); return; }
+  const names = [...d.options.map(k => POLL_LABEL[k] || k), 'Something else'], pct = v => d.total ? Math.round(100 * v / d.total) + '%' : '–';
+  const top = d.n.indexOf(Math.max(...d.n)), today = (d.days.at(-1) || {}).c || 0;
+  tiles('pollTiles', [['Votes', d.total.toLocaleString('en'), today + ' today'], ['Top pick', esc(d.total ? names[top] : '–'), d.total ? pct(d.n[top]) + ' of votes' : ''], ['Typed ideas', d.n.at(-1).toLocaleString('en'), 'from Something else'], ['Phones', ((d.dev.phone || []).reduce((a, b) => a + b, 0)).toLocaleString('en'), 'votes from phones']]);
+  bars('pollBars', names.map((t, i) => [t + ' · ' + pct(d.n[i]), d.n[i]]).sort((a, b) => b[1] - a[1]), 'var(--red)', 10);
+  bars('pollDev', Object.entries(d.dev).map(([dev, n]) => { const t = n.reduce((a, b) => a + b, 0), i = n.indexOf(Math.max(...n)); return [dev + ': ' + names[i] + ' (' + Math.round(100 * n[i] / Math.max(1, t)) + '%)', t]; }).sort((a, b) => b[1] - a[1]), 'var(--ink)', 6);
+  table('pollText', [{ h: 'When', v: r => r.ts, r: r => esc(when(r.ts)) }, { h: 'Idea', v: r => r.text, r: r => esc(r.text), text: 1 }, { h: 'Device', v: r => r.device || '', r: r => esc(r.device || ''), text: 1 }, { h: 'Country', v: r => r.country || '', r: r => esc(r.country || ''), text: 1 }],
+    d.text, { search: 'Search the ideas', page: 20, empty: 'No typed ideas yet', noun: 'ideas' });
 }
 async function loadPeople() { try { drawPeople((await send('GET', 'people')).rows); } catch (e) { if (e.message !== 'key') said(e.message, true); } }
 $('addForm').onsubmit = async e => { e.preventDefault(); const email = $('addEmail').value.trim(); if (!email) return; said('Adding…'); try { drawPeople((await send('POST', 'people', { email, role: $('addRole').value })).rows); $('addEmail').value = ''; said(email + ' can now sign in with Google.'); } catch (x) { if (x.message !== 'key') said(x.message, true); } };

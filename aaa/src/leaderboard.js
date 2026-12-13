@@ -6,7 +6,7 @@
 // A visitor who has a name in this browser sees their own row marked when the link names nobody.
 import { FEATURED, outline, placeName, boardHtml, boardSub, nextLine } from './boardview.js';
 import { account, fresh } from './account.js';
-import { busy, boardsOff } from './busy.js';
+import { busy, boardsOff, onBusy } from './busy.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const get = async u => { const r = await fetch(u.startsWith('/api/') ? fresh(u) : u); if (!r.ok) throw new Error(u); return r.json(); };
@@ -26,7 +26,7 @@ async function open(c, push) {
   if (c.id === 'week') return openWeek(c, is, you);
   let data; try { data = await get(c.id === 'today' ? '/api/daily' + (mark ? '?handle=' + mark : '') : '/api/board?circuit=' + c.id + (mark ? '&handle=' + mark : '')); } catch { data = null; }
   if (now !== c) return;
-  if (!data) { $('sub').textContent = busy() ? boardsOff() : 'The leaderboard cannot be reached right now. Try again in a minute.'; $('board').innerHTML = ''; return; }
+  if (!data) { const say = () => { if (now === c) $('sub').textContent = busy() ? boardsOff() : 'The leaderboard cannot be reached right now. Try again in a minute.'; }; say(); onBusy(say); $('board').innerHTML = ''; return; }
   if (c.id === 'today') { // the day's own board: the same cards and rows, under the circuit's name and the time left on it
     const t = every.find(x => x.id === data.circuit) || { name: data.circuit }; ends = Date.now() + (data.ends - data.now);
     $('title').textContent = 'Today\'s track: ' + t.name; document.title = `Today's track, ${t.name}: Browser GP`;
