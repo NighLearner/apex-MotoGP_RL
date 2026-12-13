@@ -6,6 +6,7 @@ set -e
 ID=$1; cd "$(dirname "$0")"; PY="env UV_INDEX_URL=https://pypi.org/simple UV_EXTRA_INDEX_URL= uv run --no-config --with numpy --with pillow --with scipy python"
 FLAGS="--realwidth"; [ "$ID" = monza ] && FLAGS="--realwidth --noheights"
 rm -f ../traced/$ID-edges.json
+python3 gravel_fetch.py $ID || true   # the map's gravel traps, where it has them (build.py reads them)
 # The first guess of the edges is the edge database's where it holds the circuit and fits our line well (0.7 m or better,
 # root mean square); otherwise the reading starts wide (1.5 m from the line outwards), because a guess 2 m off would
 # lock the narrow reading onto a kerb or a run-off's line.

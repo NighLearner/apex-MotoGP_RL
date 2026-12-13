@@ -113,6 +113,27 @@ surf[~band] = 255
 # (Tried on 13 Dec 2026 and taken out: reading gravel traps and paved widths for the game's grip from these surface
 # classes. At Monza it called 3.7 km of each side gravel against 1.8 and 0.3 km of mapped traps, and shared only 0.6 km
 # with them: colour and roughness at this pixel size do not tell a gravel trap from a dry verge or pale concrete.)
+# For the game's grip, on a circuit marked 'grip' in sources.json (Monza's is traced by hand): how far clearly paved
+# ground (dark smooth asphalt, or paint) reaches from the road's edge at every sample of the lap, along the line square
+# to the road. Only that: pale concrete, verges and gravel are left to the map's gravel traps and to grass.
+from photo import SRC
+if SRC.get('grip'):
+    N_, E = len(x), np.arange(0.25, 60.01, 0.5); pp = {'n': N_}
+    for s, name in ((1, 'L'), (-1, 'R')):
+        d = (hw[:, None] + E[None, :]) * s
+        cc = ((x[:, None] + nx[:, None] * d - X0) / CELL).astype(int).clip(0, W - 1); rr = ((z[:, None] + nz[:, None] * d - Z0) / CELL).astype(int).clip(0, H - 1)
+        sv = surf[rr, cc]; pav = ((sv == 1) | (sv == 5)) & (edge[rr, cc] < (runL if s > 0 else runR)[:, None] + 1.5)
+        P = np.zeros(N_)
+        for i in range(N_):
+            if not pav[i, :3].any(): continue
+            k = 0; miss = 0
+            while k < len(E) and (pav[i, k] or miss < 2):
+                miss = 0 if pav[i, k] else miss + 1; k += 1
+            P[i] = E[max(k - 1 - miss, 0)] + 0.25
+        P = ndi.median_filter(P, 7, mode='wrap')
+        pp[name] = [round(float(v), 1) for v in P]
+        print('%s: asphalt run-off (2 m or more) beside %d m of the lap' % (name, (P >= 2).sum() * T['ds']))
+    _t = json.load(open(TR)); _t.setdefault('sides', {})['photoPaved'] = pp; json.dump(_t, open(TR, 'w'), indent=1)
 os.makedirs(CACHE, exist_ok=True)
 np.savez_compressed(os.path.join(CACHE, ID + '.npz'), surf=surf, region=region, lum=L.astype(np.uint8), edge=np.clip(edge, -50, 200).astype(np.float16), run=np.clip(run, 0, 200).astype(np.float16), X0=X0, Z0=Z0, CELL=CELL)
 json.dump(regions, open(os.path.join(CACHE, ID + '-regions.json'), 'w'), indent=0)

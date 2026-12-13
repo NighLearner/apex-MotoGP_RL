@@ -74,6 +74,10 @@ export function buildTrack(def) {
   if (def.scene) T.scene = def.scene; // what really stands round it (realscene.js)
   if (def.kerbs) realKerbs(T, def.kerbs, def.paint || [], def.paved || []);
   if (def.sides) { T.sides = def.sides; realAreas(T, def.sides); }
+  // Asphalt run-off read off the aerial photo at every sample (ground_map.py, circuits with nothing traced by hand): how
+  // far clearly paved ground reaches from the road's edge. Used with the map's gravel traps (realSides).
+  const PP = def.sides && def.sides.photoPaved;
+  if (PP && PP.n === N && !T.pavedL) { T.pavedL = Float32Array.from(PP.L); T.pavedR = Float32Array.from(PP.R); }
   if (def.kerbColours) T.kerbColours = def.kerbColours; if (def.kerbBlock) T.kerbBlock = def.kerbBlock;
   return T;
 }
