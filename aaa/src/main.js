@@ -2974,16 +2974,16 @@ window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('w
     const solid = strips.filter(m => m.name === 'wall' || m.name === 'barrier' || m.name === 'bridge deck'); // the strips that stand up
     // Everything else in the world (posts, boards, signs, the lights gantry): no corner of it may be inside the road's
     // width between 0.12 m and 2.5 m above the surface. The open ground has its own test below.
-    const CELL = 8, cells = new Map(), key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL), inRoad = new Map(), v = new THREE.Vector3(), mx = new THREE.Matrix4();
+    const CELL = 8, cells = new Map(), key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL), inRoad = new Map(), who = new Map(), v = new THREE.Vector3(), mx = new THREE.Matrix4(); let whose = '';
     for (let i = 0; i < N; i++) { const k = key(T.x[i], T.z[i]); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
     const corner = () => {
       let best = -1, bd = 1e9; const cx = Math.floor(v.x / CELL), cz = Math.floor(v.z / CELL);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of cells.get((cx + a) + ',' + (cz + b)) || []) { if (Math.abs(v.y - T.y[i]) > 3.5) continue; const q = (v.x - T.x[i]) ** 2 + (v.z - T.z[i]) ** 2; if (q < bd) { bd = q; best = i; } }
       if (best < 0) return; const h = v.y - T.y[best], d = (v.x - T.x[best]) * T.nx[best] + (v.z - T.z[best]) * T.nz[best];
-      if (h > 0.12 && h < 2.5 && Math.abs(d) < T.halfW - 0.1 && bd < d * d + T.ds * T.ds) inRoad.set(best & ~1, Math.max(inRoad.get(best & ~1) || 0, h));
+      if (h > 0.12 && h < 2.5 && Math.abs(d) < Math.min(T.halfW, T.hw ? T.hw[best] : T.halfW) - 0.1 && bd < d * d + T.ds * T.ds) { inRoad.set(best & ~1, Math.max(inRoad.get(best & ~1) || 0, h)); who.set(best & ~1, whose); }
     };
     for (const m of all) {
-      if (m === big || strips.includes(m)) continue; m.updateMatrixWorld(); const p = m.geometry.attributes.position;
+      if (m === big || strips.includes(m)) continue; m.updateMatrixWorld(); const p = m.geometry.attributes.position; whose = m.name || (m.parent && m.parent.name) || 'unnamed';
       for (let c = 0; c < (m.isInstancedMesh ? m.count : 1); c++) {
         if (m.isInstancedMesh) { m.getMatrixAt(c, mx); mx.premultiply(m.matrixWorld); } else mx.copy(m.matrixWorld);
         for (let q = 0; q < p.count; q++) { v.fromBufferAttribute(p, q).applyMatrix4(mx); corner(); }
@@ -3004,7 +3004,7 @@ window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('w
           const x = ray.intersectObjects(solid, false)[0]; if (x) { what = x.object.name + ' across'; over = Math.max(over, hgt); }
         }
       }
-      if (inRoad.has(i)) { what = 'object in the road'; over = Math.max(over, inRoad.get(i)); }
+      if (inRoad.has(i)) { what = 'object in the road (' + who.get(i) + ')'; over = Math.max(over, inRoad.get(i)); }
       if (what) { if (!cur || cur.what !== what) out.push(cur = { what, from: Math.round(i * T.ds), to: 0, over: 0 }); cur.to = Math.round(i * T.ds); cur.over = Math.max(cur.over, +over.toFixed(2)); } else cur = null;
     }
     for (const [mt, side] of sides) mt.side = side;
