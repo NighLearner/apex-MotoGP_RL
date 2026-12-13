@@ -131,6 +131,25 @@ for name, sgn, d0 in (('dL', 1, GUESS['dL']), ('dR', -1, GUESS['dR'])):
     print('%s: line found at %d%% of points; the photo\'s edge against the database\'s: middle %+.2f m, from %+.2f to %+.2f; longest stretch with no line %d m' % (
         'left ' if sgn > 0 else 'right', 100 * found[name], np.median(m3 + 0.25), (m3 + 0.25).min(), (m3 + 0.25).max(),
         ds * max((len(s_) for s_ in ''.join('x' if b else ' ' for b in np.concatenate([ok, ok])).split('x')), default=0)))
+# 'dips' in sources.json: trees over the road and their shadows hide a line, and the reader then takes the shadow's
+# edge, up to 3 m inside the real one (Imola at 630 m and 3350 m). A road does not pinch like that: where the width
+# read is over 1.2 m under what it is nearby (the value three tenths from the top over 100 m each way), both edges are
+# drawn straight across from the stretch's two ends (plus 10 m each way).
+if SRC.get('dips'):
+    W_ = out['dL'] + out['dR']; w_ = int(round(100 / ds)); ref = np.array([np.percentile(W_[np.arange(i - w_, i + w_ + 1) % n], 70) for i in range(n)])
+    dip = ndi.binary_dilation(W_ < ref - 1.2, iterations=int(round(10 / ds))); idx = np.arange(n); keep = ~dip
+    if dip.any() and keep.sum() > 0.5 * n:
+        for k_ in ('dL', 'dR'): out[k_] = np.interp(idx, np.concatenate([idx[keep] - n, idx[keep], idx[keep] + n]), np.tile(out[k_][keep], 3))
+        lab_, nd = ndi.label(dip); print('pinched by shadow, drawn across: %d stretches, %d m in all, at %s' % (nd, dip.sum() * ds, [int(np.nonzero(lab_ == q)[0][0] * ds) for q in range(1, nd + 1)]))
+# 'bulges': the same the other way. Where red paint lies against the line, the thin line reads pink in a 25 cm photo and
+# the reader runs on to the paint's far side (Catalunya at 2520 m and 4320 m: 2 to 4 m too wide). Where the width read
+# is over 2 m above what it is nearby (three tenths from the bottom over 100 m each way), both edges are drawn across.
+if SRC.get('bulges'):
+    W_ = out['dL'] + out['dR']; w_ = int(round(100 / ds)); ref = np.array([np.percentile(W_[np.arange(i - w_, i + w_ + 1) % n], 30) for i in range(n)])
+    bul = ndi.binary_dilation(W_ > ref + 2.0, iterations=int(round(10 / ds))); idx = np.arange(n); keep = ~bul
+    if bul.any() and keep.sum() > 0.5 * n:
+        for k_ in ('dL', 'dR'): out[k_] = np.interp(idx, np.concatenate([idx[keep] - n, idx[keep], idx[keep] + n]), np.tile(out[k_][keep], 3))
+        lab_, nd = ndi.label(bul); print('bulged past the line, drawn across: %d stretches, %d m in all, at %s' % (nd, bul.sum() * ds, [int(np.nonzero(lab_ == q)[0][0] * ds) for q in range(1, nd + 1)]))
 W0, W1 = (GUESS['dL'] + GUESS['dR'] if BAND else np.array(d['dL']) + np.array(d['dR'])), out['dL'] + out['dR']
 print('width: database middle %.2f m (%.1f to %.1f), photo middle %.2f m (%.1f to %.1f)' % (np.median(W0), W0.min(), W0.max(), np.median(W1), W1.min(), W1.max()))
 over = (W1 - W0) > 3.0; wide = []; i = 0      # stretches of 20 m or more read over 3 m wider than the first guess: a pit lane joining, or a misreading

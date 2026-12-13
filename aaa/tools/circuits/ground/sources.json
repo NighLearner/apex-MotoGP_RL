@@ -90,7 +90,8 @@
   "threads": 3,
   "pause": 0.2,
   "grip": true,
-  "open": "asphalt"
+  "open": "asphalt",
+  "dips": true
  },
  "catalunya": {
   "label": "Ortofoto de Catalunya 25 cm, 2025, Institut Cartogràfic i Geològic de Catalunya (flown April to August 2025)",
@@ -108,7 +109,8 @@
   "threads": 3,
   "pause": 0.2,
   "grip": true,
-  "open": "asphalt"
+  "open": "asphalt",
+  "bulges": true
  },
  "zandvoort": {
   "label": "Luchtfoto Beeldmateriaal 2026 8 cm RGB (PDOK; flown January to May 2026)",

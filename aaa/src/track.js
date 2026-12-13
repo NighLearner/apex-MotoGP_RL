@@ -334,12 +334,12 @@ export function fitRunoff(T, base = 11) {
       const cap = Math.max(12, 0.6 * meet - H[i]); // 0.8 also passes hidden-wall-check, 0.9 does not
       if (run[i] > cap) { if (!open[i] && wall[i]) open[i] = Math.max(1, Math.min(255, Math.round(cap))); run[i] = cap; }
     }
-    // open ground shorter than 20 m is a sliver the cap left between two drawn barriers: its barrier is drawn like theirs
-    // (seen at COTA, 1830 m: three points, then six, and a car stopped by a wall with nothing drawn within 5 m)
+    // open ground shorter than 32 m is a sliver the cap left between two drawn barriers: its barrier is drawn like theirs
+    // (COTA at 1830 m, three points then six, and Imola at 4268 m, ten: a car stopped by a wall with nothing drawn within 5 m)
     for (const open of [T.openL, T.openR]) for (let i = 0; i < N; i++) {
       if (!open[i] || open[(i + N - 1) % N]) continue;
       let n = 0; while (n < N && open[(i + n) % N]) n++;
-      if (n < 10) for (let q = 0; q < n; q++) open[(i + q) % N] = 0;
+      if (n < 16) for (let q = 0; q < n; q++) open[(i + q) % N] = 0;
     }
     const STEP = 2; // tried 4 and 8 (13 Dec 2026): cars were thrown 6 and 12 m, and hardly any more ground opened
     const slope = () => { for (const [run, open] of [[T.runL, T.openL], [T.runR, T.openR]]) for (let pass = 0; pass < 2; pass++) {
