@@ -2471,7 +2471,7 @@ if (PHONE) {
 $('titleGo').onclick = () => { audio.start(); audio.setOn(soundOn); audio.quiet(); if (Q.has('duel') && !mp) { openSingle(); openSetup(); } else if (!settings.get('tutored', false) && !Q.has('notutor') && !mp) { if (PHONE) phoneFirst(); else startLessons(); } else show('menu'); }; // ?duel: straight to the race settings, set to one on one against the quickest Pro car, also on a first visit (the lessons and their easy first race would change those settings) // a first visit goes straight to the lessons
 
 // ── loop ──
-const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0, perfN = 0, perfSum = 0;
+const H = 0.002, MAXN = 34; let acc = 0, last = performance.now(), frames = 0, fpsT = last, fps = 0, perfN = 0, perfSum = 0, roomPerf = { key: null, n: 0, sum: 0 };
 // The physics runs in fixed 2 ms steps and a frame rarely ends exactly on one, so the car is drawn part-way between its last two steps.
 let R = null;
 function renderCar(car, a) { if (!R || Object.getPrototypeOf(R) !== car) R = Object.create(car); return between(car, a, R); }
@@ -2524,7 +2524,12 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   frames++; worst = Math.max(worst, now - prevNow); prevNow = now;
   if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now;
-    if (state === 'drive' && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
+    const roomRace = !!(mp && mp.racing && !mp.warm && mp.goAt);
+    if (state === 'drive' && !roomRace && perfN < 20 && !document.hidden) { perfSum += fps; if (++perfN === 20) stat('perf', { fps: Math.round(perfSum / 20), q: level, circuit: S.c.id }); } /* once a visit: the frame rate over the first 20 s of driving */
+    // and once per room race, from the lights: the frame rate with the number of cars on track (players and AI), so the
+    // admin page shows whether big rooms run slower on players' own computers
+    if (roomRace && state === 'drive' && !document.hidden) { const key = mp.room + ':' + mp.goAt; if (roomPerf.key !== key) roomPerf = { key, n: 0, sum: 0 };
+      if (roomPerf.n < 20) { roomPerf.sum += fps; if (++roomPerf.n === 20) stat('perf', { fps: Math.round(roomPerf.sum / 20), q: level, circuit: S.c.id, room: mp.room, n: 1 + mp.remotes.size + (S.rivals && mp.host === mp.id ? S.rivals.list.length : 0) }); } }
     if (showFps) $('fps').textContent = Math.round(fps) + ' fps, slowest frame ' + worst.toFixed(0) + ' ms, drawing at ' + Math.round(innerWidth * PR) + ' x ' + Math.round(innerHeight * PR); worst = 0; }
   if (!S || land.on) return; // behind the still pictures nothing needs drawing
   // The menu's garage frames the shared camera onto part of its picture (studio.js); every way out of the room must give
