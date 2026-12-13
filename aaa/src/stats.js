@@ -13,10 +13,10 @@ let dead = off; // also set when the server has no counts (the game run from a c
 function post(path, body, read) { // read: the answer matters (the check-in's says whether an update is coming), so it is fetched, not sent as a beacon
   if (dead || busy()) return;
   const s = JSON.stringify({ vid, sid, device, ...body });
-  try { if (read || !navigator.sendBeacon || !navigator.sendBeacon(path, s)) fetch(path, { method: 'POST', body: s, keepalive: true }).then(r => { const n = +r.headers.get('x-bgp-on'); if (n > 0) onlineNow.n = n; }).catch(() => {}); } catch { /* counts are never worth an error */ }
+  try { if (read || !navigator.sendBeacon || !navigator.sendBeacon(path, s)) fetch(path, { method: 'POST', body: s, keepalive: true }).then(r => { const n = +r.headers.get('x-bgp-on'); if (n > 0) { onlineNow.n = n; onlineNow.d = +r.headers.get('x-bgp-drv') || 0; onlineNow.at = Date.now(); if (onlineNow.cb) onlineNow.cb(); } }).catch(() => {}); } catch { /* counts are never worth an error */ }
 }
 // how many players have the game open, as the last check-in's answer said (0 = not known)
-export const onlineNow = { n: 0 };
+export const onlineNow = { n: 0, d: 0, at: 0, cb: null }; // d = how many of them are on track; cb = called when a new answer comes
 // one thing that happened: see EVENTS in worker/stats.js for the kinds and what each field means
 // Events wait in the page and go with the next check-in (each request to the server is billed), so most visits send only a
 // handful of requests. Each one carries how long ago it happened (ago, ms), so the server still files it at its own time.

@@ -52,8 +52,8 @@ export async function intake(req, env, ctx, kind) {
   const now = Date.now();
   if (kind === 'hb') { // the answer says whether an update has been announced (x-bgp-soon: seconds until it; src/busy.js)
     const rows = Array.isArray(b.ev) ? b.ev.slice(0, HB_EVENTS).map(e => e && typeof e === 'object' ? rowOf({ ...e, vid, sid, device: b.device }, req, now - (int(e.ago, 0, AGO_MAX) ?? 0)) : null).filter(Boolean) : [];
-    let soon = 0, on = 0; try { ({ soon, on } = await statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) }, rows)); } catch (e) { console.error('hb', e); if (FULL.test(String(e && e.message))) return full(); }
-    return new Response(null, { status: 204, headers: { ...(soon > 0 ? { 'x-bgp-soon': String(soon) } : {}), ...(on > 0 ? { 'x-bgp-on': String(on) } : {}) } });
+    let soon = 0, on = 0, drv = 0; try { ({ soon, on, drv } = await statsOf(env).hb({ vid, sid, bye: b.bye === true, screen: pick(b.screen, SCREENS) || 'menu', circuit: slug(b.circuit), mode: pick(b.mode, MODES), room: roomCode(b.room), device: pick(b.device, DEVICES), country: country(req) }, rows)); } catch (e) { console.error('hb', e); if (FULL.test(String(e && e.message))) return full(); }
+    return new Response(null, { status: 204, headers: { ...(soon > 0 ? { 'x-bgp-soon': String(soon) } : {}), ...(on > 0 ? { 'x-bgp-on': String(on), 'x-bgp-drv': String(drv || 0) } : {}) } }); // the menu's online count (src/main.js drawOnline)
   }
   const row = rowOf({ ...b, vid, sid }, req, now); if (!row) return done(400);
   // A visit's report is waited for: it is the first thing a visitor's page asks of the server, so on a day when the
@@ -145,8 +145,8 @@ export class Stats extends DurableObject {
   hb(p, rows) { // answers with the seconds until an announced update (0 = none) and how many players have the game open; rows = events that came with it
     if (Array.isArray(rows)) for (const r of rows) this.event(r);
     const now = Date.now(); if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });
-    const vids = new Set(); for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) vids.add(q.vid);
-    return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), on: vids.size };
+    const vids = new Set(), drv = new Set(); for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) { vids.add(q.vid); if (q.screen === 'drive' || q.screen === 'grid' || q.screen === 'pause') drv.add(q.vid); }
+    return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), on: vids.size, drv: drv.size };
   }
   setSoon(minutes) { this.soon = minutes > 0 ? Date.now() + minutes * 60000 : 0; this.sql.exec("INSERT INTO notes (k, v) VALUES ('soon', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", this.soon); return { soon: this.soon, minutes }; }
 
