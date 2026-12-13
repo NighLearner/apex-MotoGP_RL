@@ -55,7 +55,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     car.wheelRot = car.wrot[2];
     car.hit = Math.max(0, car.hit - DT * 3);
     // a barrier takes away half of the speed into it each step it is touched (rebound 0.5), so twice the change is the speed of the hit
-    if (g.collision & SEM_COLLISION_XYSCENE) car.hit = Math.max(car.hit, Math.min(1, 2 * Math.hypot(g.DynGCg.vel.x - pvx, g.DynGCg.vel.y - pvy) / 12));
+    if (g.collision & SEM_COLLISION_XYSCENE) { car.hit = Math.max(car.hit, Math.min(1, 2 * Math.hypot(g.DynGCg.vel.x - pvx, g.DynGCg.vel.y - pvy) / 12)); car.walled = (car.walled || 0) + 1; } /* walled: steps spent against a barrier (for the checks: car.hit is also set by another car) */
   }
 
   // How quickly the steering answers the player (the settings screen): keys = how fast a held key turns the wheel, times

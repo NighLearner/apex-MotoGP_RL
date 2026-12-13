@@ -134,6 +134,23 @@ function realAreas(T, { areas = [], lines = [] }) {
     }
     Wl[i] = best;
   }
+  for (const Wl of [T.wallL, T.wallR]) for (const [i, mid] of tips(Wl)) Wl[i] = mid;
+}
+
+// A barrier distance far nearer than the middle one of the 12 m around it, that at most one neighbour shares: one
+// sideways line caught the tip of another stretch of wall, or fell in the gap between two traced areas, where its
+// neighbours 2 m away did not. Drawn, it is a wall jutting into the run-off for a couple of metres. Returns [sample, the
+// middle value] for each.
+function tips(a) {
+  const N = a.length, fix = [];
+  for (let i = 0; i < N; i++) {
+    if (!a[i]) continue;
+    const v = []; let near = 0;
+    for (let q = -3; q <= 3; q++) { const w = a[(i + q + N) % N]; if (w) { v.push(w); if (Math.abs(w - a[i]) < 4) near++; } }
+    v.sort((x, y) => x - y); const mid = v[v.length >> 1];
+    if (v.length >= 5 && near <= 2 && a[i] < mid - 8) fix.push([i, mid]);
+  }
+  return fix;
 }
 
 function realGravel(T, polys, sides) {
@@ -264,6 +281,7 @@ export function fitRunoff(T, base = 11) {
       const d = s * (H[i] + run[i]);
       if (wall[i] && run[i] < wall[i] - 1 && T.onTarmac(T.x[i] + T.nx[i] * d, T.z[i] + T.nz[i] * d)) { open[i] = Math.max(1, Math.min(255, Math.round(run[i]))); run[i] = wall[i] - 0.3; } // open[i] keeps the drawn sides' width
     }
+    for (const [run, open] of [[T.runL, T.openL], [T.runR, T.openR]]) for (const [i, mid] of tips(run)) { open[i] = Math.max(1, Math.min(255, Math.round(run[i]))); run[i] = mid; }
   }
   return T;
 }

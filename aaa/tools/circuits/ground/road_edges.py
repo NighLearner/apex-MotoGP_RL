@@ -1,13 +1,13 @@
 # The road's two edges round the lap, read off the white lines in the aerial photo.
 #   python road_edges.py monza   (needs cache/ground/<id>-dense.json, written by build.py --realwidth)
 # build.py keeps a line of points 2 m apart with the database's distance to each edge. Here, at every point and on each
-# side, the photo is read along the line across the road, from 1.2 m inside the database's edge to 3.5 m outside it.
+# side, the photo is read along the line across the road, from 1.2 m inside the database's edge to 5 m outside it.
 # The white line is where the brightness first rises clear of the asphalt and stays white; its inner side is taken
 # where the rise is half done (a white kerb block outside the line merges with it in a 0.42 m pixel, so the bright
 # band's middle would be wrong, its inner side is not). The line's middle is 0.15 m further out, the road's edge
 # 0.25 m beyond that (the game paints its line 0.25 m inside the edge).
 # Along the lap: the middle value over 20 m, gaps (shadow, a worn line, a pit lane joining) filled from both ends,
-# then smoothed over 6 m. Written to traced/<id>-edges.json, which build.py uses in place of the database's edges.
+# then smoothed over 6 m, and held to 4 cm a metre along the straights. Written to traced/<id>-edges.json, which build.py uses in place of the database's edges.
 # The photo sampler (agea.py) reads the cached AGEA 2024 tiles: AGEA's licence must be confirmed before anything made
 # from them ships.
 import json, os, sys, numpy as np
@@ -20,7 +20,8 @@ D = np.array(d['D']); cx, cy = d['origin']; n = len(D)
 t = np.roll(D, -1, 0) - np.roll(D, 1, 0); t /= np.linalg.norm(t, axis=1)[:, None]
 nl = np.stack([-t[:, 1], t[:, 0]], 1)                     # to the driver's left, in the map's frame (y north)
 ds = np.linalg.norm(np.roll(D, -1, 0) - D, axis=1).mean()
-offs = np.arange(-3.0, 3.51, 0.1); out = {}; found = {}
+offs = np.arange(-3.0, 5.01, 0.1); out = {}; found = {}
+_dt = np.roll(t, -1, 0) - np.roll(t, 1, 0); curv = np.abs(t[:, 0] * _dt[:, 1] - t[:, 1] * _dt[:, 0]) / (2 * ds); curv = ndi.gaussian_filter1d(curv, 10 / ds, mode='wrap')   # 1 / the bend's radius
 for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR']))):
     r = d0[:, None] + offs[None, :]
     P = D[:, None, :] + sgn * nl[:, None, :] * r[..., None]
@@ -45,7 +46,13 @@ for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR'])
         if len(q) >= 0.3 * (2 * w + 1): m2[i] = np.median(q)
     ok = ~np.isnan(m2); idx = np.arange(n)
     m3 = np.interp(idx, np.concatenate([idx[ok] - n, idx[ok], idx[ok] + n]), np.tile(m2[ok], 3))
-    m3 = ndi.gaussian_filter1d(np.clip(m3, -1.2, 3.0), 6 / ds, mode='wrap')
+    m3 = ndi.gaussian_filter1d(np.clip(m3, -1.2, 4.5), 6 / ds, mode='wrap')
+    # along a straight an edge does not step sideways: where a pit lane's line joins or leaves, the reading jumps from
+    # one line to the other in a few metres. There the edge is held to 4 cm a metre, on the inner side of the reading.
+    rate = np.where(curv < 1 / 400, 0.04, 1.0) * ds
+    for _ in range(3):
+        for i in list(range(n)) + list(range(n)): m3[i] = min(m3[i], m3[i - 1] + rate[i])
+        for i in list(range(n - 1, -1, -1)) * 2: m3[i] = min(m3[i], m3[(i + 1) % n] + rate[i])
     out[name] = d0 + m3 + 0.25
     print('%s: line found at %d%% of points; the photo\'s edge against the database\'s: middle %+.2f m, from %+.2f to %+.2f; longest stretch with no line %d m' % (
         'left ' if sgn > 0 else 'right', 100 * found[name], np.median(m3 + 0.25), (m3 + 0.25).min(), (m3 + 0.25).max(),

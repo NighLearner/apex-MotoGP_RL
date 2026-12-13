@@ -59,5 +59,5 @@ console.log(`  two cars inside each other (their 5.2 x 1.9 m boxes overlap): ${o
 console.log(`  contact ${CONTACT ? 'on' : 'off'}: ${(touches * me.H).toFixed(1)} car-pair seconds of touching; spun round (facing backwards at some point): ${spun.size} cars`);
 console.log(`  speeds 10 s after the lights, pole first: ${at10.join(' ')} km/h`);
 if (process.env.HITS) console.log('  hard knocks by place: ' + [...hitAt].sort((p, q) => q[1] - p[1]).map(([k, n]) => k + ' m ' + n).join(', '));
-console.log(`  all four wheels off the road: ${off.toFixed(1)} car seconds | hard knocks (a barrier or another car): ${hits} | order at the end: ${order.join(' ')}`);
+console.log(`  all four wheels off the road: ${off.toFixed(1)} car seconds | hard knocks (a barrier or another car): ${hits}, steps against a barrier: ${cars().reduce((q, c) => q + (c.walled || 0), 0)} | order at the end: ${order.join(' ')}`);
 if (FLICK) console.log('  front wheel flicks (turn one way then back by more than 0.17 degrees within 0.03 s), per 100 frames: under 72 km/h ' + (100 * flickF[0] / Math.max(1, flickN[0])).toFixed(2) + ', 72-144 km/h ' + (100 * flickF[1] / Math.max(1, flickN[1])).toFixed(2) + ', above ' + (100 * flickF[2] / Math.max(1, flickN[2])).toFixed(2));

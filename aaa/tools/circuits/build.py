@@ -691,6 +691,8 @@ def build(c):
         if photo and photo['n'] == n:
             dL, dR = photo['dL'], photo['dR']
         else:
+            if photo:
+                print(f"{c['id']}: traced/{c['id']}-edges.json has {photo['n']} points, the line has {n}: the database's edges are used. Run ground/road_edges.py again.", file=sys.stderr)
             photo = None
         shift = []
         for i in range(n):
