@@ -72,5 +72,17 @@ await ev(`document.getElementById('wnGo').click(); 1`); await sleep(800); check(
 // 6. a room link never gets it
 await load({ 'apex.set.tutored': 'true', 'apex.set.newsSeen': '"daily"' }, '&nonews');
 check(await st() === 'menu', '?nonews: straight to the menu');
+// 7. the online scoreboard on the menu (numbers fed in; the real ones come with the check-in, worker/stats.js)
+const newest = await ev(`import('/src/news.js').then(m => m.NEWS[0].id)`);
+await load({ 'apex.set.tutored': 'true', 'apex.set.newsSeen': JSON.stringify(newest) });
+check(await st() === 'menu', 'scoreboard: on the menu');
+check(await ev(`document.getElementById('menuOnline').classList.contains('hidden')`), 'scoreboard: hidden until the server has given a number');
+await ev(`__apx.online(1623, 274); 1`); await sleep(300);
+const sb = await ev(`(() => { const e = document.getElementById('menuOnline'), r = e.getBoundingClientRect(), n = document.getElementById('menuNews').getBoundingClientRect(); const over = [...document.querySelectorAll('#s-menu button, #s-menu h1')].filter(b => { const q = b.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(b => b.id || b.textContent.trim().slice(0, 20)); return { shown: !e.classList.contains('hidden'), text: e.textContent, inside: r.right <= innerWidth && r.bottom <= innerHeight && r.top >= 0, over, cut: [...e.querySelectorAll('b, small')].some(x => x.scrollWidth > x.clientWidth + 1) }; })()`);
+check(sb.shown && sb.text.includes('1,623') && sb.text.includes('274'), 'scoreboard: shows both numbers ' + sb.text);
+check(sb.inside && !sb.over.length && !sb.cut, 'scoreboard: on screen, over nothing, nothing cut ' + JSON.stringify(sb.over));
+await shot(PHONE ? 'phone-online' : `online-${W}x${H}`);
+await ev(`document.getElementById('menuNews').click(); 1`); await sleep(300);
+check(await ev(`document.getElementById('menuOnline').classList.contains('hidden')`), 'scoreboard: gone on other screens');
 console.log('errors', JSON.stringify(errs.slice(0, 3))); console.log(fails ? `${fails} FAILED` : 'all passed');
 ws.close(); chrome.kill(); process.exit(fails ? 1 : 0);

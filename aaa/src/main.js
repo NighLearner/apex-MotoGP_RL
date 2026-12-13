@@ -352,7 +352,7 @@ const fitScreen = () => requestAnimationFrame(() => { const on = document.queryS
 addEventListener('resize', fitScreen);
 function show(name) {
   fitScreen();
-  if (name === 'menu') setTimeout(askDrive, 400); else if (driveAsk()) $('driveAsk').classList.add('hidden');
+  if (name === 'menu') { setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
   if (capture) endCapture('');
   if (name !== 'title') loader.end();
   if (name !== 'drive') sharpNow();
@@ -477,6 +477,18 @@ $('wnGo').onclick = () => {
   else if (go === 'single' || go === 'monza') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(go === 'monza' ? circuits.find(c => c.id === 'monza') : undefined); }
 };
 menuNews();
+// the scoreboard over the What's new card: players with the game open and players on track, as the last check-in said
+// (src/stats.js; every 5 minutes, no request of its own). Hidden until the first answer, and when there is no room for it.
+function drawOnline() {
+  const el = $('menuOnline'), n = onlineNow.n, fresh = n > 0 && Date.now() - onlineNow.at < 15 * 60000;
+  if (state !== 'menu' || !fresh) { el.classList.add('hidden'); return; }
+  $('onNow').textContent = n.toLocaleString('en'); $('onTrack').textContent = Math.min(onlineNow.d, n).toLocaleString('en'); el.classList.remove('hidden');
+  if (PHONE) { el.style.setProperty('--onL', ($('menuList').getBoundingClientRect().left - $('s-menu').getBoundingClientRect().left) + 'px'); return; } // a phone: bottom left, beside the Open race card (style.css)
+  const r = $('menuNews').getBoundingClientRect(), box = $('s-menu').getBoundingClientRect(), bar = $('menuWho').getBoundingClientRect(), gap = PHONE ? 8 : 12;
+  el.style.width = r.width + 'px'; el.style.left = (r.left - box.left) + 'px'; const top = r.top - el.offsetHeight - gap;
+  el.style.top = (top - box.top) + 'px'; el.classList.toggle('hidden', top < Math.max(bar.bottom, $('menuOpen').classList.contains('hidden') ? 0 : $('menuOpen').getBoundingClientRect().bottom) + 4);
+}
+onlineNow.cb = drawOnline; addEventListener('resize', drawOnline);
 $('menuNews').onclick = e => { const d = e.target.closest('.nDots i'); if (d) { newsGo(+d.dataset.k); return; } openNews('menu', news.i); };
 for (const [ev, on] of [['mouseenter', true], ['mouseleave', false], ['focus', true], ['blur', false]]) $('menuNews').addEventListener(ev, () => { news.held = on; $('menuNews').querySelector('.nBar').classList.toggle('run', !on); if (!on) news.t = performance.now(); });
 setInterval(() => { if (state === 'menu' && !news.held && news.n > 1 && performance.now() - news.t > 6000) newsGo(news.i + 1); }, 500);
@@ -3128,7 +3140,8 @@ presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ scr
   if (code.length === 4) { history.replaceState(null, '', location.pathname); $('mpCode').value = code; show('multi'); drawLobby(); mpConnect(code, 'link'); } }
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
-window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => openNews('world'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
+window.__apx = { online(n, d) { Object.assign(onlineNow, { n, d, at: Date.now() }); drawOnline(); }, // for checks: the scoreboard with these numbers
+  open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => openNews('world'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
   get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, badOfLast5: perf.bad.filter(Boolean).length }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; }, tapeCompare, get opts() { return opts; },
