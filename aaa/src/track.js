@@ -89,7 +89,12 @@ function realKerbs(T, kerbs, paint, paved) {
   const N = T.N, at = m => ((Math.round(m / T.ds) % N) + N) % N;
   T.kerbL = new Uint8Array(N); T.kerbR = new Uint8Array(N);
   T.kerbWL = new Float32Array(N); T.kerbWR = new Float32Array(N); // each kerb's own width where the photo gave one (def.kerbs' fourth number), else 0 = the usual 1.3 m
-  for (const [s, a, b, w] of kerbs) { const K = s === 'L' ? T.kerbL : T.kerbR, W = s === 'L' ? T.kerbWL : T.kerbWR; for (let i = at(a); i !== at(b); i = (i + 1) % N) { K[i] = 1; W[i] = w || 0; } }
+  T.kerbPal = ['red/white']; T.kerbPL = new Uint8Array(N); T.kerbPR = new Uint8Array(N); // each kerb's paint (def.kerbs' fifth entry: 'blue/white', 'yellow/red', ...; none = red/white), an index into T.kerbPal
+  for (const [s, a, b, w, pal] of kerbs) {
+    const K = s === 'L' ? T.kerbL : T.kerbR, W = s === 'L' ? T.kerbWL : T.kerbWR, PP = s === 'L' ? T.kerbPL : T.kerbPR;
+    let pi = 0; if (pal && pal !== 'red/white') { pi = T.kerbPal.indexOf(pal); if (pi < 0) pi = T.kerbPal.push(pal) - 1; }
+    for (let i = at(a); i !== at(b); i = (i + 1) % N) { K[i] = 1; W[i] = w || 0; PP[i] = pi; }
+  }
   T.paint = paint.map(([s, a, b, lo, hi, kind]) => ({ s: s === 'L' ? 1 : -1, a: at(a), b: at(b), lo, hi, kind }));
   T.pavedL = new Float32Array(N); T.pavedR = new Float32Array(N); // metres of paved ground out from each edge (def.paved)
   for (const [s, a, b, w] of paved) { const P = s === 'L' ? T.pavedL : T.pavedR; for (let i = at(a); i !== at(b); i = (i + 1) % N) P[i] = w; }
@@ -98,6 +103,8 @@ function realKerbs(T, kerbs, paint, paved) {
 // (through corners, where there is room for one: a bare apex, with no barrier at all, has room)
 export function kerbAt(T, s, j, corner, room) { return T.kerbL ? (s > 0 ? T.kerbL : T.kerbR)[j] === 1 : corner && (room || !!(T.bareL && (s > 0 ? T.bareL : T.bareR)[j])); }
 // How wide the kerb at sample j on side s is, metres (1.3 unless the circuit's traced kerbs say otherwise).
+// Which paint the kerb at sample j on side s has: an index into T.kerbPal (0 = red and white).
+export function kerbPaint(T, s, j) { return T.kerbPL ? (s > 0 ? T.kerbPL : T.kerbPR)[j] : 0; }
 export function kerbWidth(T, s, j) { return (T.kerbWL ? (s > 0 ? T.kerbWL : T.kerbWR)[j] : 0) || 1.3; }
 
 // The real gravel traps (def.gravel: outlines from the map, in the game's x, z) as seen from the road: for every sample and

@@ -7,7 +7,7 @@ import { CAR } from './car.js';
 import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
 import { makeSea } from './sea.js';
-import { fitRunoff, gridSlot, pitSpot, kerbAt, kerbWidth, openEnds } from './track.js';
+import { fitRunoff, gridSlot, pitSpot, kerbAt, kerbWidth, kerbPaint, openEnds } from './track.js';
 import { buildPit } from './pit.js';
 import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
 import { cacheShadows } from './shadows.js';
@@ -144,27 +144,30 @@ function gravelMaterial(aniso) {
   return new THREE.MeshStandardMaterial({ map, normalMap: tex('sparse_grass_nor.webp', 1, 1, false, Math.min(8, aniso)), roughness: 1, metalness: 0, vertexColors: true });
 }
 
+// The paints a kerb can have (the aerial photos show them: Spa's outer kerbs are yellow and red, COTA's are blue): two colours in turn along the kerb
+const KERB_PAINT = { red: ['#c1121f', '#b01f29'], white: ['#d8d8d2', '#d6d4cb'], blue: ['#1c58a8', '#1f5fa8'], yellow: ['#e4b40f', '#e2b514'] }; // [plain look, newer look]
+const paintColours = (pal, look) => pal.split('/').map(n => KERB_PAINT[n][look]);
 // The newer look's kerbs: the same shape and place as before (the grip code knows that shape), but with paint that is
 // worn and marked by tyres, a ribbed top, and ends that taper into the road's edge over six metres.
 function newKerbs(scene, T, { run, corner, strip, canvasTex, aniso }) {
   const N = T.N, H = T.hw, r = seeded(11);
-  const map = canvasTex(128, 512, (x, w, h) => {
-    x.fillStyle = '#d6d4cb'; x.fillRect(0, 0, w, h); x.fillStyle = '#b01f29'; x.fillRect(0, 0, w, h / 2);
+  const mapOf = ([top, bot]) => canvasTex(128, 512, (x, w, h) => {
+    x.fillStyle = bot; x.fillRect(0, 0, w, h); x.fillStyle = top; x.fillRect(0, 0, w, h / 2);
     for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${r() < 0.5 ? '70,70,68' : '150,148,140'},${0.25 + 0.5 * r()})`; x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 5); } // chips in the paint
     for (let k = 0; k < 26; k++) { const cx = w * (0.45 + 0.55 * r()), g = x.createLinearGradient(cx - 9, 0, cx + 9, 0); g.addColorStop(0, 'rgba(20,20,22,0)'); g.addColorStop(0.5, `rgba(20,20,22,${0.1 + 0.25 * r()})`); g.addColorStop(1, 'rgba(20,20,22,0)'); x.fillStyle = g; const y0 = r() * h; x.fillRect(cx - 9, y0, 18, h * (0.3 + 0.7 * r())); x.fillRect(cx - 9, 0, 18, Math.max(0, y0 + h * 0.6 - h)); } // rubber, on the half towards the road
     const d = x.createLinearGradient(0, 0, w, 0); d.addColorStop(0, 'rgba(60,52,40,0.3)'); d.addColorStop(0.35, 'rgba(60,52,40,0)'); x.fillStyle = d; x.fillRect(0, 0, w, h);                             // dirt along the outer edge
     x.fillStyle = 'rgba(30,30,30,0.5)'; x.fillRect(0, 0, w, 2); x.fillRect(0, h / 2 - 1, w, 2);                                                                                                           // the joint between two blocks
   });
   const bump = canvasTex(4, 64, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h / 8); g.addColorStop(0, '#404040'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#404040'); for (let k = 0; k < 8; k++) { x.save(); x.translate(0, k * h / 8); x.fillStyle = g; x.fillRect(0, 0, w, h / 8); x.restore(); } }, false);
-  map.anisotropy = bump.anisotropy = aniso;
-  const mat = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 2.2, roughness: 0.62 });
+  const maps = (T.kerbPal || ['red/white']).map(pal => mapOf(paintColours(pal, 1))); maps.forEach(m => { m.anisotropy = aniso; }); bump.anisotropy = aniso;
+  const mats = maps.map(map => new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 2.2, roughness: 0.62 }));
   for (const s of [1, -1]) {
     const on = j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), w = new Float32Array(N);
     for (let j = 0; j < N; j++) { if (!on(j)) continue; let k = 4; for (let q = 1; q <= 3; q++) if (!on((j + q) % N) || !on((j - q + N) % N)) { k = q; break; } w[j] = Math.min(1, k / 3); }
     // from the outer edge in to the road; u runs the same way on both sides, so the rubber is always on the road's half
     const pts = [[1.3, 0.0, 0], [1.0, 0.06, 0.3], [0.15, 0.03, 1.15], [-0.02, 0.006, 1.3]].map(([o, h, u]) => ({ d: j => s * (H[j] + (o > 0 ? o * w[j] : o)), h, hOf: j => h * (o > 0 ? w[j] : 1), u }));
     if (s < 0) pts.reverse();
-    strip(scene, T, pts, { on, uTile: 1.3, vTile: 2.6 }, mat, { receiveShadow: true, name: 'kerb' });
+    mats.forEach((mat, pi) => strip(scene, T, pts, { on: j => on(j) && kerbPaint(T, s, j) === pi, uTile: 1.3, vTile: 2.6 }, mat, { receiveShadow: true, name: 'kerb' }));
   }
 }
 const seeded = n => { let s = n; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
@@ -249,10 +252,12 @@ export async function buildWorld(renderer, T, line) {
   });
   kerbTex.anisotropy = aniso;
   const kerbMat = new THREE.MeshStandardMaterial({ map: kerbTex, roughness: 0.6 });
+  // one material per paint the circuit's kerbs use (the first is the circuit's usual one)
+  const kerbMats = (T.kerbPal || ['red/white']).map((pal, pi) => pi === 0 ? kerbMat : new THREE.MeshStandardMaterial({ map: Object.assign(canvasTex(64, 256, (x, w, h) => { const c = paintColours(pal, 0); c.forEach((col, k) => { x.fillStyle = col; x.fillRect(0, k * h / c.length, w, h / c.length + 1); }); }), { anisotropy: aniso }), roughness: 0.6 }));
   if (LOOK) newKerbs(scene, T, { run, corner, strip, canvasTex, aniso });
   else for (const s of [1, -1]) {
     const kw = j => kerbWidth(T, s, j), prof = s > 0 ? [{ d: j => H[j] + kw(j), h: 0.0 }, { d: j => H[j] + kw(j) - 0.3, h: 0.06 }, { d: j => H[j] + 0.15, h: 0.03 }, { d: j => H[j] - 0.02, h: 0.006 }] : [{ d: j => -H[j] + 0.02, h: 0.006 }, { d: j => -H[j] - 0.15, h: 0.03 }, { d: j => -H[j] - kw(j) + 0.3, h: 0.06 }, { d: j => -H[j] - kw(j), h: 0.0 }];
-    strip(scene, T, prof, { on: j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), uTile: 1.3, vTile: T.kerbColours ? (T.kerbBlock || 2.4) * T.kerbColours.length : 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
+    kerbMats.forEach((mat, pi) => strip(scene, T, prof, { on: j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6) && kerbPaint(T, s, j) === pi, uTile: 1.3, vTile: T.kerbColours ? (T.kerbBlock || 2.4) * T.kerbColours.length : 2.6 }, mat, { receiveShadow: true, name: 'kerb' }));
   }
 
   let groundAt = () => -1e9; const lateGround = []; // dirt and paths traced beside the track: laid on the ground once its heights exist (below)
