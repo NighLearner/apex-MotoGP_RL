@@ -311,6 +311,28 @@ function setMap() {
   const p = S.map.at(T.x[0], T.z[0]), q = S.map.at(T.x[0] + T.nx[0] * 50, T.z[0] + T.nz[0] * 50), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, half = zoom ? 5.5 / mapZoom : 7, ux = (q[0] - p[0]) / l * half, uz = (q[1] - p[1]) / l * half;
   for (const id of ['miniStartA', 'miniStartB']) { const e = $(id); e.setAttribute('x1', p[0] - ux); e.setAttribute('y1', p[1] - uz); e.setAttribute('x2', p[0] + ux); e.setAttribute('y2', p[1] + uz); }
 }
+// The dash, bottom middle: Classic (a bar of revs over speed, gear and rpm) or Round (style.css, end), chosen in Settings.
+const DASH = { classic: 'Classic', round: 'Round' };
+let dashKind = DASH[settings.get('dash', 'classic')] ? settings.get('dash', 'classic') : 'classic';
+const setDash = () => document.documentElement.classList.toggle('rdash', dashKind === 'round');
+function nextDash() { dashKind = next(Object.keys(DASH), dashKind); settings.set('dash', dashKind); setDash(); }
+// The Round dash's drawn parts, in its own 460 x 192 units: the middle slab, the two discs, the ring of ticks the revs
+// fill (fa, fb), the thin arc of the speed gauge (sa, sb) and the small shift-up lamp in the ring's gap. An arc is a
+// circle whose dash is the filled part, turned so that it starts at RD.from (degrees clockwise from the top).
+const RD = { l: [78, 86, 78], r: [387, 86, 73], from: 222, sweep: 300 };
+function drawRoundDash() {
+  const [lx, ly, lr] = RD.l, [rx, ry, rr] = RD.r, turn = (x, y) => `transform="rotate(${RD.from - 90} ${x} ${y})"`;
+  const at = (x, y, r, d) => { const a = (RD.from + d - 90) * Math.PI / 180; return (x + r * Math.cos(a)).toFixed(1) + ' ' + (y + r * Math.sin(a)).toFixed(1); };
+  let ticks = ''; for (let d = 0; d <= RD.sweep; d += 4) ticks += `M${at(lx, ly, lr - 12, d)}L${at(lx, ly, lr - 3, d)}`;
+  const arc = (cls, x, y, r) => `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}" pathLength="360" stroke-dasharray="0 360" ${turn(x, y)}/>`;
+  $('rdBack').innerHTML = `<path class="slab" d="M130 30H330Q340 30 340 40V150L312 190H148L120 150V40Q120 30 130 30Z"/><path class="strip" d="M175 40H295.5"/><path class="vee" d="M206 164H264L245 190H225Z"/>`
+    + `<circle class="disc" cx="${lx}" cy="${ly}" r="${lr}"/><path class="ticks" d="${ticks}"/><circle class="inner" cx="${lx}" cy="${ly}" r="${lr - 22}"/>`
+    + arc('fa', lx, ly, lr - 7.5) + arc('fb', lx, ly, lr - 15)
+    + `<circle class="disc" cx="${rx}" cy="${ry}" r="${rr}"/>` + arc('sa', rx, ry, rr - 4) + arc('sb', rx, ry, rr - 4)
+    + `<g class="up"><circle cx="${lx}" cy="${ly + lr - 4}" r="10"/><path d="M${lx - 4.5} ${ly + lr - 2}l4.5-4.5 4.5 4.5"/></g>`;
+  $('rdBack').querySelector('.sa').setAttribute('stroke-dasharray', RD.sweep + ' 360');
+}
+drawRoundDash(); setDash();
 function nextMap() { mapKind = next(Object.keys(MAPS), mapKind); settings.set('map', mapKind); setMap(); $('camName').textContent = 'Track map: ' + MAPS[mapKind]; $('camName').classList.add('on'); camToastT = performance.now() + 1400; }
 // each frame: your car's arrow, and for the mini-map the whole map moved (and turned) so the car stays in one place
 function drawMap(car) {
@@ -367,7 +389,7 @@ function show(name) {
   $('hud').classList.toggle('hidden', name !== 'drive' && name !== 'grid' && name !== 'pause');
   $('tags').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); $('prox').classList.toggle('hidden', name !== 'drive' && name !== 'grid'); // the names and arrows are not kept up behind the pause menu
   if (name !== 'drive' && name !== 'grid' && name !== 'pause') for (const v of carViews.values()) v.plain(false); // a car drawn plainly far away in the race is whole again on every other screen
-  if (name !== 'drive' && name !== 'grid') { $('padView').classList.add('hidden'); towNow = 0; tow.update(0, 0, 0); $('towTag').classList.remove('on'); }
+  if (name !== 'drive' && name !== 'grid') { $('padView').classList.add('hidden'); towNow = 0; tow.update(0, 0, 0); $('towTag').classList.remove('on'); $('rdState').classList.remove('on'); $('rdIcons').classList.remove('on'); }
   $('lights').classList.toggle('hidden', name !== 'grid'); $('mpWarm').classList.toggle('hidden', !(mp && mp.racing && mp.warm && (name === 'drive' || name === 'pause')));
   if (touch) { touch.show(name === 'drive' || name === 'grid'); $('touch').classList.toggle('noreset', !!(mp && mp.racing && mp.reset === false)); const el = $('s-' + name); $('phoneBack').classList.toggle('hidden', name === 'news' || !(name === 'team' || (el && el.dataset.back))); } /* What's new has its own Skip */
   if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
@@ -965,6 +987,7 @@ const ICON = { // drawn on a 24 x 24 grid
   ghost: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.300-2-2.400 2-2.300-2-2.300 2-2.400-2z"/><circle cx="9.500" cy="11" r="1"/><circle cx="14.500" cy="11" r="1"/>',
   camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3z"/>',
   map: '<path d="M6 20c-3-4 1-8 5-8s6-2 5-5-5-3-7-1"/><circle cx="6" cy="20" r="1.500"/><circle cx="9" cy="6" r="1.500"/>',
+  dash: '<path d="M3.500 16a8.500 8.500 0 1 1 17 0"/><path d="M12 16l4.500-5"/><circle cx="12" cy="16" r="1.400"/>',
   sound: '<path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M18.800 6.500a7.500 7.500 0 0 1 0 11"/>',
   gfx: '<rect x="3" y="5" width="18" height="12" rx="1.500"/><path d="M8 21h8M12 17v4M6.500 14l3.500-4 2.500 3 1.500-2 3.500 3"/>',
   contact: '<rect x="3" y="5" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>',
@@ -992,6 +1015,7 @@ const TILES = {
   ghost: { name: 'Ghost car', value: () => opts.ghost ? 'Your best lap' : 'Off', help: 'A see-through car driving your best lap, when you drive alone.', go: () => flip('ghost') },
   camera: { name: 'Camera', value: () => CAMS[camIdx].name, get help() { return `Where you watch from. ${keyText('camera')} changes it while driving.`; }, go: () => nextCamera() },
   map: { name: 'Track map', value: () => MAPS[mapKind], get help() { return `The mini-map shows the road close round your car; the full map shows the whole lap. ${keyText('map')} changes it while driving.`; }, go: () => nextMap() },
+  dash: { name: 'Dash', value: () => DASH[dashKind], help: 'How the speed, gear and revs are shown at the bottom of the screen. Classic: a bar of revs over speed, gear and rpm. Round: a ring of revs, the gear in the middle and a round speed gauge.', go: () => nextDash() },
   sound: { name: 'Sound', value: () => soundOn ? 'On' : 'Off', help: 'Engine sound and the start beeps.', go: () => toggleSound() },
   keySens: { name: 'Keyboard steering', value: () => KEY_SENS[opts.keySens][0], help: 'How quickly the car turns harder while you hold a steering key. Slower is calmer; faster reacts sooner.', go: () => setSens('keySens') },
   stickSens: { name: 'Stick steering', value: () => STICK_SENS[opts.stickSens][0], help: 'How much the car turns for a small push of the stick. Gentle is steadier on the straights; sharp turns in sooner.', go: () => setSens('stickSens') },
@@ -1014,7 +1038,7 @@ const optText = () => {
   $('startSub').textContent = opts.rivals ? `Race · ${lapsText(opts.laps)} · ${opts.rivals === 1 ? 'one on one' : opts.rivals + ' opponents'} · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
 drawTiles($('setupTiles'), ['assists', 'team', 'rivals', 'level', 'laps']);
-drawTiles($('settingsTiles'), ['assists', 'camera', 'map', 'gfx', 'sound', 'more']);
+drawTiles($('settingsTiles'), ['assists', 'camera', 'map', 'dash', 'gfx', 'sound', 'more']);
 drawTiles($('moreTiles'), PHONE ? ['apex', 'contact', 'ghost', 'tags'] : ['keySens', 'stickSens', 'mirrors', 'apex', 'contact', 'ghost', 'tags', 'padView', 'keys']); // a phone has no keys, stick or mirrors
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
 let pick = null;
@@ -1974,7 +1998,7 @@ function nameTags() {
     if (tag.firstChild.textContent !== p.name) tag.firstChild.textContent = p.name; if (tag.lastChild.textContent !== words) tag.lastChild.textContent = words;
     el.className = p.gap < 6 ? 'near' : p.gap < 15 ? 'mid' : ''; tag.style.borderColor = p.colour;
     const side = (p.turn < 0 ? -1 : 1) * Math.max(0.2, Math.abs(Math.sin(p.turn)) * 0.36); // never in the middle, where the player's own car is: a car straight behind is shown a little to the side it is on
-    el.style.cssText = `transform:translate(${(innerWidth * (0.5 + side)).toFixed(1)}px,${(innerHeight - 150 - (1 - Math.cos(p.turn)) * 70).toFixed(1)}px) translate(-50%,-50%)`; // level with the top of the dials; higher up the further round to the side
+    el.style.cssText = `transform:translate(${(innerWidth * (0.5 + side)).toFixed(1)}px,${(innerHeight - (dashKind === 'round' ? (PHONE ? 168 : 206) : 150) - (1 - Math.cos(p.turn)) * 70).toFixed(1)}px) translate(-50%,-50%)`; // level with the top of the dials; higher up the further round to the side
   }
   for (let i = n; i < arrows.children.length; i++) arrows.children[i].style.display = 'none';
 }
@@ -2207,7 +2231,7 @@ const tow = makeTow(); let towNow = 0, towTest = -1;
 function towShow(car, dt) {
   if (tow.mesh.parent !== view.root) view.root.add(tow.mesh);
   const air = S.tc.sim.simu.towK, want = towTest >= 0 ? towTest : state === 'drive' && !after && car.vx > 15 && air < 0.95 ? Math.min(1, (0.95 - air) / 0.45) : 0;
-  towNow += (want - towNow) * Math.min(1, dt * 5); tow.update(towNow, car.vx, dt); $('towTag').classList.toggle('on', towNow > 0.12);
+  towNow += (want - towNow) * Math.min(1, dt * 5); tow.update(towNow, car.vx, dt); $('towTag').classList.toggle('on', towNow > 0.12); $('rdState').classList.toggle('on', towNow > 0.12); $('rdIcons').classList.toggle('on', towNow > 0.12);
 }
 const wakeOf = () => ({ DynGCg: { pos: { x: 0, y: 0, az: 0 } }, DynGC: { vel: { x: 0 } }, aero: { Cd: S.tc.sim.simu.aero.Cd } });
 function linkWake() {
@@ -2278,13 +2302,23 @@ function drawSectors() {
   const p = show && v.predicted != null ? fmtLap(v.predicted).slice(0, -1) : '–'; if ($('predT').textContent !== p) $('predT').textContent = p; // the lap this one is heading for: the best lap and the gap so far
   $('lap').classList.toggle('off', v.on && !v.counts);
 }
+// the Round dash's moving parts, every frame: the ring and its number (revs, red once they reach the shift point, where all
+// seven shift lights are on), the speed arc (full at 360 km/h) and the pedals (brake left of the middle, throttle right)
+function roundDash(car, f, sp, hot) {
+  const g = $('rdBack'), pct = Math.round(f * 100) + '%', fill = (f * RD.sweep).toFixed(1) + ' 360';
+  g.querySelector('.fa').setAttribute('stroke-dasharray', fill); g.querySelector('.fb').setAttribute('stroke-dasharray', fill);
+  g.querySelector('.sb').setAttribute('stroke-dasharray', (clamp(sp * 3.6 / 360, 0, 1) * RD.sweep).toFixed(1) + ' 360');
+  g.classList.toggle('hot', hot); $('rdRing').classList.toggle('hot', hot); if ($('rdRev').textContent !== pct) $('rdRev').textContent = pct;
+  $('rdBrk').style.width = clamp(car.brk || 0, 0, 1) * 47 + '%'; $('rdThr').style.width = clamp(car.thr || 0, 0, 1) * 47 + '%';
+}
 function hud(now) {
   const car = S.car, sp = Math.hypot(car.vx, car.vy);
   $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = Math.round((car.rpmReal || 0) / 10) * 10;
   $('revs').firstElementChild.style.width = clamp((car.rpm - 4000) / 8500, 0, 1) * 100 + '%';
   $('revs').classList.toggle('hot', car.rpm > 11300);
   { const f = clamp((car.rpm - 4000) / 8500, 0, 1), n = car.gear > 0 ? Math.round(clamp((f - 0.72) / (0.94 - 0.72), 0, 1) * 7) : 0, sh = $('shift'); // the gearbox shifts up at about 0.94
-    if (sh.dataset.n !== String(n)) { sh.dataset.n = n; [...sh.children].forEach((d, k) => d.classList.toggle('on', k < n)); sh.classList.toggle('max', n === 7); } } $('autoTag').classList.toggle('hidden', !auto);
+    if (sh.dataset.n !== String(n)) { sh.dataset.n = n; [...sh.children].forEach((d, k) => d.classList.toggle('on', k < n)); sh.classList.toggle('max', n === 7); $('rdBack').querySelector('.up').classList.toggle('on', n === 7); }
+    if (dashKind === 'round') roundDash(car, f, sp, n === 7); } $('autoTag').classList.toggle('hidden', !auto);
   drawMap(car); if (tut) coach(now);
   if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
@@ -3148,7 +3182,7 @@ presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ scr
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { online(n, d) { Object.assign(onlineNow, { n, d, at: Date.now() }); drawOnline(); }, // for checks: the scoreboard with these numbers
   open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => openNews('world'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
-  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, badOfLast5: perf.bad.filter(Boolean).length }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
+  get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get dash() { return dashKind; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, badOfLast5: perf.bad.filter(Boolean).length }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
   lightsOut() { seqT = lightsOutAt; }, tapeCompare, get opts() { return opts; },
   sees: (...a) => sees(...a), tvSpot: (...a) => tvSpot(...a), get sightGrid() { return sightGrid; }, get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
