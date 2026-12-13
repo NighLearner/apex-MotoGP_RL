@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { tintGrass } from './grasstint.js';
+import { facadeMaps, BAY, FLOOR } from './facades.js';
 
 const rnd = n => { const s = Math.sin(n * 91.345 + 7.13) * 43758.5453; return s - Math.floor(s); };
 // how high a building stands when the map does not say (metres), and its wall and roof colours
@@ -37,6 +38,9 @@ const tinted = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.po
 const plain = g => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); return g; };
 
 const STAND_KIND = new Set(['grandstand', 'stadium']);
+// which kinds of building get which wall (the rest: plaster with shuttered windows) and which a pitched roof
+const IND = new Set(['industrial', 'service', 'garage', 'shed', 'roof']), MODERN = new Set(['commercial', 'tower', 'hospital', 'school']);
+const PITCHED = new Set(['house', 'detached', 'villa', 'farm', 'residential', 'apartments', 'terrace', 'chapel', 'yes']);
 // The real grandstands as rectangles a stand can be built in: the smallest rectangle round each outline, its front the long
 // side towards the road. fx, fz = the middle of the front edge, a = the turn that points the stand's depth away from the
 // road, L long, D deep, H = height of the top row of seats.
@@ -71,21 +75,51 @@ export function realScene(scene, T, S, { open, groundAt }) {
   let dropped = 0;
   if (T.sea) T.sea.build(scene, { open, groundAt });
 
-  // buildings: the outline pushed up to its height, a roof of its own colour
+  // buildings: a wall with floors and windows round the outline (one picture tile per bay and floor: facades.js), and a roof:
+  // a pitched one on houses and small blocks, a flat one on the rest
+  const bands = { med: [], modern: [], ind: [] };
   for (const b of S.buildings || []) {
     if (STAND_KIND.has(b.k)) continue; // grandstands are built as stands (standRects, trackside.js)
     const [k, wallC, roofC] = [b.k, ...(KIND[b.k] || KIND.yes).slice(1)], h = b.h || (KIND[b.k] || KIND.yes)[0] * (0.85 + rnd(b.p[0][0] + b.p[0][1]) * 0.3);
     if (!b.p.every(([x, z]) => open(x, z, 1)) || !open(...centre(b.p), 1)) { dropped++; continue; }
     let y = 1e9; for (const [x, z] of b.p) y = Math.min(y, groundAt(x, z)); if (!(y > -1e8)) continue;
     if (T.sea) y = Math.max(y, T.sea.level + 1); // beside the sea the ground is carved steeply: a building stands at the quay's height at least
-    const sh = new THREE.Shape(b.p.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const g = new THREE.ExtrudeGeometry(sh, { depth: h + 0.6, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y - 0.6, 0);
-    // ExtrudeGeometry: group 0 = the two ends (the roof and the floor), group 1 = the walls
-    const ng = g.toNonIndexed(), [roof, wall] = [0, 1].map(q => { const gr = g.groups[q], out = new THREE.BufferGeometry(); for (const key of ['position', 'normal']) { const a = ng.attributes[key]; out.setAttribute(key, new THREE.BufferAttribute(a.array.slice(gr.start * 3, (gr.start + gr.count) * 3), 3)); } return out; });
-    const shade = 0.9 + rnd(b.p[0][0] * 1.3) * 0.2, wc = new THREE.Color(wallC).multiplyScalar(shade).getHexString();
-    (k === 'grandstand' || k === 'stadium' ? stands : walls).push(tinted(wall, '#' + wc));
-    roofs.push(tinted(roof, roofC));
-    const [cx, cz] = centre(b.p); let r = 0; for (const [x, z] of b.p) r = Math.max(r, Math.hypot(x - cx, z - cz)); taken.push({ x: cx, z: cz, r: r + 1.5 });
+    const P = b.p.slice(); if (P.length > 2 && P[0][0] === P[P.length - 1][0] && P[0][1] === P[P.length - 1][1]) P.pop(); if (P.length < 3) continue;
+    let area = 0; for (let i = 0; i < P.length; i++) { const q = P[(i + 1) % P.length]; area += P[i][0] * q[1] - q[0] * P[i][1]; } if (area < 0) P.reverse(); area = Math.abs(area) / 2; // anticlockwise seen from above (x right, z towards you)
+    const style = IND.has(k) ? 'ind' : (h > 30 || MODERN.has(k)) ? 'modern' : 'med', floor = style === 'ind' ? 4 : FLOOR, floors = Math.max(1, Math.round(h / floor));
+    const shade = 0.9 + rnd(b.p[0][0] * 1.3) * 0.2, wc = new THREE.Color(style === 'modern' ? '#d4d8db' : wallC).multiplyScalar(shade);
+    const pos = [], nor = [], uv = [], col = [];
+    const y0 = y - 0.6, y1 = y + h; let run = 0;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], c = P[(i + 1) % P.length], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
+      const bays = Math.max(1, Math.round(L / BAY)), nx = dz / L, nz = -dx / L, v0 = (y0 - y) / h * floors, v1 = floors; // the outward side of an anticlockwise outline, seen from above
+      const ya = groundAt(a[0], a[1]), yc = groundAt(c[0], c[1]); // the foot of the wall follows the ground, so it never floats on a slope
+      const ba = Math.min(y0, ya - 0.3), bc = Math.min(y0, yc - 0.3);
+      const A = [a[0], ba, a[1]], B = [c[0], bc, c[1]], C = [c[0], y1, c[1]], D = [a[0], y1, a[1]];
+      const vA = (ba - y) / h * floors, vB = (bc - y) / h * floors;
+      for (const [P3, u, v] of [[A, run, vA], [C, run + bays, v1], [B, run + bays, vB], [A, run, vA], [D, run, v1], [C, run + bays, v1]]) { pos.push(...P3); nor.push(nx, 0, nz); uv.push(u, v); col.push(wc.r, wc.g, wc.b); }
+      run += bays;
+    }
+    if (!pos.length) continue;
+    const wall = new THREE.BufferGeometry(); wall.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wall.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); wall.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); wall.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    bands[style].push(wall);
+    const tone = 0.88 + rnd(b.p[0][0] * 2.7 + b.p[0][1]) * 0.24, rc = new THREE.Color(roofC).multiplyScalar(tone);
+    const [cx, cz] = centre(P); let starry = true; // a pitched roof is a fan from the middle: only right if the whole outline can be seen from there
+    for (let i = 0; i < P.length && starry; i++) { const q = P[(i + 1) % P.length]; if ((P[i][0] - cx) * (q[1] - cz) - (q[0] - cx) * (P[i][1] - cz) <= 0) starry = false; }
+    if (PITCHED.has(k) && area < 700 && starry && h < 22) {
+      const rise = Math.min(3.4, 0.3 * Math.sqrt(area)), rp = [], rn = [], rcol = [];
+      for (let i = 0; i < P.length; i++) {
+        const a = P[i], c = P[(i + 1) % P.length], A = [a[0], y1, a[1]], B = [c[0], y1, c[1]], T3 = [cx, y1 + rise, cz];
+        const e1 = [B[0] - A[0], 0, B[2] - A[2]], e2 = [T3[0] - A[0], rise, T3[2] - A[2]], n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], nl = Math.hypot(...n) || 1;
+        const sg = n[1] >= 0 ? 1 : -1, order = sg > 0 ? [A, B, T3] : [A, T3, B], lit = 0.82 + 0.18 * (n[2] * sg / nl); // the slope facing the sun side is a little lighter
+        for (const q of order) { rp.push(...q); rn.push(n[0] * sg / nl, n[1] * sg / nl, n[2] * sg / nl); rcol.push(rc.r * lit, rc.g * lit, rc.b * lit); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(rn, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rcol, 3)); roofs.push(g);
+    } else {
+      const sh = new THREE.Shape(P.map(([x, z]) => new THREE.Vector2(x, -z))), g = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2).translate(0, y1, 0);
+      roofs.push(tinted(plain(g), '#' + rc.getHexString()));
+    }
+    let r = 0; for (const [x, z] of b.p) r = Math.max(r, Math.hypot(x - cx, z - cz)); taken.push({ x: cx, z: cz, r: r + 1.5 });
   }
 
   // the ground: fields, lawns, car parks; under the woods the dark floor of a wood, so the gaps between trees read as wood
@@ -114,7 +148,8 @@ export function realScene(scene, T, S, { open, groundAt }) {
   }
 
   const add = (list, name, opts, shadow) => { if (!list.length) return new THREE.MeshStandardMaterial(); const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...opts })); m.name = name; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m.material; };
-  add(walls, 'building', {}, true); add(stands, 'stand', {}, true); add(roofs, 'building', { roughness: 0.8 }, true);
+  const maps = facadeMaps(); for (const k of Object.keys(bands)) if (bands[k].length) add(bands[k], 'building', { map: maps[k], roughness: 0.85 }, true);
+  add(stands, 'stand', {}, true); add(roofs, 'building', { roughness: 0.8 }, true);
   const flat = { roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
   add(ground, 'real-ground', flat, false);
   // where the circuit has its grass's colour from the photo (grasstint.js): a lawn or a meadow is left to the land under
