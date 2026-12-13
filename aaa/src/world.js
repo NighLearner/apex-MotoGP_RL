@@ -6,6 +6,7 @@ import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js
 import { CAR } from './car.js';
 import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
+import { makeSea } from './sea.js';
 import { fitRunoff, gridSlot, pitSpot, kerbAt, kerbWidth, openEnds } from './track.js';
 import { buildPit } from './pit.js';
 import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
@@ -422,7 +423,7 @@ export async function buildWorld(renderer, T, line) {
     const cell = 12, nx = Math.round((x1 - x0) / cell), nz = Math.round((z1 - z0) / cell);
     const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
     const p = g.attributes.position, uv = g.attributes.uv, col = new Float32Array(p.count * 3);
-    const PS = {};
+    const PS = {}; T.sea = makeSea(T); // where the map has a coastline: the ground is carved away below the sea (sea.js)
     for (let v = 0; v < p.count; v++) {
       const x = p.getX(v), z = p.getZ(v); let best = 1e18, bi = 0, cap = 1e9;
       // cap = the highest this point of ground may be without rising over ANY part of the road: level with a road for
@@ -438,6 +439,8 @@ export async function buildWorld(renderer, T, line) {
         col[v * 3] = k[0] + (g * GR[0] - k[0]) * a; col[v * 3 + 1] = k[1] + (g * GR[1] - k[1]) * a; col[v * 3 + 2] = k[2] + (g * GR[2] - k[2]) * a;
         if (GT) { col[v * 3] *= GT[0]; col[v * 3 + 1] *= GT[1]; col[v * 3 + 2] *= GT[2]; } }
       else { const k = grassTint(x, z) * (1 - 0.12 * far), q = tint([k * GR[0], k * GR[1], k * GR[2]]); col[v * 3] = q[0]; col[v * 3 + 1] = q[1]; col[v * 3 + 2] = q[2]; }
+      const sea = T.sea && T.sea.carve(x, z, dist - H[bi], p.getY(v)); // the sea floor: sand at the shore, dark water further out (seen through the water); the land by the shore is brought down to the quay
+      if (sea) { p.setY(v, sea.y); if (sea.sd > 0) { const a = THREE.MathUtils.smoothstep(sea.sd, 0, 70); col[v * 3] = 1.5 - 1.3 * a; col[v * 3 + 1] = 1.4 - 1.1 * a; col[v * 3 + 2] = 1.1 - 0.6 * a; } }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, grassMat); m.receiveShadow = true; scene.add(m);

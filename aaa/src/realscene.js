@@ -69,6 +69,7 @@ export function realScene(scene, T, S, { open, groundAt }) {
   const taken = [], walls = [], roofs = [], stands = [], ground = [], lawns = [], floor = [], roads = [];
   const centre = p => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
   let dropped = 0;
+  if (T.sea) T.sea.build(scene, { open, groundAt });
 
   // buildings: the outline pushed up to its height, a roof of its own colour
   for (const b of S.buildings || []) {
@@ -76,6 +77,7 @@ export function realScene(scene, T, S, { open, groundAt }) {
     const [k, wallC, roofC] = [b.k, ...(KIND[b.k] || KIND.yes).slice(1)], h = b.h || (KIND[b.k] || KIND.yes)[0] * (0.85 + rnd(b.p[0][0] + b.p[0][1]) * 0.3);
     if (!b.p.every(([x, z]) => open(x, z, 1)) || !open(...centre(b.p), 1)) { dropped++; continue; }
     let y = 1e9; for (const [x, z] of b.p) y = Math.min(y, groundAt(x, z)); if (!(y > -1e8)) continue;
+    if (T.sea) y = Math.max(y, T.sea.level + 1); // beside the sea the ground is carved steeply: a building stands at the quay's height at least
     const sh = new THREE.Shape(b.p.map(([x, z]) => new THREE.Vector2(x, -z)));
     const g = new THREE.ExtrudeGeometry(sh, { depth: h + 0.6, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y - 0.6, 0);
     // ExtrudeGeometry: group 0 = the two ends (the roof and the floor), group 1 = the walls

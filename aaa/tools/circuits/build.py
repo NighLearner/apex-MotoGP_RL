@@ -834,6 +834,8 @@ def osm_height(t, kind):
 #   land      [{p: outline, k: grass | farmland | meadow | residential | industrial | parking | pitch | park ...}]  within 450 m
 #   lines     [{p: points, k: road kind or 'raceway', w: metres wide}]  roads and the other race roads (the old banked oval, the
 #             junior circuit) within 450 m, leaving out whatever runs along this lap
+#   coast     [points]  the coastline as mapped, any that the map has near the lap; the sea lies to the RIGHT of each line's direction
+#             in the map (x east, y north), which in the game's x, z (z south) is the side the normal (-dz, dx) points to
 def real_scene(c, D, frame, cx, cy, reach=450):
     f = os.path.join(CACHE, f"osm_scene_{c['id']}.json")
     if not os.path.exists(f):
@@ -850,7 +852,7 @@ def real_scene(c, D, frame, cx, cy, reach=450):
                 if (e['type'], e['id']) not in seen:
                     seen.add((e['type'], e['id']))
                     els.append(e)
-    out = dict(buildings=[], woods=[], land=[], lines=[])
+    out = dict(buildings=[], woods=[], land=[], lines=[], coast=[])
     LAND = ('grass', 'farmland', 'meadow', 'residential', 'industrial', 'commercial', 'retail', 'orchard', 'cemetery', 'railway')
     ROADW = {'motorway': 14, 'trunk': 12, 'primary': 9, 'secondary': 8, 'tertiary': 7, 'residential': 5.5, 'unclassified': 5.5, 'living_street': 5, 'service': 4, 'track': 3,
              'raceway': 10, 'pedestrian': 4, 'cycleway': 2.5, 'footway': 2, 'path': 1.8, 'bridleway': 2}
@@ -861,6 +863,9 @@ def real_scene(c, D, frame, cx, cy, reach=450):
             P = [to(q) for q in g]
             closed = len(g) > 3 and g[0] == g[-1]
             if len(P) < 2:
+                continue
+            if t.get('natural') == 'coastline':   # the sea is on the right of the way's direction; kept whole and in order, however far it lies
+                out['coast'].append(game(simplify(P, 1.0, closed)))
                 continue
             d = dmin(P)
             if d > reach:
