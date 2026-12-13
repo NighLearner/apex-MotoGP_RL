@@ -14,14 +14,15 @@ const NC = COLS.length;
 const FULL = HZ * 60 * 30;
 export function makeTape(head) {
   let cap = HZ * 60, n = 0, every = 1;
-  const cols = head.cars.map(() => COLS.map(() => new Int32Array(cap))), prevH = head.cars.map(() => null);
+  const cols = head.cars.map(() => COLS.map(() => new Int32Array(cap))), prevH = head.cars.map(() => null); let at = new Float64Array(cap);
   const tape = {
-    head, cols, get n() { return n; }, get rate() { return HZ / every; }, get seconds() { return n * every / HZ; },
-    // one sample: for each car { x, y, z, h, roll, pitch, delta, v, dist, rpm, thr, gear, brake, hidden }
-    add(poses) {
+    head, cols, get n() { return n; }, get at() { return at; }, get rate() { return HZ / every; }, get seconds() { return n * every / HZ; },
+    // one sample: for each car { x, y, z, h, roll, pitch, delta, v, dist, rpm, thr, gear, brake, hidden }; when: the room's
+    // clock time of the sample (ms), in a room race (0 otherwise), so other players' real reports can be matched to it
+    add(poses, when = 0) {
       if (n === cap) {
-        if (cap >= FULL) { for (const car of cols) for (const c of car) for (let i = 0; i < n / 2; i++) c[i] = c[2 * i]; n = Math.floor(n / 2); every *= 2; tape.skip = every; }
-        else { cap *= 2; for (const car of cols) for (let f = 0; f < NC; f++) { const b = new Int32Array(cap); b.set(car[f]); car[f] = b; } }
+        if (cap >= FULL) { for (const car of cols) for (const c of car) for (let i = 0; i < n / 2; i++) c[i] = c[2 * i]; for (let i = 0; i < n / 2; i++) at[i] = at[2 * i]; n = Math.floor(n / 2); every *= 2; tape.skip = every; }
+        else { cap *= 2; for (const car of cols) for (let f = 0; f < NC; f++) { const b = new Int32Array(cap); b.set(car[f]); car[f] = b; } const b = new Float64Array(cap); b.set(at); at = b; }
       }
       if (tape.skip && --tape.skip > 0) return; tape.skip = every; // after halving: keep one sample in every `every`
       for (let k = 0; k < cols.length; k++) {
@@ -30,10 +31,42 @@ export function makeTape(head) {
         const v = [p.x, p.y, p.z, h, p.roll, p.pitch, p.delta, p.v, p.dist, p.rpm, p.thr, p.gear, (p.hidden ? FLAG_HIDDEN : 0) | (p.brake ? FLAG_BRAKE : 0)];
         for (let f = 0; f < NC; f++) c[f][n] = Math.round((Number.isFinite(v[f]) ? v[f] : 0) * COLS[f][1]);
       }
-      n++;
+      at[n] = when; n++;
     },
   };
   return tape;
+}
+
+// Another player's car, drawn from what that player's game really reported instead of where this game drew it during
+// the race. During the race a report arrives late, so the car is shown at a guess carried on from the last one and
+// corrected when the next comes: with a slow connection the drawn path is jerky and off by metres. Once the race is
+// over every report is known, so nothing has to be guessed. Each sample is put on a smooth curve through the two reports
+// either side of its moment, using their speeds and turning (Hermite: it passes through both with the speed each
+// reported). Where reports stopped for a while (a connection that stood still, lost messages: more than 0.3 s), fill()
+// carries the car along the road from the report before the gap to the one after it; a gap fill() cannot explain (the
+// car put back on the road, more than 10 s) keeps the samples as recorded, as do samples before the first report and
+// after the last. hist: reports [x, y, z, heading, roll, pitch, forward speed, steering, lap distance, crossings, speed
+// along x, speed along z, turning speed, clock time ms], oldest first. Returns the tape with that car's columns changed.
+const H = new Float64Array(4), Q = {};
+export function trueCar(tape, k, hist, fill) {
+  const n = tape.n, at = tape.at, src = tape.cols[k], out = src.map(c => c.slice(0, n)), S = COLS.map(c => c[1]);
+  let j = 0, done = 0;
+  for (let i = 0; i < n && hist.length > 1; i++) {
+    const t = at[i]; if (!t || (src[12][i] & FLAG_HIDDEN)) continue;
+    while (j + 1 < hist.length && hist[j + 1][13] <= t) j++;
+    const a = hist[j], b = hist[j + 1]; if (!b || a[13] > t) continue;
+    const G = (b[13] - a[13]) / 1000, u = (t - a[13]) / (b[13] - a[13]); if (!(G > 0)) continue;
+    if (G <= 0.3) {
+      const u2 = u * u, u3 = u2 * u; H[0] = 2 * u3 - 3 * u2 + 1; H[1] = u3 - 2 * u2 + u; H[2] = -2 * u3 + 3 * u2; H[3] = u3 - u2;
+      const hb = a[3] + Math.atan2(Math.sin(b[3] - a[3]), Math.cos(b[3] - a[3])), L = f => a[f] + (b[f] - a[f]) * u;
+      Q.x = H[0] * a[0] + H[1] * G * a[10] + H[2] * b[0] + H[3] * G * b[10]; Q.z = H[0] * a[2] + H[1] * G * a[11] + H[2] * b[2] + H[3] * G * b[11];
+      Q.h = H[0] * a[3] + H[1] * G * a[12] + H[2] * hb + H[3] * G * b[12]; Q.y = L(1); Q.roll = L(4); Q.pitch = L(5); Q.v = L(6); Q.delta = L(7);
+    } else if (!(G <= 10 && fill(a, b, u, Q))) continue;
+    const prev = (i ? out[3][i - 1] : src[3][i]) / S[3], h = prev + Math.atan2(Math.sin(Q.h - prev), Math.cos(Q.h - prev)); // one unbroken angle, as add() keeps it
+    const v = [Q.x, Q.y, Q.z, h, Q.roll, Q.pitch, Q.delta, Q.v]; for (let f = 0; f < 8; f++) out[f][i] = Math.round(v[f] * S[f]);
+    done++;
+  }
+  return { head: tape.head, n, rate: tape.rate, at, cols: tape.cols.map((c, q) => q === k ? out : c), done };
 }
 
 function putVar(out, v) { let z = v < 0 ? -2 * v - 1 : 2 * v; while (z >= 128) { out.push((z % 128) | 128); z = Math.floor(z / 128); } out.push(z); }

@@ -28,6 +28,7 @@ run screens-desktop node tools/checks/cut-check.mjs "$LOG/desktop"
 run screens-phone env PHONE=1 node tools/checks/cut-check.mjs "$LOG/phone"
 # the race drawn with the window's own shape after leaving the menu (13 Dec 2026: stretched sideways)
 run camera-shape node tools/checks/camera-shape-check.mjs
+run drive-default node tools/checks/drive-default-check.mjs
 # the main menu, its room and every screen the menu leads to
 run menu node tools/checks/menu-check.mjs
 # leaderboards: the board, its page, saving a lap and what it is sent with

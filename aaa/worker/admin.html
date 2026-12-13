@@ -321,6 +321,7 @@ async function loadSummary() {
     ['Laps on the leaderboard', n0(B.laps), 'one best lap per handle and circuit · all time'],
     ['Drove in a room', n0(d.room_drivers), `${n0(d.joiners)} people joined someone else's room`],
     ['Joined from an invite link', n0(d.link_joins), 'the rest typed the room code'],
+    ['Chose all-wheel drive', (d.picked_awd || d.picked_rwd) ? Math.round(100 * d.picked_awd / (d.picked_awd + d.picked_rwd)) + '%' : '-', `${n0(d.picked_awd)} all-wheel, ${n0(d.picked_rwd)} rear-wheel, when first asked`],
     ['Room races started', n0(d.rooms.races), `${n0(d.rooms.with_ai)} rooms added AI cars`],
     ['Biggest room', n0(d.rooms.biggest), 'most players in one room'],
     ['Sessions per driver', d.drivers ? (d.drives / d.drivers).toFixed(1) : '0', 'how often people go again'],

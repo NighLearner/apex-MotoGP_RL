@@ -39,7 +39,7 @@ import { makeRec } from './rec.js';
 import { makeTouch } from './touch.js';
 import { makeControls } from './controls.js';
 import { ACTIONS, keysOf, setKey, resetKeys, isDefault, inside, label, caps, keyText, readLayout, kept, keptWhy } from './keymap.js';
-import { makeTape, packToFit, unpackTape, poseAt, smoothTape, shapeOf, HZ as TAPE_HZ } from './replay.js';
+import { makeTape, packToFit, unpackTape, poseAt, smoothTape, shapeOf, trueCar, HZ as TAPE_HZ } from './replay.js';
 import { planShots, shotAt } from './director.js';
 import { sightMap } from './sight.js';
 import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, CLIP_FPS } from './clip.js';
@@ -276,9 +276,9 @@ $('driveAsk').onclick = e => { const b = e.target.closest('[data-awd]'); if (b) 
 const driveAsk = () => !$('driveAsk').classList.contains('hidden');
 function askDrive() {
   if (settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
-  $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('button').focus();
+  $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('[data-awd="1"]').focus(); // all-wheel drive is the one picked unless the player moves
 }
-function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v }); const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
+function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v, n: v }); /* n: which one, counted on the admin page */ const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
 function askKey(code) {
   const bs = [...$('driveAsk').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
   if (/Arrow(Left|Right|Up|Down)/.test(code)) bs[i === 0 ? 1 : 0].focus();
@@ -723,7 +723,7 @@ const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard',
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
-  awd: settings.get('awd', 0) === 1 ? 1 : 0, mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
+  awd: settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 cams.apex = opts.apex;
@@ -1811,12 +1811,12 @@ function mpLate(r, raw, o) {
 // A report has come in. The car is not jumped to where the new report puts it: the difference from where it was being
 // shown (ex, ey, ez, eh) is kept and faded out over a few frames.
 function mpHeard(m, r, p) {
-  const ts = clock() + m.offset, q = r.last, L = m.links.get(r.via);
+  const ts = clock() + m.offset, q = r.last, L = m.links.get(r.via), real = p.length >= 14;
   if (p.length >= 15 && L && L.dc != null) p[13] = p[13] - p[14] - L.dc + m.offset; // the time of the report, by the clocks set over the direct link
   if (q && p[13] <= q[13]) return; // a report that arrives after a newer one (the direct link does not keep them in order)
   if (p.length < 14) { p[10] = Math.sin(p[3]) * p[6]; p[11] = Math.cos(p[3]) * p[6]; p[12] = 0; p[13] = ts - 60; }
   let ox = 0, oy = 0, oz = 0, oh = 0; if (q) { const w = mpWhere(r, ts, W); ox = w.x; oy = w.y; oz = w.z; oh = w.h; }
-  r.last = p; r.s = p[8]; r.crossings = p[9];
+  r.last = p; r.s = p[8]; r.crossings = p[9]; if (real && r.hist && tapeOn) r.hist.push(p); // kept for the replay: tapeTrue
   const gap = q ? (p[13] - q[13]) / 1000 : 0;
   if (gap > 0.01 && gap < 0.25) { r.af = clamp((p[6] - q[6]) / gap, -60, 30); r.vy = clamp((p[1] - q[1]) / gap, -15, 15); } else r.af = r.vy = 0;
   if (!q) return;
@@ -2626,13 +2626,15 @@ function tapeBegin() {
   if (mp && mp.racing) for (const r of mp.remotes.values()) L.push({ team: r.team.id, bot: r.bot, paint: r.bot ? '' : (mp.players.find(p => p.id === r.id) || {}).paint || '', name: tapeWho(r.name), key: r.id, get: () => ({ car: r.car, dist: raceDistance(S.T, r.crossings, r.s), gone: !!r.out || !r.last }) });
   tape = makeTape({ circuit: S.c.id, shape: shapeOf(S.c.def.pts), name: S.c.name || S.c.id, laps: raceLaps(), at: Date.now(), cars: L.map(e => ({ team: e.team, name: e.name, paint: e.paint || '', me: !!e.me, bot: !!e.bot })) });
   tape.src = L; tapeT = tapeNext = 0; tapeOn = true;
+  if (mp) for (const r of mp.remotes.values()) r.hist = [];
 }
 // one frame of a race: a sample every twentieth of a second of race time (the grid included)
 function tapeStep(dt) {
   if (!tape || !tapeOn || !race) return; tapeT += dt; // no race yet (a room's warm-up or its restart): nothing to record
   while (tapeT >= tapeNext) {
     const lag = tapeT - tapeNext; tapeNext += 1 / TAPE_HZ; // the sample's moment has just passed: each car is put back to where it was then
-    tape.add(tape.src.map(e => { const o = e.get(), c = o.car, sh = Math.sin(c.h), ch = Math.cos(c.h), vy = c.vy || 0; return { x: c.x - (sh * c.vx + ch * vy) * lag, y: c.y, z: c.z - (ch * c.vx - sh * vy) * lag, h: c.h - (c.r || 0) * lag, roll: c.roll, pitch: c.pitch, delta: c.delta, v: c.vx, dist: o.dist - c.vx * lag, rpm: c.rpm || 0, thr: c.thr || 0, gear: c.gear || 0, brake: (c.brk || 0) > 0.05 || (c.ax || 0) < -6, hidden: o.gone }; }));
+    const when = mp && mp.racing ? clock() + mp.offset - lag * 1000 : 0;
+    tape.add(tape.src.map(e => { const o = e.get(), c = o.car, sh = Math.sin(c.h), ch = Math.cos(c.h), vy = c.vy || 0; return { x: c.x - (sh * c.vx + ch * vy) * lag, y: c.y, z: c.z - (ch * c.vx - sh * vy) * lag, h: c.h - (c.r || 0) * lag, roll: c.roll, pitch: c.pitch, delta: c.delta, v: c.vx, dist: o.dist - c.vx * lag, rpm: c.rpm || 0, thr: c.thr || 0, gear: c.gear || 0, brake: (c.brk || 0) > 0.05 || (c.ax || 0) < -6, hidden: o.gone }; }), when);
     if (tapeT > 7200) { tapeOn = false; break; } // two hours: enough
   }
 }
@@ -2929,11 +2931,51 @@ async function shareReplay(tp) {
 }
 $('rpShare').onclick = () => { if (play) shareReplay(play.tp); };
 $('rpCopy').onclick = async () => { const u = $('rpUrl'); u.select(); try { await navigator.clipboard.writeText(u.value); $('rpMsg').textContent = 'Link copied.'; } catch { document.execCommand && document.execCommand('copy'); } };
+// The tape with every other player's car (and the AI cars another player's game drove) redrawn from that game's own
+// reports (trueCar in replay.js), so each one moves smoothly in the replay whatever the connection was like during the
+// race. ?rawpaths: as drawn during the race, for comparing.
+function tapeTrue() {
+  let tp = tape; if (Q.has('rawpaths') || !mp) return tp;
+  tape.src.forEach((e, k) => { const r = e.key !== undefined && mp.remotes.get(e.key); if (r && r.hist && r.hist.length > 1) tp = trueCar(tp, k, r.hist, roadFill); });
+  return tp;
+}
+// For a stretch with no reports: the car goes along the road from where report a put it to where report b did, at the
+// speeds the two reported (a smooth curve in distance along the road: Hermite, kept from going backwards), its place
+// across the road, height and angle to the road eased from a's to b's. False when the two cannot be one drive along
+// the road in that time (the car was put back on the road, a lap counted wrong): then the samples stay as recorded.
+const FILL = new WeakMap(), FL = {};
+function roadFill(a, b, u, o) {
+  const T = S.T, N = T.N, G = (b[13] - a[13]) / 1000;
+  let f = FILL.get(a);
+  if (!f || f.b !== b) {
+    const end = p => { locate(T, p[0], p[2], ((Math.round(p[8] / T.ds) % N) + N) % N, FL); if (Math.abs(FL.d) > 40) locate(T, p[0], p[2], -1, FL); const i = Math.floor(FL.s / T.ds) % N; return { s: FL.s, d: FL.d, y: p[1] - FL.y, turned: Math.atan2(Math.sin(p[3] - T.th[i]), Math.cos(p[3] - T.th[i])) }; };
+    const A = end(a), B = end(b), ds = ((B.s - A.s) % T.len + T.len) % T.len, want = (Math.max(0, a[6]) + Math.max(0, b[6])) / 2 * G;
+    const ok = Math.abs(A.d) < 30 && Math.abs(B.d) < 30 && Math.abs(ds - want) < 0.5 * want + 25 && ds > 0.5;
+    f = { b, ok, A, B, ds, m0: ok ? clamp(Math.max(0, a[6]) * G / ds, 0, 3) : 0, m1: ok ? clamp(Math.max(0, b[6]) * G / ds, 0, 3) : 0 }; FILL.set(a, f);
+  }
+  if (!f.ok) return false;
+  const u2 = u * u, u3 = u2 * u, w = u2 * (3 - 2 * u), s = f.A.s + f.ds * ((u3 - 2 * u2 + u) * f.m0 + (-2 * u3 + 3 * u2) + (u3 - u2) * f.m1);
+  const at = ((s % T.len) + T.len) % T.len, i = Math.min(N - 1, Math.floor(at / T.ds)), j = (i + 1) % N, q = clamp(at / T.ds - i, 0, 1), mix = A => A[i] + (A[j] - A[i]) * q;
+  const th = T.th[i] + Math.atan2(Math.sin(T.th[j] - T.th[i]), Math.cos(T.th[j] - T.th[i])) * q, d = f.A.d + (f.B.d - f.A.d) * w, L = k => a[k] + (b[k] - a[k]) * u;
+  o.x = mix(T.x) + mix(T.nx) * d; o.z = mix(T.z) + mix(T.nz) * d; o.y = mix(T.y) + f.A.y + (f.B.y - f.A.y) * w;
+  o.h = th + f.A.turned + (f.B.turned - f.A.turned) * w; o.v = L(6); o.roll = L(4); o.pitch = L(5); o.delta = L(7);
+  return true;
+}
+// for tools/mp/replay-lag-check.mjs: where each car is in this race's replay, sample by sample, as drawn during the race
+// (raw) and rebuilt from the reports (fix), after the smoothing a watched replay gets
+async function tapeCompare() {
+  const out = { me: mp && mp.id, at: Array.from(tape.at.subarray(0, tape.n)), cars: tape.src.map(e => ({ key: e.me ? mp && mp.id : e.key, bot: !!e.bot })) }, o = {};
+  for (const fix of [false, true]) {
+    const tp = await unpackTape(await packToFit(fix ? tapeTrue() : tape, {})); smoothTape(tp); out.n = tp.n;
+    tape.src.forEach((e, k) => { const L = []; for (let i = 0; i < tp.n; i++) { poseAt(tp, k, i / tp.hz, o); L.push([+o.x.toFixed(3), +o.z.toFixed(3), +o.h.toFixed(4)]); } out.cars[k][fix ? 'fix' : 'raw'] = L; });
+  }
+  return out;
+}
 // the race just driven, as a tape to watch: the recording itself, read through the same packing a shared one goes through
 async function ownTape() {
   if (!tape || !tape.n) return null;
   if (tape.watch && tape.watch.n === tape.n) return tape.watch;
-  const results = tapeResults(), file = await packToFit(tape, { results, lights: +lightsOutAt.toFixed(3) }), tp = await unpackTape(file);
+  const results = tapeResults(), file = await packToFit(tapeTrue(), { results, lights: +lightsOutAt.toFixed(3) }), tp = await unpackTape(file);
   tp.own = tape.src.map(e => e.me ? view : e.key !== undefined ? (mp && mp.remotes.get(e.key) || {}).view : (S.rivals && S.rivals.list.find(r => r.id === e.team) || {}).view);
   tp.rec = tape; tp.file = file; tp.head.results = results; tape.watch = tp; return tp;
 }
@@ -3017,7 +3059,7 @@ presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ scr
 window.__apx = { open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => show('news'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
   get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, badOfLast5: perf.bad.filter(Boolean).length }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
-  lightsOut() { seqT = lightsOutAt; },
+  lightsOut() { seqT = lightsOutAt; }, tapeCompare, get opts() { return opts; },
   sees: (...a) => sees(...a), tvSpot: (...a) => tvSpot(...a), get sightGrid() { return sightGrid; }, get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
   get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,
