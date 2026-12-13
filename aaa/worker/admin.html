@@ -291,6 +291,7 @@ async function loadSummary() {
     ['Races finished', n0(d.finishes), `${n0(d.wins)} won by the player`, 'green'],
     ['Rooms made', n0(d.rooms.rooms), `${n0(d.rooms.together)} had two or more players`],
     ['Handles chosen', n0(d.handles), `${n0(d.google_handles)} with Google`],
+    ['Opened as an app', n0(d.app_opens), `${n0(d.app_android)} Android, ${n0(d.app_ios)} iPhone · ${n0(d.app_taps)} pressed Install, ${n0(d.app_yes)} said yes, ${n0(d.app_installed)} installed in Chrome, ${n0(d.app_steps)} saw the iPhone steps`],
     ['Average visit', d.avg_stay ? dur(d.avg_stay) : '0 s', `${n0(d.visits)} visits from ${n0(d.country_count)} ${d.country_count === 1 ? 'country' : 'countries'}`],
   ]);
   const steps = [['Opened the page', V], ['Game loaded', d.loaded], ['Started driving', d.drivers], ['Finished a lap', d.lappers], ['Finished a race', d.finishers]];
