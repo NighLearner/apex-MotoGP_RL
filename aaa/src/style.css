@@ -1327,3 +1327,15 @@ html.phone #mpTabs button{min-height:50px}html.phone .mpGrp .row{min-height:50px
 #rpTags i{position:absolute;left:0;top:0;padding:2px 7px 2px 6px;border-left:3px solid;background:var(--pane);color:var(--ink);font-family:var(--mono);font-size:11px;font-style:normal;font-weight:700;letter-spacing:.02em;line-height:1.25;white-space:nowrap;will-change:transform}
 #rpTags i.on{font-size:13px;background:var(--ink);color:var(--bg, #0a0b12)}
 #s-replay.photo #rpTags{display:none}
+
+/* the next open race (every 20 minutes), under the player bar */
+#menuOpen{position:absolute;right:5.3vw;top:8vh;display:flex;align-items:center;gap:.9vw;height:5.2vh;padding:0 .6vh 0 1vw;box-sizing:border-box;font:inherit;color:var(--ink);background:rgba(12,13,16,.82);border:1px solid rgba(255,255,255,.12);border-radius:.4vw;cursor:pointer;white-space:nowrap}
+#menuOpen.hidden{display:none}
+#menuOpen:hover,#menuOpen:focus{border-color:#fff;outline:none}
+#menuOpen .live{width:9px;height:9px;border-radius:50%;background:#e8112d;box-shadow:0 0 0 0 rgba(232,17,45,.6);animation:openPulse 1.6s infinite}
+@keyframes openPulse{70%{box-shadow:0 0 0 8px rgba(232,17,45,0)}100%{box-shadow:0 0 0 0 rgba(232,17,45,0)}}
+#menuOpen b{font-size:1.9vh;font-style:italic;font-weight:900;text-transform:uppercase;letter-spacing:.02em}
+#menuOpen span{font-size:1.7vh;color:rgba(244,243,239,.8)}
+#menuOpen u{text-decoration:none;font-size:1.7vh;color:var(--dim)}#menuOpen time{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
+#menuOpen em{font-style:normal;font-weight:900;font-size:1.7vh;text-transform:uppercase;padding:.9vh 1.1vw;border-radius:.3vw;background:var(--yl);color:#0a0b12}
+html.phone #menuOpen{right:3vw;top:auto;bottom:2.5vh;height:54px;gap:8px;padding:0 4px 0 10px;border-radius:6px}html.phone #menuOpen b,html.phone #menuOpen span,html.phone #menuOpen u,html.phone #menuOpen em{font-size:12px}html.phone #menuOpen span{display:none}

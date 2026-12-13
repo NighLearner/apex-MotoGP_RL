@@ -63,7 +63,7 @@ export async function intake(req, env, ctx, kind) {
 function rowOf(b, req, ts) {
   const type = pick(b.type, EVENTS); if (!type) return null;
   const ref = type === 'visit' && typeof b.ref === 'string' && /^[a-z0-9.-]{1,64}$/i.test(b.ref) ? b.ref.toLowerCase() : null;
-  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : null;
+  const why = type === 'leave' ? pick(b.why, SCREENS) : type === 'handle' ? pick(b.why, ['code', 'google', 'results', 'board']) : type === 'room_join' ? pick(b.why, ['link', 'code', 'list', 'quick', 'friend', 'sched']) : type === 'replay' ? pick(b.why, ['watch', 'link', 'share', 'clip', 'photo']) : type === 'visit' ? pick(b.why, ['again']) : null;
   return [ts, type, b.vid, b.sid, slug(b.circuit), slug(b.team), pick(b.mode, MODES), pick(b.device, DEVICES), num(b.time, 0, 36000), int(b.n, 0, 999),
     roomCode(b.room), why, ref, country(req), int(b.fps, 1, 480), int(b.q, 0, 9), pick(b.ctl, CTLS), slug(b.cam)];
 }

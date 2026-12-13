@@ -14,7 +14,7 @@ import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mj
 import { Stats, intake, admin, FULL, full, statsOf } from './stats.js';
 import { BUILD } from './build.js';
 import { feedItems, FEED_MS } from '../server/feed.mjs';
-import { LIST_FOR, listOrder, cleanPaints, cleanLapInfo } from '../server/open.mjs';
+import { LIST_FOR, listOrder, cleanPaints, cleanLapInfo, schedOk, schedCode, SCHED_GONE, LATE_CODE } from '../server/open.mjs';
 import { MAX_BYTES, CODE_RE, DAY_CAP, SENDER_CAP, checkReplay, readCapped, capOf, utcDay, newCode as newReplayCode } from '../server/replays.mjs';
 export { Stats };
 export { Room } from './room.js'; // a multiplayer room: its own file
@@ -348,6 +348,11 @@ async function route(req, env, ctx) {
       const room = code => { url.searchParams.set('room', code); const r = new Request(url, req); r.headers.delete('x-new'); r.headers.delete('x-country'); if (from) r.headers.set('x-country', from); return r; };
       const code = (url.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
       if (code) return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(room(code));
+      if (url.searchParams.has('sched')) { // a scheduled race (server/open.mjs): its room is made by the first player who asks for it
+        const at = +url.searchParams.get('sched'), k = +url.searchParams.get('k') || 0, ms = +env.SCHED_TEST_MS || undefined; // SCHED_TEST_MS: only ever given to wrangler dev, for the checks
+        if (!schedOk(at, k, Date.now(), ms)) { const [c, s] = Object.values(new WebSocketPair()); s.accept(); s.send(JSON.stringify({ t: 'bye', why: SCHED_GONE })); s.close(LATE_CODE, 'late'); return new Response(null, { status: 101, webSocket: c }); }
+        const c = schedCode(at, k, ms), r = room(c); r.headers.set('x-sched', String(at)); return env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(r);
+      }
       for (let i = 0; i < 8; i++) { // a new room: draw codes until one is free
         const c = roomCode(), r = room(c); r.headers.set('x-new', '1');
         const res = await env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(r); if (res.status !== 409) return res;
