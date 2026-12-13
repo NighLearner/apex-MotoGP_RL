@@ -4,6 +4,7 @@
   python3 build.py monza spa   only these (index.json is rebuilt from every file present)
   --dry          build and report, write nothing
   --noheights    do not ask the height servers (everything comes out flat)
+  --tumwidth     with --realwidth: the database's edges even where traced/<id>-edges.json has the photo's
   --heights=car  take heights from the Formula 1 car lap instead of a height model (no open licence: see README)
   --shapes=a,b   only try these shapes (raceway, roads, raceway@lap, roads@lap, roads+jumps@lap, bacinger)
 
@@ -682,6 +683,15 @@ def build(c):
         # The real width all round the lap: our line moves to the middle between the real edges and every point
         # carries the road's width there.
         dL, dR = real_edges(c, q, D)
+        dense = {'D': D, 'dL': dL, 'dR': dR}   # the line the edges are measured from, kept for tools/circuits/ground/road_edges.py
+        # Edges read off an aerial photo (traced/<id>-edges.json, written by ground/road_edges.py) replace the file's:
+        # each is the distance from the same line D to the road's edge, a quarter metre outside the white line's middle.
+        photo = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'traced', c['id'] + '-edges.json')
+        photo = json.load(open(photo)) if os.path.exists(photo) and '--tumwidth' not in sys.argv else None
+        if photo and photo['n'] == n:
+            dL, dR = photo['dL'], photo['dR']
+        else:
+            photo = None
         shift = []
         for i in range(n):
             a, b = D[i - 1], D[(i + 1) % n]
@@ -692,6 +702,8 @@ def build(c):
         D, W = shift, [a + b for a, b in zip(dL, dR)]
         rep.update(realWidthMin=min(W), realWidthMax=max(W), realShiftMax=max(abs(a - b) / 2 for a, b in zip(dL, dR)))
         width, wsrc = round(statistics.median(W), 1), 'TUMFTM/racetrack-database (satellite-measured edges), real width at every point; this figure is the median'
+        if photo:
+            wsrc = 'white lines read off ' + photo['source'] + ' at every point (TUMFTM/racetrack-database where no line shows); this figure is the median'
 
     # heights
     H, flat, hsrc = [0.0] * n, True, 'flat (no believable height data)'
@@ -732,6 +744,11 @@ def build(c):
     rep.update(splineDev=dev, n=len(pts))
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    if W:
+        if photo:
+            cx, cy = photo['origin']   # the map's origin stays where it was when the edges were read, so nothing traced in game metres moves
+        os.makedirs(os.path.join(CACHE, 'ground'), exist_ok=True)
+        json.dump({'origin': [cx, cy], **dense}, open(os.path.join(CACHE, 'ground', c['id'] + '-dense.json'), 'w'))
     lo = min(p[2] for p in pts)
     # the game's z axis points south
     out_pts = [[round(p[0] - cx, 2), round(-(p[1] - cy), 2), round(p[2] - lo, 2)] + ([round(p[3], 2)] if W else []) for p in pts]
