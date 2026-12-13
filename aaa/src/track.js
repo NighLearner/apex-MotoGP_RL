@@ -74,7 +74,7 @@ export function buildTrack(def) {
   if (def.scene) T.scene = def.scene; // what really stands round it (realscene.js)
   if (def.kerbs) realKerbs(T, def.kerbs, def.paint || [], def.paved || []);
   if (def.sides) { T.sides = def.sides; realAreas(T, def.sides); }
-  if (def.kerbColours) T.kerbColours = def.kerbColours;
+  if (def.kerbColours) T.kerbColours = def.kerbColours; if (def.kerbBlock) T.kerbBlock = def.kerbBlock;
   return T;
 }
 
@@ -84,7 +84,8 @@ export function buildTrack(def) {
 function realKerbs(T, kerbs, paint, paved) {
   const N = T.N, at = m => ((Math.round(m / T.ds) % N) + N) % N;
   T.kerbL = new Uint8Array(N); T.kerbR = new Uint8Array(N);
-  for (const [s, a, b] of kerbs) { const K = s === 'L' ? T.kerbL : T.kerbR; for (let i = at(a); i !== at(b); i = (i + 1) % N) K[i] = 1; }
+  T.kerbWL = new Float32Array(N); T.kerbWR = new Float32Array(N); // each kerb's own width where the photo gave one (def.kerbs' fourth number), else 0 = the usual 1.3 m
+  for (const [s, a, b, w] of kerbs) { const K = s === 'L' ? T.kerbL : T.kerbR, W = s === 'L' ? T.kerbWL : T.kerbWR; for (let i = at(a); i !== at(b); i = (i + 1) % N) { K[i] = 1; W[i] = w || 0; } }
   T.paint = paint.map(([s, a, b, lo, hi, kind]) => ({ s: s === 'L' ? 1 : -1, a: at(a), b: at(b), lo, hi, kind }));
   T.pavedL = new Float32Array(N); T.pavedR = new Float32Array(N); // metres of paved ground out from each edge (def.paved)
   for (const [s, a, b, w] of paved) { const P = s === 'L' ? T.pavedL : T.pavedR; for (let i = at(a); i !== at(b); i = (i + 1) % N) P[i] = w; }
@@ -92,6 +93,8 @@ function realKerbs(T, kerbs, paint, paved) {
 // Is there a kerb on side s (1 left, -1 right) at sample j: the traced kerbs where the circuit has them, else the rule
 // (through corners, where there is room for one)
 export function kerbAt(T, s, j, corner, room) { return T.kerbL ? (s > 0 ? T.kerbL : T.kerbR)[j] === 1 : corner && room; }
+// How wide the kerb at sample j on side s is, metres (1.3 unless the circuit's traced kerbs say otherwise).
+export function kerbWidth(T, s, j) { return (T.kerbWL ? (s > 0 ? T.kerbWL : T.kerbWR)[j] : 0) || 1.3; }
 
 // The real gravel traps (def.gravel: outlines from the map, in the game's x, z) as seen from the road: for every sample and
 // side, how far from the road's edge the gravel begins and ends along the line square to the road. T.gravelL / gravelR
@@ -111,7 +114,7 @@ function realAreas(T, { areas = [], lines = [] }) {
     let b = 1e18, i = 0; for (let j = 0; j < N; j++) { const d = (q[0] - T.x[j]) ** 2 + (q[1] - T.z[j]) ** 2; if (d < b) { b = d; i = j; } }
     const side = (q[0] - T.x[i]) * T.nx[i] + (q[1] - T.z[i]) * T.nz[i], s = Math.sign(side), out = Math.abs(side) - H[i];
     if (out < -0.5 || out > 5) continue;
-    const edge = H[i] + ((s > 0 ? T.kerbL : T.kerbR)?.[i] === 1 ? 1.3 : 0); // 1.3 = KERB_W (torcsGround.js)
+    const edge = H[i] + ((s > 0 ? T.kerbL : T.kerbR)?.[i] === 1 ? kerbWidth(T, s, i) : 0);
     q[0] = T.x[i] + T.nx[i] * s * edge; q[1] = T.z[i] + T.nz[i] * s * edge;
   }
   const inPoly = (p, x, z) => { let c = false; for (let a = 0, b = p.length - 1; a < p.length; b = a++) if ((p[a][1] > z) !== (p[b][1] > z) && x < (p[b][0] - p[a][0]) * (z - p[a][1]) / (p[b][1] - p[a][1]) + p[a][0]) c = !c; return c; };
@@ -324,10 +327,10 @@ export function fitRunoff(T, base = 11) {
         const ax = T.x[j] - T.x[i], az = T.z[j] - T.z[i], t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den;
         if (t > 0 && u > 0) meet = Math.min(meet, t);
       }
-      const cap = Math.max(12, 0.6 * meet - H[i]);
+      const cap = Math.max(12, 0.6 * meet - H[i]); // 0.8 also passes hidden-wall-check, 0.9 does not
       if (run[i] > cap) { if (!open[i] && wall[i]) open[i] = Math.max(1, Math.min(255, Math.round(cap))); run[i] = cap; }
     }
-    const STEP = 2;
+    const STEP = 2; // tried 4 and 8 (13 Dec 2026): cars were thrown 6 and 12 m, and hardly any more ground opened
     const slope = () => { for (const [run, open] of [[T.runL, T.openL], [T.runR, T.openR]]) for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < 2 * N; i++) { const j = i % N; run[j] = Math.min(run[j], run[(j + N - 1) % N] + STEP); }
       for (let i = 2 * N - 1; i >= 0; i--) { const j = i % N; run[j] = Math.min(run[j], run[(j + 1) % N] + STEP); }

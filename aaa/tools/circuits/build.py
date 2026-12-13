@@ -779,6 +779,7 @@ def build(c):
         doc['kerbs'], doc['paint'], doc['paved'] = t.get('kerbs', []), t.get('paint', []), t.get('paved', [])
         if t.get('sides'): doc['sides'] = t['sides']
         if t.get('kerbColours'): doc['kerbColours'] = t['kerbColours']
+        if t.get('kerbBlock'): doc['kerbBlock'] = t['kerbBlock']
         doc['sourceLicence'] += '; kerbs and painted areas: traced from Ortofoto AgEA 2024 (CC BY 4.0 as reported, confirmation pending)'
     gravel = real_gravel(c, D, frame, cx, cy)
     if gravel:

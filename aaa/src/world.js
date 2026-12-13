@@ -6,7 +6,7 @@ import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js
 import { CAR } from './car.js';
 import { dressTrack, advertStretches } from './trackside.js';
 import { paintRoad } from './road.js';
-import { fitRunoff, gridSlot, pitSpot, kerbAt, openEnds } from './track.js';
+import { fitRunoff, gridSlot, pitSpot, kerbAt, kerbWidth, openEnds } from './track.js';
 import { buildPit } from './pit.js';
 import { boardOrder, boardWords, loadSponsorArt } from './sponsors.js';
 import { cacheShadows } from './shadows.js';
@@ -249,8 +249,8 @@ export async function buildWorld(renderer, T, line) {
   const kerbMat = new THREE.MeshStandardMaterial({ map: kerbTex, roughness: 0.6 });
   if (LOOK) newKerbs(scene, T, { run, corner, strip, canvasTex, aniso });
   else for (const s of [1, -1]) {
-    const prof = s > 0 ? [{ d: j => H[j] + 1.3, h: 0.0 }, { d: j => H[j] + 1.0, h: 0.06 }, { d: j => H[j] + 0.15, h: 0.03 }, { d: j => H[j] - 0.02, h: 0.006 }] : [{ d: j => -H[j] + 0.02, h: 0.006 }, { d: j => -H[j] - 0.15, h: 0.03 }, { d: j => -H[j] - 1.0, h: 0.06 }, { d: j => -H[j] - 1.3, h: 0.0 }];
-    strip(scene, T, prof, { on: j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), uTile: 1.3, vTile: T.kerbColours ? 2.4 * T.kerbColours.length : 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
+    const kw = j => kerbWidth(T, s, j), prof = s > 0 ? [{ d: j => H[j] + kw(j), h: 0.0 }, { d: j => H[j] + kw(j) - 0.3, h: 0.06 }, { d: j => H[j] + 0.15, h: 0.03 }, { d: j => H[j] - 0.02, h: 0.006 }] : [{ d: j => -H[j] + 0.02, h: 0.006 }, { d: j => -H[j] - 0.15, h: 0.03 }, { d: j => -H[j] - kw(j) + 0.3, h: 0.06 }, { d: j => -H[j] - kw(j), h: 0.0 }];
+    strip(scene, T, prof, { on: j => kerbAt(T, s, j, corner(j), run(s, j) > 1.6), uTile: 1.3, vTile: T.kerbColours ? (T.kerbBlock || 2.4) * T.kerbColours.length : 2.6 }, kerbMat, { receiveShadow: true, name: 'kerb' });
   }
 
   let groundAt = () => -1e9; const lateGround = []; // dirt and paths traced beside the track: laid on the ground once its heights exist (below)

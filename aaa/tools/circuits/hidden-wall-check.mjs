@@ -7,8 +7,7 @@
 //    physics step (an ordinary slanting barrier moves a car up to 2.4 m: the port sets a corner back inside its wall),
 //    and where it stops there is a drawn barrier or a tyre row within 5 m.
 import fs from 'node:fs';
-import { buildTrack, fitRunoff, openEnds } from '../../src/track.js';
-import { loadTorcs } from '../../src/torcsCar.js';
+const { buildTrack, fitRunoff, openEnds } = await import('../../src/track.js'), { loadTorcs } = await import('../../src/torcsCar.js');
 const id = process.argv[2] || 'monza', def = JSON.parse(fs.readFileSync(new URL(`../../public/circuits/${id}.json`, import.meta.url), 'utf8'));
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
 const T = fitRunoff(buildTrack(def)), N = T.N, H = T.hw; let bad = 0;
@@ -50,4 +49,30 @@ for (const s of [1, -1]) for (let j = 0; j < N; j++) {
   }
 }
 console.log(`drove into the open stretches ${runs} times: biggest sideways throw in one step ${jump.toFixed(2)} m | a car held by a barrier was at most ${far.toFixed(1)} m from something drawn`);
+// 4. from inside: a car standing on the open ground itself, at spots across it and four headings, drives off for 2.5 s
+//    and then brakes and backs for 2.5 s (this is how a person finds a wall: nosing about in a run-off, not at speed)
+let inside = 0, jumpIn = 0, farIn = 0;
+const spots = [];
+for (const s of [1, -1]) for (let j = 0; j < N; j += 4) {
+  let near = false; for (let q = -6; q <= 6; q++) if (opened(s, (j + q + N) % N)) near = true; if (!near) continue;
+  for (let t = 3; t <= R(s, j) - 3; t += 6) spots.push([j * T.ds, s * (H[j] + t)]);
+}
+for (const [a, b] of [[918.6, 15], [922.3, 30], [923.4, 24], [924, 13], [927.4, 12]]) spots.push([a, b]); // where a person's car was stopped and thrown on 13 Dec 2026, before this check existed
+for (const [s0, d0] of spots) for (const turned of [0.8, -0.8, 2.4, -2.4]) {
+  tc.place(s0, d0, turned); inside++;
+  let px = car.x, pz = car.z, worstJump = 0, w0 = 0, why = '';
+  for (let n = 1; n <= 2500; n++) {
+    if (n === 2000) w0 = car.walled || 0;
+    tc.step({ accel: n < 1250, brake: n >= 1250 });
+    const dj = Math.hypot(car.x - px, car.z - pz) - Math.hypot(car.vx, car.vy) * 0.002;
+    if (n > 5 && dj > worstJump) { worstJump = dj; why = `at step ${n}, ${car.s.toFixed(0)} m, ${car.d.toFixed(1)} m out`; }
+    px = car.x; pz = car.z;
+  }
+  jumpIn = Math.max(jumpIn, worstJump);
+  if (worstJump > 3) { bad++; if (bad < 40) console.log(`  FAIL thrown ${worstJump.toFixed(1)} m in one step, car set down at ${s0.toFixed(0)} m, ${d0.toFixed(0)} m out, turned ${turned}: ${why}`); }
+  if ((car.walled || 0) - w0 > 100) { const d = Math.min(nearest([car.x, car.z], drawn), nearest([car.x, car.z], tyres)); farIn = Math.max(farIn, d); if (d > 5) { bad++; if (bad < 40) console.log(`  FAIL held by a barrier at ${car.s.toFixed(0)} m, ${car.d.toFixed(1)} m out, nothing drawn within ${d.toFixed(1)} m (set down at ${s0.toFixed(0)} m, ${d0.toFixed(0)} m out, turned ${turned})`); } }
+}
+console.log(`set a car down on the open ground ${inside} times (${spots.length} spots, four headings): biggest sideways throw ${jumpIn.toFixed(2)} m | a car held by a barrier was at most ${farIn.toFixed(1)} m from something drawn`);
+let area = 0; for (const s of [1, -1]) for (let j = 0; j < N; j++) if (opened(s, j)) area += R(s, j) * T.ds;
+console.log(`open ground a car can reach: ${Math.round(area)} m2 (the real walls would allow ${Math.round([1, -1].reduce((q, s) => q + Array.from({ length: N }, (_, j) => opened(s, j) ? (s > 0 ? T.farL : T.farR)[j] * T.ds : 0).reduce((x, y) => x + y, 0), 0))} m2)`);
 console.log(bad ? `FAILED: ${bad}` : 'all passed'); process.exit(bad ? 1 : 0);

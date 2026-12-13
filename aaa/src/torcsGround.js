@@ -1,6 +1,6 @@
 // The game's track, answered in the form the ported TORCS physics asks for it (see src/torcs/index.js).
 // Axes: TORCS X = game z, TORCS Y = game x, TORCS Z = game y. TORCS yaw is the same angle as the game's heading.
-import { locate, fitRunoff, kerbAt } from './track.js';
+import { locate, fitRunoff, kerbAt, kerbWidth } from './track.js';
 import { TR_STR, TR_LFT, TR_RGT, TR_LPOS_MAIN, TR_LPOS_TRACK, TR_SIDE_LFT, TR_SIDE_RGT } from './torcs/interfaces.js';
 
 // Surface values of TORCS's e-track-3, as its track module loads them (tools/torcs-ref/js/surfaces-dump.mjs prints them).
@@ -63,7 +63,7 @@ export function makeGround(T, runoff) {
   // which strip a sideways position is on, and that strip's right and left edges
   function strip(d, i, out) {
     const W = H[i]; road.width = 2 * W;
-    const kl = kerbL(i) ? KERB_W : 0, kr = kerbR(i) ? KERB_W : 0;
+    const kl = kerbL(i) ? kerbWidth(T, 1, i) : 0, kr = kerbR(i) ? kerbWidth(T, -1, i) : 0;
     if (SD) {
       const eL = SD.kindL[i] ? W + Math.max(kl, SD.gL[i]) : FAR, eR = SD.kindR[i] ? W + Math.max(kr, SD.gR[i]) : FAR; // where each side's run-off begins
       if (d > eL) { out.seg = outer(outL, SD.kindL[i]); out.lo = eL; out.hi = FAR; return out; }
@@ -102,7 +102,7 @@ export function makeGround(T, runoff) {
   // height rule of TORCS's RtTrackHeightL: a kerb ramps up to its height across its width, other surfaces ripple
   function heightAt(d, i, s, y) {
     strip(d, i, B); const sf = B.seg.surface;
-    if (B.seg === segKerbL || B.seg === segKerbR) { const alpha = B.seg === segKerbL ? d - B.lo : B.hi - d; return y + alpha * (KERB_H + sf.kRoughness * Math.sin(sf.kRoughWaveLen * s)) / KERB_W; }
+    if (B.seg === segKerbL || B.seg === segKerbR) { const alpha = B.seg === segKerbL ? d - B.lo : B.hi - d; return y + alpha * (KERB_H + sf.kRoughness * Math.sin(sf.kRoughWaveLen * s)) / kerbWidth(T, B.seg === segKerbL ? 1 : -1, i); }
     return y + sf.kRoughness * Math.sin(sf.kRoughWaveLen * d) * Math.sin(sf.kRoughWaveLen * s);
   }
   return {
@@ -122,7 +122,7 @@ export function makeGround(T, runoff) {
       const left = side === TR_SIDE_LFT;
       const pvl = SD && SD.pvL ? SD.pvL[lastI] : 0, pvr = SD && SD.pvR ? SD.pvR[lastI] : 0;
       if (SD && (SD.kindL[lastI] || SD.kindR[lastI] || pvl || pvr)) { // the strips in order from the right-hand barrier to the left-hand one, as they lie at the last place asked about
-        const i = lastI, kl = lastKL ? KERB_W : 0, kr = lastKR ? KERB_W : 0, row = [];
+        const i = lastI, kl = lastKL ? kerbWidth(T, 1, i) : 0, kr = lastKR ? kerbWidth(T, -1, i) : 0, row = [];
         if (SD.kindR[i]) row.push(outer(outR, SD.kindR[i])); if (!SD.kindR[i] || SD.gR[i] > Math.max(kr, pvr) + 1e-3) row.push(grassR); if (pvr && row[row.length - 1] !== outR[1]) row.push(outR[1]); if (kr) row.push(segKerbR);
         row.push(road);
         if (kl) row.push(segKerbL); if (pvl) row.push(outL[1]); if (!SD.kindL[i] || SD.gL[i] > Math.max(kl, pvl) + 1e-3) row.push(grassL); if (SD.kindL[i] && row[row.length - 1] !== outer(outL, SD.kindL[i])) row.push(outer(outL, SD.kindL[i]));
