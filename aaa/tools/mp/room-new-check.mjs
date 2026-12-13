@@ -51,7 +51,12 @@ C2.ws.close(); await until(`document.querySelectorAll('#mpPlayers > div:not(.ope
 // the ⋯ menu: remove Bo, then hand the room to Ana
 await click(`#mpPlayers [data-more]:not([data-more="${A.room.players.find(p => p.name === 'Ana').id}"])`);
 check('the ⋯ menu offers mute, make host and remove', await ev(`!document.getElementById('mpMenu').classList.contains('hidden')`) && /Mute in chat.*Make host.*Remove from room/.test(await text('mpMenu')), await text('mpMenu'));
-await click('#mpMenu [data-a="kick"]'); await wait(() => B.closed || B.got.includes('bye'));
+await ev(`document.getElementById('mpMenu').classList.add('hidden'); 1`);
+// the host's Remove on the row: the first press only asks, the second removes
+const boId = A.room.players.find(p => p.name === 'Bo').id;
+await click(`#mpPlayers [data-kick="${boId}"]`); await new Promise(r => setTimeout(r, 400));
+check('Remove on a row: the first press asks "Remove?" and Bo stays', /Remove\?/.test(await ev(`document.querySelector('#mpPlayers [data-kick="${boId}"]').textContent`)) && !B.got.includes('kicked') && A.room.players.length === 3, [await ev(`(document.querySelector('#mpPlayers [data-kick="${boId}"]') || {}).textContent`), A.room.players.length]);
+await click(`#mpPlayers [data-kick="${boId}"]`); await wait(() => B.closed || B.got.includes('bye'));
 check('Remove from room: Bo is told and sent away (4003), and the seat frees', (B.closed === 4003 || B.got.includes('bye')) && B.got.includes('kicked') && await wait(() => A.room.players.length === 2), [B.closed, B.got.slice(-3)]);
 const aId = A.room.players.find(p => p.name === 'Ana').id;
 await click(`#mpPlayers [data-more="${aId}"]`); await click('#mpMenu [data-a="host"]'); await wait(() => A.room.host === aId);

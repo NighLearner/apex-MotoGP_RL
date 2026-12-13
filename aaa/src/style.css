@@ -1339,3 +1339,10 @@ html.phone #mpTabs button{min-height:50px}html.phone .mpGrp .row{min-height:50px
 #menuOpen u{text-decoration:none;font-size:1.7vh;color:var(--dim)}#menuOpen time{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
 #menuOpen em{font-style:normal;font-weight:900;font-size:1.7vh;text-transform:uppercase;padding:.9vh 1.1vw;border-radius:.3vw;background:var(--yl);color:#0a0b12}
 html.phone #menuOpen{right:3vw;top:auto;bottom:2.5vh;height:54px;gap:8px;padding:0 4px 0 10px;border-radius:6px}html.phone #menuOpen b,html.phone #menuOpen span,html.phone #menuOpen u,html.phone #menuOpen em{font-size:12px}html.phone #menuOpen span{display:none}
+
+/* the host's Remove on each player's row: a second press within 3 s removes them */
+#mpPlayers .kick{height:24px;padding:0 9px;border:1px solid rgba(232,17,45,.55);border-radius:4px;background:none;color:#ff7a8a;font:inherit;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;margin-right:4px}
+#mpPlayers .kick:hover,#mpPlayers .kick:focus{background:rgba(232,17,45,.18);color:#fff;outline:none}
+#mpPlayers .kick.ask{background:#e8112d;border-color:#e8112d;color:#fff}
+html.phone #mpPlayers .kick{height:40px;font-size:12px}
+#mpPlayers>div:has(.kick){grid-template-columns:28px minmax(0,1fr) auto auto 24px}

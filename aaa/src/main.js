@@ -1595,7 +1595,7 @@ function drawLobby() {
   const others = mp.players.filter(p => p.id !== mp.host), ready = others.filter(p => p.ready), bestOf = p => (p.best ? fmtLap(p.best / 1000) : '');
   const seat = p => { const t = teamOf(p.team), st = !mp.lobby || p.id === mp.host || mp.sched ? '' : `<i class="st${p.ready ? ' ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</i>`;
     const tags = [st, p.id === mp.host ? 'Host' : '', p.id === mp.id ? 'You' : '', p.best ? 'Best ' + bestOf(p) : ''].filter(Boolean).join(' · ');
-    return `<div class="${p.id === mp.id ? 'me' : ''}" data-id="${p.id}"><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${esc(p.name)}</b><small>${tags}</small></p><span class="pg"><i class="ping" data-ping="${p.id}"></i></span>${p.id !== mp.id ? `<button class="more" data-more="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : '<span></span>'}</div>`; };
+    return `<div class="${p.id === mp.id ? 'me' : ''}" data-id="${p.id}"><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${esc(p.name)}</b><small>${tags}</small></p><span class="pg"><i class="ping" data-ping="${p.id}"></i></span>${p.id !== mp.id ? (host && mp.lobby ? `<button class="kick${kickAsk.id === p.id && performance.now() < kickAsk.until ? ' ask' : ''}" data-kick="${p.id}" aria-label="Remove ${esc(p.name)} from the room">${kickAsk.id === p.id && performance.now() < kickAsk.until ? 'Remove?' : 'Remove'}</button>` : '') + `<button class="more" data-more="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : '<span></span>'}</div>`; };
   const taken = mp.players.length, free = Math.max(0, mp.seats - taken), botsIn = mp.open ? 0 : Math.max(0, Math.min(mp.bots, CARS_MAX - taken));
   $('mpPlayers').classList.toggle('many', taken > 8); $('mpPlayers').innerHTML = mp.players.map(seat).join('') + (free ? `<div class="open">${free === 1 ? 'One open seat' : free + ' open seats'}${botsIn ? ` · ${botsIn} AI cars join the grid` : ''}</div>` : ''); mpNet();
   $('mpCount').textContent = taken + ' of ' + mp.seats + (mp.lobby && others.length && !mp.sched ? ' · ' + ready.length + ' ready' : ''); $('mpTabN').textContent = taken;
@@ -1672,8 +1672,17 @@ $('mpPwSet').onsubmit = e => { e.preventDefault(); const v = $('mpPwNew').value.
 $('mpPick').onclick = () => { const on = $('mpIn').classList.toggle('picking'); $('mpPick').textContent = on ? 'Done' : 'Change circuit'; const b = $('mpCircuits').querySelector('.sel') || $('mpCircuits').firstElementChild; if (on && b) requestAnimationFrame(() => { cardInView(b); b.focus(); }); };
 const mpReadyNow = on => { if (mp && mp.lobby && mp.host !== mp.id && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'ready', on })); };
 $('mpReady').onclick = () => { const me = mp && mp.players.find(p => p.id === mp.id); mpReadyNow(!(me && me.ready)); };
-// the ⋯ beside a driver: mute for anyone; make host and remove for the host
+// the ⋯ beside a driver: mute for anyone; make host and remove for the host. The host also has Remove on each row:
+// pressed once it asks "Remove?" for 3 s, pressed again it removes that player (the room's 'kick')
+let kickAsk = { id: 0, until: 0 };
 $('mpPlayers').onclick = e => {
+  const k = e.target.closest('[data-kick]');
+  if (k && mp && mp.host === mp.id) {
+    const id = +k.dataset.kick, now = performance.now();
+    if (kickAsk.id === id && now < kickAsk.until) { kickAsk = { id: 0, until: 0 }; if (mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'kick', id })); }
+    else { kickAsk = { id, until: now + 3000 }; setTimeout(() => { if (mp && kickAsk.id === id) drawLobby(); }, 3050); }
+    drawLobby(); e.stopPropagation(); return;
+  }
   const b = e.target.closest('[data-more]'), menu = $('mpMenu'); if (!b || !mp) return; const id = +b.dataset.more, p = mp.players.find(q => q.id === id); if (!p) return;
   const host = mp.host === mp.id, r = b.getBoundingClientRect();
   menu.innerHTML = `<b>${esc(p.name)}</b><button data-a="mute">${mp.muted.has(id) ? 'Unmute in chat' : 'Mute in chat'}</button>` + (host ? `<button data-a="host">Make host</button><button data-a="kick" class="bad">Remove from room</button>` : '');
