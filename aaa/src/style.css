@@ -835,9 +835,31 @@ html:not(.phone) #mpTop{margin-top:-2.6vh}
 #menuAgain:focus,#menuAgain:hover{border-color:#fff;background:rgba(14,16,19,.97)}
 #menuAgain svg{width:4.4vw;height:3vw}#menuAgain i{font-size:clamp(9px,.8vw,12px);color:var(--yl)}#menuAgain b{font-size:clamp(12px,1.1vw,17px)}#menuAgain em{font-size:clamp(9px,.82vw,12px)}
 #s-menu.on~#hints{right:5.2vw;bottom:3vh}
-#newsList{display:grid;grid-template-columns:auto minmax(0,560px);gap:1.6vh 22px;margin:0 0 3vh;max-height:62vh;overflow:auto}
-#newsList dt{font-size:13px;font-weight:700;line-height:1.5;color:var(--yl);white-space:nowrap}#newsList dd{margin:0;font-size:15px;line-height:1.45;color:var(--dim)}
-#newsList dd b{display:block;font-size:17px;font-weight:800;font-style:italic;text-transform:uppercase;color:var(--ink)}
+/* What's new, full screen: the entry's picture from the game across the screen, its words on the left, every entry as a card along the bottom */
+#s-news{padding:0;background:#07080b;overflow:hidden}
+#wnBg,#wnShade{position:absolute;inset:0}#wnBg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s}#wnBg img.on{opacity:1}
+#wnShade{background:linear-gradient(90deg,rgba(7,8,11,.94) 0%,rgba(7,8,11,.8) 30%,rgba(7,8,11,.15) 62%,rgba(7,8,11,0) 80%),linear-gradient(0deg,rgba(7,8,11,.92) 0%,rgba(7,8,11,0) 34%)}
+#wnTag{position:absolute;left:5.2vw;top:7vh;display:flex;align-items:stretch}
+#wnTag b{background:var(--red,#e8112d);padding:.6vh 1vw;font-style:italic;font-weight:900;font-size:clamp(14px,1.5vw,22px);text-transform:uppercase;letter-spacing:.02em}
+#wnTag span{display:flex;align-items:center;padding:0 1vw;background:rgba(0,0,0,.55);font-weight:800;font-size:clamp(11px,1vw,15px);color:var(--yl)}#wnTag span:empty{display:none}
+#wnTxt{position:absolute;left:5.2vw;top:19vh;width:min(40vw,640px)}
+#wnTxt em{display:block;font-style:normal;font-weight:800;color:var(--yl);font-size:clamp(11px,1vw,16px);margin-bottom:1.4vh}
+#wnTxt h1{margin:0 0 2.4vh;font-size:clamp(28px,3.8vw,64px);line-height:1;padding-right:.15em;font-style:italic;font-weight:900;text-transform:uppercase;text-wrap:balance}
+#wnTxt p{margin:0 0 3.4vh;font-size:clamp(14px,1.35vw,21px);line-height:1.45;color:rgba(244,243,239,.88)}
+#wnGo{font:inherit;font-weight:900;font-size:clamp(12px,1.15vw,17px);text-transform:uppercase;padding:1.8vh 1.8vw;border:2px solid var(--yl);border-radius:6px;background:var(--yl);color:#0a0b12;cursor:pointer}
+#wnGo:focus,#wnGo:hover{background:#fff;border-color:#fff}#wnGo:empty{display:none}
+#wnBottom{position:absolute;left:5.2vw;right:5.2vw;bottom:5vh;display:flex;align-items:flex-end;gap:2vw}
+#wnCards{flex:1;min-width:0;display:flex;gap:.8vw;overflow-x:auto;scrollbar-width:none;padding:4px 2px}#wnCards::-webkit-scrollbar{display:none}
+#wnCards button{flex:0 0 auto;position:relative;width:clamp(110px,11.5vw,190px);aspect-ratio:2/1;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;background:#14161b;cursor:pointer;scroll-margin:0 40px}
+#wnCards img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;transition:opacity .2s}
+#wnCards button::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.85),rgba(0,0,0,0) 65%)}
+#wnCards span{position:absolute;z-index:1;left:.6vw;right:.6vw;bottom:.7vh;font-weight:800;font-size:clamp(9px,.78vw,12px);line-height:1.15;text-transform:uppercase;text-align:left;color:#fff}
+#wnCards i{position:absolute;z-index:1;top:.6vh;left:.5vw;padding:.1vh .4vw;border-radius:3px;background:var(--yl);color:#0a0b12;font-style:normal;font-weight:900;font-size:clamp(8px,.68vw,10px);text-transform:uppercase}
+#wnCards button.on{border-color:var(--yl)}#wnCards button.on img,#wnCards button:hover img,#wnCards button:focus img{opacity:1}#wnCards button:focus{border-color:#fff}
+#s-news.on~#hints{display:none}
+#wnBtns{display:flex;gap:.8vw;flex:0 0 auto}
+#wnBtns button{font:inherit;font-weight:800;font-size:clamp(12px,1.05vw,16px);padding:1.6vh 1.6vw;border-radius:6px;border:2px solid rgba(255,255,255,.35);background:rgba(10,11,14,.65);color:#fff;cursor:pointer}
+#wnBtns button.go{background:#fff;color:#0a0b12;border-color:#fff}#wnBtns button:focus,#wnBtns button:hover{border-color:var(--yl)}
 /* main menu on a computer: places and sizes measured off the F1 25 main menu at 1280 x 720 (1vw = 12.8 px, 1vh = 7.2 px) */
 html:not(.phone) #s-menu{padding:0}
 html:not(.phone) #s-menu::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,7,9,.72) 0,rgba(6,7,9,.42) 26vw,rgba(6,7,9,0) 46vw);pointer-events:none}
@@ -1099,6 +1121,13 @@ html.phone #menuMe{min-height:52px;padding:0 10px;margin:-14px -10px} /* a finge
 #menuDaily{grid-template-rows:auto auto 1fr auto}
 #menuNews{position:absolute;right:5.2vw;bottom:11vh;width:min(25vw,420px);display:flex;flex-direction:column;padding:0;background:rgba(10,11,14,.92);border:2px solid rgba(255,255,255,.08);border-radius:.6vw;overflow:hidden;color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:0 1.4vh 4vh rgba(0,0,0,.45)}
 #menuNews:focus,#menuNews:hover{border-color:#fff}
+/* how many players have the game open and how many are on track, as a scoreboard over the What's new card (placed by drawOnline in main.js) */
+#menuOnline{position:absolute;box-sizing:border-box;display:grid;grid-template-columns:auto 1fr auto 1fr;align-items:center;column-gap:10px;padding:1.6vh 1.2vw;background:rgba(10,11,14,.88);border:2px solid rgba(255,255,255,.12);border-radius:6px}
+#menuOnline b{font-size:clamp(26px,2.6vw,42px);font-weight:900;font-style:italic;line-height:1;color:#fff;font-variant-numeric:tabular-nums}#menuOnline b.trk{color:var(--yl)}
+#menuOnline small{white-space:nowrap;font-size:clamp(9px,.72vw,11px);font-weight:800;text-transform:uppercase;line-height:1.25;color:var(--dim)}
+#menuOnline i{display:flex;align-items:center;gap:5px;font-style:normal;color:var(--green)}#menuOnline i.trk{color:var(--yl)}
+#menuOnline i::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:onPulse 1.6s infinite}
+@keyframes onPulse{0%{box-shadow:0 0 0 0 currentColor}100%{box-shadow:0 0 0 6px transparent}}
 #menuNews .nHead{position:absolute;z-index:2;left:.9vw;right:.9vw;top:1.1vh;display:flex;justify-content:space-between;align-items:center}
 #menuNews .nHead i{font-style:normal;padding:.3vh .6vw;background:var(--yl);border-radius:3px;font-size:clamp(9px,.75vw,12px);font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#101114}
 #menuNews .nHead em{font-style:normal;padding:.2vh .5vw;background:rgba(0,0,0,.55);border-radius:3px;font-size:clamp(9px,.72vw,11px);font-weight:700;color:var(--ink)}
@@ -1219,6 +1248,9 @@ html.phone #watchBar .tapW{display:flex;gap:8px;margin-left:12px;pointer-events:
 html.phone #menuDaily{left:auto;right:3vw;top:76px;bottom:auto;width:31vw}
 html.phone #menuNews{top:166px;bottom:auto;right:3vw;width:25vw}
 html.phone #menuNews .nTxt small{display:none}
+html.phone #wnTag{top:16px;left:24px}html.phone #wnTxt{left:24px;top:64px;width:440px}html.phone #wnTxt h1{font-size:38px;margin-bottom:10px}html.phone #wnTxt p{font-size:16px;margin-bottom:14px}
+html.phone #wnTxt em{margin-bottom:6px}html.phone #wnGo{font-size:15px;padding:12px 18px}
+html.phone #wnBottom{left:24px;right:24px;bottom:14px}html.phone #wnCards button{width:120px}html.phone #wnCards span{font-size:10px}html.phone #wnBtns button{font-size:16px;padding:13px 20px}
 html.phone #menuDaily{height:auto;grid-template-rows:auto auto auto}html.phone #menuDaily .dJoin{display:none}html.phone #menuDaily svg{grid-row:1/3}
 html.phone #s-menu #menuDaily#menuDaily{bottom:auto} /* beats the news-ticker rule that would pin its bottom too and stretch it */
 /* the player bar on a phone: narrower and smaller text, each button keeping a finger's height (40 px on the glass) */
@@ -1328,7 +1360,7 @@ html.phone #mpTabs button{min-height:50px}html.phone .mpGrp .row{min-height:50px
 #rpTags i.on{font-size:13px;background:var(--ink);color:var(--bg, #0a0b12)}
 #s-replay.photo #rpTags{display:none}
 
-/* the next open race (every 20 minutes), under the player bar */
+/* the next open race (every 10 minutes), under the player bar */
 #menuOpen{position:absolute;right:5.3vw;top:8vh;display:flex;align-items:center;gap:.9vw;height:5.2vh;padding:0 .6vh 0 1vw;box-sizing:border-box;font:inherit;color:var(--ink);background:rgba(12,13,16,.82);border:1px solid rgba(255,255,255,.12);border-radius:.4vw;cursor:pointer;white-space:nowrap}
 #menuOpen.hidden{display:none}
 #menuOpen:hover,#menuOpen:focus{border-color:#fff;outline:none}
@@ -1338,6 +1370,7 @@ html.phone #mpTabs button{min-height:50px}html.phone .mpGrp .row{min-height:50px
 #menuOpen span{font-size:1.7vh;color:rgba(244,243,239,.8)}
 #menuOpen u{text-decoration:none;font-size:1.7vh;color:var(--dim)}#menuOpen time{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
 #menuOpen em{font-style:normal;font-weight:900;font-size:1.7vh;text-transform:uppercase;padding:.9vh 1.1vw;border-radius:.3vw;background:var(--yl);color:#0a0b12}
+html.phone #menuOnline{top:auto!important;bottom:2.5vh;left:var(--onL,6vw)!important;width:auto!important;height:54px;padding:0 16px;column-gap:9px}html.phone #menuOnline b{font-size:28px}html.phone #menuOnline small{font-size:10px}
 html.phone #menuOpen{right:3vw;top:auto;bottom:2.5vh;height:54px;gap:8px;padding:0 4px 0 10px;border-radius:6px}html.phone #menuOpen b,html.phone #menuOpen span,html.phone #menuOpen u,html.phone #menuOpen em{font-size:12px}html.phone #menuOpen span{display:none}
 
 /* the host's Remove on each player's row: a second press within 3 s removes them */
@@ -1346,3 +1379,21 @@ html.phone #menuOpen{right:3vw;top:auto;bottom:2.5vh;height:54px;gap:8px;padding
 #mpPlayers .kick.ask{background:#e8112d;border-color:#e8112d;color:#fff}
 html.phone #mpPlayers .kick{height:40px;font-size:12px}
 #mpPlayers>div:has(.kick){grid-template-columns:28px minmax(0,1fr) auto auto 24px}
+
+/* Install the game as an app (src/install.js): a cell of the player bar top right, and the iPhone steps */
+#menuInstall{order:-1;align-self:stretch;display:flex;align-items:center;margin:0 .2vw 0 -.4vw;padding:0 1vw;background:none;border:0;border-right:1px solid rgba(255,255,255,.28);border-radius:0;font:inherit;font-size:clamp(10px,.95vw,15px);font-weight:700;color:#fff;white-space:nowrap;cursor:pointer}
+#menuInstall.hidden{display:none}
+#menuInstall::before{content:"";flex:none;width:1.2em;height:1.2em;margin-right:.45em;background:var(--yl);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat}
+#menuInstall:focus,#menuInstall:hover{background:rgba(255,255,255,.16);outline:none}
+html.phone #menuInstall{min-height:52px;padding:0 12px;margin:0}
+#installCard{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(6,7,12,.66)}
+#installCard.hidden{display:none}
+#installCard>div{width:min(560px,92vw);box-sizing:border-box;padding:26px 30px 22px;background:#12141d;border:1px solid rgba(255,255,255,.18);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#installCard h2{margin:0 0 6px;font-size:30px;font-weight:900;font-stretch:110%;text-transform:uppercase}
+#installCard p{margin:0 0 12px;font-size:16px;color:var(--dim)}
+#installCard ol{margin:0 0 16px;padding:0;list-style:none;counter-reset:st}
+#installCard li{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid rgba(255,255,255,.12);font-size:19px;font-weight:600;counter-increment:st}
+#installCard li::before{content:counter(st);width:18px;font-size:22px;font-weight:900;color:var(--red)}
+#installCard svg{flex:none;width:30px;height:30px;fill:none;stroke:#4da3ff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#installCard img{flex:none;width:30px;height:30px;border-radius:7px}
+#installCard .primary{display:block;margin-left:auto;padding:10px 28px;font-size:17px}

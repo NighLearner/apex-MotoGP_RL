@@ -9,6 +9,11 @@
 <meta name="theme-color" content="#0a0b12">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Browser GP">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Browser GP">
 <meta property="og:title" content="Browser GP">
@@ -35,6 +40,16 @@
 <div id="turn"><b>Turn your phone sideways</b><span>Browser GP is played with the phone held wide.</span></div>
 <div id="shade"></div>
 
+<div id="installCard" class="hidden" role="dialog" aria-modal="true" aria-labelledby="installHead"><div>
+  <h2 id="installHead">Install Browser GP</h2>
+  <p>On iPhone and iPad, Safari adds it to your Home Screen in two taps.</p>
+  <ol>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg><span>Tap the Share button in Safari</span></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span>Tap <b>Add to Home Screen</b></span></li>
+    <li><img src="/apple-touch-icon.png" alt=""><span>Open Browser GP from your Home Screen</span></li>
+  </ol>
+  <button id="installOk" class="primary" type="button">Got it</button>
+</div></div>
 <div id="invCard" class="hidden" role="alert"><p id="invText"></p><div><button id="invJoin" class="primary">Join</button><button id="invNo">Ignore</button></div></div>
 <section id="s-boot" class="on">
   <video id="bootShot" muted loop playsinline preload="auto"></video>
@@ -110,10 +125,11 @@
     <svg viewBox="0 0 96 64" aria-hidden="true"><path/></svg>
     <span><i>Race again</i><b id="againName"></b><em id="againFacts"></em></span>
   </button>
-  <div id="menuWho"><button id="menuHub" data-go="hub" data-help="Every player in the game by level. Your own profile, handle and best laps.">Player hub<i id="hubBadge" class="hidden"></i></button><button id="menuMe" data-go="account"><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span></button><button id="menuDev" type="button" data-help="See which keys and buttons do what, and test your keyboard, controller or touch buttons."></button><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span></div>
+  <div id="menuWho"><button id="menuHub" data-go="hub" data-help="Every player in the game by level. Your own profile, handle and best laps.">Player hub<i id="hubBadge" class="hidden"></i></button><button id="menuMe" data-go="account"><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span></button><button id="menuDev" type="button" data-help="See which keys and buttons do what, and test your keyboard, controller or touch buttons."></button><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span><button id="menuInstall" class="hidden" type="button" data-help="Put Browser GP on your home screen or dock. It opens full screen, like an app, and always runs the latest version.">Install</button></div>
   <div id="ticker" class="hidden" aria-hidden="true"><b>Live</b><div><p id="tickerRow" data-marquee></p></div></div>
   <button id="menuNews" data-help="What has changed in the game lately. Press for the full list."></button>
-  <button id="menuOpen" class="hidden" data-help="A race for everyone, every 20 minutes, at the same moment all over the world. Join and wait in the room: it starts by itself."></button>
+  <div id="menuOnline" class="hidden" aria-live="polite"><b id="onNow">0</b><small><i>Online now</i>players</small><b id="onTrack" class="trk">0</b><small><i class="trk">On track</i>racing</small></div>
+  <button id="menuOpen" class="hidden" data-help="A race for everyone, every 10 minutes, at the same moment all over the world. Join and wait in the room: it starts by itself."></button>
   <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest of the day score points for the week."></button>
 </section>
 
@@ -323,19 +339,12 @@
   <i id="worldBar"><u></u></i>
 </section>
 
-<section id="s-news" class="screen panel" data-back="world">
-  <h2>What's new</h2>
-  <dl id="newsList">
-    <dt>11 Dec</dt><dd data-img="assists.webp"><b>Assists, like the real game</b>Driving proficiency sets them all at once, or change each one: steering, braking, ABS, traction control and more.</dd>
-    <dt>11 Dec</dt><dd data-img="gravel.webp"><b>Gravel traps</b>Gravel outside the corners ploughs the car down, and grass grips less. Numbers from LibreCorsa.</dd>
-    <dt>10 Dec</dt><dd data-img="warmup.webp"><b>Warm-up before a room race</b>Everyone drives freely while the others load, then the lights come on together.</dd>
-    <dt>9 Dec</dt><dd><b>Phones and tablets</b>Touch buttons for steering, brake and throttle.</dd>
-    <dt>8 Dec</dt><dd><b>Chat in every room</b>Public rooms are players only, and every room has a chat.</dd>
-    <dt>7 Dec</dt><dd><b>Pro opponents</b>A fourth level for the AI cars, and one-on-one races against the quickest of them.</dd>
-    <dt>6 Dec</dt><dd><b>Paint your car</b>Change the colours and hide the sponsor logos on the team screen.</dd>
-    <dt>29 Nov</dt><dd><b>Today's track</b>One circuit for everyone each day, with points for the ten fastest.</dd>
-  </dl>
-  <div class="list"><button id="newsBack">Back</button></div>
+<section id="s-news" class="screen" data-back="menu">
+  <div id="wnBg" data-deco><img id="wnImgA" alt=""><img id="wnImgB" alt=""></div>
+  <div id="wnShade"></div>
+  <div id="wnTag"><b>What's new</b><span id="wnCount"></span></div>
+  <div id="wnTxt"><em id="wnDate"></em><h1 id="wnTitle"></h1><p id="wnText"></p><button id="wnGo"></button></div>
+  <div id="wnBottom"><div id="wnCards"></div><div id="wnBtns"><button id="wnSkip">Skip</button><button id="wnNext" class="go">Next</button></div></div>
 </section>
 
 <section id="s-assists" class="screen panel" data-back="settings">

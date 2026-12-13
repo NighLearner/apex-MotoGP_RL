@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Browser GP",
+  "short_name": "Browser GP",
+  "description": "Race 23 real circuits. 11 teams, AI opponents and private rooms with friends.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a0b12",
+  "theme_color": "#0a0b12",
+  "categories": ["games", "sports"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
