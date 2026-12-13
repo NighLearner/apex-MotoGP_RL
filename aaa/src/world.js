@@ -204,6 +204,10 @@ function findSun(hdr) {
 export async function buildWorld(renderer, T, line) {
   await loadSponsorArt(); // the sponsors' logos, before any board is drawn
   const scene = new THREE.Scene(), aniso = renderer.capabilities.getMaxAnisotropy();
+  // Phones and tablets: the aerial ground picture at half size and its strip with fewer columns. A full-size picture
+  // (Monza 2721 x 4534, 63 MB once in the graphics memory) took an iPhone tab past its memory limit.
+  const QW = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+  const SMALL = !QW.has('nophone') && (QW.has('phone') || device !== 'desktop');
   const LIGHT = T.side && T.side.light; // a trial of other light for the newer look: another sky, more haze, a warmer sun
   const skyFile = LIGHT && LIGHT.skyFile || (full && (fullSky || !fetching) ? 'sky_2k.hdr' : 'sky_1k.hdr'), hdr = await (skyCache[skyFile] || (skyCache[skyFile] = new HDRLoader().loadAsync('/assets/sky/' + skyFile)));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
@@ -270,7 +274,7 @@ export async function buildWorld(renderer, T, line) {
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.93, metalness: 0 });
   const GFIT = [[0.593, 0.573, 0.501], [0.951, 0.896, 0.816]];
   const GB = T.sides && T.sides.ground, GM = GB && (() => { // the picture covers GB.w x GB.h cells of GB.cell metres from (x0, z0)
-    const gTex = new THREE.TextureLoader().load('/circuits/' + GB.file); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = aniso; gTex.flipY = false;
+    const gTex = new THREE.TextureLoader().load('/circuits/' + (SMALL ? GB.file.replace(/\.webp$/, '-half.webp') : GB.file)); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = aniso; gTex.flipY = false;
     const m = new THREE.MeshStandardMaterial({ map: gTex, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     // the picture is laid by world position, not by the strip's own texture coordinates; a grain finer than the photo's
     // half metre keeps it from looking smeared up close
@@ -323,7 +327,7 @@ export async function buildWorld(renderer, T, line) {
     strip(scene, T, prof, { worldUV: 5, color: gcol }, grassMat, { receiveShadow: true, name: 'grass' });
     if (GM) { // open ground beside the road as the aerial photo shows it (tools/circuits/ground): its own colour, cut out where it is grass
       // out to 40 m whatever the barrier: the picture's own cut-out decides what shows (open ground traced past the game's barrier included)
-      let gp = [0, 0.05, 0.12, 0.25, 0.5, 1].map(f => ({ d: j => s * (H[j] - 0.05 + 40 * f), h: -0.012 })); if (s > 0) gp.reverse();
+      let gp = (SMALL ? [0, 0.12, 0.5, 1] : [0, 0.05, 0.12, 0.25, 0.5, 1]).map(f => ({ d: j => s * (H[j] - 0.05 + 40 * f), h: -0.012 })); if (s > 0) gp.reverse();
       strip(scene, T, gp, {}, GM, { receiveShadow: true, name: 'ground-map' });
     }
   }
