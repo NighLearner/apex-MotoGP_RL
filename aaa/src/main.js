@@ -2363,14 +2363,20 @@ function hud(now) {
   const car = S.car, sp = Math.hypot(car.vx, car.vy);
   $('speed').firstElementChild.textContent = Math.round(sp * 3.6); $('rpmT').textContent = Math.round((car.rpmReal || 0) / 10) * 10;
   $('revs').firstElementChild.style.width = clamp((car.rpm - 4000) / 8500, 0, 1) * 100 + '%';
-  $('revs').classList.toggle('hot', car.rpm > 11300); $('autoTag').classList.toggle('hidden', !auto);
+  $('revs').classList.toggle('hot', car.rpm > 11300);
+  { const f = clamp((car.rpm - 4000) / 8500, 0, 1), n = car.gear > 0 ? Math.round(clamp((f - 0.72) / (0.94 - 0.72), 0, 1) * 7) : 0, sh = $('shift'); // the gearbox shifts up at about 0.94
+    if (sh.dataset.n !== String(n)) { sh.dataset.n = n; [...sh.children].forEach((d, k) => d.classList.toggle('on', k < n)); sh.classList.toggle('max', n === 7); } } $('autoTag').classList.toggle('hidden', !auto);
   drawMap(car); if (tut) coach(now);
   storyHud(now);
   if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
   if (race && now - towerT > 200) { towerT = now; drawTower(); if (mp && mp.racing) clockText(); }
   drawLiveScreen(now);
-  $('gear').textContent = car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear;
+  const gTxt = String(car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : car.gear);
+  if (gTxt !== $('gear').textContent) { // roll the number: up on an upshift, down on a downshift
+    const was = $('gear').textContent, win = $('gearWin'); $('gearOld').textContent = was; $('gear').textContent = gTxt;
+    win.classList.remove('up', 'down'); void win.offsetWidth; win.classList.add(+gTxt > +was || was === 'N' ? 'up' : 'down');
+  }
   view.screen({ gear: $('gear').textContent, kmh: Math.round(sp * 3.6), lap: race ? Math.min(raceLaps(), Math.max(1, race.crossings)) + '/' + raceLaps() : '', revs: clamp((car.rpm - 4000) / 8500, 0, 1) });
   if (lapStart >= 0) { $('lapT').textContent = fmtLap(raceT - lapStart); drawSectors(); }
   if (toastT && now > toastT) { $('lapToast').className = ''; toastT = 0; }
