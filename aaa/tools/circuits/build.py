@@ -679,7 +679,7 @@ def build(c):
     if c['id'] in FIA_WIDTH:  # the official figure wins; the satellite-measured one is kept beside it
         width, wsrc = FIA_WIDTH[c['id']][0], f"FIA list of licensed circuits ({FIA_WIDTH[c['id']][1]}), reference width"
     W = None
-    tum_ok = bool(c['tum']) and q['max'] < 12
+    tum_ok = bool(c['tum']) and q['max'] < 12 and not os.environ.get('NOTUM')   # NOTUM=1: a test, as if the edge database did not hold this circuit
     has_photo = c['id'] in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ground', 'sources.json')))
     if '--realwidth' in sys.argv and (tum_ok or has_photo):
         # The real width all round the lap: our line moves to the middle between the real edges and every point

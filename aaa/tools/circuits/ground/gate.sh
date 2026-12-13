@@ -3,6 +3,21 @@
 # Prints one line per check and "GATE ok" or "GATE failed: ...". (The look from above and from the car is look.sh.)
 ID=$1; LOG=${2:-/tmp}; cd "$(dirname "$0")/../../.."; mkdir -p "$LOG"; bad=""
 run() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+# the circuit's own file: the photo's data is in it, the road is as wide and as long as it should be
+python3 - "$ID" <<'PY' || bad="$bad circuit-file"
+import json, sys
+ID = sys.argv[1]; d = json.load(open('public/circuits/%s.json' % ID)); S = d.get('sides') or {}; e = json.load(open('tools/circuits/traced/%s-edges.json' % ID))
+import math
+P = d['pts']; L = sum(math.hypot(P[(i + 1) % len(P)][0] - P[i][0], P[(i + 1) % len(P)][1] - P[i][1]) for i in range(len(P))) / 1000
+W = sorted(p[3] for p in P)[len(P) // 2]
+fia = json.load(open('tools/circuits/cache/build_report.json')).get(ID, {}).get('fiaWidth')
+msg = []
+if not (S.get('ground') and S.get('grass') and S.get('roadTone')): msg.append('ground picture, grass or road colour missing')
+if min(e['found'].values()) < 0.8: msg.append('white line found at only %d%% of points on one side' % (100 * min(e['found'].values())))
+if abs(L - d['lengthKm']) / d['lengthKm'] > 0.005: msg.append('lap is %.3f km, the circuit is %.3f km' % (L, d['lengthKm']))
+print('%s: white line found L %d%% R %d%% | road %.1f m wide at the middle point (%.1f to %.1f) | lap %.3f km against %.3f' % (ID, 100 * e['found']['dL'], 100 * e['found']['dR'], W, min(p[3] for p in P), max(p[3] for p in P), L, d['lengthKm']) + (' | ' + '; '.join(msg) if msg else ''))
+sys.exit(1 if msg else 0)
+PY
 BEAT=1 run 1500 node tools/circuits/practice.mjs $ID > "$LOG/$ID-practice.log" 2>&1; tail -1 "$LOG/$ID-practice.log" | cut -c1-200
 run 900 node tools/circuits/hidden-wall-check.mjs $ID > "$LOG/$ID-hidden.log" 2>&1; tail -1 "$LOG/$ID-hidden.log" | grep -q "all passed\|nothing to check" || bad="$bad hidden-walls"; tail -4 "$LOG/$ID-hidden.log" | cut -c1-220
 run 400 node tools/circuits/drive-check.mjs $ID > "$LOG/$ID-drive.log" 2>&1; tail -1 "$LOG/$ID-drive.log" | cut -c1-230

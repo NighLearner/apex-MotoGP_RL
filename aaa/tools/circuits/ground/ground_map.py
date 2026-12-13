@@ -47,6 +47,9 @@ rgb = np.zeros((H, W, 3), np.uint8)
 rgb[ys, xs] = sample(X0 + (xs + 0.5) * CELL, Z0 + (ys + 0.5) * CELL)
 r, g, b = (rgb[..., c].astype(np.int16) for c in range(3))
 v = (r + g + b) / 3; sat = rgb.max(-1).astype(np.int16) - rgb.min(-1)
+# a photo with holes (no cover, a tile of 'no data') shows as pure black or pure white: say how much of the band it is
+_blank = ((rgb.max(-1) == 0) | (rgb.min(-1) == 255))[ys, xs].mean()
+print('blank photo (pure black or white) over %.1f%% of the ground read' % (100 * _blank))
 L = (rgb @ [0.299, 0.587, 0.114]).astype(np.float32)
 m = ndi.uniform_filter(L, 5); rough = np.sqrt(np.maximum(ndi.uniform_filter(L * L, 5) - m * m, 0))   # over 2.5 m
 

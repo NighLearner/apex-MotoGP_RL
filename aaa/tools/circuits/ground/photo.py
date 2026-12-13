@@ -55,6 +55,7 @@ def _need(keys):
         _new[0] += len(miss); os.makedirs(DIR, exist_ok=True)
         print(f'{ID}: fetching {len(miss)} photo tiles ({LABEL})', file=sys.stderr)
         with ThreadPoolExecutor(SRC.get('threads', 4)) as ex: list(ex.map(_fetch, miss))
+        if _failed[0]: sys.exit(f'{ID}: {_failed[0]} photo tiles could not be fetched; nothing is read from a photo with holes. Run again later.')
     for k in keys:
         if k not in _tiles:
             f = _path(*k)
