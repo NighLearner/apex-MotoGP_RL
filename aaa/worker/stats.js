@@ -100,19 +100,27 @@ const PAGE_HEADERS = {
 };
 const json = (v, status = 200) => Response.json(v, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
+async function googleSignIn(req, env) { // the sign-in page hands over Google's note; an email on the access list gets a session
+    if (limited(req, 'adminlogin', 15)) return json({ error: 'Too many tries' }, 429);
+    const check = googleOf(env); if (!check) return json({ error: 'Google sign-in is not set up.' }, 404);
+    const text = await req.text(); if (text.length > 4000) return json({ error: 'That request could not be read' }, 400);
+    let who; try { const c = await check.claims(JSON.parse(text).credential); who = c.email_verified === true || c.email_verified === 'true' ? String(c.email || '').toLowerCase() : ''; } catch { return json({ error: 'Google did not confirm that sign-in. Try again.' }, 403); }
+    if (!who) return json({ error: 'That Google account does not have access.' }, 403);
+    // the Stats store also takes every open tab's check-in, so a busy moment can refuse one call: try three times, and say what went wrong
+    const token = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(33)))).replace(/\+/g, '-').replace(/\//g, '_'), h = await sha(token);
+    let me = null, err = null;
+    for (let i = 0; i < 3; i++) { try { me = await statsOf(env).signIn(who, h, Date.now() + SESSION_MS); err = null; break; } catch (e) { err = e; console.error('admin sign-in', i, e); await new Promise(r => setTimeout(r, 400 * (i + 1))); } }
+    if (err) return json({ error: 'Signed in with Google, but the admin could not save the sign-in (' + String(err && err.message || err).slice(0, 140) + '). Try again.' }, 503);
+    return me ? json({ token, email: who, role: me.role, days: 30 }) : json({ error: 'That Google account does not have access.' }, 403);
+  
+}
+
 // /admin (the page: it holds nothing until a key is typed) and /admin/api/* (the numbers, for a caller with the key)
 export async function admin(req, env, url) {
   if (url.pathname === '/admin' || url.pathname === '/admin/') return new Response(ADMIN_HTML, { headers: PAGE_HEADERS });
   if (url.pathname === '/admin/signin') return new Response(SIGNIN_HTML.replace('__GOOGLE_ID__', env.GOOGLE_CLIENT_ID || ''), { headers: SIGNIN_HEADERS });
   if (limited(req, 'admin', 120)) return json({ error: 'Too many requests' }, 429);
-  if (url.pathname === '/admin/api/google' && req.method === 'POST') { // the sign-in page hands over Google's note; an email on the access list gets a session
-    if (limited(req, 'adminlogin', 15)) return json({ error: 'Too many tries' }, 429);
-    const check = googleOf(env); if (!check) return json({ error: 'Google sign-in is not set up.' }, 404);
-    const text = await req.text(); if (text.length > 4000) return json({ error: 'That request could not be read' }, 400);
-    let who; try { const c = await check.claims(JSON.parse(text).credential); who = c.email_verified === true || c.email_verified === 'true' ? String(c.email || '').toLowerCase() : ''; } catch { return json({ error: 'Google did not confirm that sign-in. Try again.' }, 403); }
-    const token = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(33)))).replace(/\+/g, '-').replace(/\//g, '_'), me = who && await statsOf(env).signIn(who, await sha(token), Date.now() + SESSION_MS);
-    return me ? json({ token, email: who, role: me.role, days: 30 }) : json({ error: 'That Google account does not have access.' }, 403);
-  }
+  if (url.pathname === '/admin/api/google' && req.method === 'POST') return googleSignIn(req, env).catch(e => { console.error('admin google', e); return json({ error: 'Sign-in failed on the server (' + String(e && e.message || e).slice(0, 140) + '). Try again.' }, 500); });
   const me = await authed(req, env);
   if (!me) return json({ error: 'Wrong key' }, 401);
   const api = url.pathname.slice('/admin/api/'.length), now = Date.now();

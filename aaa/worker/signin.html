@@ -34,8 +34,8 @@ async function got(r) {
   err.textContent = 'Checking…';
   try {
     const res = await fetch('/admin/api/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: r.credential }) });
-    const d = await res.json();
-    if (!res.ok) { err.textContent = d.error || 'Could not sign in.'; return; }
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { err.textContent = (d.error || 'Could not sign in.') + ' (' + res.status + ')'; return; }
     localStorage.setItem('apx.admin.token', d.token);
     location.replace('/admin');
   } catch { err.textContent = 'Could not reach the server. Try again.'; }
