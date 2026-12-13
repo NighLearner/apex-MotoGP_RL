@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
 const PORT = 9665, PROF = '/tmp/browser-gp-cut-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
-const SCREENS = (process.argv[3] || 'menu,world,news,settings,more,keys,single,setup,team,board,multi,hub,account,drive,pause').split(',');
+const SCREENS = (process.argv[3] || 'menu,world,news,settings,more,keys,single,setup,team,board,multi,hub,account,story,drive,pause').split(',');
 const PHONE = !!process.env.PHONE;
 const SIZES = (process.argv[4] || (PHONE ? '844x344,667x320,740x360,915x412,932x430' : '1024x640,1280x720,1366x768,1440x900,1536x864,1920x1080,2560x1440,1100x1000')).split(',').map(s => s.split('x').map(Number));
 if (OUT) mkdirSync(OUT, { recursive: true });
