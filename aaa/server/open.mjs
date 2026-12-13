@@ -93,8 +93,12 @@ export const moreInfo = R => ({ contact: R.contact !== 'off', contactMode: R.con
 export const playerRow = (R, p) => ({ id: p.id, name: p.name, team: p.team, paint: p.paint || '', best: p.best || 0, ready: R.state === 'lobby' && !!p.lobbyReady });
 // a player's best lap as told in { t: 'best', circuit, ms }, or 0 when it is not one to keep
 export const cleanBest = (R, m) => (Number.isInteger(m.ms) && m.ms >= BEST_MIN && m.ms <= BEST_MAX && m.circuit === R.circuit ? m.ms : 0);
-// the grid for a start: seats = the players in the order they joined, bots = how many AI cars (numbers 101 up)
+// A room holds 14 cars in all: AI cars only fill the seats players leave empty. 14 players plus 10 AI cars made the host's
+// browser (which drives the AI cars) stutter on slow computers (tools/mp/full-room.mjs, 13 Dec 2026).
+export const CARS_MAX = 14;
+// the grid for a start: seats = the players in the order they joined, bots = how many AI cars asked for (numbers 101 up)
 export function makeGrid(how, seats, bots) {
+  bots = Math.max(0, Math.min(bots, CARS_MAX - seats.length));
   const draw = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const ai = []; for (let k = 1; k <= bots; k++) ai.push(100 + k);
   if (how !== 'best' && how !== 'reverse') return draw([...seats.map(p => p.id), ...ai]);

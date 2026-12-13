@@ -33,7 +33,7 @@ import { stat, presence, device, onlineNow } from './stats.js';
 import { liveScreen, drawScreen } from './buildings.js';
 import { makeLanding } from './landing.js';
 import { busy as serverFull, onBusy, busyQuiet, ask as askServer, roomsOff, outdated, reloadFirst } from './busy.js';
-import { QUICK, CHAT_GAP, cleanChat, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
+import { QUICK, CHAT_GAP, CARS_MAX, cleanChat, cleanPaint, cleanPaints, readPaint } from '../server/open.mjs';
 import { loadPro } from './pro.js';
 import { makeRec } from './rec.js';
 import { makeTouch } from './touch.js';
@@ -1569,7 +1569,7 @@ function drawLobby() {
   const seat = p => { const t = teamOf(p.team), st = !mp.lobby || p.id === mp.host ? '' : `<i class="st${p.ready ? ' ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</i>`;
     const tags = [st, p.id === mp.host ? 'Host' : '', p.id === mp.id ? 'You' : '', p.best ? 'Best ' + bestOf(p) : ''].filter(Boolean).join(' · ');
     return `<div class="${p.id === mp.id ? 'me' : ''}" data-id="${p.id}"><u style="background:${t.colour}"></u><img src="/teams/${t.id}.png" alt="${t.name}" title="${t.name}"><p><b>${esc(p.name)}</b><small>${tags}</small></p><span class="pg"><i class="ping" data-ping="${p.id}"></i></span>${p.id !== mp.id ? `<button class="more" data-more="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : '<span></span>'}</div>`; };
-  const taken = mp.players.length, free = Math.max(0, mp.seats - taken), botsIn = mp.open ? 0 : Math.min(mp.bots, MP_SEATS);
+  const taken = mp.players.length, free = Math.max(0, mp.seats - taken), botsIn = mp.open ? 0 : Math.max(0, Math.min(mp.bots, CARS_MAX - taken));
   $('mpPlayers').classList.toggle('many', taken > 8); $('mpPlayers').innerHTML = mp.players.map(seat).join('') + (free ? `<div class="open">${free === 1 ? 'One open seat' : free + ' open seats'}${botsIn ? ` · ${botsIn} AI cars join the grid` : ''}</div>` : ''); mpNet();
   $('mpCount').textContent = taken + ' of ' + mp.seats + (mp.lobby && others.length ? ' · ' + ready.length + ' ready' : ''); $('mpTabN').textContent = taken;
   $('mpFr').classList.toggle('hidden', !$('mpFrList').querySelector('.frRow'));
@@ -1583,7 +1583,7 @@ function drawLobby() {
   // the settings, as rows; a guest reads them, only the host can press them
   $('mpLapsV').textContent = lapsText(mp.laps); $('mpGridV').textContent = MP_GRID[mp.grid].name; $('mpContactV').textContent = MP_CONTACT[mp.contact].name;
   $('mpRulesV').textContent = (mpRule() || { short: (mp.drive ? 'Set' : 'Own settings') + (mp.reset ? '' : ', no reset') }).short; $('mpRulesV').title = (mpRule() || {}).name || ''; $('mpLineV').textContent = mp.line === 'off' ? 'Off for all' : 'Own settings';
-  $('mpBotsV').textContent = mp.bots ? mp.bots + ' cars' : 'None'; $('mpLevelV').textContent = AI_LEVELS[mp.level][0]; $('mpSeatsV').textContent = mp.seats;
+  { const fit = Math.max(0, Math.min(mp.bots, CARS_MAX - mp.players.length)); $('mpBotsV').textContent = !mp.bots ? 'None' : fit === mp.bots ? mp.bots + ' cars' : fit ? fit + ' cars (14 max)' : 'None (room full)'; } /* AI cars only fill empty seats */ $('mpLevelV').textContent = AI_LEVELS[mp.level][0]; $('mpSeatsV').textContent = mp.seats;
   $('mpOpenV').textContent = mp.open ? 'Anyone' : 'Invite only'; $('mpLockV').textContent = mp.open ? 'Only for invite-only rooms' : mp.locked ? 'Set' : 'None'; $('mpSpecV').textContent = mp.spectators ? 'Allowed' : 'Not allowed';
   $('mpBots').classList.toggle('hidden', mp.open); $('mpLevel').classList.toggle('hidden', mp.open || !mp.bots); $('mpLock').classList.toggle('hidden', !host && !mp.locked); // an open room is players only, and has no password
   for (const id of ['mpLaps', 'mpGrid', 'mpContact', 'mpRules', 'mpLine', 'mpBots', 'mpLevel', 'mpSeats', 'mpOpen', 'mpSpec']) $(id).disabled = lock;
