@@ -19,14 +19,21 @@ D = np.array(d['D']); cx, cy = d['origin']; n = len(D)
 t = np.roll(D, -1, 0) - np.roll(D, 1, 0); t /= np.linalg.norm(t, axis=1)[:, None]
 nl = np.stack([-t[:, 1], t[:, 0]], 1)                     # to the driver's left, in the map's frame (y north)
 ds = np.linalg.norm(np.roll(D, -1, 0) - D, axis=1).mean()
-offs = np.arange(-3.0, 5.01, 0.1); out = {}; found = {}
+# WIDE=1: for a circuit the edge database does not hold. The first guess is then only the official width about the map's
+# line, which can lie a few metres off the road's middle: the photo is read from 1.5 m from that line out to 7 m beyond
+# the guess. FROM=photo: start from the edges already read (a second pass, with the usual narrow reading).
+WIDE, AGAIN = os.environ.get('WIDE') == '1', os.environ.get('FROM') == 'photo'
+EDGES = os.path.join(HERE, '../traced', ID + '-edges.json')
+if AGAIN: _prev = json.load(open(EDGES)); assert _prev['n'] == n; d['dL'] = [a - 0.25 for a in _prev['dL']]; d['dR'] = [a - 0.25 for a in _prev['dR']]
+LO = min(min(d['dL']), min(d['dR'])) - 1.5 if WIDE else 3.0; HI = 7.0 if WIDE else 5.0
+offs = np.arange(-LO, HI + 0.01, 0.1); out = {}; found = {}
 _dt = np.roll(t, -1, 0) - np.roll(t, 1, 0); curv = np.abs(t[:, 0] * _dt[:, 1] - t[:, 1] * _dt[:, 0]) / (2 * ds); curv = ndi.gaussian_filter1d(curv, 10 / ds, mode='wrap')   # 1 / the bend's radius
 for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR']))):
     r = d0[:, None] + offs[None, :]
     P = D[:, None, :] + sgn * nl[:, None, :] * r[..., None]
     px = sample(P[..., 0] - cx, -(P[..., 1] - cy), fine=True).astype(np.float32)   # the game's x east, z south
     v = px.mean(-1); white = (px.max(-1) - px.min(-1) < 40) & (px.sum(-1) > 0)
-    base = np.median(v[:, :19], 1)                       # the asphalt, 3 m to 1.2 m inside the database's edge
+    base = np.median(v[:, :19], 1)                       # the asphalt, 3 m to 1.2 m inside the database's edge (WIDE: the 1.8 m nearest the map's line)
     mid = np.full(n, np.nan)
     for i in range(n):
         up = np.nonzero((v[i, 18:] > base[i] + 28) & white[i, 18:])[0]
@@ -45,7 +52,7 @@ for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR'])
         if len(q) >= 0.3 * (2 * w + 1): m2[i] = np.median(q)
     ok = ~np.isnan(m2); idx = np.arange(n)
     m3 = np.interp(idx, np.concatenate([idx[ok] - n, idx[ok], idx[ok] + n]), np.tile(m2[ok], 3))
-    m3 = ndi.gaussian_filter1d(np.clip(m3, -1.2, 4.5), 6 / ds, mode='wrap')
+    m3 = ndi.gaussian_filter1d(np.clip(m3, 1.8 - LO, HI - 0.5), 6 / ds, mode='wrap')
     # along a straight an edge does not step sideways: where a pit lane's line joins or leaves, the reading jumps from
     # one line to the other in a few metres. There the edge is held to 4 cm a metre, on the inner side of the reading.
     rate = np.where(curv < 1 / 400, 0.04, 1.0) * ds
@@ -59,4 +66,4 @@ for name, sgn, d0 in (('dL', 1, np.array(d['dL'])), ('dR', -1, np.array(d['dR'])
 W0, W1 = np.array(d['dL']) + np.array(d['dR']), out['dL'] + out['dR']
 print('width: database middle %.2f m (%.1f to %.1f), photo middle %.2f m (%.1f to %.1f)' % (np.median(W0), W0.min(), W0.max(), np.median(W1), W1.min(), W1.max()))
 json.dump({'source': LABEL, 'origin': [cx, cy], 'n': n, 'found': found,
-           'dL': [round(float(a), 3) for a in out['dL']], 'dR': [round(float(a), 3) for a in out['dR']]}, open(os.path.join(HERE, '../traced', ID + '-edges.json'), 'w'))
+           'dL': [round(float(a), 3) for a in out['dL']], 'dR': [round(float(a), 3) for a in out['dR']]}, open(EDGES, 'w'))
