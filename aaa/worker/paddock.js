@@ -1,3 +1,5 @@
+import { season2026 } from './season2026.js';
+
 // Only fixed public sources. Cache by feed, never by a player's query string.
 export function headlines(xml) {
   return xml.split('<item>').slice(1, 9).flatMap(item => {
@@ -42,9 +44,19 @@ export async function paddockFeed(request,ctx) {
         position:s.position,name:drivers?s.Driver.givenName+' '+s.Driver.familyName:s.Constructor.name, points:s.points, wins:s.wins,round:table.round
       }));
     }
-    if (!items.length && kind==='news') throw Error('No headlines');
+    if (!items.length && (kind==='news' || year===2026)) throw Error('No headlines');
     const res = Response.json({year,items},{headers:{'Cache-Control':'public, max-age='+(kind==='news'?900:3600)}});
     ctx.waitUntil(caches.default.put(key,res.clone()));
     return res;
-  } catch { return Response.json({error:'Unavailable'},{status:503,headers:{'Cache-Control':'no-store'}}); }
+  } catch {
+    // Never pass a previous season off as the current one or cache a failed feed for an hour.
+    if (year===2026 && season2026[kind]) {
+      const saved = Response.json({...season2026[kind],snapshot:'2026-12-14'},{
+        headers:{'Cache-Control':'public, max-age=180','X-Paddock-Source':'2026-round-23'}
+      });
+      ctx.waitUntil(caches.default.put(key,saved.clone()));
+      return saved;
+    }
+    return Response.json({error:'Unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});
+  }
 }

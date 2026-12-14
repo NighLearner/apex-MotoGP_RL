@@ -35,9 +35,16 @@ assert.equal(calls,0);
 const items = async k => (await (await get(k)).json()).items;
 assert.deepEqual(await items('news'),[{title:'Tyres & pace',url}]);
 offline = true;
-assert.equal((await get('drivers')).status,503);
+const down=await get('drivers');
+if (year===2026) {
+  assert.equal(down.status,200);
+  assert.equal(down.headers.get('X-Paddock-Source'),'2026-round-23');
+  assert.equal((await down.json()).items.length,25);
+} else assert.equal(down.status,503);
 assert.equal((await items('news?unused=true')).length,1);
 assert.equal(calls,2);
+responses.clear();
+assert.equal((await get('news')).status,503);
 offline = false;
 assert.equal((await items('drivers'))[0].name,'Test Driver');
 assert.equal((await items('teams'))[0].name,'Sample');
