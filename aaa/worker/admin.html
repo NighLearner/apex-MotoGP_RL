@@ -491,7 +491,7 @@ function line(e) {
     room_join: () => `joined room <span class="mono">${esc(e.room)}</span>${e.why === 'link' ? ' from an invite link' : ''}`,
     handle: () => `chose a handle${e.why === 'google' ? ' with Google' : ''}`,
     perf: () => `ran at ${e.fps} frames a second (quality level ${e.q})`,
-    donate: () => ({ seen: 'saw the Support button', open: 'opened Support', open_full: 'opened Support from the server-full notice', upi_app: 'pressed Open my UPI app', upi_copy: 'copied the UPI ID', kofi: 'pressed Buy me a coffee' })[e.why] || 'Support',
+    donate: () => ({ seen: 'saw the Support button', open: 'opened Support', open_full: 'opened Support from the server-full notice', upi_app: 'pressed Open my UPI app', upi_copy: 'copied the UPI ID', kofi: 'pressed Buy me a coffee', strip: 'saw the after-race coffee strip', strip_go: 'pressed Buy me a coffee on the after-race strip', strip_x: 'closed the after-race coffee strip for good' })[e.why] || 'Support',
     leave: () => `left after ${dur(e.time)} from ${(SCREEN[e.why] || 'the game').toLowerCase()}`,
   };
   return who + ' ' + (T[e.type] ? T[e.type]() : esc(e.type));

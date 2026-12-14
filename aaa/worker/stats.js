@@ -14,7 +14,7 @@ const MAX_BODY = 1024, HB_BODY = 16384, HB_EVENTS = 40, AGO_MAX = 900000; // a c
 const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave', 'replay', 'drive_pick', 'app', 'paddock', 'donate'];
 // installing the game as an app (src/install.js): Install pressed, the browser's box answered yes or no, the browser says it
 // installed it, the iPhone steps shown, and the first time the game runs as the installed app on a device (by system)
-const DONATE_WHY = ['seen', 'open', 'open_full', 'upi_app', 'upi_copy', 'kofi'];
+const DONATE_WHY = ['seen', 'open', 'open_full', 'upi_app', 'upi_copy', 'kofi', 'strip', 'strip_go', 'strip_x'];
 const APP_WHY = ['tap', 'yes', 'no', 'installed', 'steps', 'open_ios', 'open_android', 'open_other'];
 const SCREENS = ['boot', 'title', 'menu', 'today', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'grid', 'drive', 'pause', 'results', 'replay'];
 const DEVICES = ['phone', 'tablet', 'desktop'], MODES = ['solo', 'ai', 'room'], CTLS = ['keys', 'pad', 'touch'];

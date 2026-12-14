@@ -32,7 +32,7 @@ import { FEATURED, outline, trackPic, placeName, boardHtml, boardSub, nextLine, 
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device, onlineNow, onTrackChanged } from './stats.js';
 import { pollShow, pollHide, pollRaceDone } from './poll.js';
-import { openDonate, canDonate, donateSeen } from './donate.js';
+import { openDonate, canDonate, donateSeen, coffeeShow, coffeeHide } from './donate.js';
 if (canDonate()) busySupport(() => openDonate('full'));
 import { liveScreen, drawScreen } from './buildings.js';
 import { makeLanding } from './landing.js';
@@ -1308,7 +1308,7 @@ function finishSpot() {
 function endAfter() { endPodium(); after = null; if (view) view.root.visible = true; $('miniCar').style.display = ''; $('hud').classList.remove('after', 'moment'); $('watchBar').classList.remove('on'); $('raceClock').classList.add('hidden'); }
 const resultFocus = () => { const b = [...$('resultsList').children].find(q => !q.classList.contains('hidden')); if (b) b.focus(); }; // the keyboard starts on the result's own buttons, not on Save lap above them
 let pollReady = false; // a race was finished since the results screen last opened: the build-next question may be asked
-const toResults = () => { if (!(mp && mp.racing && !mp.over)) tapeOn = false; audio.quiet(); drawResults(); askSave(); show('results'); resultFocus(); if (pollReady) { pollReady = false; pollShow(resultFocus); } else pollHide(); };
+const toResults = () => { if (!(mp && mp.racing && !mp.over)) tapeOn = false; audio.quiet(); drawResults(); askSave(); show('results'); resultFocus(); if (pollReady) { pollReady = false; pollShow(resultFocus); } else pollHide(); if (!$('s-results').classList.contains('polled') && $('saveLap').classList.contains('hidden')) coffeeShow($('resultsList')); else coffeeHide(); }; // one ask at a time: the coffee strip only when neither the poll card nor Save lap is up
 // A player with no handle and a clean lap here is asked, on the result, to put a name on it: one field, one button, and
 // where the lap would stand on the circuit's leaderboard once that has been fetched. saved = what the result shows after
 // the name is claimed, until the next race: the place, and the handle's code (the server gives it once).

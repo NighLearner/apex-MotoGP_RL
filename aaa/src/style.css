@@ -903,10 +903,13 @@ html:not(.phone) #s-menu.on~#hints{right:5.86vw;bottom:2.4vh;padding:0;backgroun
 #s-menu #menuAgain{display:none} /* F1 25's menu has one card bottom left */
 #menuHub{order:-2;align-self:stretch;margin:0 .2vw 0 -.5vw;padding:0 1vw;border-right:1px solid rgba(255,255,255,.28);font-size:clamp(10px,.95vw,15px);font-weight:700;color:#fff;white-space:nowrap}
 #menuHub::before{content:"";display:inline-block;vertical-align:-.25em;width:1.3em;height:1.3em;margin-right:.45em;border:2px solid var(--yl);border-radius:50%;box-sizing:border-box;background:radial-gradient(circle at 50% 38%,var(--yl) 0 18%,transparent 19%),radial-gradient(ellipse at 50% 100%,var(--yl) 0 42%,transparent 43%)}
-#menuDonate{order:-3;align-self:stretch;margin:0 0 0 -.5vw;padding:0 1vw;border-right:1px solid rgba(255,255,255,.28);font-size:clamp(10px,.95vw,15px);font-weight:700;color:#fff;white-space:nowrap}
-#menuDonate::before{content:"\2665";color:#e8112d;margin-right:.4em;font-size:1.15em}
-#menuDonate:focus,#menuDonate:hover{background:rgba(255,255,255,.16);outline:none}
-html.phone #menuDonate{min-height:52px;padding:0 14px}
+#menuDonate{order:-3;align-self:center;display:flex;align-items:center;gap:.45em;height:78%;margin:0 .7vw 0 -.1vw;padding:0 1vw 0 .8vw;background:var(--yl);color:#111;border:0;border-radius:0;font-size:clamp(10px,.9vw,15px);font-style:italic;font-weight:900;font-stretch:112%;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;transform:skewX(-12deg);box-shadow:0 2px 14px #ffd40040;cursor:pointer}
+#menuDonate>*{transform:skewX(12deg)}
+#menuDonate svg{width:1.35em;height:1.35em;flex:none}
+#menuDonate .short{display:none}
+#menuDonate:focus,#menuDonate:hover{background:#ffe24d;outline:2px solid #fff;outline-offset:2px}
+html.phone #menuDonate{height:auto;align-self:stretch;min-height:52px;margin:4px 8px 4px 0;padding:0 14px;font-size:15px}
+html.phone #menuDonate .long{display:none}html.phone #menuDonate .short{display:inline}
 #menuHub:focus,#menuHub:hover{background:rgba(255,255,255,.16);outline:none}
 #menuList button.soon.nudge{animation:nudge .32s}
 @keyframes nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
@@ -1610,21 +1613,49 @@ html.phone #pollCard .ok{font-size:12px;margin-top:6px}
 html.phone #pollCard .x{margin:4px auto 0;font-size:14px}
 html.phone #pollCard button,html.phone #pollCard input{min-height:52px}
 html.phone #pollCard{width:300px}html.phone #s-results.polled #resultsBox{width:min(620px,calc(100vw - 300px - 48px))}
-/* Support panel (src/donate.js) */
-#donate{position:fixed;inset:0;z-index:95;display:grid;place-items:center;background:#05060acc}
-#donate .card{width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;background:#0f1117;border:1px solid #ffffff24;border-radius:14px;padding:24px 24px 18px;color:var(--ink);box-shadow:0 18px 60px #0008}
-#donate h2{margin:0 0 8px;font-size:24px}
-#donate p{margin:0 0 16px;font-size:15px;line-height:1.5;color:#c9ccd6}
-#donate p.small{font-size:13px;color:#8d92a0;margin:14px 0 10px}
-#donate .way{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;border:1px solid #ffffff1c;border-radius:10px;margin-bottom:10px}
-#donate .way>b{align-self:flex-start;font-size:14px;color:#8d92a0;font-weight:600}
-#donate .way img{background:#fff;border-radius:8px;padding:6px}
-#donate .id{font:600 16px/1.2 ui-monospace,Menlo,monospace;color:#fff}
-#donate .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-#donate .go,#donate .way button{display:inline-block;padding:10px 16px;border-radius:8px;font:700 15px/1 inherit;text-decoration:none;cursor:pointer;border:0}
-#donate .go{background:#e8112d;color:#fff}
-#donate .way button{background:#ffffff1a;color:#fff}
-#donate .go:focus-visible,#donate button:focus-visible{outline:2px solid #ffd21a;outline-offset:2px}
-#donate .x{display:block;margin:4px auto 0;background:none;border:0;color:#c9ccd6;font:600 14px/1 inherit;cursor:pointer;padding:8px 12px}
-html.phone #donate .card{padding:16px 16px 10px}html.phone #donate h2{font-size:20px}html.phone #donate p{font-size:14px;margin-bottom:10px}
+/* Support card and after-race strip (src/donate.js) */
+#donate{position:fixed;inset:0;z-index:95;display:grid;place-items:center;background:#05060ad0;backdrop-filter:blur(6px)}
+#donate .card{display:grid;grid-template-columns:210px 1fr;width:min(780px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;background:linear-gradient(180deg,#14161e,#0c0d12);border-top:5px solid var(--yl);color:var(--ink);box-shadow:0 30px 90px #000c,0 0 0 1px #ffffff14}
+#donate .art{display:grid;place-items:center;color:var(--yl);background:radial-gradient(circle at 50% 60%,#ffd40026,transparent 62%),repeating-linear-gradient(135deg,#ffffff06 0 14px,transparent 14px 28px)}
+#donate .art svg{width:130px;height:130px}
+#donate .body{padding:30px 32px 22px 8px;min-width:0}
+#donate .kick{font-size:13px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--yl);margin-bottom:10px}
+#donate h2{margin:0 0 12px;padding:0;background:none;border:0;font-size:40px;line-height:1;font-style:italic;font-weight:900;font-stretch:118%;text-transform:uppercase;letter-spacing:0;color:#fff}
+#donate p{margin:0 0 20px;font-size:16px;line-height:1.5;color:#b9bdc8}
+#donate .cta{display:flex;align-items:stretch;height:64px;margin-left:6px;text-decoration:none;transform:skewX(-12deg);box-shadow:0 10px 30px #ffd40030}
+#donate .cta>*>*{transform:skewX(12deg)}
+#donate .cta b{display:flex;align-items:center;gap:12px;padding:0 24px;background:var(--yl);color:#111;font-size:22px;font-style:italic;font-weight:900;font-stretch:112%;text-transform:uppercase;white-space:nowrap}
+#donate .cta b svg{width:30px;height:30px;flex:none}
+#donate .cta i{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 18px;background:#1d2029;border:1px solid #ffffff22;border-left:0;color:#fff;font-size:14px;font-style:normal;font-weight:700;white-space:nowrap}
+#donate .cta i em{font-style:normal;font-weight:600;color:#8fe388}
+#donate .cta:hover b,#donate .cta:focus-visible b{background:#ffe24d}
+#donate .cta:focus-visible{outline:2px solid #fff;outline-offset:4px}
+#donate .upi{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px;padding:12px;border:1px solid #ffffff1c}
+#donate .upi .lbl{width:100%;font-size:13px;font-weight:700;color:#8d92a0}
+#donate .upi img{background:#fff;padding:5px}
+#donate .upi .id{font:600 15px/1.2 var(--mono);color:#fff}
+#donate .sm{padding:9px 14px;background:#ffffff1a;border:0;color:#fff;font:700 14px/1 var(--wide);text-decoration:none;cursor:pointer}
+#donate .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;font-size:14px;color:#8d92a0}
+#donate .x{display:flex;align-items:center;gap:8px;padding:10px 14px;background:none;border:1px solid #ffffff33;color:#fff;font:700 15px/1 var(--wide);cursor:pointer;white-space:nowrap}
+#donate .x kbd{font:700 11px/1 var(--wide);border:1px solid #ffffff55;padding:3px 5px;color:#ccc;text-transform:uppercase}
+#donate .x:hover,#donate .x:focus-visible{background:#ffffff14;outline:none;border-color:#fff}
+html.phone #donate .card{grid-template-columns:1fr;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 16px)}
+html.phone #donate .art{display:none}
+html.phone #donate .body{padding:16px 18px 12px}
+html.phone #donate h2{font-size:28px;margin-bottom:8px}
+html.phone #donate p{font-size:14px;margin-bottom:12px}
+html.phone #donate .cta{height:56px}html.phone #donate .cta b{font-size:19px;padding:0 18px}
+html.phone #donate .foot{margin-top:12px}html.phone #donate .x{min-height:44px}html.phone #donate .x kbd{display:none}
+#coffeeStrip{display:flex;align-items:center;gap:14px;margin:4px 0 14px;padding:12px 12px 12px 16px;background:linear-gradient(90deg,#2a2410,#16140c 60%,#111);border:1px solid #ffd40066;text-align:left}
+#coffeeStrip .cup{color:var(--yl);flex:none;display:grid}#coffeeStrip .cup svg{width:38px;height:38px}
+#coffeeStrip .t{flex:1;min-width:0;font-size:14px;line-height:1.35;color:#e9e3c9}
+#coffeeStrip .t b{display:block;font-size:17px;font-style:italic;font-weight:900;font-stretch:112%;text-transform:uppercase;color:#fff}
+#coffeeStrip .go{display:flex;align-items:center;height:44px;padding:0 16px;background:var(--yl);color:#111;font-size:15px;font-style:italic;font-weight:900;font-stretch:112%;text-transform:uppercase;text-decoration:none;white-space:nowrap;transform:skewX(-10deg);flex:none}
+#coffeeStrip .go>span{transform:skewX(10deg)}
+#coffeeStrip .go:hover,#coffeeStrip .go:focus-visible{background:#ffe24d;outline:2px solid #fff;outline-offset:2px}
+#coffeeStrip .x{flex:none;width:36px;height:36px;display:grid;place-items:center;padding:0;background:none;border:1px solid #ffffff33;color:#ccc;font:700 15px/1 var(--wide);cursor:pointer}
+#coffeeStrip .x:hover,#coffeeStrip .x:focus-visible{border-color:#fff;color:#fff;outline:none}
+html.phone #coffeeStrip{gap:10px;padding:8px 8px 8px 10px;margin:2px 0 8px}html.phone #coffeeStrip .cup{display:none}
+html.phone #coffeeStrip .t{font-size:12px}html.phone #coffeeStrip .t b{font-size:14px}
+html.phone #coffeeStrip .go{height:44px;padding:0 12px;font-size:13px}html.phone #coffeeStrip .x{width:44px;height:44px}
 #menuDonate:not(.hidden)~#menuHub{margin-left:0}
