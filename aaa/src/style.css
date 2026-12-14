@@ -1160,14 +1160,15 @@ html.phone #menuMe{min-height:52px;padding:0 10px;margin:-14px -10px} /* a finge
 #menuNews .nSlide u{background:radial-gradient(120% 90% at 80% 10%,#e8112d55,transparent 60%),linear-gradient(135deg,#23262d,#0f1013)}
 #menuNews .nSlide::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,9,12,.96) 8%,rgba(8,9,12,.6) 42%,rgba(8,9,12,0) 70%)}
 #menuNews .nTxt{position:absolute;z-index:1;left:1vw;right:1vw;bottom:1.2vh;display:flex;flex-direction:column;gap:.35vh}
-#menuNews .nTxt em{font-style:normal;font-size:clamp(9px,.72vw,11px);font-weight:700;color:var(--yl)}
-#menuNews .nTxt b{font-size:clamp(14px,1.35vw,22px);font-weight:800;font-style:italic;text-transform:uppercase;line-height:1.05}
-#menuNews .nTxt small{font-size:clamp(10px,.8vw,13px);line-height:1.35;color:rgba(244,243,239,.78);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#menuNews .nFoot{display:flex;justify-content:space-between;align-items:center;padding:.9vh 1vw}
-#menuNews .nDots{display:flex;gap:6px}#menuNews .nDots i{width:18px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);transition:width .3s,background .3s}#menuNews .nDots i.on{width:34px;background:var(--yl)}
-#menuNews .nFoot small{font-size:clamp(9px,.75vw,12px);font-weight:700;color:var(--dim)}#menuNews:hover .nFoot small,#menuNews:focus .nFoot small{color:var(--ink)}
+#menuNews .nTxt b{font-size:clamp(14px,1.35vw,22px);font-weight:850;font-style:italic;line-height:1.13;overflow-wrap:anywhere}
+#menuNews .nFoot{display:flex;justify-content:space-between;align-items:center;padding:0 1vw}
+#menuNews .nDots{display:flex}
+#menuNews .nDots i{display:grid;place-items:center;width:42px;height:36px}
+#menuNews .nDots i::before{content:'';width:32px;height:5px;border-radius:4px;background:#fff5}
+#menuNews .nDots i.on::before{background:var(--yl)}
+#menuNews .nFoot small{font-size:clamp(11px,.9vw,15px);font-weight:800;color:var(--ink)}
 #menuNews .nBar{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--yl);text-decoration:none}#menuNews .nBar.run{width:100%;transition:width 6s linear}
-@media (max-width:860px){#menuNews{display:none}}
+@media (max-width:860px){#menuNews{width:max(210px,27vw)}}
 #backTag.warn{border-left-color:var(--yellow)}#backTag.flag{border-left:6px solid transparent;border-image:repeating-linear-gradient(45deg,#fff 0 4px,#111 4px 8px) 6}#backTag.pen{border-left-color:var(--red);color:#fff;background:rgba(120,10,24,.85)}
 #resultsTable small.pen{margin-left:6px;font-size:11px;color:#ff6b7f}
 /* controls tester */
@@ -1271,7 +1272,8 @@ html.phone #watchBar .tapW{display:flex;gap:8px;margin-left:12px;pointer-events:
    Leaderboards, ... Settings) is never covered; the page is laid out 1040 wide and at least about 424 tall on a phone */
 html.phone #menuDaily{left:auto;right:3vw;top:76px;bottom:auto;width:31vw}
 html.phone #menuNews{top:166px;bottom:auto;right:3vw;width:25vw}
-html.phone #menuNews .nTxt small{display:none}
+html.phone #menuNews .nDots i{width:48px;height:42px}
+html.phone #menuNews .nTrack{aspect-ratio:1.8}
 html.phone #wnTag{top:16px;left:24px}html.phone #wnTxt{left:24px;top:64px;width:440px}html.phone #wnTxt h1{font-size:38px;margin-bottom:10px}html.phone #wnTxt p{font-size:16px;margin-bottom:14px}
 html.phone #wnTxt em{margin-bottom:6px}html.phone #wnGo{font-size:15px;padding:12px 18px}
 html.phone #wnBottom{left:24px;right:24px;bottom:14px}html.phone #wnCards button{width:120px}html.phone #wnCards span{font-size:10px}html.phone #wnBtns button{font-size:16px;padding:13px 20px}

@@ -414,7 +414,7 @@ let dayGhost = null, dayTape = null;
 function show(name) {
   if (['menu','multi','single','today','setup','title'].includes(name)) dayGhost = null;
   fitScreen();
-  if (name === 'menu') { setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
+  if (name === 'menu') { newsGo(0); setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
   if (capture) endCapture('');
   if (name !== 'title') loader.end();
   if (name !== 'drive') sharpNow();
@@ -495,9 +495,6 @@ function dailyCircuit() {
   if (!c) { c = everyCircuit.find(x => x.id === id); if (c) { if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id]; circuits.push(c); } }
   return c || null;
 }
-// What's new as a carousel in the menu's bottom-right corner, as the news panel of a big game: the newest five entries of
-// the What's new list, each with its picture (data-img on the entry) or a plain panel, turning every 6 s (held while the
-// pointer or the keyboard is on it; left and right turn it by hand); pressing it opens the full list.
 import { firstHeadline, initPaddock } from './paddock.js';
 const paddock = initPaddock({
   tracks: () => everyCircuit || [],
@@ -513,34 +510,48 @@ const paddock = initPaddock({
     optText(); openSingle(c);
   }
 });
-$('menuPaddock').onclick = paddock.open;
-const news = { i: 0, t: 0, n: 0, held: false };
+// Two permanent destinations. The full update history stays in openNews.
+const homeCards = [
+  { name:'Paddock', action:'Open Paddock', title:'Inside the race weekend', image:'/tracks/monza.hero.webp',
+    help:'F1 news, race weekends, standings and highlights.', open:paddock.open },
+  { name:"What's new", action:'All updates', title:NEWS[0].title, image:'/news/'+NEWS[0].img+'-s.webp',
+    help:'What has changed in the game lately. Press for the full list.', open:()=>openNews('menu',0) }
+];
+const news = { i:0, t:0, held:false, refresh:0 };
 function menuNews() {
-  const el = $('menuNews'), items = [NEWS[0], {date:'F1 NEWS', title:'Inside the Paddock', text:'Race weekends, standings and highlights'}, ...NEWS.slice(1,4)];
-  news.n = items.length;
-  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img data-bg src="/news/${it.img}-s.webp" alt="" loading="lazy">` : `<img data-bg src="/tracks/monza.hero.webp" alt="" loading="lazy">`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small data-trim>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
+  const el = $('menuNews');
+  el.innerHTML = `<span class="nHead"><i></i><em id="newsCount"></em></span>
+    <span class="nTrack">${homeCards.map(card=>`<span class="nSlide"><img data-bg src="${card.image}" alt="" loading="lazy"><span class="nTxt"><b>${html(card.title)}</b></span></span>`).join('')}</span>
+    <span class="nFoot"><span class="nDots">${homeCards.map((card,k)=>`<i data-k="${k}" title="${card.name}"></i>`).join('')}</span><small></small></span><s class="nBar"></s>`;
   newsGo(0);
-  el.addEventListener('paddockslide',async()=>{
-    const title = await firstHeadline();
-    if (!title) return;
-    const slide = el.querySelectorAll('.nSlide')[1];
-    slide.querySelector('em').textContent = 'Formula 1';
-    slide.querySelector('small').textContent = '';
-    const label = slide.querySelector('b');
-    label.textContent = title;
-    if (label.offsetHeight > parseFloat(getComputedStyle(label).lineHeight)*2.1) {
-      label.textContent = 'Latest headlines';
-      slide.querySelector('small').textContent = title;
-    }
-  },{once:true});
 }
 function newsGo(k) {
-  const el = $('menuNews'); news.i = ((k % news.n) + news.n) % news.n; news.t = performance.now();
-  el.querySelectorAll('.nSlide').forEach((s, j) => s.classList.toggle('on', j === news.i)); el.querySelectorAll('.nDots i').forEach((d, j) => d.classList.toggle('on', j === news.i));
-  el.querySelector('.nHead i').textContent = news.i === 1 ? 'F1 News' : "What's new";
-  el.querySelector('.nFoot small').textContent = news.i === 1 ? 'Open Paddock' : 'All updates';
-  if (news.i === 1) el.dispatchEvent(new Event('paddockslide'));
-  $('newsCount').textContent = `${news.i + 1} / ${news.n}`; const bar = el.querySelector('.nBar'); bar.classList.remove('run'); void bar.offsetWidth; if (!news.held) bar.classList.add('run');
+  const el = $('menuNews'), count = homeCards.length;
+  news.i = (k + count) % count;
+  news.t = performance.now();
+  const card = homeCards[news.i];
+  el.querySelectorAll('.nSlide').forEach((s,j)=>{
+    s.classList.toggle('on',j===news.i);
+    s.setAttribute('aria-hidden',String(j!==news.i));
+  });
+  el.querySelectorAll('.nDots i').forEach((d,j)=>d.classList.toggle('on',j===news.i));
+  el.querySelector('.nHead i').textContent = card.name;
+  el.querySelector('.nFoot small').textContent = card.action+' ›';
+  el.dataset.help = card.help;
+  if (document.activeElement === el) $('menuHelp').textContent = card.help;
+  $('newsCount').textContent = (news.i+1)+' / '+count;
+  const bar = el.querySelector('.nBar');
+  bar.classList.remove('run');
+  void bar.offsetWidth;
+  if (!news.held) bar.classList.add('run');
+  if (news.i===0 && state==='menu' && Date.now()>=news.refresh) {
+    news.refresh = Date.now()+900000;
+    firstHeadline().then(title=>{
+      // Leave full-length headlines to the article list if they won't fit on a phone.
+      if (!title) news.refresh = Date.now()+60000;
+      el.querySelector('.nSlide b').textContent = title && title.length<=48 && !/\S{16}/.test(title) ? title : homeCards[0].title;
+    });
+  }
 }
 // What's new across the whole screen: once after the title when the game has entries this player has not seen (never on
 // a first visit, from a room link or in the tools' address), and from the menu's card. The newest id seen is kept.
@@ -586,9 +597,9 @@ function drawOnline() {
 }
 onlineNow.cb = drawOnline; addEventListener('resize', drawOnline);
 document.fonts.addEventListener('loadingdone', drawOnline);
-$('menuNews').onclick = e => { const d = e.target.closest('.nDots i'); if (d) { newsGo(+d.dataset.k); return; } if (news.i === 1) paddock.open(); else openNews('menu', news.i > 1 ? news.i - 1 : news.i); };
+$('menuNews').onclick = e => { const d = e.target.closest('.nDots i'); if (d) { newsGo(+d.dataset.k); return; } homeCards[news.i].open(); };
 for (const [ev, on] of [['mouseenter', true], ['mouseleave', false], ['focus', true], ['blur', false]]) $('menuNews').addEventListener(ev, () => { news.held = on; $('menuNews').querySelector('.nBar').classList.toggle('run', !on); if (!on) news.t = performance.now(); });
-setInterval(() => { if (state === 'menu' && !news.held && news.n > 1 && performance.now() - news.t > 6000) newsGo(news.i + 1); }, 500);
+setInterval(() => { if (state === 'menu' && !news.held && !paddock.dialog.open && !document.hidden && performance.now() - news.t > 6000) newsGo(news.i + 1); }, 500);
 function menuDaily() {
   const el = $('menuDaily'), c = mp ? null : dailyCircuit(); el.classList.toggle('hidden', !c); dailyFor = c ? c.id : ''; if (!c) return;
   const draw = () => {
