@@ -373,6 +373,7 @@ async function boardsAsk(req, env, ctx, url) {
 // refusals once the day's allowance is used up (src/busy.js). x-bgp: full = one of the server's own stores is over its
 // allowance for the day. x-bgp-v = the version of the game's files this server went out with: a page that is older
 // asks its player to reload.
+import { paddockFeed } from './paddock.js';
 export default {
   async fetch(req, env, ctx) {
     let res;
@@ -423,6 +424,7 @@ async function route(req, env, ctx) {
     }
     if (url.pathname === '/api/replay' || url.pathname.startsWith('/api/replay/')) return replay(req, env, url);
     if (url.pathname === '/api/poll') return poll(req, env, ctx);
+    if (url.pathname.startsWith('/api/paddock/')) return paddockFeed(req, ctx);
     if (url.pathname === '/api/feed') return feed(req, env, ctx);
     if (url.pathname.startsWith('/api/')) return boards(req, env, ctx, url);
     if (url.pathname === '/__perf') return new Response(null, { status: 404 }); // frame-time reports are kept only when the game runs from a computer; the game stops sending after this answer

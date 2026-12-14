@@ -5,7 +5,7 @@ import { fmtLap } from './laps.js';
 import { validLapData } from '../server/daily.mjs';
 import { dailyTape, shapeOf } from './replay.js';
 
-const tips = {
+export const tips = {
   yasmarina:'Brake early for the hairpin. Straighten up before accelerating onto the long straight.',
   monza:'Brake in a straight line for the opening chicane. Leave room for the second kerb.',
   suzuka:'Take a little less speed into the first S so the car is ready for the next change of direction.',

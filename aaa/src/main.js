@@ -498,16 +498,48 @@ function dailyCircuit() {
 // What's new as a carousel in the menu's bottom-right corner, as the news panel of a big game: the newest five entries of
 // the What's new list, each with its picture (data-img on the entry) or a plain panel, turning every 6 s (held while the
 // pointer or the keyboard is on it; left and right turn it by hand); pressing it opens the full list.
+import { firstHeadline, initPaddock } from './paddock.js';
+const paddock = initPaddock({
+  tracks: () => everyCircuit || [],
+  updates: () => openNews('menu'),
+  race(id) {
+    const c = everyCircuit.find(x => x.id === id);
+    if (!c) return;
+    if (!circuits.includes(c)) {
+      if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id];
+      circuits.push(c);
+    }
+    opts.rivals = settings.get('rivals', PHONE ? 5 : 10);
+    optText(); openSingle(c);
+  }
+});
+$('menuPaddock').onclick = paddock.open;
 const news = { i: 0, t: 0, n: 0, held: false };
 function menuNews() {
-  const el = $('menuNews'), items = NEWS.slice(0, 5);
+  const el = $('menuNews'), items = [NEWS[0], {date:'F1 NEWS', title:'Inside the Paddock', text:'Race weekends, standings and highlights'}, ...NEWS.slice(1,4)];
   news.n = items.length;
-  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img data-bg src="/news/${it.img}-s.webp" alt="" loading="lazy">` : `<u></u>`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small data-trim>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
+  el.innerHTML = `<span class="nHead"><i>What's new</i><em id="newsCount"></em></span><span class="nTrack">${items.map((it, k) => `<span class="nSlide${k ? '' : ' on'}">${it.img ? `<img data-bg src="/news/${it.img}-s.webp" alt="" loading="lazy">` : `<img data-bg src="/tracks/monza.hero.webp" alt="" loading="lazy">`}<span class="nTxt"><em>${it.date}</em><b>${it.title}</b><small data-trim>${it.text}</small></span></span>`).join('')}</span><span class="nFoot"><span class="nDots">${items.map((_, k) => `<i data-k="${k}"${k ? '' : ' class="on"'}></i>`).join('')}</span><small>All updates</small></span><s class="nBar"></s>`;
   newsGo(0);
+  el.addEventListener('paddockslide',async()=>{
+    const title = await firstHeadline();
+    if (!title) return;
+    const slide = el.querySelectorAll('.nSlide')[1];
+    slide.querySelector('em').textContent = 'Formula 1';
+    slide.querySelector('small').textContent = '';
+    const label = slide.querySelector('b');
+    label.textContent = title;
+    if (label.offsetHeight > parseFloat(getComputedStyle(label).lineHeight)*2.1) {
+      label.textContent = 'Latest headlines';
+      slide.querySelector('small').textContent = title;
+    }
+  },{once:true});
 }
 function newsGo(k) {
   const el = $('menuNews'); news.i = ((k % news.n) + news.n) % news.n; news.t = performance.now();
   el.querySelectorAll('.nSlide').forEach((s, j) => s.classList.toggle('on', j === news.i)); el.querySelectorAll('.nDots i').forEach((d, j) => d.classList.toggle('on', j === news.i));
+  el.querySelector('.nHead i').textContent = news.i === 1 ? 'F1 News' : "What's new";
+  el.querySelector('.nFoot small').textContent = news.i === 1 ? 'Open Paddock' : 'All updates';
+  if (news.i === 1) el.dispatchEvent(new Event('paddockslide'));
   $('newsCount').textContent = `${news.i + 1} / ${news.n}`; const bar = el.querySelector('.nBar'); bar.classList.remove('run'); void bar.offsetWidth; if (!news.held) bar.classList.add('run');
 }
 // What's new across the whole screen: once after the title when the game has entries this player has not seen (never on
@@ -554,7 +586,7 @@ function drawOnline() {
 }
 onlineNow.cb = drawOnline; addEventListener('resize', drawOnline);
 document.fonts.addEventListener('loadingdone', drawOnline);
-$('menuNews').onclick = e => { const d = e.target.closest('.nDots i'); if (d) { newsGo(+d.dataset.k); return; } openNews('menu', news.i); };
+$('menuNews').onclick = e => { const d = e.target.closest('.nDots i'); if (d) { newsGo(+d.dataset.k); return; } if (news.i === 1) paddock.open(); else openNews('menu', news.i > 1 ? news.i - 1 : news.i); };
 for (const [ev, on] of [['mouseenter', true], ['mouseleave', false], ['focus', true], ['blur', false]]) $('menuNews').addEventListener(ev, () => { news.held = on; $('menuNews').querySelector('.nBar').classList.toggle('run', !on); if (!on) news.t = performance.now(); });
 setInterval(() => { if (state === 'menu' && !news.held && news.n > 1 && performance.now() - news.t > 6000) newsGo(news.i + 1); }, 500);
 function menuDaily() {
@@ -1124,7 +1156,7 @@ function circuitCards(holder, chosen, onLook, onPress) {
   holder.innerHTML = ''; stripEdges(holder);
   for (const c of circuits) {
     const b = document.createElement('button'); b.innerHTML = `<b>${c.countryCode ? c.country : 'Test'}</b><span>${c.name || c.id}</span><svg viewBox="0 0 120 50" aria-hidden="true"><path/></svg>`;
-    b.onfocus = () => { if (onLook) onLook(c, b); cardInView(b); }; if (onLook) b.onmouseenter = () => onLook(c, b); b.onclick = () => onPress(c, b);
+    b.onfocus = () => { if (onLook) onLook(c, b); cardInView(b); }; if (onLook && !PHONE) b.onmouseenter = () => onLook(c, b); b.onclick = () => onPress(c, b);
     c.id === chosen && b.classList.add('sel'); holder.append(b);
     circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 120, 50, 5))).catch(() => { /* the card keeps its name without an outline */ });
   }
@@ -2620,6 +2652,7 @@ readLayout(() => { optText(); if (state === 'keys') drawKeys(); if (tut) coachTe
 // One place for every key, whether it came from the keyboard or from a controller button standing in for it.
 // e = the keyboard event (absent for a controller).
 function key(code, e) {
+  if (paddock.dialog.open) { if (code === 'Escape') paddock.dialog.close(); return; }
   inputAt = performance.now(); if (mp && mp.idle) mpHere();
   if (capture) { if (code === 'Escape') endCapture(''); return; } // a controller's B while the Keys screen waits for a key
   if (driveAsk()) { askKey(code); return; } // the drive choice is open over the menu
