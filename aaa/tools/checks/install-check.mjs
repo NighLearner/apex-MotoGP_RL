@@ -29,7 +29,8 @@ const FAKE = `(() => { const e = new Event('beforeinstallprompt', { cancelable: 
 const got = [];
 const paused = async p => { try { const j = JSON.parse(Buffer.from(p.request.postData || (p.request.postDataEntries || []).map(e => Buffer.from(e.bytes || '', 'base64').toString()).join('') || '{}').toString()); got.push(j, ...(j.ev || [])); } catch { /* not ours */ } await cmd('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 204, responseHeaders: [] }); };
 const sent = () => got.filter(x => x.type === 'app').map(x => x.why);
-const flushed = async want => { await ev(`document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); 1`); for (let i = 0; i < 25 && JSON.stringify(sent()) !== JSON.stringify(want); i++) await sleep(200); return sent(); };
+// A recent visible tab skips check-in. Page exit always sends queued events.
+const flushed = async want => { await ev(`window.dispatchEvent(new PageTransitionEvent('pagehide')); 1`); for (let i = 0; i < 25 && JSON.stringify(sent()) !== JSON.stringify(want); i++) await sleep(200); return sent(); };
 const open = async (q, ua) => {
   if (ua) await cmd('Emulation.setUserAgentOverride', ua);
   await cmd('Page.navigate', { url: BASE + q });
