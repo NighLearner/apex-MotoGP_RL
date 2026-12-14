@@ -250,8 +250,8 @@ async function loadCircuitList1() {
   try {
     const list = await (await fetch('/circuits/index.json')).json();
     const all = (list.circuits || list).map(c => typeof c === 'string' ? { id: c } : c);
-    // the six most famous first; ?all in the address shows every circuit that has been built
-    const pickOf = Q.has('all') ? all : FEATURED.map(id => all.find(c => c.id === id)).filter(Boolean);
+    // every circuit that has been built: the best-known first (FEATURED), then the rest in the index's order
+    const pickOf = [...FEATURED.map(id => all.find(c => c.id === id)).filter(Boolean), ...all.filter(c => !FEATURED.includes(c.id))];
     everyCircuit = all; circuits.unshift(...pickOf); for (const c of circuits) if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id];
   } catch { /* no real circuits installed yet: the test circuit is still there */ }
 }

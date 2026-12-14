@@ -8,6 +8,7 @@
 //
 // Chat, in every room: anyone may send one of the QUICK messages (by number) or type a message. A typed message is
 // tidied, cut to CHAT_MAX letters, refused if it carries a link, and its rude words are passed on as asterisks.
+import { ROTATION } from './daily.mjs';
 export const CHAT_GAP = 1200, CHAT_MAX = 120, LIST_BEAT = 5 * 60000, LIST_FOR = 11 * 60000; // an open room reports to the list on every change and every LIST_BEAT; one that has not reported for LIST_FOR is taken off (it ended without saying so)
 export const TEAMS = ['ferrari', 'mclaren', 'mercedes', 'red-bull-racing', 'aston-martin', 'alpine', 'williams', 'racing-bulls', 'haas', 'audi', 'cadillac'];
 // A player's own paint for one car, as one short string: three places for colours (six hex digits, or empty for the car's
@@ -139,7 +140,7 @@ export function cleanLapInfo(x, time) {
 // Quick Match uses the room clock for a single shared deadline. O is reserved for match codes.
 export const QM_WAIT = 20000, QM_SIZE = 10, FULL_CODE = 4009, LATE_CODE = 4010;
 export const SCHED_GONE = 'That race has started.', SCHED_FULL = 'That race is full.';
-const tracks = ['monza', 'oval', 'spa', 'trioval', 'silverstone', 'paperclip', 'suzuka', 'eight', 'interlagos', 'monaco'];
+const tracks = ROTATION; // every circuit, long real ones and short made-up ones mixed (the daily tracks' order); a new one every 3 minutes
 export const matchTrack = (now = Date.now()) => tracks[Math.floor(now / 180000) % tracks.length];
 export function prepareMatch(R, pings) {
   R.bots = QM_SIZE - pings.length;
