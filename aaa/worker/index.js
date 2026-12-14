@@ -467,6 +467,8 @@ function movedFrom(req, url) {
   if (url.hostname !== 'f1.honkpop.com') return null;
   if ((url.pathname === '/admin' || url.pathname.startsWith('/admin/')) && req.method === 'GET' && !req.headers.has('authorization')) return Response.redirect('https://' + HOME + url.pathname + url.search, 301);
   if (req.method !== 'GET' || !PAGES.has(url.pathname)) return null;
+  // search engines carry no saved things to hand over, so they get a real permanent move and the new address gets the old one's links
+  if (/Googlebot|bingbot|DuckDuckBot|YandexBot|Baiduspider|Applebot/i.test(req.headers.get('user-agent') || '')) return Response.redirect('https://' + HOME + url.pathname + url.search, 301);
   const to = JSON.stringify('https://' + HOME + url.pathname + url.search);
   return new Response(MOVE_PAGE.replace('__TO__', to), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 }
