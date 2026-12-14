@@ -56,6 +56,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line2) inset, 0 1px 2px rgba(0,0,0,.25); }
 #main { min-width: 0; }
+#sumLoad { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; overflow: hidden; } #sumLoad[hidden] { display: none; } #sumLoad::after { content: ''; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--red); animation: sumLoad 1.1s ease-in-out infinite; } @keyframes sumLoad { from { left: -30%; } to { left: 100%; } } @media (prefers-reduced-motion: reduce) { #sumLoad::after { animation: none; left: 0; width: 100%; opacity: .6; } }
 #top { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 28px; background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); border-bottom: 1px solid var(--line); }
 #top h1 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.02em; }
 #top .sub { color: var(--faint); font-size: 12.5px; }
@@ -242,6 +243,7 @@ a.btn.google { display: block; text-align: center; text-decoration: none; paddin
       </span>
       <span class="seg" role="group" aria-label="How often to refresh" id="refreshSeg" title="How often the live numbers refresh"><button data-f="15" aria-pressed="true">Live</button><button data-f="60" aria-pressed="false">1 min</button><button data-f="0" aria-pressed="false">Paused</button></span>
       <button class="btn" id="refreshBtn" title="Reload everything now">Refresh</button>
+      <div id="sumLoad" hidden></div>
     </header>
 
     <div id="view">
@@ -353,6 +355,7 @@ const RANGED = ['overview', 'players', 'circuits', 'rooms', 'performance'];
 
 let key = '', token = '', me = null; try { key = sessionStorage.getItem('apx.admin') || ''; token = localStorage.getItem('apx.admin.token') || ''; } catch {}
 if (!key) key = token;
+let sumSeq = 0, sumBusy = false;
 let range = 'today', page = 'overview', liveEvery = 15, topN = 12, liveT = 0, sumT = 0, lastSum = null;
 try { range = localStorage.getItem('apx.admin.range') || range; liveEvery = +(localStorage.getItem('apx.admin.every') ?? 15); page = (location.hash || '').slice(1) || localStorage.getItem('apx.admin.page') || 'overview'; } catch {}
 if (!RANGES[range]) range = 'today'; if (![0, 15, 60].includes(liveEvery)) liveEvery = 15; if (!PAGES[page]) page = 'overview';
@@ -511,8 +514,14 @@ async function loadFeed(reset) {
 function pageSub() { return RANGED.includes(page) ? RANGES[range] + (range === 'all' && lastSum && lastSum.first ? ' · since ' + new Date(lastSum.first).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '') : PAGES[page][1]; }
 async function loadSummary() {
   const now = Date.now(), tz = -new Date().getTimezoneOffset(), mid = new Date(); mid.setHours(0, 0, 0, 0);
-  const since = { all: 'all', today: mid.getTime(), '24h': now - 86400000 + 60000, week: mid.getTime() - 6 * 86400000, month: mid.getTime() - 29 * 86400000 }[range];
-  let d; try { d = lastSum = await api(`summary?since=${since}&tz=${tz}&top=${topN}`); } catch { return; }
+  const since = { all: 'all', today: mid.getTime(), '24h': Math.ceil((now - 86400000 + 60000) / 300000) * 300000, week: mid.getTime() - 6 * 86400000, month: mid.getTime() - 29 * 86400000 }[range];
+  const my = ++sumSeq, label = RANGES[range]; sumBusy = true; $('sumLoad').hidden = false; $('pageSub').textContent = 'Loading ' + label.toLowerCase() + '…';
+  let d; try { d = await api(`summary?since=${since}&tz=${tz}&top=${topN}`, 1); } catch (e) {
+    if (my !== sumSeq) return; sumBusy = false; $('sumLoad').hidden = true;
+    if (e.message !== 'key') $('pageSub').textContent = `${label}: the server could not count this range in time. Showing the last numbers it gave.`; return;
+  }
+  if (my !== sumSeq) return; // the range changed while this one was counting
+  sumBusy = false; $('sumLoad').hidden = true; lastSum = d;
   $('pageSub').textContent = pageSub();
   const V = d.visitors || 0;
   // every hour or day of the range, also the empty ones
@@ -591,7 +600,7 @@ $('topSeg').onclick = e => { const b = e.target.closest('button'); if (!b) retur
 $('refreshBtn').onclick = () => { feedDirty = true; loadLive(); loadSummary(); };
 function schedule() {
   clearInterval(liveT); clearInterval(sumT);
-  if (liveEvery) { liveT = setInterval(() => { if (!document.hidden) loadLive(); }, liveEvery * 1000); sumT = setInterval(() => { if (!document.hidden) loadSummary(); }, (range === 'all' || range === 'month' ? 180 : 60) * 1000); }
+  if (liveEvery) { liveT = setInterval(() => { if (!document.hidden) loadLive(); }, liveEvery * 1000); sumT = setInterval(() => { if (!document.hidden && !sumBusy) loadSummary(); }, (range === 'all' || range === 'month' ? 180 : 60) * 1000); }
 }
 const send = async (method, path, body) => { const r = await fetch('/admin/api/' + path, { method, headers: { Authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); const d = await r.json().catch(() => ({})); if (r.status === 401) { signOut('Your sign-in has ended. Sign in again.'); throw new Error('key'); } if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; };
 const said = (t, bad) => { $('peopleMsg').textContent = t || ''; $('peopleMsg').className = 'msg' + (bad ? ' bad' : ''); };
