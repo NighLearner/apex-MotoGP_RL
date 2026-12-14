@@ -468,10 +468,11 @@ function openDiscord(say) { let w = null; try { w = window.open(DISCORD, '_blank
 function goTo(b, say) {
   const go = b.dataset.go;
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
-  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'donate') openDonate('menu'); else if (go === 'world') show('world');
+  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
 $('menuHub').onclick = () => goTo($('menuHub'), $('menuHelp'));
+$('menuDonate').onclick = () => openDonate('menu');
 $('menuMe').onclick = () => goTo($('menuMe'), $('menuHelp')); // the player's name top right: sign in, or the Player screen
 $('worldCards').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('worldText')); };
 for (const b of document.querySelectorAll('#worldCards button')) b.onmouseenter = () => b.focus(), b.onfocus = () => {

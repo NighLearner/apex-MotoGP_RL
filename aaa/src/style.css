@@ -903,6 +903,10 @@ html:not(.phone) #s-menu.on~#hints{right:5.86vw;bottom:2.4vh;padding:0;backgroun
 #s-menu #menuAgain{display:none} /* F1 25's menu has one card bottom left */
 #menuHub{order:-2;align-self:stretch;margin:0 .2vw 0 -.5vw;padding:0 1vw;border-right:1px solid rgba(255,255,255,.28);font-size:clamp(10px,.95vw,15px);font-weight:700;color:#fff;white-space:nowrap}
 #menuHub::before{content:"";display:inline-block;vertical-align:-.25em;width:1.3em;height:1.3em;margin-right:.45em;border:2px solid var(--yl);border-radius:50%;box-sizing:border-box;background:radial-gradient(circle at 50% 38%,var(--yl) 0 18%,transparent 19%),radial-gradient(ellipse at 50% 100%,var(--yl) 0 42%,transparent 43%)}
+#menuDonate{order:-3;align-self:stretch;margin:0 0 0 -.5vw;padding:0 1vw;border-right:1px solid rgba(255,255,255,.28);font-size:clamp(10px,.95vw,15px);font-weight:700;color:#fff;white-space:nowrap}
+#menuDonate::before{content:"\2665";color:#e8112d;margin-right:.4em;font-size:1.15em}
+#menuDonate:focus,#menuDonate:hover{background:rgba(255,255,255,.16);outline:none}
+html.phone #menuDonate{min-height:52px;padding:0 14px}
 #menuHub:focus,#menuHub:hover{background:rgba(255,255,255,.16);outline:none}
 #menuList button.soon.nudge{animation:nudge .32s}
 @keyframes nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
@@ -1623,3 +1627,4 @@ html.phone #pollCard{width:300px}html.phone #s-results.polled #resultsBox{width:
 #donate .go:focus-visible,#donate button:focus-visible{outline:2px solid #ffd21a;outline-offset:2px}
 #donate .x{display:block;margin:4px auto 0;background:none;border:0;color:#c9ccd6;font:600 14px/1 inherit;cursor:pointer;padding:8px 12px}
 html.phone #donate .card{padding:16px 16px 10px}html.phone #donate h2{font-size:20px}html.phone #donate p{font-size:14px;margin-bottom:10px}
+#menuDonate:not(.hidden)~#menuHub{margin-left:0}
