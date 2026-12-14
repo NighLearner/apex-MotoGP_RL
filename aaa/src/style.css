@@ -1469,6 +1469,9 @@ html.phone #mpPlayers .kick{height:40px;font-size:12px}
 #menuInstall::before{content:"";flex:none;width:1.2em;height:1.2em;margin-right:.45em;background:var(--yl);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat}
 #menuInstall:focus,#menuInstall:hover{background:rgba(255,255,255,.16);outline:none}
 html.phone #menuInstall{min-height:52px;padding:0 12px;margin:0}
+#menuWho #menuInstall{font-size:0;margin-left:-1.2vw;padding:0 .75vw;justify-content:center} /* icon only (Gourav, 15 Dec 2026), in the middle between the two lines beside it (the margin takes back the bar's gap); the menu's hint line says what it does */
+#menuInstall::before{width:clamp(14px,1.2vw,20px);height:clamp(14px,1.2vw,20px);margin:0}
+html.phone #menuWho #menuInstall{width:52px;margin-left:-8px;padding:0}html.phone #menuInstall::before{width:22px;height:22px}
 #installCard{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(6,7,12,.66)}
 #installCard.hidden{display:none}
 #installCard>div{width:min(560px,92vw);box-sizing:border-box;padding:26px 30px 22px;background:#12141d;border:1px solid rgba(255,255,255,.18);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
