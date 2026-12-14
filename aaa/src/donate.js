@@ -1,13 +1,13 @@
-// Support the game: a panel with UPI (most players are in India) and Ko-fi (cards and PayPal from everywhere else).
+// Support the game: a panel with UPI (most players are in India) and Buy Me a Coffee (cards, from anywhere).
 // A way with no value set is left out; with neither set the menu button stays hidden. ?donate=demo fills both with
 // made-up values, for pictures only.
 // Counted (stat 'donate', sent with the check-in): seen = the menu button was on screen (once a visit), open = the panel
-// opened (open_full = from the server-full notice), upi_app / upi_copy / kofi = which way was pressed.
+// opened (open_full = from the server-full notice), upi_app / upi_copy / kofi (the Buy Me a Coffee button; the name is kept so older counts still add up) = which way was pressed.
 import { stat } from './stats.js';
 
 const DEMO = new URLSearchParams(location.search).get('donate') === 'demo';
 const UPI_ID = DEMO ? 'browsergp@upi' : '';
-const KOFI = DEMO ? 'https://ko-fi.com/browsergp' : '';
+const KOFI = 'https://buymeacoffee.com/gourav_io';
 const QR = '/donate/upi-qr.png';
 export const canDonate = () => !!(UPI_ID || KOFI);
 
@@ -28,7 +28,7 @@ export function openDonate(from) {
     ${UPI_ID ? `<div class="way upi"><b>UPI</b>${phone() ? '' : `<img src="${QR}" alt="UPI QR code for ${UPI_ID}" width="156" height="156">`}
       <span class="id">${UPI_ID}</span>
       <span class="row">${phone() ? `<a class="go" href="${upiLink()}" data-w="upi_app">Open my UPI app</a>` : ''}<button data-w="upi_copy">Copy UPI ID</button></span></div>` : ''}
-    ${KOFI ? `<div class="way kofi"><b>Cards and PayPal</b><a class="go" href="${KOFI}" target="_blank" rel="noopener" data-w="kofi">Support on Ko-fi</a></div>` : ''}
+    ${KOFI ? `<div class="way kofi"><b>Buy Me a Coffee</b><a class="go" href="${KOFI}" target="_blank" rel="noopener" data-w="kofi">Buy me a coffee</a></div>` : ''}
     <p class="small">Any amount helps. Nothing in the game changes: racing stays free for everyone.</p>
     <button class="x">Close</button></div>`;
   box.onclick = e => {

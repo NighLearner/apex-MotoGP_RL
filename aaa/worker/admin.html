@@ -491,7 +491,7 @@ function line(e) {
     room_join: () => `joined room <span class="mono">${esc(e.room)}</span>${e.why === 'link' ? ' from an invite link' : ''}`,
     handle: () => `chose a handle${e.why === 'google' ? ' with Google' : ''}`,
     perf: () => `ran at ${e.fps} frames a second (quality level ${e.q})`,
-    donate: () => ({ seen: 'saw the Support button', open: 'opened Support', open_full: 'opened Support from the server-full notice', upi_app: 'pressed Open my UPI app', upi_copy: 'copied the UPI ID', kofi: 'pressed Support on Ko-fi' })[e.why] || 'Support',
+    donate: () => ({ seen: 'saw the Support button', open: 'opened Support', open_full: 'opened Support from the server-full notice', upi_app: 'pressed Open my UPI app', upi_copy: 'copied the UPI ID', kofi: 'pressed Buy me a coffee' })[e.why] || 'Support',
     leave: () => `left after ${dur(e.time)} from ${(SCREEN[e.why] || 'the game').toLowerCase()}`,
   };
   return who + ' ' + (T[e.type] ? T[e.type]() : esc(e.type));
@@ -573,7 +573,7 @@ async function loadSummary() {
     ['Paddock visitors', n0(d.pd_users), `${n0(d.pd_articles)} article clicks · ${n0(d.pd_race)} circuit picks · ${n0(d.pd_watch)} watch links · ${n0(d.pd_calendar)} calendar opens · ${n0(d.pd_tables)} standings opens`],
     ['Daily replay viewers', n0(d.daily_viewers), `${n0(d.daily_views)} plays · ${n0(d.daily_finishes)} reached the end · ${n0(d.daily_ghosts)} drivers raced a ghost · ${n0(d.daily_runs)} solo starts`],
     ['Opened as an app', n0(d.app_opens), `${n0(d.app_android)} Android, ${n0(d.app_ios)} iPhone · ${n0(d.app_taps)} pressed Install, ${n0(d.app_yes)} said yes, ${n0(d.app_installed)} installed in Chrome, ${n0(d.app_steps)} saw the iPhone steps`],
-    ['Opened Support', n0(d.don_open), `${n0(d.don_seen)} saw the button · ${n0(d.don_full)} from the server-full notice · ${n0(d.don_upi)} pressed UPI, ${n0(d.don_kofi)} pressed Ko-fi (people, not payments)`, 'green'],
+    ['Opened Support', n0(d.don_open), `${n0(d.don_seen)} saw the button · ${n0(d.don_full)} from the server-full notice · ${n0(d.don_upi)} pressed UPI, ${n0(d.don_kofi)} pressed Buy me a coffee (people, not payments)`, 'green'],
     ['Sessions per driver', d.drivers ? (d.drives / d.drivers).toFixed(1) : '0', 'how often people go again'],
     ['Laps per driver', d.drivers ? (d.laps / d.drivers).toFixed(1) : '0', 'finished laps, clean or not'],
   ]);
