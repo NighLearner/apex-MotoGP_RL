@@ -178,7 +178,7 @@ import { ROLLUP_TABLES, roll, rollCost, rolledUp, rolledSummary } from './rollup
 const COLS = 'ts, type, vid, sid, circuit, team, mode, device, time, n, room, why, ref, country, fps, q, ctl, cam';
 export class Stats extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.sql = ctx.storage.sql;
+    super(ctx, env); this.sql = ctx.storage.sql; this.born = Date.now();
     this.seen = new Map();  // open tabs: sid -> its latest check-in
     this.rooms = new Map(); // live rooms: code -> { id, code, created, updated, state, circuit, players, bots, races, max, joins, country }
     this.cache = new Map();
@@ -217,6 +217,12 @@ export class Stats extends DurableObject {
   counts() {
     const now = Date.now(); let on = 0, drv = 0;
     for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) { on++; if (q.screen === 'drive' || q.screen === 'grid' || q.screen === 'pause') drv++; }
+    // The open tabs live only in memory, so after a restart (a deploy) the count starts at 0 and takes a full check-in round
+    // to fill. Until then the last count saved before the restart (kept once a minute) is the floor.
+    if (now - this.born < ONLINE_MS) {
+      if (this.before === undefined) { const r = [...this.sql.exec("SELECT v FROM notes WHERE k = 'online'")][0]; try { this.before = r ? JSON.parse(r.v) : null; } catch { this.before = null; } }
+      const b = this.before; if (b && now - b.at < ONLINE_MS + 120000) { on = Math.max(on, b.on); drv = Math.max(drv, b.drv); }
+    } else if (now - (this.keptAt || 0) > 60000) { this.keptAt = now; this.sql.exec("INSERT INTO notes (k, v) VALUES ('online', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", JSON.stringify({ on, drv, at: now })); }
     return { on, drv };
   }
   // the admin access list and the sign-in sessions (a session is only a hash of a random token, kept 30 days)
@@ -274,7 +280,7 @@ export class Stats extends DurableObject {
     const count = (list, key) => { const o = {}; for (const p of list) { const k = p[key] ?? 'unknown'; o[k] = (o[k] || 0) + 1; } return o; };
     const driving = on.filter(p => p.screen === 'drive' || p.screen === 'grid' || p.screen === 'pause');
     return {
-      online: on.length, visitors: new Set(on.map(p => p.vid)).size, driving: driving.length,
+      online: Math.max(on.length, this.counts().on), visitors: new Set(on.map(p => p.vid)).size, driving: Math.max(driving.length, this.counts().drv), // counts(): the floor after a restart
       screens: count(on, 'screen'), devices: count(on, 'device'), countries: count(on, 'country'), circuits: count(driving, 'circuit'), modes: count(driving, 'mode'),
       rooms: [...this.rooms.values()].sort((a, b) => b.created - a.created),
       feed: this.all('SELECT id, ts, type, substr(vid, 1, 4) who, circuit, team, mode, device, time, n, room, why, country, fps, q FROM events ORDER BY id DESC LIMIT 60'),
