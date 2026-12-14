@@ -208,7 +208,9 @@ export class Stats extends DurableObject {
   hb(p, rows) { // answers with the seconds until an announced update (0 = none) and how many players have the game open; rows = events that came with it
     if (Array.isArray(rows)) for (const r of rows) this.event(r);
     const now = Date.now();
-    if (now - (this.rolledAt || 0) > 5000) { this.rolledAt = now; try { roll(this.ctx.storage); } catch (e) { console.log('roll', e.message); } } // the admin's running totals (rollup.js), a few thousand rows at a time if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });
+    if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });
+    // the admin's running totals (rollup.js), a few thousand rows at a time
+    if (now - (this.rolledAt || 0) > 5000) { this.rolledAt = now; try { roll(this.ctx.storage); } catch (e) { console.log('roll', e.message); } }
     return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), ...this.counts() };
   }
   // open game tabs (one player may have several) and how many of them are on track: the same count the admin's Live page shows
