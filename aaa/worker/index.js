@@ -110,6 +110,22 @@ export class Board extends DurableObject {
   }
   placeOf(t, k, time) { return below(this.times(t, k), time) + 1; }
   ofCount(t, k) { return this.times(t, k).length; }
+  // the fastest driver's name on a circuit, kept until that circuit's best lap changes
+  leader(c) {
+    const best = this.times('laps', c)[0], m = (this.lead ||= new Map()), h = m.get(c);
+    if (h && h.best === best) return h.by;
+    const r = this.sql.exec('SELECT handle FROM laps WHERE circuit = ? ORDER BY time LIMIT 1', c).toArray()[0], by = r ? r.handle : null;
+    m.set(c, { best, by }); return by;
+  }
+  // names claimed since the start of `day` (a UTC day, today's track), counted once and then kept up by named()
+  joined(day) {
+    if (!this.jn || this.jn.day !== day) this.jn = { day, n: this.sql.exec('SELECT COUNT(*) AS n FROM users WHERE at >= ?', new Date(day * 86400000).toISOString()).one().n };
+    return this.jn.n;
+  }
+  named(handle, at) {
+    if (this.jn && this.jn.day === dayNow()) this.jn.n++;
+    if (this.pl) this.pl.rows.push(playerRow(handle, null, null, at));
+  }
   // a player's best moved from `from` (null = new) to `to`; only lists already in memory are changed, the others are read fresh when needed
   moved(t, k, from, to) {
     const m = this.tm; if (!m) return; const map = t === 'laps' ? m.laps : m.daily; if (!map || (t === 'daily' && !map.has(k))) return;
@@ -183,11 +199,13 @@ export class Board extends DurableObject {
         return json(200, out);
       }
       if (req.method === 'GET' && path === '/boards') {
-        const boards = {}; for (const r of this.sql.exec('SELECT circuit, COUNT(*) AS n, MIN(time) AS best, handle AS who FROM laps GROUP BY circuit').toArray()) boards[r.circuit] = { of: r.n, best: r.best, by: r.who }; // with MIN(), SQLite takes the other columns from the row that holds the minimum
+        // sizes and fastest times from the sorted lap times in memory; only each leader's name is read (one row a circuit)
+        this.times('laps', ''); const boards = {};
+        for (const [c, a] of this.tm.laps) if (a.length) boards[c] = { of: a.length, best: a[0], by: this.leader(c) };
         return json(200, { boards });
       }
       if (req.method === 'GET' && path === '/daily') { // today's track and its board (the same answer as server/board.mjs)
-        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? ORDER BY time LIMIT ?', day, TOP).toArray(), of: this.ofCount('daily', day), joined: this.sql.exec('SELECT COUNT(*) AS n FROM users WHERE at >= ?', new Date(day * 86400000).toISOString()).one().n }; // joined: names claimed since today's track began
+        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? ORDER BY time LIMIT ?', day, TOP).toArray(), of: this.ofCount('daily', day), joined: this.joined(day) }; // joined: names claimed since today's track began
         const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? AND id = ?', day, h).toArray()[0] : null;
         if (mine) {
           out.me = { place: this.placeOf('daily', day, mine.time), ...mine };
@@ -202,8 +220,9 @@ export class Board extends DurableObject {
         return json(200, out);
       }
       if (req.method === 'GET' && path === '/players') { // the Player hub: every handle by level (server/players.mjs)
-        const rows = this.sql.exec('SELECT handle, record, at, (SELECT team FROM laps WHERE laps.id = users.id ORDER BY at DESC LIMIT 1) AS team FROM users').toArray().map(r => playerRow(r.handle, r.record, r.team, r.at));
-        return json(200, listPlayers(rows, url.searchParams.get('q'), url.searchParams.get('handle')));
+        // every name is read at most once a minute (records and teams may be a minute old); a new name is added at once (named())
+        if (!this.pl || Date.now() - this.pl.at > 60000) this.pl = { at: Date.now(), rows: this.sql.exec('SELECT handle, record, at, (SELECT team FROM laps WHERE laps.id = users.id ORDER BY at DESC LIMIT 1) AS team FROM users').toArray().map(r => playerRow(r.handle, r.record, r.team, r.at)) };
+        return json(200, listPlayers(this.pl.rows, url.searchParams.get('q'), url.searchParams.get('handle')));
       }
       if (req.method === 'GET' && path === '/player') { // one player's profile: the record and the best lap and place on every circuit
         const id = String(url.searchParams.get('handle') || '').toLowerCase(), u = HANDLE.test(id) ? this.sql.exec('SELECT handle, record, at FROM users WHERE id = ?', id).toArray()[0] : null; if (!u) return json(404, { error: 'No such player' });
@@ -237,7 +256,7 @@ export class Board extends DurableObject {
         if (!want) return json(200, { needHandle: true });
         if (!HANDLE.test(want)) return json(400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
         if (had || this.madeUp(want.toLowerCase())) return json(409, { error: 'That handle is taken.' });
-        const key = newKey(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, NULL, ?, ?)', want.toLowerCase(), want, JSON.stringify([await hash(key)]), gid, now);
+        const key = newKey(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, NULL, ?, ?)', want.toLowerCase(), want, JSON.stringify([await hash(key)]), gid, now); this.named(want, now);
         return json(200, { handle: want, key, linked: true });
       }
       const name = String(b.handle || '').trim(), id = name.toLowerCase();
@@ -245,7 +264,7 @@ export class Board extends DurableObject {
       const u = this.user(id);
       if (path === '/claim') {
         if (u || this.madeUp(id)) return json(409, { error: 'That handle is taken.' });
-        const key = newKey(), c = newCode(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, ?, NULL, ?)', id, name, JSON.stringify([await hash(key)]), await hash(c), now);
+        const key = newKey(), c = newCode(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, ?, NULL, ?)', id, name, JSON.stringify([await hash(key)]), await hash(c), now); this.named(name, now);
         return json(200, { handle: name, key, code: c });
       }
       if (path === '/login') {
