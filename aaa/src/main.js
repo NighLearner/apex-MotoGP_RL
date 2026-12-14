@@ -1674,8 +1674,11 @@ const searching = () => quickInfo.deadline > Date.now() ? quickInfo.players : 0;
 const seatDots = (seats, n = MP_SEATS) => Array.from({ length: n }, (_, i) => { const t = seats[i] && teamOf(seats[i]); return t ? `<i style="background:${t.colour};border-color:${t.colour}"></i>` : '<i></i>'; }).join('');
 const mapInto = (path, id, w, h, pad) => { const c = circuitOf(id); path.removeAttribute('d'); if (c) circuitDef(c).then(def => { if (path.dataset.c === id) path.setAttribute('d', outline(def.pts, w, h, pad)); }).catch(() => { /* no outline: the name is enough */ }); };
 onBusy(() => { if (!mp) $('mpMsg').textContent = roomsOff(); }); // the server is full for the day (busy.js)
-async function mpPoll(now) { if (!['menu', 'multi'].includes(state) || mp || serverFull()) return; try { const r = await account.rooms(now === true); quickInfo = r.quick || {}; if (r.online && r.online.on > 0) { Object.assign(onlineNow, { n: r.online.on, d: r.online.drv, at: Date.now() }); if (state === 'menu') drawOnline(); } if (state === 'menu') menuOpen(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true; if (state === 'multi' && !mp) drawFind(); }
-setInterval(mpPoll, 8000);
+// The open-rooms list: every 8 s on the Multiplayer screen; the main menu shows only the online count and Quick Match's
+// "searching", so there a tick asks every 30 s; a hidden tab never asks (every ask is a billed server request).
+let roomsAt = 0;
+async function mpPoll(now) { if (!['menu', 'multi'].includes(state) || mp || serverFull()) return; if (now === 'tick' && (document.hidden || (state === 'menu' && Date.now() - roomsAt < 30000))) return; roomsAt = Date.now(); try { const r = await account.rooms(now === true); quickInfo = r.quick || {}; if (r.online && r.online.on > 0) { Object.assign(onlineNow, { n: r.online.on, d: r.online.drv, at: Date.now() }); if (state === 'menu') drawOnline(); } if (state === 'menu') menuOpen(); mpRows = Array.isArray(r.rooms) ? r.rooms.slice(0, 30) : []; } catch { /* the list as it was */ } mpKnown = true; if (state === 'multi' && !mp) drawFind(); }
+setInterval(() => mpPoll('tick'), 8000);
 function drawFind() {
   const n = searching(), id = n ? quickInfo.circuit : matchTrack(), c = circuitOf(id), name = c ? c.name || c.id : id, key = JSON.stringify([mpRows, id, mpKnown, n]);
   if (key === mpRowsDrawn) return; mpRowsDrawn = key;

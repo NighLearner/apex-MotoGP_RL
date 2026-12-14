@@ -31,6 +31,8 @@ const cleanPrefs = p => { if (!p || typeof p !== 'object' || Array.isArray(p)) r
   for (const n of k) { const v = p[n]; if (n === 'paint') { if (cleanPaints(v) === null) return null; out[n] = v; continue; } if (!/^[A-Za-z]{1,16}$/.test(n) || !(typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 16))) return null; out[n] = v; } return out; };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
+// how many entries of a sorted list are below x
+const below = (a, x) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; };
 export class Board extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql; this.recent = new Map();
@@ -41,6 +43,7 @@ export class Board extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS laps (circuit TEXT NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (circuit, id))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS laps_time ON laps (circuit, time)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS laps_id ON laps (id, at)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS laps_at ON laps (at)'); this.sql.exec('CREATE INDEX IF NOT EXISTS users_at ON users (at)'); // the news ticker's newest laps and names, today's new names
     // friends (server/friends.mjs): a added b; two rows, one each way, make friends. place = where the player last said they were (seen, ms)
     this.sql.exec('CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (a, b))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS friends_b ON friends (b)');
@@ -82,7 +85,7 @@ export class Board extends DurableObject {
   // for the admin page: how many handles and leaderboard laps there are
   // the news ticker's part from the boards (server/feed.mjs): the newest real laps, today's-track laps and new handles
   feedRows() {
-    const place = (t, c, time) => this.sql.exec(`SELECT COUNT(*) n FROM ${t} WHERE ${t === 'laps' ? 'circuit' : 'day'} = ? AND time < ?`, c, time).one().n + 1, day = dayNow();
+    const place = (t, c, time) => this.placeOf(t, c, time), day = dayNow();
     return {
       laps: this.sql.exec('SELECT circuit, handle, time, at FROM laps WHERE seed IS NULL ORDER BY at DESC LIMIT 12').toArray().map(l => ({ ...l, place: place('laps', l.circuit, l.time) })),
       daily: this.sql.exec('SELECT handle, time, at FROM daily WHERE day = ? ORDER BY at DESC LIMIT 6', day).toArray().map(l => ({ ...l, circuit: trackOf(day), place: place('daily', day, l.time) })),
@@ -95,11 +98,47 @@ export class Board extends DurableObject {
       circuits: this.sql.exec('SELECT circuit k, COUNT(*) n, MIN(time) best FROM laps WHERE seed IS NULL GROUP BY circuit ORDER BY n DESC').toArray() };
   }
   // the owner's correction of one lap by hand (only the admin page's key reaches this: worker/stats.js)
-  setLap(circuit, id, time) { this.sql.exec('UPDATE laps SET time = ? WHERE circuit = ? AND id = ?', time, circuit, id); return { laps: this.sql.exec('SELECT circuit, handle, time FROM laps WHERE circuit = ? AND id = ?', circuit, id).toArray() }; }
+  // Places on the boards come from sorted lap times kept in memory (per circuit, and per day for today's track): a place is
+  // a binary search, where counting the faster laps in the table reads (and bills) a row for each of them, thousands per answer.
+  times(t, k) {
+    const m = (this.tm ||= { laps: null, daily: new Map() });
+    if (t === 'laps') {
+      if (!m.laps) { m.laps = new Map(); for (const r of this.sql.exec('SELECT circuit k, time FROM laps ORDER BY circuit, time')) (m.laps.get(r.k) || m.laps.set(r.k, []).get(r.k)).push(r.time); }
+      return m.laps.get(k) || [];
+    }
+    if (!m.daily.has(k)) { if (m.daily.size > 3) m.daily.clear(); m.daily.set(k, this.sql.exec('SELECT time FROM daily WHERE day = ? ORDER BY time', k).toArray().map(r => r.time)); }
+    return m.daily.get(k);
+  }
+  placeOf(t, k, time) { return below(this.times(t, k), time) + 1; }
+  ofCount(t, k) { return this.times(t, k).length; }
+  // the fastest driver's name on a circuit, kept until that circuit's best lap changes
+  leader(c) {
+    const best = this.times('laps', c)[0], m = (this.lead ||= new Map()), h = m.get(c);
+    if (h && h.best === best) return h.by;
+    const r = this.sql.exec('SELECT handle FROM laps WHERE circuit = ? ORDER BY time LIMIT 1', c).toArray()[0], by = r ? r.handle : null;
+    m.set(c, { best, by }); return by;
+  }
+  // names claimed since the start of `day` (a UTC day, today's track), counted once and then kept up by named()
+  joined(day) {
+    if (!this.jn || this.jn.day !== day) this.jn = { day, n: this.sql.exec('SELECT COUNT(*) AS n FROM users WHERE at >= ?', new Date(day * 86400000).toISOString()).one().n };
+    return this.jn.n;
+  }
+  named(handle, at) {
+    if (this.jn && this.jn.day === dayNow()) this.jn.n++;
+    if (this.pl) this.pl.rows.push(playerRow(handle, null, null, at));
+  }
+  // a player's best moved from `from` (null = new) to `to`; only lists already in memory are changed, the others are read fresh when needed
+  moved(t, k, from, to) {
+    const m = this.tm; if (!m) return; const map = t === 'laps' ? m.laps : m.daily; if (!map || (t === 'daily' && !map.has(k))) return;
+    const a = map.get(k) || map.set(k, []).get(k);
+    if (from != null) { const i = below(a, from); if (a[i] === from) a.splice(i, 1); }
+    a.splice(below(a, to), 0, to);
+  }
+  setLap(circuit, id, time) { this.tm = null; this.sql.exec('UPDATE laps SET time = ? WHERE circuit = ? AND id = ?', time, circuit, id); return { laps: this.sql.exec('SELECT circuit, handle, time FROM laps WHERE circuit = ? AND id = ?', circuit, id).toArray() }; }
   // Made-up drivers that fill out the boards (tools/board/seed.mjs; only the admin page's key reaches these: worker/stats.js).
   // rows = [{ circuit, handle, team, time, at }]. A made-up lap never replaces a lap that is there and never takes a real
   // player's handle, and every one is marked (seed = 1), so unseed() takes them all out again. Today's track is not touched.
-  seedLaps(rows) {
+  seedLaps(rows) { this.tm = null;
     const n = () => this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed = 1').one().n, before = n();
     for (const r of rows) {
       const handle = String(r.handle || ''), id = handle.toLowerCase(), c = String(r.circuit || ''), team = String(r.team || ''), time = Math.round(+r.time * 1000) / 1000;
@@ -108,7 +147,7 @@ export class Board extends DurableObject {
     }
     return { added: n() - before, made_up: n() };
   }
-  unseed() { const n = this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed = 1').one().n; this.sql.exec('DELETE FROM laps WHERE seed = 1'); return { removed: n }; }
+  unseed() { this.tm = null; const n = this.sql.exec('SELECT COUNT(*) n FROM laps WHERE seed = 1').one().n; this.sql.exec('DELETE FROM laps WHERE seed = 1'); return { removed: n }; }
   madeUp(id) { return this.sql.exec('SELECT 1 FROM laps WHERE id = ? AND seed = 1 LIMIT 1', id).toArray().length > 0; } // is that handle a made-up driver's?
   // One more shared replay from this sender today, if the day's limits allow: true, or false when over a limit.
   replayUpload(day, sender, dayCap, senderCap) {
@@ -152,16 +191,18 @@ export class Board extends DurableObject {
       if (req.method === 'GET' && path === '/board') {
         const c = url.searchParams.get('circuit') || ''; if (!SLUG.test(c)) return json(400, { error: 'Unknown circuit' });
         const withInfo = l => { if (l.info) try { l.info = JSON.parse(l.info); } catch { l.info = null; } return l; };
-        const out = { laps: this.sql.exec('SELECT handle, team, time, at, info FROM laps WHERE circuit = ? ORDER BY time LIMIT ?', c, TOP).toArray().map(withInfo), of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n };
+        const out = { laps: this.sql.exec('SELECT handle, team, time, at, info FROM laps WHERE circuit = ? ORDER BY time LIMIT ?', c, TOP).toArray().map(withInfo), of: this.ofCount('laps', c) };
         const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at, info FROM laps WHERE circuit = ? AND id = ?', c, h).toArray().map(withInfo)[0] : null;
         if (mine) { // that handle's own lap, wherever it stands, and the lap one place better (the same answer as server/board.mjs)
-          out.me = { place: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ? AND time < ?', c, mine.time).one().n + 1, ...mine };
+          out.me = { place: this.placeOf('laps', c, mine.time), ...mine };
           const ahead = this.sql.exec('SELECT handle, time FROM laps WHERE circuit = ? AND time < ? ORDER BY time DESC LIMIT 1', c, mine.time).toArray()[0]; if (ahead) out.ahead = ahead;
         }
         return json(200, out);
       }
       if (req.method === 'GET' && path === '/boards') {
-        const boards = {}; for (const r of this.sql.exec('SELECT circuit, COUNT(*) AS n, MIN(time) AS best, handle AS who FROM laps GROUP BY circuit').toArray()) boards[r.circuit] = { of: r.n, best: r.best, by: r.who }; // with MIN(), SQLite takes the other columns from the row that holds the minimum
+        // sizes and fastest times from the sorted lap times in memory; only each leader's name is read (one row a circuit)
+        this.times('laps', ''); const boards = {};
+        for (const [c, a] of this.tm.laps) if (a.length) boards[c] = { of: a.length, best: a[0], by: this.leader(c) };
         return json(200, { boards });
       }
       if (req.method === 'GET' && path === '/daily/recording') {
@@ -170,10 +211,10 @@ export class Board extends DurableObject {
         return row ? json(200, JSON.parse(row.data)) : json(404, { error: 'Lap unavailable.' });
       }
       if (req.method === 'GET' && path === '/daily') { // today's track and its board (the same answer as server/board.mjs)
-        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at, EXISTS(SELECT 1 FROM daily_recording r WHERE r.day=d.day AND r.id=d.id AND r.time=d.time) AS replay FROM daily d WHERE day = ? ORDER BY time, id LIMIT ?', day, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ?', day).one().n, joined: this.sql.exec('SELECT COUNT(*) AS n FROM users WHERE at >= ?', new Date(day * 86400000).toISOString()).one().n }; // joined: names claimed since today's track began
+        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at, EXISTS(SELECT 1 FROM daily_recording r WHERE r.day=d.day AND r.id=d.id AND r.time=d.time) AS replay FROM daily d WHERE day = ? ORDER BY time, id LIMIT ?', day, TOP).toArray(), of: this.ofCount('daily', day), joined: this.joined(day) }; // joined: names claimed since today's track began
         const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? AND id = ?', day, h).toArray()[0] : null;
         if (mine) {
-          out.me = { place: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ? AND time < ?', day, mine.time).one().n + 1, ...mine };
+          out.me = { place: this.placeOf('daily', day, mine.time), ...mine };
           const ahead = this.sql.exec('SELECT handle, time FROM daily WHERE day = ? AND time < ? ORDER BY time DESC LIMIT 1', day, mine.time).toArray()[0]; if (ahead) out.ahead = ahead;
         }
         return json(200, out);
@@ -185,12 +226,13 @@ export class Board extends DurableObject {
         return json(200, out);
       }
       if (req.method === 'GET' && path === '/players') { // the Player hub: every handle by level (server/players.mjs)
-        const rows = this.sql.exec('SELECT handle, record, at, (SELECT team FROM laps WHERE laps.id = users.id ORDER BY at DESC LIMIT 1) AS team FROM users').toArray().map(r => playerRow(r.handle, r.record, r.team, r.at));
-        return json(200, listPlayers(rows, url.searchParams.get('q'), url.searchParams.get('handle')));
+        // every name is read at most once a minute (records and teams may be a minute old); a new name is added at once (named())
+        if (!this.pl || Date.now() - this.pl.at > 60000) this.pl = { at: Date.now(), rows: this.sql.exec('SELECT handle, record, at, (SELECT team FROM laps WHERE laps.id = users.id ORDER BY at DESC LIMIT 1) AS team FROM users').toArray().map(r => playerRow(r.handle, r.record, r.team, r.at)) };
+        return json(200, listPlayers(this.pl.rows, url.searchParams.get('q'), url.searchParams.get('handle')));
       }
       if (req.method === 'GET' && path === '/player') { // one player's profile: the record and the best lap and place on every circuit
         const id = String(url.searchParams.get('handle') || '').toLowerCase(), u = HANDLE.test(id) ? this.sql.exec('SELECT handle, record, at FROM users WHERE id = ?', id).toArray()[0] : null; if (!u) return json(404, { error: 'No such player' });
-        const laps = this.sql.exec('SELECT l.circuit, l.time, l.team, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit AND x.time < l.time) + 1 AS place, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit) AS "of" FROM laps l WHERE l.id = ? ORDER BY place', id).toArray();
+        const laps = this.sql.exec('SELECT circuit, time, team FROM laps WHERE id = ?', id).toArray().map(l => ({ ...l, place: this.placeOf('laps', l.circuit, l.time), of: this.ofCount('laps', l.circuit) })).sort((a, b) => a.place - b.place);
         const team = this.sql.exec('SELECT team FROM laps WHERE id = ? ORDER BY at DESC LIMIT 1', id).toArray()[0];
         return json(200, { ...playerRow(u.handle, u.record, team && team.team, u.at), best: laps });
       }
@@ -220,7 +262,7 @@ export class Board extends DurableObject {
         if (!want) return json(200, { needHandle: true });
         if (!HANDLE.test(want)) return json(400, { error: 'A handle is 3 to 16 letters, digits or underscores.' });
         if (had || this.madeUp(want.toLowerCase())) return json(409, { error: 'That handle is taken.' });
-        const key = newKey(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, NULL, ?, ?)', want.toLowerCase(), want, JSON.stringify([await hash(key)]), gid, now);
+        const key = newKey(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, NULL, ?, ?)', want.toLowerCase(), want, JSON.stringify([await hash(key)]), gid, now); this.named(want, now);
         return json(200, { handle: want, key, linked: true });
       }
       const name = String(b.handle || '').trim(), id = name.toLowerCase();
@@ -228,7 +270,7 @@ export class Board extends DurableObject {
       const u = this.user(id);
       if (path === '/claim') {
         if (u || this.madeUp(id)) return json(409, { error: 'That handle is taken.' });
-        const key = newKey(), c = newCode(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, ?, NULL, ?)', id, name, JSON.stringify([await hash(key)]), await hash(c), now);
+        const key = newKey(), c = newCode(); this.sql.exec('INSERT INTO users (id, handle, keys, code, google, at) VALUES (?, ?, ?, ?, NULL, ?)', id, name, JSON.stringify([await hash(key)]), await hash(c), now); this.named(name, now);
         return json(200, { handle: name, key, code: c });
       }
       if (path === '/login') {
@@ -244,7 +286,7 @@ export class Board extends DurableObject {
       if (path === '/record') { // the player's record, kept with the handle; `add` = what this browser has counted since it last reported
         if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
         const record = addRecord(u.record ? JSON.parse(u.record) : null, b.add); if (b.add) this.sql.exec('UPDATE users SET record = ? WHERE id = ?', JSON.stringify(record), id);
-        const laps = this.sql.exec('SELECT l.circuit, l.time, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit AND x.time < l.time) + 1 AS place, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit) AS "of" FROM laps l WHERE l.id = ?', id).toArray();
+        const laps = this.sql.exec('SELECT circuit, time FROM laps WHERE id = ?', id).toArray().map(l => ({ ...l, place: this.placeOf('laps', l.circuit, l.time), of: this.ofCount('laps', l.circuit) }));
         return json(200, { record, since: u.at, laps });
       }
       if (path === '/daily/recording') {
@@ -261,9 +303,9 @@ export class Board extends DurableObject {
         if (String(b.circuit || '') !== c) return json(409, { error: 'Today\'s track has changed.', day, circuit: c });
         if ((team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return json(400, { error: 'That lap could not be read.' });
         const had = this.sql.exec('SELECT time FROM daily WHERE day = ? AND id = ?', day, id).toArray()[0];
-        if (!had || time < had.time) this.sql.exec('INSERT OR REPLACE INTO daily (day, id, handle, team, time, at) VALUES (?, ?, ?, ?, ?, ?)', day, id, u.handle, team, time, now);
+        if (!had || time < had.time) { this.sql.exec('INSERT OR REPLACE INTO daily (day, id, handle, team, time, at) VALUES (?, ?, ?, ?, ?, ?)', day, id, u.handle, team, time, now); this.moved('daily', day, had ? had.time : null, time); }
         const best = had && had.time <= time ? had.time : time;
-        return json(200, { place: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ? AND time < ?', day, best).one().n + 1, of: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ?', day).one().n, best, day, circuit: c });
+        return json(200, { place: this.placeOf('daily', day, best), of: this.ofCount('daily', day), best, day, circuit: c });
       }
       if (path === '/lap') {
         if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
@@ -271,9 +313,9 @@ export class Board extends DurableObject {
         if (!SLUG.test(c) || (team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return json(400, { error: 'That lap could not be read.' });
         const had = this.sql.exec('SELECT time FROM laps WHERE circuit = ? AND id = ?', c, id).toArray()[0];
         const info = cleanLapInfo(b.info, time);
-        if (!had || time < had.time) this.sql.exec('INSERT OR REPLACE INTO laps (circuit, id, handle, team, time, at, info) VALUES (?, ?, ?, ?, ?, ?, ?)', c, id, u.handle, team, time, now, info ? JSON.stringify(info) : null);
+        if (!had || time < had.time) { this.sql.exec('INSERT OR REPLACE INTO laps (circuit, id, handle, team, time, at, info) VALUES (?, ?, ?, ?, ?, ?, ?)', c, id, u.handle, team, time, now, info ? JSON.stringify(info) : null); this.moved('laps', c, had ? had.time : null, time); }
         const best = had && had.time <= time ? had.time : time;
-        return json(200, { place: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ? AND time < ?', c, best).one().n + 1, of: this.sql.exec('SELECT COUNT(*) AS n FROM laps WHERE circuit = ?', c).one().n, best });
+        return json(200, { place: this.placeOf('laps', c, best), of: this.ofCount('laps', c), best });
       }
       return json(404, { error: 'Not found' });
     } catch (e) { if (FULL.test(String(e && e.message))) return full(); return json(400, { error: 'That request could not be read.' }); }
@@ -327,7 +369,7 @@ async function part(req, env) {
 // `fresh` (the game adds it for a while after the player's own lap, src/account.js), always goes to the Board, and a
 // `fresh` answer replaces the kept copy. The browser is still told no-store: the kept copy is an inside one with its own
 // life. An answer from the copy carries x-bgp-c: hit.
-const LIVES = { rooms: 5, board: 20, boards: 30, daily: 30, standings: 60, config: 300 };
+const LIVES = { rooms: 5, board: 20, boards: 30, daily: 30, standings: 60, config: 300, players: 60 };
 const matchRegion = req => req.cf?.continent || 'local';
 // The menu's online count rides on the open-rooms list the menu already asks for every 8 s. One copy per Cloudflare
 // location is kept 15 s, so this adds at most one call to the Stats store per location every 15 s.
@@ -441,6 +483,8 @@ function movedFrom(req, url) {
   if (url.hostname !== 'f1.honkpop.com') return null;
   if ((url.pathname === '/admin' || url.pathname.startsWith('/admin/')) && req.method === 'GET' && !req.headers.has('authorization')) return Response.redirect('https://' + HOME + url.pathname + url.search, 301);
   if (req.method !== 'GET' || !PAGES.has(url.pathname)) return null;
+  // search engines carry no saved things to hand over, so they get a real permanent move and the new address gets the old one's links
+  if (/Googlebot|bingbot|DuckDuckBot|YandexBot|Baiduspider|Applebot/i.test(req.headers.get('user-agent') || '')) return Response.redirect('https://' + HOME + url.pathname + url.search, 301);
   const to = JSON.stringify('https://' + HOME + url.pathname + url.search);
   return new Response(MOVE_PAGE.replace('__TO__', to), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 }

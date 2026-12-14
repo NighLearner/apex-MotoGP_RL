@@ -1,6 +1,6 @@
 // The news ticker along the bottom of the main menu: what players did lately (GET /api/feed, server/feed.mjs),
 // asked for every POLL while the menu is on screen. New news waits for the end of a pass, so the line never jumps.
-const POLL = 30000, SPEED = 70; // px a second
+const POLL = 60000, SPEED = 70; // POLL: one pass of the line takes longer than this anyway; SPEED in px a second
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const when = (at, now) => { const m = Math.floor((now - at) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.floor(m / 60) + ' h ago'; };
 
@@ -25,6 +25,7 @@ export function makeTicker(el, row, { nameOf, lap }) {
   };
   row.addEventListener('animationiteration', () => { const h = html(); if (h !== shown) draw(h); });
   const ask = async () => {
+    if (document.hidden && shown) { if (on) timer = setTimeout(ask, POLL); return; } // nobody is looking: no server request
     try {
       const r = await fetch('/api/feed'); if (!r.ok) throw 0;
       const d = await r.json(); if (!on) return;

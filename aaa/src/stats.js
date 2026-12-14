@@ -23,7 +23,7 @@ export const onlineNow = { n: 0, d: 0, at: 0, cb: null }; // d = how many of the
 // handful of requests. Each one carries how long ago it happened (ago, ms), so the server still files it at its own time.
 // Before presence() starts, or once 40 are waiting, they go at once.
 const queue = [], WAIT_MAX = 40; let checkIn = null, nudge = () => {};
-// tell the server at once when this tab goes on track or comes off it, so the "on track" count does not wait for the 5-minute check-in (at most one every 20 s)
+// tell the server at once when this tab goes on track or comes off it, so the "on track" count does not wait for the 5-minute check-in (at most one a minute)
 export const onTrackChanged = () => nudge();
 export const stat = (type, data) => {
   if (dead) return;
@@ -35,11 +35,13 @@ const taken = () => { const now = performance.now(); return queue.splice(0, WAIT
 // who has the game open right now: a check-in every 5 minutes while the tab is in view (each one is a request to the server). where() = { screen, circuit, mode, room }.
 export function presence(where) {
   if (off) return;
-  const here = bye => { const ev = queue.length ? { ev: taken() } : {}; post('/hb', bye ? { bye: true, ...ev } : { ...where(), ...ev }, !bye); };
+  let last = 0; const here = bye => { last = Date.now(); const ev = queue.length ? { ev: taken() } : {}; post('/hb', bye ? { bye: true, ...ev } : { ...where(), ...ev }, !bye); };
   checkIn = () => here(document.hidden);
-  let lastNudge = 0; nudge = () => { const t = Date.now(); if (t - lastNudge > 20000) { lastNudge = t; here(); } };
+  let lastNudge = 0; nudge = () => { const t = Date.now(); if (t - lastNudge > 60000) { lastNudge = t; here(); } };
   setInterval(() => { if (!document.hidden) here(); }, 300000);
-  addEventListener('visibilitychange', () => here(document.hidden));
+  // A hidden tab drops out of the count by itself when its last check-in is 330 s old (worker/stats.js ONLINE_MS), so hiding
+  // sends only waiting events (a phone may close a hidden tab), and showing again checks in only if the last check-in is over 2 minutes old.
+  addEventListener('visibilitychange', () => { if (document.hidden ? queue.length : Date.now() - last > 120000) here(); });
   addEventListener('pagehide', () => { stat('leave', { why: where().screen, time: Math.round(performance.now() / 1000) }); here(true); });
   here();
 }

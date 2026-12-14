@@ -161,21 +161,24 @@ export async function admin(req, env, url) {
     return json({ rows: await statsOf(env).events(int(+q.get('before'), 1, 2 ** 40) ?? 0, type, int(+q.get('limit'), 1, 200) ?? 100) });
   }
   if (api === 'rooms') return json({ rows: await statsOf(env).roomsBefore(int(+url.searchParams.get('before'), 1, 2 ** 50) ?? 0, int(+url.searchParams.get('limit'), 1, 200) ?? 100) }); // room history, older pages: ?before=<created_at of the oldest row you have>
+  if (api === 'rollnow' && req.method === 'POST' && env.SEED_EVENTS === '1') return json(await statsOf(env).rollNow(int(+url.searchParams.get('n'), 1, 1e6) ?? 20000)); // local tests only
+  if (api === 'seedevents' && req.method === 'POST' && env.SEED_EVENTS === '1') { const q = url.searchParams; return json(await statsOf(env).seedEvents(int(+q.get('n'), 1, 500000) ?? 1000, +q.get('from'), +q.get('to'))); } // local tests only (.dev.vars)
   if (api === 'summary') {
     // since=all is everything; otherwise at most 31 days back. tz = the viewer's minutes ahead of UTC, for the hour and day columns. top = how long the ranked lists are (default 12).
     const p = url.searchParams.get('since'), top = int(+url.searchParams.get('top'), 5, 100) ?? 0;
     const since = p === 'all' ? 0 : Math.max(now - 31 * 86400000, Math.min(now, Math.floor(+p / 1000) * 1000 || now - 86400000));
     const tz = int(+url.searchParams.get('tz'), -840, 840) ?? 0, step = since && now - since <= 86400000 ? 3600000 : 86400000;
-    const [s, board] = await Promise.all([statsOf(env).summary(since, tz, step, top), env.BOARD.get(env.BOARD.idFromName('board')).counts().catch(() => null)]);
+    const [s, board] = await Promise.all([statsOf(env).summary(since, tz, step, top, url.searchParams.get('raw') === '1'), env.BOARD.get(env.BOARD.idFromName('board')).counts().catch(() => null)]);
     return json({ ...s, board });
   }
   return json({ error: 'Not found' }, 404);
 }
 
+import { ROLLUP_TABLES, roll, rollCost, rolledUp, rolledSummary } from './rollup.js';
 const COLS = 'ts, type, vid, sid, circuit, team, mode, device, time, n, room, why, ref, country, fps, q, ctl, cam';
 export class Stats extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.sql = ctx.storage.sql;
+    super(ctx, env); this.sql = ctx.storage.sql; this.born = Date.now();
     this.seen = new Map();  // open tabs: sid -> its latest check-in
     this.rooms = new Map(); // live rooms: code -> { id, code, created, updated, state, circuit, players, bots, races, max, joins, country }
     this.cache = new Map();
@@ -186,6 +189,7 @@ export class Stats extends DurableObject {
       max_players INTEGER NOT NULL DEFAULT 0, joins INTEGER NOT NULL DEFAULT 0, races INTEGER NOT NULL DEFAULT 0, bots INTEGER NOT NULL DEFAULT 0, country TEXT, state TEXT, players INTEGER NOT NULL DEFAULT 0, laps INTEGER)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS rooms_created ON rooms (created_at)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS votes (vid TEXT NOT NULL, poll TEXT NOT NULL, pick INTEGER NOT NULL, text TEXT, device TEXT, country TEXT, ts INTEGER NOT NULL, PRIMARY KEY (vid, poll))');
+    for (const q of ROLLUP_TABLES) this.sql.exec(q);
     this.sql.exec('CREATE TABLE IF NOT EXISTS admins (email TEXT PRIMARY KEY, role TEXT NOT NULL, added_at INTEGER NOT NULL, added_by TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS admin_sessions (h TEXT PRIMARY KEY, email TEXT NOT NULL, exp INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS notes (k TEXT PRIMARY KEY, v INTEGER)'); const soon = [...this.sql.exec("SELECT v FROM notes WHERE k = 'soon'")][0]; this.soon = soon ? soon.v : 0; // when an announced update lands (ms), kept because this object is unloaded when idle
@@ -203,13 +207,22 @@ export class Stats extends DurableObject {
   event(row) { this.sql.exec(`INSERT INTO events (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...row); }
   hb(p, rows) { // answers with the seconds until an announced update (0 = none) and how many players have the game open; rows = events that came with it
     if (Array.isArray(rows)) for (const r of rows) this.event(r);
-    const now = Date.now(); if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });
+    const now = Date.now();
+    if (p.bye) this.seen.delete(p.sid); else this.seen.set(p.sid, { ...p, t: now });
+    // the admin's running totals (rollup.js), a few thousand rows at a time
+    if (now - (this.rolledAt || 0) > 5000) { this.rolledAt = now; try { roll(this.ctx.storage); } catch (e) { console.log('roll', e.message); } }
     return { soon: Math.max(0, Math.round((this.soon - now) / 1000)), ...this.counts() };
   }
   // open game tabs (one player may have several) and how many of them are on track: the same count the admin's Live page shows
   counts() {
     const now = Date.now(); let on = 0, drv = 0;
     for (const q of this.seen.values()) if (now - q.t < ONLINE_MS) { on++; if (q.screen === 'drive' || q.screen === 'grid' || q.screen === 'pause') drv++; }
+    // The open tabs live only in memory, so after a restart (a deploy) the count starts at 0 and takes a full check-in round
+    // to fill. Until then the last count saved before the restart (kept once a minute) is the floor.
+    if (now - this.born < ONLINE_MS) {
+      if (this.before === undefined) { const r = [...this.sql.exec("SELECT v FROM notes WHERE k = 'online'")][0]; try { this.before = r ? JSON.parse(r.v) : null; } catch { this.before = null; } }
+      const b = this.before; if (b && now - b.at < ONLINE_MS + 120000) { on = Math.max(on, b.on); drv = Math.max(drv, b.drv); }
+    } else if (now - (this.keptAt || 0) > 60000) { this.keptAt = now; this.sql.exec("INSERT INTO notes (k, v) VALUES ('online', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", JSON.stringify({ on, drv, at: now })); }
     return { on, drv };
   }
   // the admin access list and the sign-in sessions (a session is only a hash of a random token, kept 30 days)
@@ -267,7 +280,7 @@ export class Stats extends DurableObject {
     const count = (list, key) => { const o = {}; for (const p of list) { const k = p[key] ?? 'unknown'; o[k] = (o[k] || 0) + 1; } return o; };
     const driving = on.filter(p => p.screen === 'drive' || p.screen === 'grid' || p.screen === 'pause');
     return {
-      online: on.length, visitors: new Set(on.map(p => p.vid)).size, driving: driving.length,
+      online: Math.max(on.length, this.counts().on), visitors: new Set(on.map(p => p.vid)).size, driving: Math.max(driving.length, this.counts().drv), // counts(): the floor after a restart
       screens: count(on, 'screen'), devices: count(on, 'device'), countries: count(on, 'country'), circuits: count(driving, 'circuit'), modes: count(driving, 'mode'),
       rooms: [...this.rooms.values()].sort((a, b) => b.created - a.created),
       feed: this.all('SELECT id, ts, type, substr(vid, 1, 4) who, circuit, team, mode, device, time, n, room, why, country, fps, q FROM events ORDER BY id DESC LIMIT 60'),
@@ -283,9 +296,25 @@ export class Stats extends DurableObject {
     return this.all(`SELECT id, code, created_at, updated_at, closed_at, circuit, max_players, joins, races, bots, country FROM rooms ${before ? 'WHERE created_at < ?' : ''} ORDER BY created_at DESC LIMIT ?`, ...(before ? [before] : []), limit);
   }
 
-  summary(since, tz, step, top = 0) {
+  rollNow(n) { const t = Date.now(), left = roll(this.ctx.storage, n); return { left, ms: Date.now() - t, ...rollCost }; }
+  seedEvents(n, from, to) { // made-up events for timing the admin page on a local copy (route seedevents, only with SEED_EVENTS=1)
+    const T = ['visit', 'loaded', 'drive', 'drive', 'lap', 'lap', 'lap', 'finish', 'leave', 'perf', 'perf', 'room_join', 'room_create', 'handle', 'app', 'donate', 'drive_pick'];
+    const pickOf = (a, r) => `(CASE ${r} ${a.map((x, i) => `WHEN ${i} THEN '${x}'`).join(' ')} END)`;
+    this.sql.exec(`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < ?), r AS (SELECT abs(random()) a, abs(random()) b, abs(random()) c FROM c)
+      INSERT INTO events (${COLS}) SELECT ? + a % ?, ${pickOf(T, 'b % 17')}, 'v' || (c % 60000), 's' || (c % 60000) || '-' || (a % 3),
+        ${pickOf(['monza', 'spa', 'suzuka', 'oval', 'yasmarina'], 'a % 5')}, ${pickOf(['ferrari', 'mclaren', 'haas'], 'b % 3')}, ${pickOf(['solo', 'ai', 'room'], 'c % 3')},
+        ${pickOf(['desktop', 'phone', 'tablet'], 'a % 3')}, (b % 4000) / 10.0, b % 12, CASE WHEN c % 4 = 0 THEN 'ABCD' END, ${pickOf(['again', 'menu', 'open_ios', 'seen', 'kofi', 'link', 'google'], 'c % 7')},
+        ${pickOf(['t.co', 'google', 'instagram'], 'b % 3')}, ${pickOf(['IN', 'US', 'PK', 'BD'], 'c % 4')}, 20 + b % 140, b % 5, ${pickOf(['keys', 'pad', 'touch'], 'a % 3')}, ${pickOf(['chase', 'tv', 'cockpit'], 'c % 3')} FROM r`,
+      n, from, Math.max(1, to - from));
+    return { n, rows: this.all('SELECT COUNT(*) n FROM events')[0].n };
+  }
+  summary(since, tz, step, top = 0, raw = false) {
+    if (!raw) { // from the running totals when they are up to date (rollup.js), kept a minute; else count the raw events as before
+      const rk = `r|${since}|${tz}|${step}|${top}`, rh = this.cache.get(rk); if (rh && Date.now() - rh.at < 60000) return rh.v;
+      try { roll(this.ctx.storage, 50000); if (rolledUp(this.sql) === 0) { const v = rolledSummary((q, ...a) => this.all(q, ...a), since, tz, step, top, Date.now()); if (v) { if (this.cache.size > 20) this.cache = new Map(); this.cache.set(rk, { at: Date.now(), v }); return v; } } } catch (e) { console.log('rolled summary', e.message); }
+    }
     const key = `${since}|${tz}|${step}|${top}`, hit = this.cache.get(key);
-    if (hit && Date.now() - hit.at < (since ? 20000 : 120000)) return hit.v;
+    if (hit && Date.now() - hit.at < (since ? 240000 : 600000)) return hit.v; // a range is counted at most every 4 minutes (all time: 10): counting holds up every player's check-in
     const one = (q, ...a) => this.all(q, ...a)[0] || {}, by = (col, where = '', lim = 12) => (lim = Math.max(lim, top)) &&
       this.all(`SELECT ${col} k, COUNT(DISTINCT vid) n FROM events WHERE ts >= ? AND ${col} IS NOT NULL ${where} GROUP BY ${col} ORDER BY n DESC LIMIT ${lim}`, since);
     const v = {

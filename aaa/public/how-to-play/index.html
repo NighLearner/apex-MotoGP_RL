@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to play Browser GP: controls, modes and tips</title>
+<meta name="description" content="Browser GP controls for keyboard, controller and phone, the game modes (Grand Prix, Multiplayer, time trial, today's track) and answers to common questions.">
+<link rel="canonical" href="https://browsergp.com/how-to-play/">
+<meta name="theme-color" content="#0a0b12">
+<link rel="icon" type="image/png" href="/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Browser GP">
+<meta property="og:title" content="How to play Browser GP: controls, modes and tips">
+<meta property="og:description" content="Browser GP controls for keyboard, controller and phone, the game modes (Grand Prix, Multiplayer, time trial, today's track) and answers to common questions.">
+<meta property="og:url" content="https://browsergp.com/how-to-play/">
+<meta property="og:image" content="https://browsergp.com/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://browsergp.com/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,800;1,900&display=swap">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0a0b12; color: #f4f3ef; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header, main, footer { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+  header { display: flex; align-items: center; justify-content: space-between; padding-top: 22px; }
+  .logo { font: italic 900 26px/1 Archivo, system-ui, sans-serif; letter-spacing: .01em; color: #f4f3ef; text-decoration: none; }
+  .logo b { color: #e8112d; }
+  header { flex-wrap: wrap; gap: 8px; }
+  nav a { color: #cfcdc6; margin-left: 18px; text-decoration: none; font-size: 15px; }
+  nav a:hover { color: #fff; }
+  h1 { font: italic 900 clamp(34px, 6vw, 58px)/1.05 Archivo, system-ui, sans-serif; margin: 7vh 0 .35em; }
+  h2 { font: 800 24px/1.2 Archivo, system-ui, sans-serif; margin: 2.2em 0 .5em; }
+  p, li, td { color: #cfcdc6; }
+  a { color: #f4f3ef; }
+  .lead { font-size: 20px; max-width: 60ch; }
+  .play { display: inline-block; margin: 18px 0 8px; padding: 14px 28px; border-radius: 10px; background: #ffd23f; color: #0a0b12; font: italic 900 20px/1 Archivo, system-ui, sans-serif; text-decoration: none; }
+  .play:hover { background: #fff; }
+  .map { width: 100%; max-width: 640px; height: auto; display: block; margin: 24px 0; }
+  .map path { fill: none; stroke: #ffd23f; stroke-width: 6; stroke-linejoin: round; }
+  table { border-collapse: collapse; margin: 12px 0; }
+  td { padding: 6px 22px 6px 0; border-bottom: 1px solid #23242c; }
+  td:first-child { color: #8d8b84; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; padding: 0; list-style: none; }
+  .grid a { display: block; text-decoration: none; background: #14151d; border: 1px solid #23242c; border-radius: 12px; overflow: hidden; }
+  .grid a:hover { border-color: #ffd23f; }
+  .grid img { width: 100%; height: auto; display: block; }
+  .grid span { display: block; padding: 10px 14px 12px; color: #f4f3ef; font-weight: 700; }
+  .grid small { display: block; color: #8d8b84; font-weight: 400; }
+  kbd { background: #1c1d26; border: 1px solid #33343e; border-radius: 6px; padding: 1px 8px; font: 600 14px ui-monospace, monospace; color: #f4f3ef; }
+  footer { padding: 8vh 24px 6vh; color: #8d8b84; font-size: 14px; }
+  footer a { color: #8d8b84; margin-right: 16px; }
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Browser GP","item":"https://browsergp.com/"},{"@type":"ListItem","position":2,"name":"How to play","item":"https://browsergp.com/how-to-play/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is Browser GP free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Browser GP is free to play at browsergp.com. There is nothing to buy and no account is needed."}},{"@type":"Question","name":"Do I need to download anything?","acceptedAnswer":{"@type":"Answer","text":"No. The game runs in your web browser. Open browsergp.com in a current desktop browser such as Chrome or Edge and press Enter."}},{"@type":"Question","name":"How do I race my friends?","acceptedAnswer":{"@type":"Answer","text":"Open Multiplayer, make a room and send your friends the room code or the invite link. Quick Match puts you in a public room with other players."}},{"@type":"Question","name":"Can I play with a controller?","acceptedAnswer":{"@type":"Answer","text":"Yes. Plug in or connect a gamepad and the game picks it up. The triggers are throttle and brake, and the left stick steers."}},{"@type":"Question","name":"Can I play on my phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. On a phone or tablet the game shows touch buttons for steering, throttle and brake. A computer with a keyboard or a controller gives the best experience."}},{"@type":"Question","name":"Is Browser GP an official Formula 1 game?","acceptedAnswer":{"@type":"Answer","text":"No. Browser GP is an independent game made by one developer. It is not connected to Formula 1 or any team."}},{"@type":"Question","name":"What is the official Browser GP website?","acceptedAnswer":{"@type":"Answer","text":"The game is at browsergp.com. Other sites that copy or embed the game are not run by us."}}]}]}</script>
+</head>
+<body>
+<header><a class="logo" href="/">BROWSER <b>GP</b></a><nav><a href="/circuits/">Circuits</a><a href="/multiplayer/">Multiplayer</a><a href="/how-to-play/">How to play</a><a href="/leaderboard">Leaderboards</a><a href="/news/">Updates</a></nav></header>
+<main>
+<h1>How to play Browser GP</h1>
+<p class="lead">Browser GP is a free 3D racing game you play in your browser at browsergp.com. Pick a team, pick a circuit and race AI cars or real players. There is nothing to install.</p>
+<a class="play" href="/">Play now</a>
+<h2>Keyboard controls</h2>
+<table><tr><td>Throttle</td><td><kbd>W</kbd> or <kbd>Up arrow</kbd></td></tr><tr><td>Brake</td><td><kbd>S</kbd> or <kbd>Down arrow</kbd></td></tr><tr><td>Steer</td><td><kbd>A / D</kbd> or <kbd>Left / Right arrows</kbd></td></tr><tr><td>Back on the road</td><td><kbd>R</kbd></td></tr><tr><td>Next camera</td><td><kbd>C</kbd></td></tr><tr><td>Track map</td><td><kbd>N</kbd></td></tr><tr><td>Driving line</td><td><kbd>L</kbd></td></tr><tr><td>Look back (hold)</td><td><kbd>Q</kbd></td></tr><tr><td>Sound</td><td><kbd>M</kbd></td></tr><tr><td>Pause</td><td><kbd>Esc</kbd></td></tr></table>
+<p>You can change every driving key in Settings, under Keys.</p>
+<h2>Controller and phone</h2>
+<p>A gamepad works as soon as you connect it: the triggers are throttle and brake, and the left stick steers. On a phone or tablet the game shows touch buttons for steering, throttle and brake.</p>
+<h2>Game modes</h2>
+<ul>
+<li><b>Grand Prix</b>: race AI cars on any circuit. You choose the circuit, the team and how many laps.</li>
+<li><b>Multiplayer</b>: Quick Match, open races that start on a timer, or a private room with a code for your friends. <a href="/multiplayer/">How multiplayer works</a>.</li>
+<li><b>Time trial</b>: you against the clock with your best lap as a ghost car. Clean laps go on the circuit's leaderboard.</li>
+<li><b>Today's track</b>: one circuit for everyone each day, with its own leaderboard and weekly points.</li>
+<li><b>Leaderboards</b>: the fastest clean lap of every driver on each circuit. <a href="/leaderboard">See them here</a>.</li>
+</ul>
+<h2>Driving levels</h2>
+<p>Settings has three driving levels. Beginner helps with braking and steering and puts you back on the road if you go off. Standard gives less help. Pro gives none. Start on Beginner, then move up as your laps get cleaner.</p>
+<h2>Teams</h2>
+<p>There are 11 teams to drive for: Ferrari, McLaren, Mercedes, Red Bull Racing, Aston Martin, Alpine, Williams, Racing Bulls, Haas, Audi, Cadillac. You can also change your car's colours in the team screen.</p>
+<h2>Questions</h2>
+<h3>Is Browser GP free?</h3><p>Yes. Browser GP is free to play at browsergp.com. There is nothing to buy and no account is needed.</p>
+<h3>Do I need to download anything?</h3><p>No. The game runs in your web browser. Open browsergp.com in a current desktop browser such as Chrome or Edge and press Enter.</p>
+<h3>How do I race my friends?</h3><p>Open Multiplayer, make a room and send your friends the room code or the invite link. Quick Match puts you in a public room with other players.</p>
+<h3>Can I play with a controller?</h3><p>Yes. Plug in or connect a gamepad and the game picks it up. The triggers are throttle and brake, and the left stick steers.</p>
+<h3>Can I play on my phone?</h3><p>Yes. On a phone or tablet the game shows touch buttons for steering, throttle and brake. A computer with a keyboard or a controller gives the best experience.</p>
+<h3>Is Browser GP an official Formula 1 game?</h3><p>No. Browser GP is an independent game made by one developer. It is not connected to Formula 1 or any team.</p>
+<h3>What is the official Browser GP website?</h3><p>The game is at browsergp.com. Other sites that copy or embed the game are not run by us.</p>
+<h2>Circuits</h2>
+<ul class="grid"><li><a href="/circuits/monza/"><img src="/tracks/monza.webp" alt="Monza in Browser GP" width="360" height="240" loading="lazy"><span>Monza<small>Italy · 5.793 km</small></span></a></li><li><a href="/circuits/spa/"><img src="/tracks/spa.webp" alt="Spa-Francorchamps in Browser GP" width="360" height="240" loading="lazy"><span>Spa-Francorchamps<small>Belgium · 7.004 km</small></span></a></li><li><a href="/circuits/silverstone/"><img src="/tracks/silverstone.webp" alt="Silverstone in Browser GP" width="360" height="240" loading="lazy"><span>Silverstone<small>United Kingdom · 5.891 km</small></span></a></li><li><a href="/circuits/monaco/"><img src="/tracks/monaco.webp" alt="Monaco in Browser GP" width="360" height="240" loading="lazy"><span>Monaco<small>Monaco · 3.337 km</small></span></a></li><li><a href="/circuits/suzuka/"><img src="/tracks/suzuka.webp" alt="Suzuka in Browser GP" width="360" height="240" loading="lazy"><span>Suzuka<small>Japan · 5.807 km</small></span></a></li><li><a href="/circuits/interlagos/"><img src="/tracks/interlagos.webp" alt="Interlagos in Browser GP" width="360" height="240" loading="lazy"><span>Interlagos<small>Brazil · 4.309 km</small></span></a></li></ul>
+<p><a href="/circuits/">See all 27 circuits</a></p>
+</main>
+<footer><a href="/">Play Browser GP</a><a href="/f1-game-online/">F1 game online</a><a href="/multiplayer/">Multiplayer</a><a href="/circuits/">All circuits</a><a href="/how-to-play/">How to play</a><a href="/leaderboard">Leaderboards</a><a href="/news/">Updates</a><a href="/press/">Press kit</a><a href="https://discord.gg/GGP3eyQqHW">Discord</a><a href="/privacy">Privacy</a><br>Browser GP is a free racing game made by an independent developer at browsergp.com. It is not an official Formula 1 product.</footer>
+</body>
+</html>
