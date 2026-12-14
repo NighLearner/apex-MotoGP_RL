@@ -6,7 +6,8 @@
 #   sh tools/deploy/gate.sh            all checks (about 10 minutes)
 set -u
 cd "$(dirname "$0")/../.." || exit 1
-PORT=5398 BASE="http://localhost:5398/" LOG=/tmp/browser-gp-gate
+PORT=$(node --input-type=module -e "import net from 'node:net'; const s=net.createServer(); s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})") || exit 2
+BASE="http://127.0.0.1:$PORT/" LOG=/tmp/browser-gp-gate
 mkdir -p "$LOG"
 free=$(sysctl -n kern.memorystatus_level 2>/dev/null || echo 100)
 if [ "$free" -lt 25 ]; then echo "gate: only $free% of memory free; close something and run again"; exit 2; fi
@@ -14,16 +15,31 @@ if [ "$free" -lt 25 ]; then echo "gate: only $free% of memory free; close someth
 echo "gate: comments"; node tools/checks/comment-check.mjs >"$LOG/comments.log" 2>&1 || { echo "gate: FAILED: code hidden after a // comment:"; grep -E "^FAIL" "$LOG/comments.log" | head -15; echo "gate: FAILED: nothing is deployed"; exit 1; }
 echo "      passed"
 echo "gate: building"; npm run build >"$LOG/build.log" 2>&1 || { echo "gate: FAILED: build (see $LOG/build.log)"; exit 1; }
-npx vite preview --port $PORT --strictPort >"$LOG/preview.log" 2>&1 & PREVIEW=$!
-trap 'kill $PREVIEW 2>/dev/null' EXIT INT TERM
-for i in $(seq 1 60); do curl -sf -o /dev/null "$BASE" && break; sleep 1; done
+node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$PORT" --strictPort >"$LOG/preview.log" 2>&1 & PREVIEW=$!
+trap 'kill "$PREVIEW" 2>/dev/null || true' EXIT
+trap 'exit 2' INT TERM
+ready=0
+for i in $(seq 1 60); do
+  kill -0 "$PREVIEW" 2>/dev/null || break
+  if curl -sf --max-time 3 -o "$LOG/served.html" "$BASE"; then
+    if cmp -s dist/index.html "$LOG/served.html"; then ready=1; fi
+    break
+  fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then echo "gate: FAILED: preview did not serve the current build (see $LOG/preview.log)"; exit 2; fi
+echo "gate: verified local preview at $BASE"
 fail=0
 run() { # name, then the command; each check gets its own time limit so a hung browser cannot stop the gate for ever
   name=$1; shift; echo "gate: $name"
   if BASE="$BASE" perl -e 'alarm 900; exec @ARGV' "$@" >"$LOG/$name.log" 2>&1; then echo "      passed"
   else echo "      FAILED (see $LOG/$name.log):"; grep -E "^(FAIL|  )|cut$|could not" "$LOG/$name.log" | head -15; fail=1; fi
 }
-# nothing cut, overlapping or covered (a button a tap cannot reach), on every screen
+# Include label and icon clearance in normal, hover and keyboard focus states.
+# Fail closed if either desktop or phone coverage cannot run.
+node --check tools/checks/button-fit.mjs || exit 1
+run daily-art node tools/checks/daily-art-check.mjs
+run daily-recording node tools/checks/daily-recording-check.mjs
 run screens-desktop node tools/checks/cut-check.mjs "$LOG/desktop"
 run screens-phone env PHONE=1 node tools/checks/cut-check.mjs "$LOG/phone"
 # the race drawn with the window's own shape after leaving the menu (13 Dec 2026: stretched sideways)

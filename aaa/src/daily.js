@@ -9,6 +9,7 @@ import { dayNow, trackOf, endsAt } from '../server/daily.mjs';
 const SLOT = keep('apex.daily'); // { day, t, team }: this browser's best clean lap on that day's track
 const read = () => { try { return JSON.parse(localStorage.getItem(SLOT)) || {}; } catch { return {}; } };
 const write = v => { try { localStorage.setItem(SLOT, JSON.stringify(v)); } catch { /* private window: the lap lasts until the tab closes */ held = v; } };
+let pending = null;
 let info = null, skew = 0, at = 0, waiting = null, held = null;
 const p2 = n => String(n).padStart(2, '0');
 // ?day=20792 in the address shows another day's track (for trying a circuit before its day comes). The server still goes
@@ -33,13 +34,25 @@ export const daily = {
   get best() { const m = held || read(); return m.day === this.day ? m.t : 0; },
   // A clean lap was just set on `circuit`. When that is today's track and the lap is this browser's best of the day it
   // is kept and sent; resolves to { place, of } once the server has it, else to null.
-  async lap(circuit, team, time) {
+  async lap(circuit, team, time, tape) {
     if (circuit !== this.circuit || (this.best && time >= this.best)) return null;
+    pending = tape && { tape, day:this.day, time:Math.round(time * 1000) / 1000 };
     write({ day: this.day, t: Math.round(time * 1000) / 1000, team });
     return this.send();
   },
   // send this browser's best of the day (again): after a lap, and after the player puts a name on their laps
-  async send() { const m = held || read(); if (m.day !== this.day || !m.t) return null; const r = await account.dailyLap(this.circuit, m.team || '', m.t); if (r) at = 0; return r; }
+  async send() {
+    const m = held || read(), rec = pending, player = account.me;
+    if (m.day !== this.day || !m.t) return null;
+    const r = await account.dailyLap(this.circuit, m.team || '', m.t);
+    if (r) at = 0;
+    if (rec && player === account.me && r?.place <= 10 && r.best === rec.time && r.day === rec.day && m.t === rec.time) {
+      const { tape } = rec;
+      account.saveRecording(rec.day, rec.time, tape.head.shape, tape.cols[0].map(c => Array.from(c.subarray(0,tape.n))))
+        .then(() => { at = 0; if (pending === rec) pending = null; }).catch(() => {}); // keep the time even if upload fails
+    }
+    return r;
+  }
 };
 
 // The card's inside. c = the circuit's entry (name, country, lengthKm), path = its outline for a 150 x 96 picture ('' until

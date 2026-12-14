@@ -10,7 +10,7 @@ import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
 import { playerRow, listPlayers } from '../server/players.mjs';
 import { friends, invite } from '../server/friends.mjs';
-import { dayNow, trackOf, endsAt, weekFrom, standings } from '../server/daily.mjs';
+import { dayNow, trackOf, endsAt, weekFrom, standings, validLapData, LAP_LIMIT } from '../server/daily.mjs';
 import { Stats, intake, admin, FULL, full, statsOf, poll } from './stats.js';
 import { BUILD } from './build.js';
 import { feedItems, FEED_MS } from '../server/feed.mjs';
@@ -53,6 +53,7 @@ export class Board extends DurableObject {
     try { this.sql.exec('ALTER TABLE laps ADD COLUMN seed INTEGER'); } catch { /* the column is there already */ } // 1 = a made-up driver's lap (seedLaps)
     // today's track (server/daily.mjs): a driver's best lap of each day
     this.sql.exec('CREATE TABLE IF NOT EXISTS daily (day INTEGER NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (day, id))');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS daily_recording (id TEXT PRIMARY KEY, day INTEGER, time REAL, data TEXT)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS daily_time ON daily (day, time)');
     // shared replays uploaded per UTC day and sender (a hash of the address), for the day's limits (replayUpload)
     this.sql.exec('CREATE TABLE IF NOT EXISTS replay_uploads (day INTEGER NOT NULL, sender TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, sender))');
@@ -163,8 +164,13 @@ export class Board extends DurableObject {
         const boards = {}; for (const r of this.sql.exec('SELECT circuit, COUNT(*) AS n, MIN(time) AS best, handle AS who FROM laps GROUP BY circuit').toArray()) boards[r.circuit] = { of: r.n, best: r.best, by: r.who }; // with MIN(), SQLite takes the other columns from the row that holds the minimum
         return json(200, { boards });
       }
+      if (req.method === 'GET' && path === '/daily/recording') {
+        const day = dayNow(), q = url.searchParams;
+        const row = +q.get('day') === day && this.sql.exec('SELECT data FROM daily_recording JOIN (SELECT id, time, day FROM daily WHERE day=? ORDER BY time,id LIMIT 10) USING(id,time,day) WHERE id=? AND time=?', day, (q.get('handle') || '').toLowerCase(), +q.get('time')).toArray()[0];
+        return row ? json(200, JSON.parse(row.data)) : json(404, { error: 'Lap unavailable.' });
+      }
       if (req.method === 'GET' && path === '/daily') { // today's track and its board (the same answer as server/board.mjs)
-        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? ORDER BY time LIMIT ?', day, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ?', day).one().n, joined: this.sql.exec('SELECT COUNT(*) AS n FROM users WHERE at >= ?', new Date(day * 86400000).toISOString()).one().n }; // joined: names claimed since today's track began
+        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at, EXISTS(SELECT 1 FROM daily_recording r WHERE r.day=d.day AND r.id=d.id AND r.time=d.time) AS replay FROM daily d WHERE day = ? ORDER BY time, id LIMIT ?', day, TOP).toArray(), of: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ?', day).one().n, joined: this.sql.exec('SELECT COUNT(*) AS n FROM users WHERE at >= ?', new Date(day * 86400000).toISOString()).one().n }; // joined: names claimed since today's track began
         const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? AND id = ?', day, h).toArray()[0] : null;
         if (mine) {
           out.me = { place: this.sql.exec('SELECT COUNT(*) AS n FROM daily WHERE day = ? AND time < ?', day, mine.time).one().n + 1, ...mine };
@@ -198,7 +204,7 @@ export class Board extends DurableObject {
         const [status, out] = (path === '/friends' ? friends : invite)(this.friendStore(), id, b, Date.now()); return json(status, out);
       }
       if (this.tooMany(ip)) return json(429, { error: 'Too many tries. Wait a minute.' });
-      const text = await req.text(); if (text.length > 4000) return json(400, { error: 'That request could not be read.' }); // a Google sign-in note is about 1,200 characters
+      const text = await req.text(); if (text.length > (path === '/daily/recording' ? LAP_LIMIT : 4000)) return json(400, { error: 'That request could not be read.' }); // a Google sign-in note is about 1,200 characters
       const b = JSON.parse(text || '{}'), now = new Date().toISOString();
       if (path === '/google') {
         if (!this.google) return json(404, { error: 'Google sign-in is not set up.' });
@@ -240,6 +246,14 @@ export class Board extends DurableObject {
         const record = addRecord(u.record ? JSON.parse(u.record) : null, b.add); if (b.add) this.sql.exec('UPDATE users SET record = ? WHERE id = ?', JSON.stringify(record), id);
         const laps = this.sql.exec('SELECT l.circuit, l.time, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit AND x.time < l.time) + 1 AS place, (SELECT COUNT(*) FROM laps x WHERE x.circuit = l.circuit) AS "of" FROM laps l WHERE l.id = ?', id).toArray();
         return json(200, { record, since: u.at, laps });
+      }
+      if (path === '/daily/recording') {
+        if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
+        const day = dayNow();
+        if (day !== b.day || !this.sql.exec('SELECT id,time FROM daily WHERE day=? ORDER BY time,id LIMIT 10', day).toArray().some(l => l.id === id && l.time === b.time) || !validLapData(b, b.time)) return json(409, { error: 'Lap unavailable.' });
+        this.sql.exec('DELETE FROM daily_recording WHERE day<>? OR id NOT IN (SELECT id FROM daily WHERE day=? ORDER BY time,id LIMIT 10)', day, day);
+        this.sql.exec('INSERT OR REPLACE INTO daily_recording VALUES (?,?,?,?)', id, day, b.time, JSON.stringify({ shape:b.shape, cols:b.cols }));
+        return json(200, { ok:true });
       }
       if (path === '/daily/lap') { // a lap on today's track: the player's best of the day
         if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });

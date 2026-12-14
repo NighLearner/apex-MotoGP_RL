@@ -126,7 +126,7 @@
       <div class="go"><button id="rpBack" aria-label="Back 10 seconds" title="Back 10 s (←: 5 s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z"/></svg></button><button id="rpPlay" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/><path class="i-play" d="M8 5v14l11-7z"/></svg></button><button id="rpFwd" aria-label="Forward 10 seconds" title="Forward 10 s (→: 5 s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/></svg></button><button id="rpSpeed" title="Speed">1×</button></div>
       <div class="tools"><button id="rpCam" title="Camera (C)">Director</button>
         <span id="rpRec" role="status"><i></i><b id="rpRecT">0.0 s</b><em><u id="rpRecBar"></u></em><button id="rpStop">Stop</button></span>
-        <button id="rpClip" aria-label="Save up to 30 seconds as a video file">Save clip</button><button id="rpPhoto">Photo</button><button id="rpShare">Share</button><button id="rpExit">Exit</button></div>
+        <button id="rpClip" aria-label="Save up to 30 seconds as a video file">Save clip</button><button id="rpPhoto">Photo</button><button id="rpShare">Share</button><button id="rpDayGhost" class="hidden">Race ghost</button><button id="rpExit">Exit</button></div>
     </div>
   </div>
   <div id="rpEnd" class="hidden"><p>That was the race</p><div><button id="rpAgain">Watch again</button><button id="rpEndGame" class="go">Play Browser GP</button></div></div>
@@ -135,6 +135,26 @@
   <div id="rpLink" class="hidden"><input id="rpUrl" readonly aria-label="Link to this replay"><button id="rpCopy">Copy</button><p id="rpMsg"></p></div>
 </section>
 
+<section id="s-today" class="screen" aria-label="Today's track">
+  <div class="dayTop"><button id="dayBack"><svg viewBox="0 0 12 18" aria-hidden="true"><path d="M10 2 3 9l7 7"/></svg>Menu</button><strong>Today's track</strong><span>Next track in <b id="dayClock"></b></span></div>
+  <div class="dayGrid">
+    <div class="dayLeft">
+      <div id="dayRead" tabindex="0">
+        <div id="dayHero"><svg viewBox="0 0 300 145" aria-label="Circuit layout"><path id="dayPath"/></svg>
+          <div><small id="dayLocation"></small><h1 id="dayName"></h1></div>
+        </div>
+        <div class="daySummary"><div id="dayFacts"></div><button id="dayGuide" aria-expanded="false" aria-controls="dayStory">Guide +</button></div>
+        <div class="dayCopy"><h2>Circuit guide</h2><p id="dayStory"></p><h2>Driving tip</h2><p id="dayTip"></p></div>
+      </div>
+      <div class="dayStart"><button id="dayChoice" hidden></button><button id="dayRace" class="sel">Race now</button></div>
+    </div>
+    <div class="dayBoard">
+      <div class="dayHeading"><div><h2>Today's top 10</h2></div><button id="dayRefresh">↻ Refresh</button></div>
+      <div id="dayRows"></div>
+      <div id="dayStatus" role="status"></div>
+    </div>
+  </div>
+</section>
 <section id="s-menu" class="screen">
   <h1 class="mark small">Browser <b>GP</b></h1>
   <nav id="menuList" aria-label="Main menu">
@@ -163,7 +183,7 @@
   <button id="menuNews" data-help="What has changed in the game lately. Press for the full list."></button>
   <div id="menuOnline" class="hidden" aria-live="polite"><div><b id="onNow">0</b><small><i>Online now</i></small></div><div><b id="onTrack" class="trk">0</b><small><i class="trk">On track</i></small></div></div>
   <button id="menuOpen" class="hidden" data-help="Race other players or start right away with AI."><b><svg viewBox="0 0 32 28" width="28" height="25" fill="currentColor"><path d="M7 2h24l-4 18H6l-2 7H1L7 2Z"/><path d="M10 3h5l-1 5H9zm10 0h5l-1 5h-5zM8 13h5l-1 5H7zm10 0h5l-1 5h-5zm-4-5h5l-1 5h-5zm10 0h5l-1 5h-5z" fill="#ffcf00"/></svg> Quick Match</b><span><strong>3 laps</strong><small id="qmCount">Find match</small></span><i>›</i></button>
-  <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest of the day score points for the week."></button>
+  <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest score weekly points and can be replayed publicly."></button>
 </section>
 
 <section id="s-single" class="screen panel" data-back="menu">

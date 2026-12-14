@@ -1,3 +1,4 @@
+import { todayPage } from './today.js';
 import { trackMap } from './trackmap.js';
 import { TRIAL, CAR_FILE, awdXml } from './phys.js';
 import * as THREE from 'three';
@@ -395,7 +396,7 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'keys', 'lineup', 'news', 'world', 'replay', 'hub', 'profile', 'assists', 'controls'];
+const SCREENS = ['today', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'keys', 'lineup', 'news', 'world', 'replay', 'hub', 'profile', 'assists', 'controls'];
 let state = 'boot';
 let capture = null, capUp = ''; // capture: the place waiting for a key ({ id, k }); capUp: the key just taken, whose release must not press the button again
 const HINTS = { hub: 'Type to find a player · ↑ ↓ choose · Enter open · Esc back', profile: 'Esc back', replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', keys: '↑ ↓ ← → choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
@@ -409,7 +410,9 @@ const landSync = () => land.set(STILL && (state === 'title' || (ROOM.includes(st
 const FIT_SEL = '.cstrip button > b, .cstrip button > span, #boardCircuits b, #boardCircuits span, .pod .card b, #hubList .nm, #menuDaily .dName b, #menuDaily td';
 const fitScreen = () => requestAnimationFrame(() => { const on = document.querySelector('.screen.on'); if (on) fitText(on, FIT_SEL); });
 addEventListener('resize', fitScreen);
+let dayGhost = null, dayTape = null;
 function show(name) {
+  if (['menu','multi','single','today','setup','title'].includes(name)) dayGhost = null;
   fitScreen();
   if (name === 'menu') { setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
   if (capture) endCapture('');
@@ -558,18 +561,35 @@ function menuDaily() {
   const el = $('menuDaily'), c = mp ? null : dailyCircuit(); el.classList.toggle('hidden', !c); dailyFor = c ? c.id : ''; if (!c) return;
   const draw = () => {
     if (dailyFor !== c.id) return;
-    const html = dailyCard(c, c.def ? outline(c.def.pts, 150, 96, 5) : '', daily.board, { joined: daily.board && daily.board.joined, go: 'Race today\'s track', note: 'The ten fastest score points for the week.' + (!account.me && daily.best ? ' Choose a name under Player to put your lap on the board.' : '') });
+    const html = dailyCard(c, c.def ? outline(c.def.pts, 150, 96, 5) : '', daily.board, { joined: daily.board && daily.board.joined, go: 'Explore today\'s track', note: 'The ten fastest score points for the week.' + (!account.me && daily.best ? ' Choose a name under Player to put your lap on the board.' : '') });
     if (html.replace(/dClock">[^<]*/, '') !== dailyDrawn) { dailyDrawn = html.replace(/dClock">[^<]*/, ''); el.innerHTML = html; if (!PHONE && c.def) { const cv = document.createElement('canvas'), svg = el.querySelector('svg'); cv.className = 'dModel'; svg.after(cv); trackMap(cv, c.id, c.def.pts).then(ok => { if (ok) el.classList.add('model'); else cv.remove(); }); } } // the circuit's 3D map, like the F1 game's before a race; the outline until it is ready
   };
   draw(); circuitDef(c).then(draw).catch(() => { /* the card keeps its name without an outline */ }); daily.load().then(draw);
 }
 // the card's clock, and a new card when the day turns while the menu is up
 setInterval(() => { const el = $('menuDaily'); if (state !== 'menu' || el.classList.contains('hidden')) return; if (daily.circuit !== dailyFor) return menuDaily(); const k = el.querySelector('.dClock'); if (k) k.textContent = daily.clock(); }, 1000);
-$('menuDaily').onclick = async () => {
-  const c = mp ? null : dailyCircuit(); if (!c || busy) return;
-  if (c !== S.c) await swapCircuit(c);
-  if (S.c !== c) return;
-  dropRivals(); startIntro(); // alone against the clock, whatever Opponents is set to; Race again and Single player bring the opponents back
+function raceToday(tp) {
+  dayGhost = tp;
+  stat('replay', { why:tp ? 'day_ghost' : 'day_race', circuit:S.c.id });
+  startIntro();
+}
+const openToday = todayPage({
+  active: () => state === 'today', circuit:dailyCircuit, definition:circuitDef, outline, team:id => teamOf(id),
+  back: () => { if (!busy) { show('menu'); $('menuDaily').focus(); } },
+  async begin(c,tp,watch,current) {
+    if (busy) return;
+    if (c !== S.c) await swapCircuit(c);
+    if (!current() || S.c !== c) return;
+    dropRivals();
+    if (!watch) return raceToday(tp);
+    toGrid();
+    view.root.visible = false;
+    try { await startReplay(tp); } catch (e) { view.root.visible = true; throw e; }
+  }
+});
+$('menuDaily').onclick = () => {
+  if (mp || busy || !dailyCircuit()) return;
+  show('today'); openToday();
 };
 // what a phone gets of today's track: the same card, as a link to the day's whole board (nothing of the game is loaded)
 async function phoneDaily() {
@@ -672,7 +692,7 @@ $('proBack').onclick = () => { if (proFrom === 'board') return openBoard(pick, $
 // A small button in the corner for the whole screen (and back), on the title, the menus and the pause screen; never
 // while driving. Browsers that cannot do it (an iPhone) do not get it.
 const FULL_OFF = ['drive', 'grid', 'intro', 'lineup', 'podium', 'replay'];
-function fullShow(name = state) { $('fullBtn').classList.toggle('hidden', !document.fullscreenEnabled || FULL_OFF.includes(name)); $('fullBtn').classList.toggle('on', !!document.fullscreenElement); $('fullBtn').title = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; }
+function fullShow(name = state) { $('fullBtn').classList.toggle('hidden', !document.fullscreenEnabled || name === 'today' || FULL_OFF.includes(name)); $('fullBtn').classList.toggle('on', !!document.fullscreenElement); $('fullBtn').title = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; }
 $('fullBtn').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); $('fullBtn').blur(); };
 document.addEventListener('fullscreenchange', () => fullShow());
 fullShow('boot');
@@ -1785,6 +1805,8 @@ const myRoomName = () => { const p = mp && mp.players.find(q => q.id === mp.id);
 let nameT = 0;
 $('mpName').oninput = e => { settings.set('name', cleanName(e.target.value)); clearTimeout(nameT); nameT = setTimeout(() => { if (mp && mp.lobby && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'name', name: myName() })); }, 300); };
 $('mpName').onblur = e => { e.target.value = cleanName(settings.get('name', '')); };
+// Keep the phone action bar outside the scrolling room so it never covers a control.
+if (PHONE) $('mpIn').after($('mpFoot'));
 $('mpCreate').onclick = () => mpConnect('');
 $('mpPublic').onclick = () => mpConnect('', 'code', { open: true });
 $('mpQuickGo').onclick = () => mpQuickRace();
@@ -2321,6 +2343,17 @@ function lapInfo() {
   const p = PROFICIENCY.find(([, name]) => name === profNow()), last = S.sectors.view().last;
   return { ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', lvl: p ? p[0] : 'custom', drv: opts.awd ? 'awd' : 'rwd', s: last && last.counted ? last.sectors : undefined };
 }
+// Align samples to the lap clock, even when a physics tick falls between tape frames.
+function daySample(car,t) {
+  if (!dayTape) return;
+  if (t > 300 || !lapValid) { dayTape = null; return; }
+  const lag = t - dayTape.n / TAPE_HZ;
+  if (lag < 0) return;
+  const sh = Math.sin(car.h), ch = Math.cos(car.h), vy = car.vy || 0;
+  dayTape.add([{ x:car.x - (sh*car.vx + ch*vy)*lag, y:car.y, z:car.z - (ch*car.vx - sh*vy)*lag,
+    h:car.h - (car.r || 0)*lag, roll:car.roll, pitch:car.pitch, delta:car.delta, v:car.vx,
+    dist:car.s, rpm:car.rpm, thr:car.thr, gear:car.gear, brake:car.brk > 0.05 || car.ax < -6 }]);
+}
 function lapDone(time) {
   rec.mark('lap', { t: +raceT.toFixed(3), time: +time.toFixed(3), clean: lapValid });
   stat('lap', { mode: playMode(), circuit: S.c.id, team: carId, time: +time.toFixed(3), n: lapValid ? 1 : 0 });
@@ -2331,7 +2364,7 @@ function lapDone(time) {
   if (lapValid) {
     addLap(c.id, time);
     if (pb) { best = time; account.lap(c.id, carId, time, lapInfo()).then(r => { if (r) { bits.board = ` · ${r.place} of ${r.of} on the leaderboard`; tell(); } }); }
-    if (DAILY && time > MIN_LAP) daily.lap(c.id, carId, time).then(r => { if (r) { bits.today = ` · today's track: ${placeName(r.place - 1)} of ${r.of}`; tell(); } }); // today's track: the best clean lap of the day
+    if (DAILY && time > MIN_LAP) daily.lap(c.id, carId, time, dayTape).then(r => { if (r) { bits.today = ` · today's track: ${placeName(r.place - 1)} of ${r.of}`; tell(); } }); // today's track: the best clean lap of the day
   }
   S.ghost.finish(time, lapValid);
   $('lastT').textContent = fmtLap(time); $('bestT').textContent = best ? fmtLap(best) : '–';
@@ -2381,7 +2414,7 @@ function simStep(dt) {
     else if (car.grassWheels === 0) { race.onT += dt; if (race.onT > 1) race.offArmed = true; } else race.onT = 0;
   }
   if ((car.grassWheels === 4 || (auto && !AUTO_LAPS)) && lapValid && lapStart >= 0) lapValid = false; // all four wheels off the road: this lap is not kept (nothing on screen says so: Gourav asked for the message to go)
-  if (lapStart >= 0) S.ghost.sample(raceT - lapStart, car);
+  if (lapStart >= 0) { S.ghost.sample(raceT - lapStart, car); daySample(car,raceT - lapStart); }
   S.sectors.update(car.s, raceT, lapValid);
   // A crossing of the line ends a lap only if the car has been round it: through each quarter of the lap in turn since the
   // last crossing that counted (lapQ). Without that, backing over the line and coming forward again was a lap of half a second.
@@ -2389,12 +2422,17 @@ function simStep(dt) {
   if (!warm && car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0 && (lapStart < 0 || lapQ === 3)) {
     if (lapStart >= 0) { S.sectors.finish(raceT, lapValid); lapDone(raceT - lapStart); }
     lapStart = raceT; lapValid = true; lapQ = 0; S.ghost.begin(); S.sectors.start(raceT);
+    dayTape = DAILY && S.c.id === daily.circuit ? makeTape({ cars:[{}], shape:shapeOf(S.c.def.pts) }) : null;
+    daySample(car,0);
     if (race && ++race.crossings === raceLaps() + 1) finishRace();
   }
 }
 const gp = {};
 function drawGhost() {
-  const on = opts.ghost && !race && lapStart >= 0 && S.ghost.pose(raceT - lapStart, gp);
+  const elapsed = raceT - lapStart;
+  const on = !race && !mp && lapStart >= 0 && (dayGhost && dayGhost.head.circuit === S.c.id
+    ? elapsed <= (dayGhost.n - 1) / dayGhost.hz && poseAt(dayGhost,0,elapsed,gp)
+    : opts.ghost && S.ghost.pose(elapsed, gp));
   ghostView.root.visible = !!on; $('miniGhost').style.display = on ? '' : 'none';
   if (!on) return;
   ghostView.root.position.set(gp.x, gp.y, gp.z); ghostView.root.rotation.set(gp.pitch, gp.h, gp.roll); ghostView.rig.position.z = view.rig.position.z;
@@ -2585,6 +2623,7 @@ function key(code, e) {
   inputAt = performance.now(); if (mp && mp.idle) mpHere();
   if (capture) { if (code === 'Escape') endCapture(''); return; } // a controller's B while the Keys screen waits for a key
   if (driveAsk()) { askKey(code); return; } // the drive choice is open over the menu
+  if (state === 'today' && code === 'Escape') { $('dayBack').click(); return; }
   if (state === 'replay') { rpKey(code, e); return; }
   if (state === 'multi' && mp?.sched && mp.lobby && code === 'Escape') { $('qmLeave').click(); return; }
   if (code === 'KeyR' && state === 'multi' && !mp?.sched && mp && mp.lobby && !mp.watching && mp.host !== mp.id) { $('mpReady').click(); return; } // a guest readies up
@@ -2930,11 +2969,18 @@ async function startReplay(tp, from) {
   ghostView.root.visible = false; S.lineView.update(S.car, false);
   const me = Math.max(0, h.cars.findIndex(c => c.me));
   play = { tp, cars, extra, t: from ?? Math.max(0, (+h.lights || 0) - 3), len: (tp.n - 1) / tp.hz, speed: 1, on: true, k: me, cam: 'dir', spot: null, snap: true, from: state, shots: planShots(tp) };
-  $('rpCircuit').textContent = (h.name || '') + (h.laps ? ' · ' + h.laps + ' laps' : '');
+  $('s-replay').classList.toggle('dayReplay', !!tp.dailyLap);
+  $('rpDayGhost').classList.toggle('hidden', !tp.dailyLap);
+  $('rpExit').textContent = tp.dailyLap ? 'Top 10' : 'Exit';
+  if (tp.dailyLap) {
+    play.cam = 'tvpod';
+    $('rpDayGhost').textContent = 'Race ' + h.cars[0].name + '’s ghost';
+    $('rpCircuit').textContent = h.cars[0].name + ' · ' + h.name;
+  } else $('rpCircuit').textContent = (h.name || '') + (h.laps ? ' · ' + h.laps + ' laps' : '');
   $('rpGame').classList.toggle('hidden', !tp.link); $('rpExit').classList.toggle('hidden', !!tp.link); rpShown = null; rpIdle = performance.now(); rpLaps(play);
-  show('replay'); rpDraw(); stat('replay', { why: own ? 'watch' : 'link', circuit: h.circuit });
+  show('replay'); rpDraw(); stat('replay', { why: tp.dailyLap ? 'day_watch' : own ? 'watch' : 'link', circuit: h.circuit });
 }
-function endReplay() {
+function endReplay(goGhost = false) {
   const p = play; if (!p) return; if (clipRec) rpClipStop(); photoWant = false; $('s-replay').classList.remove('rec', 'photo');
   play = null; audio.quiet();
   for (const c of p.cars) { if (c.v.rpPaint) { paintCar(c.v.body, c.v.rpPaint, null); c.v.rpPaint = null; } if (!p.tp.own) c.v.root.removeFromParent(); }
@@ -2942,6 +2988,10 @@ function endReplay() {
   if (view) { view.root.visible = true; if (!view.root.parent) S.world.scene.add(view.root); }
   for (const c of p.cars) c.v.root.visible = true;
   if (p.tp.own && p.from === 'results') { view.update(S.car, S.T, 0); if (S.rivals) for (const r of S.rivals.list) r.view.update(r.car, S.T, 0); toResults(); }
+  else if (p.tp.dailyLap) {
+    if (goGhost === true && daily.circuit === S.c.id) raceToday(p.tp);
+    else { toGrid(); show('today'); openToday(true); }
+  }
   else if (p.tp.link) { toGrid(); rpToGame(); } // a replay link: on to the game itself
   else { toGrid(); show('menu'); }
 }
@@ -2950,7 +3000,10 @@ const rpCams = () => { const c = play.cars[play.k]; return [{ id: 'dir', name: '
 const trackside = cam => cam === 'dir' || cam === 'tv';
 function replayFrame(dt) {
   const p = play, T = S.T; if (p.want != null) { p.t = p.want; p.want = null; p.snap = true; if (!p.scrub) p.spot = null; }
-  if (p.on) p.t = Math.min(p.len, p.t + dt * p.speed); if (p.t >= p.len) p.on = false;
+  if (p.on) p.t = Math.min(p.len, p.t + dt * p.speed); if (p.t >= p.len) {
+    if (p.tp.dailyLap && !p.counted && !p.scrub) { p.counted = true; stat('replay', { why:'day_finish', circuit:S.c.id }); }
+    p.on = false;
+  }
   const step = p.on ? dt * p.speed : 0;
   for (let k = 0; k < p.cars.length; k++) {
     const c = p.cars[k], o = poseAt(p.tp, k, p.t, c.pose), q = c.q;
@@ -3103,7 +3156,8 @@ $('rpPlayGame').onclick = $('rpEndGame').onclick = () => { if (play) endReplay()
 $('rpAgain').onclick = () => { const p = play; if (!p) return; p.t = Math.max(0, (+p.tp.head.lights || 0) - 3); p.snap = true; p.spot = null; p.on = true; rpDraw(); };
 $('rpSpeed').onclick = () => { if (clipRec) return; const p = play, i = RP_SPEEDS.indexOf(p.speed); p.speed = RP_SPEEDS[(i + 1) % RP_SPEEDS.length]; rpDraw(); };
 $('rpCam').onclick = rpCamStep; $('rpPrev').onclick = () => rpCar(-1); $('rpNext').onclick = () => rpCar(1);
-$('rpExit').onclick = endReplay;
+$('rpExit').onclick = () => endReplay();
+$('rpDayGhost').onclick = () => endReplay(true);
 // Save clip: up to 30 seconds of the replay from where it stands, at 1x, as a video file on the player's own device. The
 // picture is copied from the game's canvas each frame right after it is drawn (the canvas is cleared once the frame is shown).
 let clipRec = null, photoWant = false, rpNoteT = 0;

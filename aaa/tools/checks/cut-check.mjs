@@ -6,11 +6,18 @@
 //   sizes as 1280x720; default: the usual laptop and desktop sizes, small to large
 //   PHONE=1: the game as a phone (phone browser, touch, landscape), at phone sizes with the browser's bars taken off
 // Also: every button and link must be the thing a tap or click on its middle reaches (nothing laid over it).
+import { buttonFit, verifyButtonCheck } from './button-fit.mjs';
 import { spawn } from 'node:child_process';
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
 const PORT = 9665, PROF = '/tmp/browser-gp-cut-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
-const SCREENS = (process.argv[3] || 'menu,world,news,settings,more,keys,single,setup,team,board,multi,hub,account,drive,pause').split(',');
 const PHONE = !!process.env.PHONE;
+const local = ['localhost','127.0.0.1'].includes(new URL(BASE).hostname);
+const rooms = ['room', ...(PHONE ? ['drivers','chat'] : []), 'queue'];
+const SCREENS = process.argv[3] ? process.argv[3].split(',') : [
+  'title','menu','today','world','news','settings','assists','more','keys','controls',
+  'single','setup','team','board','multi',...(local ? rooms : []),'hub','profile','account',
+  'ready','drive','pause','results','replay','leaderboard'
+];
 const SIZES = (process.argv[4] || (PHONE ? '844x344,667x320,740x360,915x412,932x430' : '1024x640,1280x720,1366x768,1440x900,1536x864,1920x1080,2560x1440,1100x1000')).split(',').map(s => s.split('x').map(Number));
 if (OUT) mkdirSync(OUT, { recursive: true });
 rmSync(PROF, { recursive: true, force: true });
@@ -25,7 +32,7 @@ ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id
 const cmd = (method, params = {}) => new Promise(r => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async expr => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) { errs.push(expr.slice(0, 60) + ' -> ' + (r.result.exceptionDetails.exception?.description || '')); return null; } return r.result?.result?.value; };
 const until = async (expr, secs, what) => { for (let i = 0; i < secs * 5; i++) { if (await ev(expr)) return; await sleep(200); } throw new Error('timed out waiting for ' + what + ' | ' + errs.slice(0, 3).join(' | ') + ' | state ' + await ev('window.__apx && __apx.state')); };
-await cmd('Runtime.enable'); await cmd('Page.enable');
+await cmd('DOM.enable'); await cmd('CSS.enable'); await cmd('Runtime.enable'); await cmd('Page.enable');
 const size = async (w, h) => { await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: PHONE ? 2 : 1, mobile: PHONE, ...(PHONE ? { screenOrientation: { type: 'landscapePrimary', angle: 90 } } : {}) }); await ev(`dispatchEvent(new Event('resize')); 1`); };
 if (PHONE) { await cmd('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); await cmd('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await size(SIZES[0][0], SIZES[0][1]); }
 
@@ -80,6 +87,64 @@ const FIND = `(() => {
 })()`;
 
 const open = async name => {
+  if (name === 'profile') {
+    if (await ev('__apx.state') !== 'hub') await open('hub');
+    await until("!!document.querySelector('#hubList button[data-h]')",15,'profile in the player hub');
+    await ev("document.querySelector('#hubList button[data-h]').click();1");
+    await until("document.getElementById('proBig').querySelector('dd') !== null",15,'profile data');
+    return;
+  }
+  if (rooms.includes(name)) {
+    if (!local) throw Error('Room fixtures require a local game');
+    if (name === 'queue') {
+      await ev("__apx.open('multi');document.getElementById('mpQuickGo').click();1");
+      await until("__apx.mp?.sched && __apx.mp.lobby",10,'Quick Match queue');
+    } else {
+      if (!await ev('__apx.mp?.lobby')) {
+        await ev("__apx.open('multi');document.getElementById('mpCreate').click();1");
+        await until("__apx.mp?.lobby",10,'private room');
+      }
+      if (PHONE) await ev(`document.querySelector('#mpTabs [data-tab="${name === 'room' ? 'side' : name}"]').click();1`);
+    }
+    return;
+  }
+  if (name === 'leaderboard') {
+    await cmd('Page.navigate',{url: BASE+'leaderboard.html?nostats'});
+    await until("!!document.querySelector('#circuits a')",20,'leaderboard navigation');
+    return;
+  }
+  if (name === 'results' || name === 'replay') {
+    await open('drive');
+    await until('__apx.tape?.n > 110',30,'enough frames for replay');
+    await ev("__apx.finish();1");
+    await until("__apx.state === 'results'",25,'results');
+    if (name === 'replay') {
+      await ev("document.querySelector('[data-result=replay]').click();1");
+      await until("__apx.state === 'replay'",25,'replay');
+      await ev("if (__apx.play.on) document.getElementById('rpPlay').click();1");
+    }
+    return;
+  }
+  if (name === 'controls') { await ev("document.getElementById('menuDev').click();1"); return; }
+  if (name === 'assists') { await ev("__apx.open('settings');document.querySelector('#settingsTiles [data-tile=assists]').click();1"); return; }
+  if (name === 'ready') { await ev("__apx.show('ready');1"); return; }
+  if (name === 'title') { await ev("__apx.show('title');1"); return; }
+  if (name === 'today') {
+    await ev("__apx.show('menu'); document.getElementById('menuDaily').click();1");
+    await until("__apx.state === 'today'", 10, 'Today’s Track');
+    // Exercise the populated list even on a brand-new local database. Never submit a lap.
+    await ev(`(() => {
+      const d = __apx.daily, saved = d.load;
+      d.load = async () => ({ of:10, laps:Array.from({length:10},(_,i) => ({
+        handle:'Driver' + (i+1), time:84+i, replay:true
+      })) });
+      try { document.getElementById('dayRefresh').click(); } finally { d.load = saved; }
+      return 1;
+    })()`);
+    await until("document.querySelectorAll('#dayRows [data-ghost]').length===10",5,'daily replay controls');
+    await ev("document.querySelector('#dayRows [data-ghost]').click();1");
+    return;
+  }
   if (name === 'drive' || name === 'pause') {
     if (await ev(`__apx.state`) !== 'drive' && await ev(`__apx.state`) !== 'pause') { await ev(`__apx.open('single'); 1`); await sleep(400); await ev(`document.getElementById('pickGo').click(); 1`); await sleep(400); await ev(`document.getElementById('startRace').click(); 1`); await until(`__apx.state === 'intro' || __apx.state === 'lineup' || __apx.state === 'grid' || __apx.state === 'drive'`, 60, 'the race'); for (let i = 0; i < 6 && await ev(`__apx.state`) !== 'drive'; i++) { await ev(`__apx.press('Enter'); 1`); await sleep(1500); } await until(`__apx.state === 'drive'`, 60, 'driving'); await sleep(1500); }
     if (name === 'pause' && await ev(`__apx.state`) === 'drive') await ev(`__apx.press('Escape'); 1`);
@@ -90,23 +155,45 @@ const open = async name => {
   await ev(`__apx.open(${JSON.stringify(name)}); 1`); await sleep(1500);
 };
 
-await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor' });
+await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&nopodium&nonews' });
 if (PHONE) { await until(`!!window.__apx`, 180, 'the game'); } // on a phone a screen taller than the window scrolls with a finger (html.phone .screen.panel), so what is below is reachable
 await until(`window.__apx && __apx.state === 'title'`, 180, 'the title');
 await ev(`__apx.show('menu'); 1`); await sleep(1500);
-const found = new Map(); let shots = 0;
+await verifyButtonCheck(cmd,ev);
+console.log('Button check detected both known collisions and accepted the padded control');
+const found = new Map(); let shots = 0, controls = 0;
 for (const name of SCREENS) {
-  try { await open(name); } catch (e) { console.log('could not open ' + name + ': ' + e.message); continue; }
+  try {
+    await open(name);
+    if (name !== 'leaderboard') await until('__apx.state === '+JSON.stringify(rooms.includes(name) ? 'multi' : name), 10, name);
+  } catch (e) { console.log('could not open ' + name + ': ' + e.message); process.exit(2); }
+  console.log('Checking '+name);
   for (const [w, h] of SIZES) {
     await size(w, h); await sleep(700);
+    if (name === 'queue' && !await ev("__apx.mp?.lobby && document.getElementById('qmLeave').checkVisibility()")) throw Error('Queue closed before check');
     if (process.env.CANARY) await ev(`(() => { const d = document.createElement('b'); d.textContent = 'CANARY LABEL THAT IS FAR TOO LONG'; d.style.cssText = 'display:block;width:40px;overflow:hidden;white-space:nowrap'; document.querySelector('.screen.on').append(d); return 1; })()`); // CANARY=1: one cut label put in on purpose, to prove the check still finds cuts
     if (PHONE) await ev(`window.__phoneScroll = 1`);
     const cuts = await ev(FIND); if (!Array.isArray(cuts)) { console.log('the check itself failed on ' + name + ': ' + errs.slice(-1)[0]); process.exit(2); }
+    const fit = await buttonFit(cmd,ev,async state => {
+      if (!OUT) return;
+      const r = await cmd('Page.captureScreenshot',{format:'jpeg',quality:85});
+      writeFileSync(`${OUT}/${name}-${w}x${h}-${state}.jpg`,Buffer.from(r.result.data,'base64'));
+      shots++;
+    });
+    if (name === 'today' && !await ev("document.querySelector('#dayBack').checkVisibility() && document.querySelectorAll('#dayRows button').length===20")) throw Error('Missing Today controls');
+    if (!fit.count && !['drive','intro','grid','lineup','podium'].includes(name)) throw Error('No controls measured on '+name);
+    controls += fit.count;
+    cuts.push(...fit.problems);
     for (const c of cuts) { const k = name + '|' + c.what + '|' + c.why.replace(/ by \d+ px$/, ''); const f = found.get(k) || { name, ...c, sizes: [] }; f.sizes.push(w + 'x' + h); found.set(k, f); }
     if ((cuts.length || process.env.ALL) && OUT) { const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 70 }); writeFileSync(`${OUT}/${name}-${w}x${h}.jpg`, Buffer.from(r.result.data, 'base64')); shots++; }
+  }
+  if (rooms.includes(name) && (name === 'queue' || !rooms.includes(SCREENS[SCREENS.indexOf(name)+1]) || SCREENS[SCREENS.indexOf(name)+1] === 'queue')) {
+    await ev("document.getElementById(__apx.mp?.sched ? 'qmLeave' : 'mpLeave').click();1");
+    await until('!__apx.mp',5,'leave test room');
   }
 }
 const all = [...found.values()];
 for (const name of SCREENS) { const list = all.filter(f => f.name === name); console.log(`\n${name}: ${list.length ? list.length + ' cut' : 'nothing cut'}`); for (const f of list) console.log(`  ${f.what}  "${f.text}"  ${f.why}  at ${f.sizes.length === SIZES.length ? 'every size' : f.sizes.join(' ')}`); }
 console.log(`\n${all.length} cut pieces${OUT ? ', ' + shots + ' pictures in ' + OUT : ''}; page errors: ${errs.length}`); if (errs.length) console.log(errs.slice(0, 5).join('\n'));
-process.exit(all.length ? 1 : 0);
+console.log(controls+' control states measured (default, hover, keyboard focus)');
+process.exit(all.length || errs.length || !controls ? 1 : 0);

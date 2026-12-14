@@ -29,8 +29,24 @@ const spot = sel => ev(`(() => { const el = typeof ${JSON.stringify(sel)} === 's
 const touch = (type, pts) => cmd('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id ?? i, radiusX: 8, radiusY: 8, force: 1 })) });
 const tap = async sel => { const p = await spot(sel); if (!p) { check('there is something to tap: ' + sel, false, null); return false; } await touch('touchStart', [p]); await sleep(60); await touch('touchEnd', []); await sleep(350); return true; };
 // buttons of the screen in front that a finger could not use
-const reach = () => ev(`(() => { const k = visualViewport.scale, out = [], scr = document.querySelector('.screen.on'), rolls = scr && scr.scrollHeight > scr.clientHeight + 4; if (rolls && scr.scrollTop > 2) out.push('the screen opened scrolled down by ' + Math.round(scr.scrollTop)); for (const b of document.querySelectorAll('.screen.on button, .screen.on input, .screen.on a, #phoneBack')) { if (!b.offsetParent || b.disabled) continue; const r = b.getBoundingClientRect(), name = (b.id || b.dataset.go || b.textContent.trim().slice(0, 24) || b.tagName); const sc = b.closest('#worldCards,#circuitList, .cstrip, #boardTable, #boardCircuits, #mpList, #chatLines, .scroll'); if (!sc && (r.right < 4 || r.left > innerWidth - 4 || r.left < -2 || r.right > innerWidth + 2 || (!(rolls && scr.contains(b)) && (r.bottom < 4 || r.top > innerHeight - 4 || r.top < -2 || r.bottom > innerHeight + 2)))) out.push(name + ' off screen ' + [r.left, r.top, r.right, r.bottom].map(Math.round)); else if (Math.min(r.width, r.height) * k < 40 && !sc) out.push(name + ' small ' + Math.round(r.width * k) + 'x' + Math.round(r.height * k)); } return out; })()`);
-const look = async name => { await shot(name); const r = await reach() || []; check(name + ': every button can be reached by a finger', r.length === 0, r); };
+const reach = () => ev(`(() => { const k = visualViewport.scale, out = [], scr = document.querySelector('.screen.on'), rolls = scr && scr.scrollHeight > scr.clientHeight + 4; if (rolls && scr.scrollTop > 2) out.push('the screen opened scrolled down by ' + Math.round(scr.scrollTop)); for (const b of document.querySelectorAll('.screen.on button, .screen.on input, .screen.on a, #phoneBack')) { if (!b.offsetParent || b.disabled) continue;
+  // The room scrolls independently above the fixed action bar. Verify real hit targets after scrolling.
+  const room = b.closest('#mpIn');
+  if (room) {
+    const before = room.scrollTop;
+    const box = room.getBoundingClientRect(), start = b.getBoundingClientRect();
+    room.scrollTop += (start.top + start.bottom - box.top - box.bottom) / 2;
+    const rect = b.getBoundingClientRect();
+    const hit = document.elementFromPoint((rect.left + rect.right)/2, (rect.top + rect.bottom)/2);
+    if (!hit || !b.contains(hit)) out.push((b.id || b.innerText) + ' cannot be tapped after scrolling');
+    if (rect.left < box.left-2 || rect.right > box.right+2 || rect.top < box.top-2 || rect.bottom > box.bottom+2)
+      out.push((b.id || b.innerText) + ' clipped in room after scrolling');
+    room.scrollTop = before;
+    if (Math.min(rect.width,rect.height) * k < 40) out.push((b.id || b.innerText) + ' small tap target');
+    continue;
+  }
+  const r = b.getBoundingClientRect(), name = (b.id || b.dataset.go || b.textContent.trim().slice(0, 24) || b.tagName); const sc = b.closest('#worldCards,#circuitList, .cstrip, #boardTable, #boardCircuits, #mpList, #chatLines, .scroll'); if (!sc && (r.right < 4 || r.left > innerWidth - 4 || r.left < -2 || r.right > innerWidth + 2 || (!(rolls && scr.contains(b)) && (r.bottom < 4 || r.top > innerHeight - 4 || r.top < -2 || r.bottom > innerHeight + 2)))) out.push(name + ' off screen ' + [r.left, r.top, r.right, r.bottom].map(Math.round)); else if (Math.min(r.width, r.height) * k < 40 && !sc) out.push(name + ' small ' + Math.round(r.width * k) + 'x' + Math.round(r.height * k)); } return out; })()`);
+const look = async name => { await shot(name); const r = await reach() || ['failed to measure controls']; check(name + ': every button can be reached by a finger', r.length === 0, r); };
 
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 await cmd('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF, mobile: true, screenWidth: W, screenHeight: H, screenOrientation: { type: 'landscapePrimary', angle: 90 } });

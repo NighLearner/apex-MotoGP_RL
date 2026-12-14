@@ -157,3 +157,8 @@ export function poseAt(tape, k, t, o) {
 
 // The circuit's shape as a short number, so a replay of a circuit that has since been changed is not played on the new road.
 export function shapeOf(pts) { let h = 2166136261 >>> 0; for (const p of pts) for (const v of p) { h ^= Math.round(v * 10) & 0xffffffff; h = Math.imul(h, 16777619) >>> 0; } return h.toString(36) + '.' + pts.length; }
+
+export function dailyTape(record, head) {
+  const data = record.cols.map((col,i) => Float32Array.from(col, v => v / COLS[i][1]));
+  return smoothTape({ head, hz:HZ, n:data[0].length, data:[data], dailyLap:true });
+}

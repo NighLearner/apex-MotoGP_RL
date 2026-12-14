@@ -26,3 +26,14 @@ export function standings(rows) {
   }
   return [...tot.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.handle.localeCompare(b.handle));
 }
+
+// A daily recording contains just one car's fixed-rate columns, never account data.
+export const LAP_LIMIT = 512000;
+export function validLapData(r, time) {
+  const n = r?.cols?.[0]?.length;
+  return Number.isFinite(time) && time > 20 && time <= 300 && Math.abs(n - 1 - time * 20) <= 1.1 &&
+    typeof r.shape === 'string' && /^[a-z0-9]+[.][0-9]{1,7}$/.test(r.shape) &&
+    Array.isArray(r.cols) && r.cols.length === 13 &&
+    r.cols.every((c, i) => Array.isArray(c) && c.length === n &&
+      c.every(v => Number.isInteger(v) && Math.abs(v) <= [5000000,500000,5000000,10000000,7000,7000,4000,5000,500000,1000,20,12,2][i] && (i !== 12 || v === 0 || v === 2)));
+}

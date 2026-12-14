@@ -1,0 +1,97 @@
+#s-today.on{display:grid;grid-template-rows:auto minmax(0,1fr);background:linear-gradient(130deg,#17191f,#090a0e 70%);font-size:clamp(15px,1.26vw,24px);font-weight:600;padding:0 max(2vw,env(safe-area-inset-left)) max(2vh,env(safe-area-inset-bottom)) max(2vw,env(safe-area-inset-right));box-sizing:border-box}
+#s-today :is(h1,h2,button,.dayTop,#dayFacts){font-weight:900;text-transform:uppercase;font-stretch:120%}
+#s-today :is(h1,h2,p){margin:0}
+#s-today button{min-height:42px;text-align:center;border-radius:6px}
+#s-today button:hover{background-color:#ffffff20}
+#s-today button:focus-visible{outline:2px solid white;outline-offset:-2px;background-color:#ffffff20}
+#s-today #dayBack{display:inline-flex;align-items:center;gap:.65em;padding:.5em 1em;min-height:44px;flex:none}
+#dayBack svg{width:.62em;height:.92em;fill:none;stroke:currentColor;stroke-width:2.5}
+#s-today #dayGuide{padding-inline:.75em}
+.dayTop,.dayHeading,.dayStart{display:flex;align-items:center;gap:1.4vw}
+.dayTop{border-bottom:2px solid #ffd34e;padding:1vh 0}
+.dayTop strong{padding:.45em 1em;background:var(--red);transform:skew(-10deg);font-weight:900}
+.dayTop span{margin-left:auto;font-size:.9em}
+#dayClock{color:#ffd34e}
+.dayGrid{min-height:0;display:grid;grid-template-columns:47fr 53fr;gap:2vw;padding-top:2vh}
+.dayLeft,.dayBoard{min-width:0;min-height:0;display:flex;flex-direction:column}
+#dayRead,#dayRows{flex:1;overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-color:#757680 transparent;scrollbar-width:thin;touch-action:pan-y}
+#dayRead{display:flex;flex-direction:column}
+#dayHero{background:linear-gradient(0deg,#0c0d12 0%,transparent 56%),var(--art) center/cover;position:relative;display:flex;align-items:end;flex:1 0 31vh;border-radius:8px}
+#dayHero>div{padding:1em;text-shadow:0 2px 8px #000;position:relative}
+#dayHero svg{width:37%;position:absolute;right:3%;top:5%;max-height:43%;fill:none;stroke:white;stroke-width:6;stroke-linejoin:round;filter:drop-shadow(0 2px 3px black)}
+#dayHero h1{font-size:clamp(28px,3.4vw,70px);line-height:1;overflow-wrap:anywhere}
+#dayLocation{font-size:1em}
+#dayFacts{white-space:pre-wrap;color:#ffd34e;padding:.8em 0}
+.dayCopy{line-height:1.34}
+.dayCopy h2{font-size:.87em;border-left:4px solid var(--red);padding-left:.5em}
+.dayCopy p{font-weight:500;margin:.25em 0 .8em!important;color:#dedfe6}
+.dayStart{padding-top:1.3vh;gap:.6em}
+.dayStart button{flex:1;min-width:0;background:var(--red);font-size:1.4em;min-height:8vh!important;padding:.4em;overflow-wrap:anywhere}
+.dayStart #dayChoice{font-size:.95em;flex:1.7}
+#dayChoice:not([hidden])+#dayRace{background:transparent;border:2px solid white;font-size:1em;order:-1}
+.dayStart button:hover{background:#ff2944!important}
+.dayHeading{justify-content:space-between;padding:.5em 0 .8em}
+.dayHeading h2{font-size:1.85em;line-height:1}
+.dayHeading small{color:#ffd34e;text-transform:uppercase;letter-spacing:.13em}
+#dayRefresh{font-size:.79em;padding:0 .75em;border:1px solid #ffffff50}
+#dayRows>div{display:grid;grid-template-columns:2em minmax(0,1fr) 5.5em auto auto;gap:.5em;align-items:center;border-bottom:1px solid #ffffff30;padding:0 .45em;min-height:max(50px,9.8%);box-sizing:border-box}
+#dayRows strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#dayRows>div:first-child{color:#ffd34e;background:#f6b50912;border-radius:6px;box-shadow:inset 0 0 0 1px #ffd34e}
+#dayRows>div.chosen{background:#e8112d44;box-shadow:inset 0 0 0 2px #ff4053}
+#dayRows small{grid-column:4/6;color:#c9cad1}
+#dayRows button{border:1px solid #ffffff70;padding:0 .6em;font-size:.77em;display:flex;align-items:center;gap:.4em;justify-content:center;color:white}
+#dayRows button[aria-pressed=true]{background:var(--red)}
+#dayRows em{font-style:normal}
+#dayRows svg{width:1.45em;fill:currentColor}
+#dayStatus{display:flex;align-items:center;padding:0 .8em;background:#ffffff09;border-left:3px solid #ffd34e;min-height:8vh;font-size:.95em;margin-top:1.3vh}
+#s-replay.dayReplay :is(#rpTower,#rpClip,#rpPhoto,#rpShare,.who){display:none!important}
+#s-replay.dayReplay #rpRow{grid-template-columns:auto 1fr}
+#s-replay.dayReplay #rpDayGhost{background:var(--red);white-space:normal;overflow-wrap:anywhere;max-width:37vw}
+#s-replay.dayReplay #rpRow button{min-height:44px}
+@media(max-width:1160px),(max-height:560px){
+ #dayRows em{display:none}
+ #dayRows button{font-size:1em;width:46px;min-height:44px}
+ #dayRows>div{gap:.3em}
+}
+@media(max-height:560px),(max-width:950px){
+ #s-today.on{font-size:clamp(14px,1.7vw,18px);grid-template-rows:auto minmax(0,1fr) auto}
+ .dayGrid,.dayLeft{display:contents}
+ #s-today.on{grid-template-columns:1fr 1.1fr;gap:1.5vh 1.5vw}
+ .dayTop,.dayStart{grid-column:1/3;padding:0}
+ .dayTop{grid-row:1}
+ .dayStart{grid-row:3}
+ .dayStart button{min-height:max(46px,11vh)!important;font-size:1.15em}
+ #dayRead,.dayBoard{grid-row:2}
+ #dayRead{grid-column:1}
+ .dayBoard{grid-column:2}
+ #dayHero{flex:0 0 42vh}
+ #dayHero>div{padding:.65em}
+ #dayHero h1{font-size:2em}
+ #dayFacts{font-size:.85em;padding:.45em 0}
+ .dayHeading{padding:0 0 .2em}
+ .dayHeading h2{font-size:1.3em}
+ .dayHeading small{display:none}
+ #dayStatus{font-size:.82em;margin-top:.2em;min-height:2.5em}
+ #dayRows>div{grid-template-columns:1.6em minmax(0,1fr) 5em auto auto;padding:0 .25em}
+ #s-replay.dayReplay #rpRow{gap:5px}
+ #s-replay.dayReplay #rpRow button{padding:0 8px}
+}
+html.phone #dayRows em{display:none}
+html.phone #dayRows button{min-width:54px;min-height:52px}
+html.phone #dayRows>div{min-height:60px}
+
+#s-today h2{background:none;display:block;padding:0}
+#s-today .dayCopy h2{padding-left:.5em}
+#s-today .dayHeading small{display:none}
+
+#dayGuide{display:none}
+@media(max-height:560px),(max-width:950px){
+ .daySummary{display:flex;align-items:center;justify-content:space-between;gap:.5em}
+ #dayGuide{display:block;color:#fff;white-space:nowrap;font-size:.86em;padding:0 .4em;text-decoration:underline}
+ #dayFacts{font-size:.75em;white-space:normal}
+ #s-today .dayCopy h2,#dayRead:not(.expanded) #dayStory{display:none}
+ #dayRead.expanded #dayHero{flex-basis:26vh}
+ #s-today .dayCopy p{margin:0 0 .4em!important}
+ #dayTip{color:#eee;font-size:.96em}
+ #dayHero{flex-basis:40vh}
+}

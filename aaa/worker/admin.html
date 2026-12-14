@@ -560,6 +560,7 @@ async function loadSummary() {
     ['Drove in a room', n0(d.room_drivers), `${n0(d.joiners)} people joined someone else's room`, 'green'],
     ['Joined from an invite link', n0(d.link_joins), 'the rest typed the room code'],
     ['Chose all-wheel drive', (d.picked_awd || d.picked_rwd) ? Math.round(100 * d.picked_awd / (d.picked_awd + d.picked_rwd)) + '%' : '-', `${n0(d.picked_awd)} all-wheel, ${n0(d.picked_rwd)} rear-wheel, when first asked`],
+    ['Daily replay viewers', n0(d.daily_viewers), `${n0(d.daily_views)} plays · ${n0(d.daily_finishes)} reached the end · ${n0(d.daily_ghosts)} drivers raced a ghost · ${n0(d.daily_runs)} solo starts`],
     ['Opened as an app', n0(d.app_opens), `${n0(d.app_android)} Android, ${n0(d.app_ios)} iPhone · ${n0(d.app_taps)} pressed Install, ${n0(d.app_yes)} said yes, ${n0(d.app_installed)} installed in Chrome, ${n0(d.app_steps)} saw the iPhone steps`],
     ['Sessions per driver', d.drivers ? (d.drives / d.drivers).toFixed(1) : '0', 'how often people go again'],
     ['Laps per driver', d.drivers ? (d.laps / d.drivers).toFixed(1) : '0', 'finished laps, clean or not'],

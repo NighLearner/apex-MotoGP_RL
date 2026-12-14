@@ -9,8 +9,8 @@ const SLOT = 'apex.account';
 const WROTE = 90000, MARK = 'apex.wrote'; let wrote = 0; try { wrote = +localStorage.getItem(MARK) || 0; } catch { wrote = 0; }
 const mark = () => { wrote = Date.now(); try { localStorage.setItem(MARK, wrote); } catch { /* private window: this tab still knows */ } };
 export const fresh = path => path + (Date.now() - wrote < WROTE ? (path.includes('?') ? '&' : '?') + 'fresh=1' : '');
-const call = async (path, data) => {
-  let r; try { r = await fetch('/api/' + path, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : undefined); } catch { throw new Error('The leaderboard cannot be reached right now.'); }
+const call = async (path, data, signal) => {
+  let r; try { r = await fetch('/api/' + path, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : { signal }); } catch { throw new Error('The leaderboard cannot be reached right now.'); }
   let out = null; try { out = await r.json(); } catch { /* not the leaderboard: a plain web host with no /api */ }
   if (!r.ok || !out) throw new Error((out && out.error) || 'The leaderboard cannot be reached right now.');
   return out;
@@ -61,6 +61,17 @@ export const account = {
   // today's track (server/daily.mjs): { day, circuit, ends, now, laps, of }, and me and ahead for a player with a handle
   daily() { const a = this.me; return call(fresh('daily' + (a ? '?handle=' + encodeURIComponent(a.handle) : ''))); },
   // a clean lap on today's track; { place, of, best }, or null with no handle, when the day has turned, or when the server cannot be reached
+  async recording(day, lap) {
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12000);
+    try { return await call('daily/recording?' + new URLSearchParams({ day, handle: lap.handle, time: lap.time }), undefined, controller.signal); }
+    finally { clearTimeout(timer); }
+  },
+  async saveRecording(day, time, shape, cols) {
+    const a = this.me;
+    if (!a || TRIAL) return;
+    await call('daily/recording', { handle:a.handle, key:a.key, day, time, shape, cols });
+    mark();
+  },
   async dailyLap(circuit, team, time) { const a = this.me; if (!a || TRIAL) return null; mark(); try { return await call('daily/lap', { handle: a.handle, key: a.key, circuit, team, time }); } catch { return null; } },
   // this week's points: { from, day, rows: [{ handle, points, wins, days }], of }, and me for a player with a handle
   standings() { const a = this.me; return call(fresh('standings' + (a ? '?handle=' + encodeURIComponent(a.handle) : ''))); }

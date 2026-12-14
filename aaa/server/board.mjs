@@ -41,7 +41,7 @@ import { playerRow, listPlayers } from './players.mjs';
 import { friends, invite } from './friends.mjs';
 import { cleanPaints, cleanLapInfo } from './open.mjs';
 import { feedItems } from './feed.mjs';
-import { dayNow, trackOf, endsAt, weekFrom, standings } from './daily.mjs';
+import { dayNow, trackOf, endsAt, weekFrom, standings, validLapData, LAP_LIMIT } from './daily.mjs';
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -58,7 +58,7 @@ export function makeBoard(file, google) {
   const save = () => { if (timer) return; timer = setTimeout(() => { timer = null; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(db)); fs.renameSync(file + '.tmp', file); }, 300); };
   const recent = new Map(); // address -> times of its recent writes
   const tooMany = ip => { const now = Date.now(), list = (recent.get(ip) || []).filter(t => now - t < 60000); list.push(now); recent.set(ip, list); return list.length > WRITES_A_MINUTE; };
-  const body = req => new Promise((ok, bad) => { let s = ''; req.on('data', c => { s += c; if (s.length > 2000) { bad(new Error('too long')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch (e) { bad(e); } }); req.on('error', bad); });
+  const body = (req, limit = 2000) => new Promise((ok, bad) => { let s = ''; req.on('data', c => { s += c; if (s.length > limit) { bad(new Error('too long')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch (e) { bad(e); } }); req.on('error', bad); });
   const send = (res, status, data) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify(data)); };
   const owns = (u, key) => !!u && typeof key === 'string' && u.keys.includes(hash(key));
   const board = circuit => Object.values(db.laps[circuit] || {}).sort((a, b) => a.time - b.time);
@@ -84,8 +84,17 @@ export function makeBoard(file, google) {
         const boards = {}; for (const c in db.laps) { const all = board(c); if (all.length) boards[c] = { of: all.length, best: all[0].time, by: all[0].handle }; }
         return send(res, 200, { boards });
       }
+      if (req.method === 'GET' && url.pathname === '/daily/recording') {
+        const day = dayNow(), q = url.searchParams, id = (q.get('handle') || '').toLowerCase(), r = db.recordings?.[id];
+        if (r && +q.get('day') === day && r.day === day && r.time === +q.get('time') && dayLaps(day).slice(0,10).some(l => l.handle.toLowerCase() === id && l.time === r.time)) return send(res, 200, { shape:r.shape, cols:r.cols });
+        return send(res, 404, { error: 'Lap unavailable.' });
+      }
       if (req.method === 'GET' && url.pathname === '/daily') {
         const day = dayNow(), all = dayLaps(day), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: all.slice(0, TOP), of: all.length, joined: Object.values(db.users).filter(u => u.at >= new Date(day * 86400000).toISOString()).length }, h = String(url.searchParams.get('handle') || '').toLowerCase();
+        out.laps = out.laps.map((l,i) => {
+          const r = db.recordings?.[l.handle.toLowerCase()];
+          return { ...l, replay:i < 10 && r?.day === day && r.time === l.time };
+        });
         const k = h ? all.findIndex(l => l.handle.toLowerCase() === h) : -1; if (k >= 0) { out.me = { place: k + 1, ...all[k] }; if (k > 0) out.ahead = { handle: all[k - 1].handle, time: all[k - 1].time }; }
         return send(res, 200, out);
       }
@@ -119,7 +128,7 @@ export function makeBoard(file, google) {
         const [status, out] = (url.pathname === '/friends' ? friends : invite)(store, id, b, Date.now()); save(); return send(res, status, out);
       }
       if (tooMany(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
-      const b = await body(req);
+      const b = await body(req, url.pathname === '/daily/recording' ? LAP_LIMIT : 2000);
       if (url.pathname === '/google') {
         if (!google) return send(res, 404, { error: 'Google sign-in is not set up.' });
         let gid; try { gid = hash('google:' + await google.check(b.credential)); } catch { return send(res, 403, { error: 'Google did not confirm that sign-in. Try again.' }); }
@@ -161,6 +170,15 @@ export function makeBoard(file, google) {
         if (b.add) { u.record = addRecord(u.record, b.add); save(); }
         const laps = []; for (const c in db.laps) { const mine = db.laps[c][id]; if (mine) { const all = Object.values(db.laps[c]); laps.push({ circuit: c, time: mine.time, place: all.filter(l => l.time < mine.time).length + 1, of: all.length }); } }
         return send(res, 200, { record: addRecord(u.record), since: u.at, laps });
+      }
+      if (url.pathname === '/daily/recording') {
+        if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });
+        const day = dayNow(), top = dayLaps(day).slice(0,10);
+        if (b.day !== day || !top.some(l => l.handle.toLowerCase() === id && l.time === b.time) || !validLapData(b,b.time)) return send(res,409,{ error:'Lap unavailable.' });
+        const records = db.recordings ||= {};
+        for (const k of Object.keys(records)) if (records[k].day !== day || !top.some(l => l.handle.toLowerCase() === k)) delete records[k];
+        records[id] = { day, time:b.time, shape:b.shape, cols:b.cols };
+        save(); return send(res,200,{ ok:true });
       }
       if (url.pathname === '/daily/lap') { // a lap on today's track: the player's best of the day
         if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });

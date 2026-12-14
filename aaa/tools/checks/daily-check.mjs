@@ -53,7 +53,7 @@ await p.ev(`document.querySelector('#menuList [data-go=settings]').focus(); __ap
 check('the keyboard reaches the card from the menu', await p.ev(`document.activeElement.id`) === 'menuDaily', await p.ev(`document.activeElement.id`));
 check('and the menu describes it', /new one every day/.test(await p.ev(`document.getElementById('menuHelp').textContent`)), await p.ev(`document.getElementById('menuHelp').textContent`));
 await p.shot('1-menu-card');
-await p.ev(`document.getElementById('menuDaily').click(); 1`);
+await p.ev(`document.getElementById('menuDaily').click(); if (__apx.state !== 'today') throw Error('Missing daily briefing'); document.getElementById('dayRace').click(); 1`);
 await p.until(`(__apx.state === 'intro' || __apx.state === 'grid') && __apx.S.c.id === ${JSON.stringify(today.circuit)}`, 240, 'the run on today\'s track to load');
 check('pressing it starts a run on today\'s circuit, alone', await p.ev(`__apx.S.c.id`) === today.circuit && await p.ev(`!__apx.S.rivals && !__apx.race`), await p.ev(`[__apx.S.c.id, !!__apx.S.rivals]`));
 await p.ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
@@ -70,7 +70,7 @@ await p.ev(`__apx.show('menu'); 1`); await p.until(`/^You$|\\(you\\)/.test((docu
 check('and the card shows the player\'s own place and lap on it', await card('.dRows .me i') === String(me.place) && await card('.dRows .me b') === fmt(fast + 5) && /set a lap today/.test(await card('.dNote')), [await card('.dRows .me i'), await card('.dRows .me u'), await card('.dNote')]);
 await p.shot('2-menu-card-with-my-lap');
 // back on the track: a slower lap changes nothing, a faster one goes up with its place in the lap note
-await p.ev(`document.getElementById('menuDaily').click(); 1`); await p.until(`__apx.state === 'intro' || __apx.state === 'grid'`, 60, 'the second run');
+await p.ev(`document.getElementById('menuDaily').click(); if (__apx.state !== 'today') throw Error('Missing daily briefing'); document.getElementById('dayRace').click(); 1`); await p.until(`__apx.state === 'intro' || __apx.state === 'grid'`, 60, 'the second run');
 await p.ev(`__apx.startGrid(); 1`); for (let k = 0; k < 60 && await p.ev(`__apx.state`) !== 'drive'; k++) await p.ev('__apx.frames(30); 1');
 await p.ev(`__apx.lap(${fast + 9}); 1`); await sleep(500);
 check('a slower lap later does not replace the day\'s best', await p.ev(`__apx.daily.best`) === fast + 5 && (await api('daily?handle=' + handle)).me.time === fast + 5, await p.ev(`__apx.daily.best`));
@@ -89,7 +89,7 @@ await p.go(BASE + '?mute&nostats&notutor&nolineup&nopodium&circuit=monza&day=207
 await p.until(`window.__apx && __apx.state === 'title' && document.getElementById('s-title').classList.contains('on')`, 240, 'the game to load a third time');
 await p.ev(`document.getElementById('titleGo').click(); 1`); await p.until(`__apx.state === 'menu'`, 30, 'the menu');
 await p.until(`(document.querySelector('#menuDaily .dName b') || {}).textContent === 'Circuit of the Americas'`, 10, 'the card for a circuit the menus do not list');
-await p.ev(`document.getElementById('menuDaily').click(); 1`);
+await p.ev(`document.getElementById('menuDaily').click(); if (__apx.state !== 'today') throw Error('Missing daily briefing'); document.getElementById('dayRace').click(); 1`);
 await p.until(`(__apx.state === 'intro' || __apx.state === 'grid') && __apx.S.c.id === 'cota'`, 240, 'that circuit to load');
 check('a day\'s track that the menus do not list is loaded all the same, alone', await p.ev(`__apx.S.c.id`) === 'cota' && await p.ev(`!__apx.S.rivals`), await p.ev(`__apx.S.c.id`));
 await p.ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); __apx.frames(60); __apx.show('menu'); document.querySelector('#menuList [data-go=single]').click(); 1`); await sleep(500);

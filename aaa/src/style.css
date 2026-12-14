@@ -438,6 +438,7 @@ tr.top td{color:var(--purple)}
 .tile svg{position:absolute;right:14px;bottom:12px;width:42px;height:42px;opacity:.2}
 .tile:not(.start)>b,.tile:not(.start)>em{max-width:calc(100% - 50px);box-sizing:border-box} /* the icon in the corner keeps its own room */
 .tile:focus,.tile:hover:not([disabled]){border-color:var(--ink);background:rgba(66,68,78,.86)}
+#moreTiles .tile[data-tile=padView] b{font-size:clamp(14px,1.3vw,16px);font-stretch:100%;max-width:100%}
 .tile:focus b,.tile:hover:not([disabled]) b{border-bottom-color:var(--hot)}
 .tile:focus p,.tile:hover p{visibility:visible}
 .tile:focus em,.tile:hover em{color:var(--ink)}
@@ -958,6 +959,7 @@ html.phone #phoneBack{top:calc(8vh - 5px)}
 html.phone .screen.panel:not(.center){overflow-y:auto;padding-bottom:22px}
 html.phone .panel[data-back]>h2{margin-left:106px}
 html.phone #s-setup h2,html.phone #s-team h2{left:calc(5vw + 106px)}
+html.phone #s-title .mark.big{bottom:calc(8.5vh + 74px);font-size:min(11vw,30vh)}
 html.phone #titleGo{font-size:26px;padding:14px 6px}
 html.phone #menuList .rest button{padding:11px 14px 12px}html.phone #menuHelp{display:none}
 html.phone .panel.center .list button{padding:13px 14px 14px}
@@ -1184,7 +1186,8 @@ button#menuDev:focus,button#menuDev:hover{color:#fff;outline:2px solid #fff;outl
 .ctKb i{position:relative;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;width:calc(var(--u) * var(--w) + 5px * (var(--w) - 1));height:var(--u);padding:4px 5px;background:rgba(40,42,50,.9);border:1px solid rgba(255,255,255,.12);border-bottom-width:3px;border-radius:5px;font-style:normal;transition:background .06s,transform .06s}
 .ctKb i.gap{visibility:hidden}
 .ctKb i b{font-size:calc(var(--u) * .27);font-weight:800;color:var(--ink);line-height:1}
-.ctKb i em{font-style:normal;font-size:calc(var(--u) * .17);line-height:1.05;font-weight:700;color:var(--yl);text-transform:uppercase;overflow:hidden}
+.ctKb i.bound{padding:2px 3px}
+.ctKb i em{font-style:normal;font-size:calc(var(--u) * .155);font-stretch:82%;line-height:1.05;font-weight:700;color:var(--yl);text-transform:uppercase;overflow:hidden}
 .ctKb i.bound{background:rgba(70,58,20,.9);border-color:rgba(255,212,0,.55)}
 .ctKb i.kept{background:rgba(50,52,64,.95);border-color:rgba(255,255,255,.35)}.ctKb i.kept em{color:var(--ink)}
 .ctKb i.on{background:var(--hot);border-color:#fff;transform:translateY(2px)}.ctKb i.on em,.ctKb i.on b{color:#fff}
@@ -1357,17 +1360,36 @@ html:not(.phone) #mpIn.picking #mpCircuits{z-index:5;padding:12px 0;background:l
 html.phone #mpIn:not(.picking) #mpCircuits,html.phone #mpIn:not(.picking) #mpCircuitV{display:none}
 #mpPlayers>div{grid-template-columns:28px minmax(0,1fr) auto 24px;height:clamp(34px,4.6vh,44px)}
 #mpPlayers p>small .st{font-style:normal;padding:0;background:none;color:rgba(244,243,239,.55)}#mpPlayers p>small .st.ok{color:var(--green)}
-html.phone #mpFoot{position:sticky;bottom:6px;z-index:4;padding:8px;margin:0 -8px -8px;border-radius:6px;background:rgba(10,11,16,.96);box-shadow:0 -8px 20px rgba(0,0,0,.45)}
-html.phone #mpTop{margin-bottom:8px}html.phone #mpIn[data-tab] #mpTop .meta>b{display:none}
-html.phone #mpFoot{position:fixed;left:24px;right:24px;bottom:8px;margin:0;z-index:30}
-html.phone #s-multi:has(#mpIn:not(.hidden)){padding-bottom:96px}
-html.phone #mpIn[data-tab="drivers"] #mpSide,html.phone #mpIn[data-tab="chat"] #mpSide{position:absolute;width:0;height:0;overflow:visible}
+html.phone #s-multi.on:has(#mpIn:not(.hidden)){
+  display:flex;flex-direction:column;align-items:stretch;overflow:hidden;
+  padding-bottom:max(8px,env(safe-area-inset-bottom))
+}
+html.phone #s-multi:has(#mpIn:not(.hidden))>h2{align-self:flex-start;flex:none}
+html.phone #mpIn{overflow-y:auto;flex:1;min-height:0;overscroll-behavior:contain;touch-action:pan-y}
+#mpTitle{line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+html.phone #mpTop{margin:0 0 8px;align-items:center}
+html.phone #mpIn[data-tab] #mpTop .meta>b{display:none}
+html.phone #mpFoot{flex:none;margin:6px 0 0;padding:8px;border-radius:6px;background:rgba(10,11,16,.96)}
+html.phone #mpIn.hidden ~ #mpFoot{display:none}
+html.phone #mpIn[data-tab="drivers"] #mpSide,html.phone #mpIn[data-tab="chat"] #mpSide{display:none}
 #mpReady{background:#2b2d36}
 /* every value the same width and centred, so the arrows of all the rows stand in two straight columns (Gourav, 12 Dec) */
 .mpGrp .row em{width:8.4em;text-align:center}
 .mpGrp .row[disabled] em{width:auto;text-align:right}
 .mpGrp .row i.sp{visibility:hidden}
 html.phone .mpGrp .row em{width:8.2em}
+/* Allow two lines for longer labels without moving the stepper arrows. */
+#mpEvName,#mpTaps button,.mpGrp .row>b{white-space:normal;overflow-wrap:anywhere}
+#mpPlayers>div.me{grid-template-columns:28px minmax(0,1fr) auto}
+@media(max-width:1270px){
+  html:not(.phone) #mpEvent{grid-template-columns:66px minmax(0,1fr) auto;gap:8px}
+  html:not(.phone) #mpEvMap{width:66px}
+  html:not(.phone) #mpSets{column-gap:8px}
+  html:not(.phone) .mpGrp .row{gap:4px;padding-inline:4px}
+  html:not(.phone) .mpGrp .row .step{gap:3px}
+  html:not(.phone) .mpGrp .row:not([disabled]) em{width:7.4em;font-size:12.5px;white-space:normal}
+  html:not(.phone) #mpTaps button{padding:4px;line-height:1.15}
+}
 /* rooms of up to 14 drivers: one line for the open seats, and the list scrolls inside its panel when it is long */
 #mpDrivers{display:flex;flex-direction:column;min-height:0}#mpPlayers{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
 #mpPlayers.many>div{height:32px}#mpPlayers.many p>b{font-size:14px}
