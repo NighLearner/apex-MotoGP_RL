@@ -71,4 +71,16 @@ const rooms = () => { const attach = makeRooms(), list = (req, res) => { res.set
 const BUILD = new Date().toISOString().slice(0, 19) + 'Z', building = process.argv.includes('build');
 const stamp = () => ({ name: 'apex-build', apply: 'build', buildStart() { fs.writeFileSync('worker/build.js', `// written by every build (vite.config.js): the version of the game's files this server goes out with\nexport const BUILD = '${BUILD}';\n`); } });
 
-export default defineConfig({ define: { __BUILD__: JSON.stringify(building ? BUILD : 'dev') }, server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [perfLog(), sizes(), stamp(), rooms(), replays(), board()] });
+// Let the inline startup panel paint before the bundled game CSS arrives.
+// Keep the stylesheets parser-blocking for the rest of the game, including its first layout.
+const startupPaint = () => ({
+  name: 'startup-paint', apply: 'build',
+  transformIndexHtml: { order: 'post', handler(html) {
+    if (!html.includes('id="startup"')) return html;
+    const sheets = [];
+    const page = html.replace(/<link rel="stylesheet"[^>]*href="\/assets\/[^"]+\.css"[^>]*>/g, tag => { sheets.push(tag); return ''; });
+    return page.replace('<canvas id="gl"', sheets.join('\n') + '\n<canvas id="gl"');
+  } }
+});
+
+export default defineConfig({ define: { __BUILD__: JSON.stringify(building ? BUILD : 'dev') }, server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [startupPaint(), perfLog(), sizes(), stamp(), rooms(), replays(), board()] });

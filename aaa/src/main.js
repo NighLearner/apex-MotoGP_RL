@@ -545,10 +545,12 @@ function drawOnline() {
   $('onNow').textContent = n.toLocaleString('en'); $('onTrack').textContent = Math.min(onlineNow.d, n).toLocaleString('en'); el.classList.remove('hidden');
   if (PHONE) { el.style.setProperty('--onL', ($('menuList').getBoundingClientRect().left - $('s-menu').getBoundingClientRect().left) + 'px'); return; } // a phone: bottom left, beside the Quick Match card (style.css)
   const r = $('menuNews').getBoundingClientRect(), box = $('s-menu').getBoundingClientRect(), bar = $('menuWho').getBoundingClientRect(), gap = PHONE ? 8 : 12;
+  if (!r.width) { el.classList.add('hidden'); return; }
   el.style.width = r.width + 'px'; el.style.left = (r.left - box.left) + 'px'; const top = r.top - el.offsetHeight - gap;
   el.style.top = (top - box.top) + 'px'; el.classList.toggle('hidden', top < Math.max(bar.bottom, $('menuOpen').classList.contains('hidden') ? 0 : $('menuOpen').getBoundingClientRect().bottom) + 4);
 }
 onlineNow.cb = drawOnline; addEventListener('resize', drawOnline);
+document.fonts.addEventListener('loadingdone', drawOnline);
 $('menuNews').onclick = e => { const d = e.target.closest('.nDots i'); if (d) { newsGo(+d.dataset.k); return; } openNews('menu', news.i); };
 for (const [ev, on] of [['mouseenter', true], ['mouseleave', false], ['focus', true], ['blur', false]]) $('menuNews').addEventListener(ev, () => { news.held = on; $('menuNews').querySelector('.nBar').classList.toggle('run', !on); if (!on) news.t = performance.now(); });
 setInterval(() => { if (state === 'menu' && !news.held && news.n > 1 && performance.now() - news.t > 6000) newsGo(news.i + 1); }, 500);
@@ -3281,6 +3283,7 @@ async function loadCars(id) {
 }
 // A phone cannot play: the game needs a keyboard or a controller, and a 31 MB download. It gets a screen that says so
 // and hands the link on (with the room code, if it came by an invite), and nothing more is loaded.
+$('startup').remove(); // Hand off to the existing trailer and download progress.
 if (device === 'phone' && !PHONE) {
   $('bootTitle').textContent = 'Made for a laptop or desktop'; $('bootTip').textContent = 'Browser GP needs a keyboard or a controller. Open this page on your computer to play.';
   document.querySelector('#s-boot .tag').classList.add('hidden'); $('bootFoot').classList.add('hidden');

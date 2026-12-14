@@ -77,10 +77,12 @@ check(await st() === 'menu', '?nonews: straight to the menu');
 await load({ 'apex.set.tutored': 'true', 'apex.set.newsSeen': JSON.stringify(newest) });
 check(await st() === 'menu', 'scoreboard: on the menu');
 check(await ev(`document.getElementById('menuOnline').classList.contains('hidden')`), 'scoreboard: hidden until the server has given a number');
-await ev(`__apx.online(1623, 274); 1`); await sleep(300);
-const sb = await ev(`(() => { const e = document.getElementById('menuOnline'), r = e.getBoundingClientRect(), n = document.getElementById('menuNews').getBoundingClientRect(); const over = [...document.querySelectorAll('#s-menu button, #s-menu h1')].filter(b => { const q = b.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(b => b.id || b.textContent.trim().slice(0, 20)); return { shown: !e.classList.contains('hidden'), text: e.textContent, inside: r.right <= innerWidth && r.bottom <= innerHeight && r.top >= 0, over, cut: [...e.querySelectorAll('b, small')].some(x => x.scrollWidth > x.clientWidth + 1) }; })()`);
-check(sb.shown && sb.text.includes('1,623') && sb.text.includes('274'), 'scoreboard: shows both numbers ' + sb.text);
+for (const [online, driving] of [[1044,512],[99999,12345],[1623,274]]) {
+await ev(`__apx.online(${online}, ${driving}); 1`); await sleep(300);
+const sb = await ev(`(() => { const e = document.getElementById('menuOnline'), r = e.getBoundingClientRect(), n = document.getElementById('menuNews').getBoundingClientRect(); const over = [...document.querySelectorAll('#s-menu button, #s-menu h1')].filter(b => { const q = b.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(b => b.id || b.textContent.trim().slice(0, 20)); return { shown: !e.classList.contains('hidden'), text: e.textContent, inside: r.right <= innerWidth && r.bottom <= innerHeight && r.top >= 0, over, cut: e.scrollWidth > e.clientWidth + 1 || [...e.querySelectorAll('b, small, i')].some(x => { const q = x.getBoundingClientRect(); return q.left < r.left || q.right > r.right || q.top < r.top || q.bottom > r.bottom || x.scrollWidth > x.clientWidth + 1; }) }; })()`);
+check(sb.shown && sb.text.includes(online.toLocaleString('en')) && sb.text.includes(driving.toLocaleString('en')), 'scoreboard: shows both numbers ' + sb.text);
 check(sb.inside && !sb.over.length && !sb.cut, 'scoreboard: on screen, over nothing, nothing cut ' + JSON.stringify(sb.over));
+}
 await shot(PHONE ? 'phone-online' : `online-${W}x${H}`);
 await ev(`document.getElementById('menuNews').click(); 1`); await sleep(300);
 check(await ev(`document.getElementById('menuOnline').classList.contains('hidden')`), 'scoreboard: gone on other screens');
