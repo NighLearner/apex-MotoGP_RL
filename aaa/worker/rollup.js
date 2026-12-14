@@ -70,18 +70,27 @@ const STEPS = [
 ];
 
 // add events after the mark, at most `most` rows; returns how many are still waiting
+// rows the last roll read and wrote (Cloudflare bills SQLite by rows; the local test route reports them)
+export const rollCost = { read: 0, written: 0 };
+let cleanedAt = 0;
 export function roll(storage, most = 20000) {
-  const sql = storage.sql, one = q => [...sql.exec(q)][0];
-  const mark = one("SELECT v FROM notes WHERE k = 'roll'")?.v ?? 0, top = one('SELECT MAX(id) m FROM events')?.m ?? 0;
+  const sql = storage.sql; rollCost.read = rollCost.written = 0;
+  const run = (q, ...a) => { const c = sql.exec(q, ...a), rows = [...c]; rollCost.read += c.rowsRead; rollCost.written += c.rowsWritten; return rows; };
+  const mark = run("SELECT v FROM notes WHERE k = 'roll'")[0]?.v ?? 0, top = run('SELECT MAX(id) m FROM events')[0]?.m ?? 0;
   if (top <= mark) return 0;
   const to = Math.min(top, mark + most);
   storage.transactionSync(() => {
-    for (const q of STEPS) sql.exec(q, mark, to);
-    sql.exec("INSERT INTO notes (k, v) VALUES ('roll', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", to);
+    for (const q of STEPS) run(q, mark, to);
+    run("INSERT INTO notes (k, v) VALUES ('roll', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", to);
   });
-  const cut = Math.floor((Date.now() - 3 * DAY) / HALF);
-  for (const t of ['seen', 'sess']) sql.exec(`DELETE FROM ${t} WHERE g = 0 AND b < ?`, cut);
-  sql.exec('DELETE FROM picks WHERE g = 0 AND b < ?', cut);
+  // Dropping old half-hour rows reads the whole picks table (its key starts with k, not b), so it runs once an hour, not
+  // on every roll: every 5 s it read about a billion rows an hour (14 Dec 2026).
+  if (Date.now() - cleanedAt > 3600000) {
+    cleanedAt = Date.now();
+    const cut = Math.floor((Date.now() - 3 * DAY) / HALF);
+    for (const t of ['seen', 'sess']) run(`DELETE FROM ${t} WHERE g = 0 AND b < ?`, cut);
+    run('DELETE FROM picks WHERE g = 0 AND b < ?', cut);
+  }
   return top - to;
 }
 export const rolledUp = sql => { const m = [...sql.exec("SELECT v FROM notes WHERE k = 'roll'")][0]?.v ?? 0, t = [...sql.exec('SELECT MAX(id) m FROM events')][0]?.m ?? 0; return t - m; };

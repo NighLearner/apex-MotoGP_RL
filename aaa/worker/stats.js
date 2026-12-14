@@ -174,7 +174,7 @@ export async function admin(req, env, url) {
   return json({ error: 'Not found' }, 404);
 }
 
-import { ROLLUP_TABLES, roll, rolledUp, rolledSummary } from './rollup.js';
+import { ROLLUP_TABLES, roll, rollCost, rolledUp, rolledSummary } from './rollup.js';
 const COLS = 'ts, type, vid, sid, circuit, team, mode, device, time, n, room, why, ref, country, fps, q, ctl, cam';
 export class Stats extends DurableObject {
   constructor(ctx, env) {
@@ -290,7 +290,7 @@ export class Stats extends DurableObject {
     return this.all(`SELECT id, code, created_at, updated_at, closed_at, circuit, max_players, joins, races, bots, country FROM rooms ${before ? 'WHERE created_at < ?' : ''} ORDER BY created_at DESC LIMIT ?`, ...(before ? [before] : []), limit);
   }
 
-  rollNow(n) { const t = Date.now(), left = roll(this.ctx.storage, n); return { left, ms: Date.now() - t }; }
+  rollNow(n) { const t = Date.now(), left = roll(this.ctx.storage, n); return { left, ms: Date.now() - t, ...rollCost }; }
   seedEvents(n, from, to) { // made-up events for timing the admin page on a local copy (route seedevents, only with SEED_EVENTS=1)
     const T = ['visit', 'loaded', 'drive', 'drive', 'lap', 'lap', 'lap', 'finish', 'leave', 'perf', 'perf', 'room_join', 'room_create', 'handle', 'app', 'donate', 'drive_pick'];
     const pickOf = (a, r) => `(CASE ${r} ${a.map((x, i) => `WHEN ${i} THEN '${x}'`).join(' ')} END)`;
