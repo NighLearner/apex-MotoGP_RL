@@ -50,7 +50,13 @@ export function openTune({ code, tc: getTc, T: getT, driving, where }) {
   $('tuneShut').onclick = () => { open = !open; el.classList.toggle('shut', !open); $('tuneShut').textContent = open ? 'Hide' : 'Show'; if (open) { unread = 0; badge(); } };
   const badge = () => { const b = el.querySelector('header i'); b.hidden = !unread; b.textContent = unread; };
 
-  function save() { localStorage.setItem(keep, JSON.stringify(saved)); }
+  let numT = 0, sentNums = '';
+  function save() { localStorage.setItem(keep, JSON.stringify(saved)); clearTimeout(numT); numT = setTimeout(sendNumbers, 2000); }
+  // every set of numbers driven with is kept on Claude's side, not only those sent with a message
+  async function sendNumbers() {
+    const v = car && car.tune && car.tune.values; if (!v) return; const text = JSON.stringify(v); if (text === sentNums) return;
+    try { const r = await fetch(`/api/tune?code=${code}&kind=numbers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ numbers: v }) }); if (r.ok) sentNums = text; else if (r.status === 429) { clearTimeout(numT); numT = setTimeout(sendNumbers, 2000); } } catch { /* sent with the next change */ }
+  }
   function drawKnobs() {
     const t = car && car.tune; if (!t || !t.stock) { knobsEl.innerHTML = '<p class="note">The sliders appear once the car is on the track.</p>'; return; }
     const v = t.values;
@@ -123,7 +129,7 @@ export function openTune({ code, tc: getTc, T: getT, driving, where }) {
   setInterval(() => {
     const tc = getTc(); if (!tc || !tc.tune) return;
     if (tc !== car) { car = tc; car.tune.set(saved); lastStock = false; }
-    if (!!car.tune.stock !== lastStock) { lastStock = !!car.tune.stock; drawKnobs(); drawChat(); }
+    if (!!car.tune.stock !== lastStock) { lastStock = !!car.tune.stock; drawKnobs(); drawChat(); if (lastStock) sendNumbers(); }
   }, 300);
 
   // the last 30 s of driving, ten samples a second
