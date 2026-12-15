@@ -34,7 +34,7 @@ export function makeStandIn(like) {
 }
 
 // tcs = the cars (what loadTorcs returns, or stand-ins). Call once after every car has taken its step. Returns how many pairs touched.
-export function collideCars(tcs) {
+export function collideCars(tcs, onImpact) {
   const n = tcs.length; let touches = 0;
   for (let i = 0; i < n; i++) tcs[i].coll = null; // { x, y, az } = the car's speeds after its contacts this step
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -67,6 +67,7 @@ export function collideCars(tcs) {
     // how hard a push along n (and across it, along t) it takes to change the two cars' speeds at that point by one
     const tx = -ny, ty = nx, arm = (r, x, y) => r[0] * y - r[1] * x, an = [arm(rg[0], nx, ny), arm(rg[1], nx, ny)], at = [arm(rg[0], tx, ty), arm(rg[1], tx, ty)];
     const J = -(1 + E) * closing / (g0.Minv + g1.Minv + an[0] * an[0] * g0.Iinv.z + an[1] * an[1] * g1.Iinv.z);
+    if (onImpact && J > 0) onImpact(tcs[i], tcs[j], J*g0.Minv, J*g1.Minv);
     const slide = vabx * tx + vaby * ty, Jt = Math.max(-MU * J, Math.min(MU * J, -slide / (g0.Minv + g1.Minv + at[0] * at[0] * g0.Iinv.z + at[1] * at[1] * g1.Iinv.z)));
     for (let k = 0; k < 2; k++) {
       const g = car[k], tc = k ? tcs[j] : tcs[i], sg = k ? -1 : 1, v = tc.coll || (tc.coll = { x: g.DynGCg.vel.x, y: g.DynGCg.vel.y, az: g.DynGCg.vel.az });
