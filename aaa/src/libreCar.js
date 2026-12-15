@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { locate, wrapPi } from './track.js';
 import { KERB_W } from './torcsGround.js';
-import { createLc26Sim, setActiveTrack, getActiveTrackData, TrackWallQuery, evaluateAeroWakeDeficit, resolveSimPair, resolveSimVsRemote } from '../vendor/librecorsa/lc26.js';
+import { createLc26Sim, setActiveTrack, getActiveTrackData, TrackWallQuery, evaluateAeroWakeDeficit, resolveSimPair, resolveSimVsRemote, LC26_SIM_PROFILE, LC26_TUNE, buildLc26Config } from '../vendor/librecorsa/lc26.js';
 
 const DT = 0.002, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
@@ -56,9 +56,60 @@ function trackFor(T, line) {
 }
 const WAKE_EVERY = 8, near = { s: 0, d: 0, idx: -1 };
 
+// The numbers the tuning panel (src/tune.js, test copy only) may change on the player's car: range, step, and when
+// each takes hold. Stock is their car as they ship it (null: read from the car once it is made). Most are their own
+// garage and electronics settings, which their engine reads every step; engine power is in the engine's tables, so
+// it takes hold when the car is next made (a reset, R).
+export const KNOBS = [
+  { key: 'grip', label: 'Tyre grip', unit: '%', min: 85, max: 115, step: 1, stock: 100, when: 'live' },
+  { key: 'power', label: 'Engine power', unit: '%', min: 70, max: 120, step: 1, stock: 100, when: 'reset' },
+  { key: 'brakes', label: 'Brake strength', unit: '%', min: 70, max: 130, step: 1, stock: 100, when: 'live' },
+  { key: 'bias', label: 'Brake balance (front)', unit: '%', min: 45, max: 78, step: 0.5, stock: null, when: 'live' },
+  { key: 'abs', label: 'ABS (0 = off)', unit: '', min: 0, max: 12, step: 1, stock: null, when: 'live' },
+  { key: 'tc', label: 'Traction control (0 = off)', unit: '', min: 0, max: 12, step: 1, stock: null, when: 'live' },
+  { key: 'keys', label: 'Key steering speed', unit: '%', min: 40, max: 250, step: 5, stock: 100, when: 'live' },
+  { key: 'steer', label: 'Steering ratio (lower = quicker)', unit: '', min: -2.6, max: 3.4, step: 0.1, stock: 0, when: 'live' },
+  { key: 'wingF', label: 'Front wing', unit: ' clicks', min: -25, max: 25, step: 1, stock: 0, when: 'live' },
+  { key: 'wingR', label: 'Rear wing', unit: ' clicks', min: -25, max: 25, step: 1, stock: 0, when: 'live' },
+  { key: 'barF', label: 'Front anti-roll bar', unit: '%', min: -50, max: 50, step: 5, stock: 0, when: 'live' },
+  { key: 'barR', label: 'Rear anti-roll bar', unit: '%', min: -50, max: 50, step: 5, stock: 0, when: 'live' },
+  { key: 'diff', label: 'Differential preload', unit: ' Nm', min: -80, max: 200, step: 10, stock: 0, when: 'live' },
+  { key: 'engBrake', label: 'Engine braking', unit: '%', min: -50, max: 0, step: 5, stock: 0, when: 'live' },
+  { key: 'tow', label: 'Slipstream strength', unit: '%', min: 0, max: 200, step: 10, stock: 100, when: 'live' },
+];
+const KNOB = Object.fromEntries(KNOBS.map(k => [k.key, k]));
+const snap = (k, v) => { const K = KNOB[k]; if (!K || typeof v !== 'number' || !Number.isFinite(v)) return null; return +clamp(Math.round(v / K.step) * K.step, K.min, K.max).toFixed(2); };
+// their keyboard steering for open-wheel cars (keyboard-steer.ts), scaled by the 'keys' number
+const KEYS_LOW = 1.3, KEYS_HIGH = 0.8;
+
 export async function loadLibre(T, line) {
   const { track, walls: wallQuery } = trackFor(T, line);
-  let sim = null, tick = 0;
+  let sim = null, tick = 0, tuned = {}, stock = null, powerMade = 100, touched = false; // touched: the panel has set something (the AI cars never are)
+  const profile = { ...LC26_SIM_PROFILE, keyboardSteer: { lowSpeedRate: KEYS_LOW, highSpeedRate: KEYS_HIGH, returnRate: 1 } };
+  const val = k => tuned[k] ?? stock[k];
+  function applyTune() {
+    if (!sim) return;
+    if (!stock) stock = { ...Object.fromEntries(KNOBS.map(k => [k.key, k.stock])), bias: +(sim.vehicle.brakeBias * 100).toFixed(1), abs: sim.absLevel, tc: sim.tcLevel };
+    if (!touched) return;
+    sim.applyChassisSetup({ ...sim.getChassisSetup(), frontWingClicks: val('wingF'), rearWingClicks: val('wingR'), arbFrontPct: val('barF'), arbRearPct: val('barR'),
+      steerRatioDelta: val('steer'), diffPreloadNm: val('diff'), engineBrakingPct: val('engBrake'), brakePowerPct: 0 });
+    sim.config.brakes.maxTorqueNm *= val('brakes') / 100; // applyChassisSetup has just set it from the stock torque
+    sim.setLiveTuner({ tcLevel: val('tc'), absLevel: val('abs'), brakeBiasPct: val('bias') });
+    sim.vehicle.trackEvolution.gripMultiplier = val('grip') / 100;
+    profile.keyboardSteer.lowSpeedRate = KEYS_LOW * val('keys') / 100; profile.keyboardSteer.highSpeedRate = KEYS_HIGH * val('keys') / 100;
+  }
+  // the tuning panel's calls: knobs (the list), stock and values (now), set({ key: number }) → what was taken, after clamping
+  const tune = {
+    knobs: KNOBS, get stock() { return stock; }, get values() { return stock && Object.fromEntries(KNOBS.map(k => [k.key, val(k.key)])); },
+    get pending() { return !!stock && val('power') !== powerMade; },
+    set(vals) {
+      const took = {};
+      for (const [k, v] of Object.entries(vals || {})) { const x = snap(k, v); if (x !== null) { tuned[k] = x; took[k] = x; } }
+      touched = true; applyTune(); return took;
+    },
+    reset() { tuned = {}; applyTune(); },
+    get live() { return sim && { grip: sim.vehicle.trackEvolution.gripMultiplier, brakeNm: sim.config.brakes.maxTorqueNm, bias: sim.vehicle.brakeBias, abs: sim.absLevel, tc: sim.tcLevel, keys: profile.keyboardSteer.lowSpeedRate }; },
+  };
   const car = { x: 0, z: 0, y: 0, h: 0, roll: 0, pitch: 0, vx: 0, vy: 0, r: 0, delta: 0, thr: 0, brk: 0, ax: 0, ay: 0, gear: 1, rpm: 4000, rpmReal: 0,
     shiftT: 0, slipF: 0, slipR: 0, off: false, kerb: 0, hit: 0, idx: 0, s: 0, d: 0, prevS: 0, wheelRot: 0,
     wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0], wradius: [0.36, 0.36, 0.36, 0.36], grassWheels: 0,
@@ -101,7 +152,12 @@ export async function loadLibre(T, line) {
 
   // s, d: where on the lap and how far left of the road's middle; turned: radians to the left of the road's direction
   function place(s, d = 0, turned = 0, speed = 0) {
-    if (!sim) { sim = createLc26Sim(track, null); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; } // 2026 rules: the flaps open on every straight (their aids open them for the player)
+    if (sim && stock && val('power') !== powerMade) sim = null; // engine power is built into the car: a new one
+    if (!sim) {
+      const power = stock ? val('power') : 100; powerMade = power;
+      profile.config = power === 100 ? LC26_SIM_PROFILE.config : buildLc26Config({ ...LC26_TUNE, icePowerScale: LC26_TUNE.icePowerScale * power / 100 });
+      sim = createLc26Sim(track, null, profile); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; applyTune();
+    } // 2026 rules: the flaps open on every straight (their aids open them for the player)
     const i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N, x = T.x[i] + T.nx[i] * d, z = T.z[i] + T.nz[i] * d;
     sim.restorePose({ x, z, yawRad: T.th[i] + turned, speedMs: speed, s: i * T.ds });
     sim.aiAutopilot = false;
@@ -139,7 +195,8 @@ export async function loadLibre(T, line) {
       const P = w.DynGCg.pos, v = w.DynGC.vel.x; if (!(v > 1)) continue; // another player's car: TORCS's x is the game's z
       locate(T, P.y, P.x, -1, near); emit.push({ sMeters: near.s, lateralOffsetM: -near.d, speedMs: v });
     }
-    const st = evaluateAeroWakeDeficit(sim.sMeters, sim.lateralOffsetM, sim.vxMs, emit, T.len);
+    const st = evaluateAeroWakeDeficit(sim.sMeters, sim.lateralOffsetM, sim.vxMs, emit, T.len), k = stock ? val('tow') / 100 : 1;
+    if (k !== 1) for (const f of Object.keys(st)) if (/Multiplier$/.test(f)) st[f] = 1 - (1 - st[f]) * k;
     sim.setAeroWakeState(st); simu.towK = st.dragMultiplier;
   }
 
@@ -159,5 +216,5 @@ export async function loadLibre(T, line) {
   const AUTO = { auto: 1, bias: 0, cap: Infinity };
   const autoInput = (prof, out, pace = 1, P, r) => { AUTO.auto = clamp(pace, 0.3, 1); AUTO.bias = r ? -(r.off || 0) : 0; AUTO.cap = r && r.cap > 0 ? r.cap : Infinity; return AUTO; };
 
-  return { H: DT, car, place, step, autoInput, touch, touchRemote, setSens() {}, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, get raw() { return sim; } };
+  return { H: DT, car, place, step, autoInput, touch, touchRemote, setSens() {}, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, tune, get raw() { return sim; } };
 }

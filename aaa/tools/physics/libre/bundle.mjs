@@ -28,6 +28,8 @@ const noCircuit = {
 };
 const entry = `
 export { createLc26Sim, LC26_SIM_PROFILE } from './lib/sim/f12026-car/Lc26Sim';
+export { buildLc26Config } from './lib/sim/f12026-car/Lc26Config';
+export { LC26_TUNE } from './lib/sim/f12026-car/Lc26Tune';
 export { setActiveTrack, getActiveTrackData, LAT_PROFILE_OFFSETS } from './lib/track-data';
 export { TrackWallQuery } from './lib/sim/f12026-car/TrackColliderQuery';
 export { resolveSimPair, resolveSimVsRemote } from ${JSON.stringify(join(dirname(fileURLToPath(import.meta.url)), 'glue.ts'))};

@@ -12606,7 +12606,9 @@ function resolveSimVsRemote(player, x, y, z, heading, vx, vz, yawRateRadS, dt) {
 export {
   LAT_PROFILE_OFFSETS,
   LC26_SIM_PROFILE,
+  LC26_TUNE,
   TrackWallQuery,
+  buildLc26Config,
   createLc26Sim,
   evaluateAeroWakeDeficit,
   getActiveTrackData,

@@ -3,6 +3,7 @@
 // own small database, and the open tabs and live rooms in memory. No names and no addresses are kept: a random id made
 // in the browser tells one visitor from another, and the country comes from Cloudflare.
 import { DurableObject } from 'cloudflare:workers';
+import { tuneAdmin } from './tune.js';
 import ADMIN_HTML from './admin.html';
 import { cleanChat, POLL_ID, POLL, POLL_OTHER } from '../server/open.mjs';
 import SIGNIN_HTML from './signin.html';
@@ -129,6 +130,7 @@ export async function admin(req, env, url) {
   // a person added from the People page can look but not change anything: leaderboard laps, announcements and the access list are the owner's
   if (me.role !== 'owner' && req.method !== 'GET') return json({ error: 'Only the owner can do that.' }, 403);
   if (api === 'me') return json({ role: me.role, who: me.who });
+  if (api === 'tune' || api === 'tune/new') { if (me.role !== 'owner') return json({ error: 'Only the owner can do that.' }, 403); return tuneAdmin(req, env, url, api); }
   if (api === 'poll') return json(await statsOf(env).pollAdmin());
   if (api === 'signout' && req.method === 'POST') { const g = (req.headers.get('Authorization') || '').slice(7); if (me.who !== 'key') await statsOf(env).endSession(await sha(g)); return json({ ok: true }); }
   if (api === 'people') { // the access list: GET lists it; POST { email, role } adds or changes someone; DELETE ?email= takes someone off. Owner only.
