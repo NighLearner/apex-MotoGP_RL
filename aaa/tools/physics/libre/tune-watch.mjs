@@ -104,4 +104,4 @@ async function all() {
 }
 
 if (process.env.ONCE) { round = 0; await all(); }
-else for (;;) { await all(); await new Promise(res => setTimeout(res, 3000)); }
+else for (;;) { await all(); await new Promise(res => setTimeout(res, +process.env.EVERY_MS || 3000)); }

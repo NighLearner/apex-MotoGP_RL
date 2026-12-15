@@ -73,7 +73,7 @@ if (PHONE) {
 }
 if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = LIBRE ? 'Trial: LibreCorsa\'s F1 2026 physics for every car · invite-only rooms, everyone on the same link · their own driver aids · laps stay off the leaderboards' : 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
 // &tune=CODE on the test copy: sliders for the car's numbers and a chat with Claude about how it drives (src/tune.js), on the
-// game's own car or, with ?phys=libre, on LibreCorsa's
+// trial car (?phys=libre, the default for a tuning link) or, with ?phys=live, on the game's own car
 if (/^[a-z0-9]{8}$/.test(Q.get('tune') || '') && !/browsergp\.com$|honkpop\.com$/.test(location.hostname)) import('./tune.js').then(m => { window.__tune = m.openTune({ code: Q.get('tune'), tc: () => S && S.tc, T: () => S && S.T, driving: () => state === 'drive', where: () => ({ circuit: S && S.T && S.T.id, lap: race ? race.crossings : 0, s: S && S.car ? Math.round(S.car.s) : 0, cars: S && S.rivals ? S.rivals.list.length : 0, room: !!(mp && mp.racing), input: pad.used ? 'controller' : PHONE ? 'touch' : 'keyboard', phys: LIBRE ? 'libre' : 'live game' }) }); });
 if (PHONE) { document.documentElement.classList.add('phone'); document.querySelector('meta[name=viewport]').content = 'width=1040, user-scalable=no, viewport-fit=cover'; }
 // The player's own paint for each car they have painted: one short string per team (server/open.mjs), kept in this

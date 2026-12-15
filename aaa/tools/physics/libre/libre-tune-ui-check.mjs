@@ -32,7 +32,7 @@ const shot = async name => { if (!OUT) return; const r = await cmd('Page.capture
 await cmd('Runtime.enable'); await cmd('Page.enable');
 await cmd('Page.addScriptToEvaluateOnNewDocument', { source: 'navigator.getGamepads = () => [];' });
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1440, height: 810, deviceScaleFactor: 1, mobile: false });
-await cmd('Page.navigate', { url: `${BASE}?${LIVE ? '' : 'phys=libre&'}tune=${code}&circuit=monza&mute&nostats&notutor&nonews&nopodium` });
+await cmd('Page.navigate', { url: `${BASE}?${LIVE ? 'phys=live&' : ''}tune=${code}&circuit=monza&mute&nostats&notutor&nonews&nopodium` });
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 await until(`!!document.getElementById('tunePanel')`, 20, 'the panel');
 check('the panel opens with the tuning link', true);
