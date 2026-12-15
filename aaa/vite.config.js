@@ -53,12 +53,13 @@ const sizes = () => ({
 
 // Every circuit's small outline (the leaderboard's circuit list draws them), in one file written whenever the server or
 // a build starts: one download with the game in place of one circuit file per row when the leaderboard opens.
+// The rows draw them 46 by 30 px, so at most about 60 points of each circuit are used.
 const outlines = () => ({
   name: 'apex-outlines',
   config() {
     const out = {};
     for (const f of fs.readdirSync('public/circuits')) if (f.endsWith('.json') && f !== 'index.json' && f !== 'outlines.json') {
-      try { const d = JSON.parse(fs.readFileSync('public/circuits/' + f, 'utf8')); if (d.pts && d.pts.length > 2) { const k = Math.ceil(d.pts.length / 60); out[f.slice(0, -5)] = outline(d.pts.filter((_, i) => i % k === 0), 46, 30, 3); } // 46 by 30 px: every point is not needed } catch { /* not a circuit file */ }
+      try { const d = JSON.parse(fs.readFileSync('public/circuits/' + f, 'utf8')); if (d.pts && d.pts.length > 2) { const k = Math.ceil(d.pts.length / 60); out[f.slice(0, -5)] = outline(d.pts.filter((_, i) => i % k === 0), 46, 30, 3); } } catch { /* not a circuit file */ }
     }
     fs.writeFileSync('public/circuits/outlines.json', JSON.stringify(out));
   }
