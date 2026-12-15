@@ -666,6 +666,22 @@ html.phone #hubList{max-height:56vh}html.phone #hubList button{grid-template-col
 .cstrip button path{fill:none;stroke:rgba(244,243,239,.55);stroke-width:3.2;stroke-linejoin:round}
 .cstrip button.sel{border-color:var(--ink);background:rgba(255,255,255,.15)}.cstrip button.sel path{stroke:#fff}
 .cstrip button:focus,.cstrip button:hover:not([disabled]){border-color:var(--ink)}
+.cstrip button[hidden]{display:none}
+.cstrip button{flex:0 0 max(100px,calc((100% - 90px) / 10));max-width:none}
+.ctabs{position:absolute;left:5vw;bottom:calc(var(--cb,10.5vh) + 124px);display:flex;gap:8px;padding:0 4px}
+.ctabs button{display:flex;align-items:center;gap:8px;padding:0 clamp(10px,1.2vw,18px);background:rgba(14,14,20,.78);border:2px solid rgba(255,255,255,.28);border-radius:11px;font-family:inherit;font-size:clamp(11px,.97vw,14px);font-weight:800;font-stretch:108%;line-height:1;text-transform:uppercase;color:var(--ink);white-space:nowrap}
+.ctabs{align-items:stretch;height:var(--tabh,46px)}
+.ctabs.tight button i{display:none}.ctabs.tight{gap:4px}.ctabs.tight button{padding:0 7px;font-size:10.5px}
+.ctabs.stack{left:auto;right:5vw;padding:0;bottom:calc(var(--cb,10.5vh) + 134px + var(--tabh,46px))}
+.ctabs button{flex-shrink:0}
+#s-multi.mpGuest #mpCircuitsTabs,#mpIn:not(.picking) #mpCircuitsTabs{display:none}
+html:not(.phone) #mpIn.picking #mpCircuitV{display:none} /* the tabs take its place; the event card names the circuit */
+html:not(.phone) #mpCircuitsTabs{--tabh:40px;padding:0}
+html.phone #s-multi .ctabs{position:static;margin:14px 0 6px;padding:0}html.phone .ctabs{--cb:14px}
+#mpIn.picking #mpCircuitsTabs{z-index:6}
+.ctabs button i{font-style:normal;font-weight:700;opacity:.7}
+.ctabs button.on{background:var(--red);border-color:var(--red);color:#fff}
+.ctabs button:focus-visible,.ctabs button:hover:not(.on){border-color:var(--ink)}
 .cstrip button[disabled]{cursor:default}.cstrip button[disabled]:not(.sel){opacity:.5}
 
 /* minus and plus on a tile whose value is a number (race length) */

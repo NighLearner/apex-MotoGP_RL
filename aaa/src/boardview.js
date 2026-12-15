@@ -5,6 +5,18 @@ import { fmtLap } from './laps.js';
 
 // the circuits the game's menus show, in their order: six real ones, then the made-up shapes (tools/circuits/made.mjs)
 export const FEATURED = ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos', 'oval', 'trioval', 'paperclip', 'eight'];
+// The circuit strip's tabs: one group of circuits shown at a time, so every card is whole. A circuit missing from these
+// lists goes to Speedways if it is made up (no country), else to Europe & Americas.
+export const GROUPS = [
+  { name: 'Famous', ids: ['monza', 'spa', 'silverstone', 'monaco', 'suzuka', 'interlagos', 'cota', 'zandvoort', 'imola', 'redbullring'] },
+  { name: 'Europe & Americas', ids: ['hungaroring', 'catalunya', 'montreal', 'mexico', 'baku', 'miami', 'madrid'] },
+  { name: 'Asia & Middle East', ids: ['bahrain', 'yasmarina', 'shanghai', 'jeddah', 'lusail', 'sepang'] },
+  { name: 'Speedways', ids: ['oval', 'trioval', 'paperclip', 'eight', 'harbor'] },
+];
+export function groupOf(c) {
+  const i = GROUPS.findIndex(g => g.ids.includes(c.id));
+  return i >= 0 ? i : !c.countryCode || c.countryCode === 'ZZ' ? 3 : 1;
+}
 // a circuit's outline from its own points alone (no track built): a closed smooth line, for small pictures of it
 // The circuit's 3D map as a still picture (public/tracks/<id>.webp, or .wide.webp for the circuit strip; made by
 // tools/tracks/stills.mjs), put just before the outline svg it stands in for. A circuit with no picture keeps the outline.

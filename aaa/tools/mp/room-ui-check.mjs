@@ -74,7 +74,7 @@ check('as a guest: Start race is not offered and the note says to wait for the h
 check('race length, AI cars and the circuit cards are locked; Your team and Leave room are not', await ev(`document.getElementById('mpLaps').disabled && document.getElementById('mpBots').disabled && [...document.querySelectorAll('#mpCircuits button')].every(b => b.disabled) && !document.getElementById('mpTeam').disabled && !document.getElementById('mpLeave').disabled`), 0);
 check('the keyboard starts on Your team', await ev(`document.activeElement.id`) === 'mpTeam', await ev(`document.activeElement.id`));
 host.ws.send(JSON.stringify({ t: 'setup', circuit: 'spa', laps: 27 })); await until(`document.getElementById('mpLapsV').textContent === '27 laps'`, 5, '27 laps');
-check('the host\'s choices show: 27 laps at Spa, its card marked', /Spa/.test(await text('mpEvName') || '') && !(await seen('mpPick')) && await ev(`document.querySelector('#mpCircuits .sel').textContent`) === 'BelgiumSpa-Francorchamps', await text('mpCircuitV'));
+check('the host\'s choices show: 27 laps at Spa, its card marked', /Spa/.test(await text('mpEvName') || '') && !(await seen('mpPick')) && await ev(`document.querySelector('#mpCircuits .sel').textContent`) === 'BelgiumSpa', await text('mpCircuitV'));
 for (const laps of [0, 61, 2.5, '5']) host.ws.send(JSON.stringify({ t: 'setup', circuit: 'spa', laps })); await sleep(700);
 check('the room refuses 0, 61, 2.5 and text as a race length', await text('mpLapsV') === '27 laps', await text('mpLapsV'));
 await shot('room-guest');
