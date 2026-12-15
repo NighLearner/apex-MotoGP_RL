@@ -39,10 +39,11 @@ const recLog = (req, res) => {
 const sizes = () => ({
   name: 'apex-sizes',
   config() {
-    const out = {}, walk = dir => { for (const f of fs.readdirSync('public/' + dir, { withFileTypes: true })) { const p = dir + '/' + f.name; if (f.isDirectory()) walk(p); else out['/' + p] = fs.statSync('public/' + p).size; } };
+    const isDir = p => fs.statSync(p).isDirectory(); // follows links: a worktree may link public/assets/sky and tex to the main copy
+    const out = {}, walk = dir => { for (const f of fs.readdirSync('public/' + dir, { withFileTypes: true })) { const p = dir + '/' + f.name; if (isDir('public/' + p)) walk(p); else out['/' + p] = fs.statSync('public/' + p).size; } };
     // The sky and the cars also go out gzipped (a third smaller); the loading screen takes that copy where the browser
     // can unpack it. Made here, so that a copy can never be older than its file.
-    const pack = dir => { for (const f of fs.readdirSync('public/' + dir, { withFileTypes: true })) { const p = 'public/' + dir + '/' + f.name; if (f.isDirectory()) pack(dir + '/' + f.name); else if (/\.(hdr|glb)$/.test(f.name) && !(fs.existsSync(p + '.packed') && fs.statSync(p + '.packed').mtimeMs >= fs.statSync(p).mtimeMs)) fs.writeFileSync(p + '.packed', zlib.gzipSync(fs.readFileSync(p), { level: 9 })); } };
+    const pack = dir => { for (const f of fs.readdirSync('public/' + dir, { withFileTypes: true })) { const p = 'public/' + dir + '/' + f.name; if (isDir(p)) pack(dir + '/' + f.name); else if (/\.(hdr|glb)$/.test(f.name) && !(fs.existsSync(p + '.packed') && fs.statSync(p + '.packed').mtimeMs >= fs.statSync(p).mtimeMs)) fs.writeFileSync(p + '.packed', zlib.gzipSync(fs.readFileSync(p), { level: 9 })); } };
     for (const d of ['assets', 'cars']) if (fs.existsSync('public/' + d)) { pack(d); walk(d); }
     if (fs.existsSync('public/driver')) { pack('driver'); walk('driver'); } // the standing driver (Team Select, podium) is needed before the title too
     if (fs.existsSync('public/menu')) walk('menu'); // the menu's garage picture comes with the game too
