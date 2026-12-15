@@ -3208,14 +3208,20 @@ function rpTags() {
   p.cars.forEach((c, k) => {
     if (c.pose.hidden || !c.v.root.visible) return;
     tagAt.set(c.q.x, c.q.y + TAG_UP, c.q.z); const far = tagAt.distanceTo(camera.position); if (far > 260) return;
-    tagAt.applyMatrix4(camera.matrixWorldInverse); if (tagAt.z > -1) return; tagAt.applyMatrix4(camera.projectionMatrix); if (Math.abs(tagAt.x) > 1 || Math.abs(tagAt.y) > 1.1) return;
+    tagAt.applyMatrix4(camera.matrixWorldInverse); if (tagAt.z > -1) return; tagAt.applyMatrix4(camera.projectionMatrix); if (Math.abs(tagAt.x) > 1 || Math.abs(tagAt.y) > 1) return;
     list.push({ name: c.name, colour: c.team.colour, on: k === p.k, far, x: (tagAt.x + 1) / 2 * innerWidth, y: (1 - tagAt.y) / 2 * innerHeight, w: c.name.length * 8 + 22 });
   });
   list.sort((a, b) => a.far - b.far); let n = 0;
   for (let i = 0; i < list.length; i++) {
-    const t = list[i]; if (list.slice(0, i).some(o => o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 22)) continue; t.shown = true;
+    const t = list[i];
+    // Reserve room before testing neighbouring tags. CSS also bounds the
+    // translation by the rendered width for wide glyphs and fallback fonts.
+    const edge = Math.min(innerWidth / 2, t.w / 2 + 6);
+    t.x = clamp(t.x, edge, innerWidth - edge);
+    t.y = clamp(t.y, 28, innerHeight - 6);
+    if (list.slice(0, i).some(o => o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 22)) continue; t.shown = true;
     const el = box.children[n++] || box.appendChild(document.createElement('i')); if (el.textContent !== t.name) el.textContent = t.name;
-    el.className = t.on ? 'on' : ''; el.style.cssText = `border-color:${t.colour};transform:translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;
+    el.className = t.on ? 'on' : ''; el.style.cssText = `border-color:${t.colour};transform:translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(clamp(calc(6px - ${t.x.toFixed(1)}px), -50%, calc(100vw - ${t.x.toFixed(1)}px - 100% - 6px)), -100%)`;
   }
   for (let i = n; i < box.children.length; i++) box.children[i].style.cssText = 'display:none';
 }
