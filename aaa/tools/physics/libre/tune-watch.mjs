@@ -16,8 +16,8 @@ if (!codes.length || !codes.every(c => /^[a-z0-9]{8}$/.test(c))) { console.error
 const get = async path => { const r = await fetch(base + '/admin/api/' + path, { headers: { Authorization: 'Bearer ' + key } }); if (!r.ok) throw Object.assign(Error(`${r.status} ${(await r.text()).slice(0, 120)}`), { status: r.status }); return r.json(); };
 
 // stock numbers of the car (src/libreCar.js KNOBS; brake balance, ABS and TC as the car reads them when made)
-const STOCK = { grip: 100, power: 100, brakes: 100, bias: 56, abs: 5, tc: 5, keys: 100, steer: 0, wingF: 0, wingR: 0, barF: 0, barR: 0, diff: 0, engBrake: 0, tow: 100 };
-const NAMES = { grip: 'tyre grip %', power: 'engine power %', brakes: 'brake strength %', bias: 'brake balance % front', abs: 'ABS', tc: 'traction control', keys: 'key steering speed %',
+const STOCK = { grip: 100, power: 100, brakes: 100, bias: 56, abs: 5, tc: 5, keysLow: 100, keysHigh: 100, keysBack: 100, steer: 0, wingF: 0, wingR: 0, barF: 0, barR: 0, diff: 0, engBrake: 0, tow: 100 };
+const NAMES = { grip: 'tyre grip %', power: 'engine power %', brakes: 'brake strength %', bias: 'brake balance % front', abs: 'ABS', tc: 'traction control', keysLow: 'key steering slow corners %', keysHigh: 'key steering fast corners %', keysBack: 'key steering straightens %',
   steer: 'steering ratio', wingF: 'front wing clicks', wingR: 'rear wing clicks', barF: 'front bar %', barR: 'rear bar %', diff: 'diff preload Nm', engBrake: 'engine braking %', tow: 'slipstream %' };
 const ist = at => new Date(at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' });
 const vsStock = n => Object.entries(n).filter(([k, v]) => k in STOCK && v !== STOCK[k]).map(([k, v]) => `${NAMES[k] || k} ${v} (stock ${STOCK[k]})`);
@@ -36,7 +36,7 @@ const keepHist = c => writeFileSync(join(dir, c + '.history.json'), JSON.stringi
 const f1 = v => Math.round(v * 10) / 10;
 export function summary(d) {
   const out = [];
-  if (d.where) out.push(`where: ${d.where.circuit}, lap ${d.where.lap}, ${Math.round(d.where.s)} m round, ${d.where.room ? 'room race' : d.where.cars ? d.where.cars + ' AI cars' : 'alone'}`);
+  if (d.where) out.push(`where: ${d.where.circuit}, lap ${d.where.lap}, ${Math.round(d.where.s)} m round, ${d.where.room ? 'room race' : d.where.cars ? d.where.cars + ' AI cars' : 'alone'}${d.where.input ? ', on ' + d.where.input : ''}`);
   const changed = d.setup ? Object.entries(d.setup).filter(([, v]) => v && v.v !== v.d).map(([k, v]) => `${NAMES[k] || k} ${v.v} (stock ${v.d})`) : [];
   out.push('numbers: ' + (changed.length ? changed.join(', ') : 'all stock'));
   const D = d.drive; if (!D || !D.rows || !D.rows.length) { out.push('driving: none sent'); return out.join('\n'); }

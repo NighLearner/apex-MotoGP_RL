@@ -43,8 +43,8 @@ await ev(`document.getElementById('startRace').click(); 1`);
 await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 180, 'the grid');
 await ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
 for (let k = 0; k < 80 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');
-await until(`document.querySelectorAll('#tuneKnobs input[type=range]').length === 15`, 10, 'the sliders');
-check('15 sliders, all at stock', await ev(`[...document.querySelectorAll('#tuneKnobs em')].every(e => /stock/.test(e.textContent))`));
+await until(`document.querySelectorAll('#tuneKnobs input[type=range]').length === 17`, 10, 'the sliders');
+check('17 sliders, all at stock', await ev(`[...document.querySelectorAll('#tuneKnobs em')].every(e => /stock/.test(e.textContent))`));
 const yaw0 = await ev(`(() => { const c = __apx.S.car, T = __apx.S.T, a = c.h - T.th[c.idx]; return { yaw: Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 57.3), idx: c.idx, h: c.h, th: T.th && T.th[c.idx] }; })()`);
 check('the car points along the road at the start (the driving data\'s angle is measured from the road)', yaw0 && Math.abs(yaw0.yaw) < 5, yaw0);
 

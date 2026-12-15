@@ -39,8 +39,15 @@ ok(lowGrip.tc.raw.vehicle.trackEvolution.gripMultiplier === 0.85, 'tyre grip is 
 ok(lowGrip.stop > base.stop + 2, `tyre grip 85%: stops in ${lowGrip.stop.toFixed(1)} m (stock ${base.stop.toFixed(1)})`);
 const clamped = base.tc.tune.set({ grip: 999, abs: -4, nonsense: 5, tc: 'x' });
 ok(clamped.grip === 115 && clamped.abs === 0 && !('nonsense' in clamped) && !('tc' in clamped), 'out-of-range numbers are clamped; unknown ones and words are dropped: ' + JSON.stringify(clamped));
-const live = base.tc.tune; live.set({ bias: 60, keys: 200, tc: 0 });
-ok(Math.abs(live.live.bias - 0.6) < 0.01 && live.live.tc === 0 && Math.abs(live.live.keys - 2.6) < 1e-9, 'brake balance, TC and key steering reach the car: ' + JSON.stringify(live.live));
+const live = base.tc.tune; live.set({ bias: 60, keysLow: 70, keysHigh: 200, keysBack: 150, tc: 0 });
+ok(Math.abs(live.live.bias - 0.6) < 0.01 && live.live.tc === 0 && Math.abs(live.live.keys.lowSpeedRate - 0.91) < 1e-9 && Math.abs(live.live.keys.highSpeedRate - 1.6) < 1e-9 && live.live.keys.returnRate === 1.5, 'brake balance, TC and the three key steering speeds reach the car: ' + JSON.stringify(live.live));
 live.reset(); ok(JSON.stringify(live.values) === JSON.stringify(st), 'back to stock');
+{ // reverse, as the game's own car: brake held at a standstill backs the car up, the throttle takes it forward again
+  const tc = await loadLibre(T, line); tc.place(START, 0, 0, 0); const go = (inp, secs) => { for (let t = 0; t < secs; t += tc.H) tc.step(inp); return { gear: tc.raw.telemetry.gear, kmh: Math.round(tc.car.vx * 3.6) }; };
+  const back = go({ brake: true }, 4), fwd = go({ accel: true }, 4), atSpeed = go({ brake: true }, 0.8);
+  ok(back.gear === -1 && back.kmh < -10 && back.kmh > -50, 'brake held at a standstill backs the car up, slowly: ' + JSON.stringify(back));
+  ok(fwd.gear >= 1 && fwd.kmh > 60, 'the throttle takes it forward again: ' + JSON.stringify(fwd));
+  ok(atSpeed.gear >= 1, 'the brake at speed only brakes: ' + JSON.stringify(atSpeed));
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
