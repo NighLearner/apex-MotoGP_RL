@@ -21,7 +21,7 @@ import { makeGhost, topLaps, addLap, bestLap, fmtLap, settings, MIN_LAP } from '
 import { raceLine, makeLineView } from './raceline.js';
 import * as audio from './audio.js';
 import { makeStudio } from './studio.js';
-import { makePodium, preloadPodium } from './podium.js';
+import { makePodium, preloadPodium, figureFiles } from './podium.js';
 import { makeLineup, preloadLineup } from './lineup.js';
 import { makeGlobe } from './globe.js';
 import { makeRivals, raceDistance } from './rivals.js';
@@ -1341,8 +1341,10 @@ async function setupRivals() {
   busy = true; loader.open('Race', `Bringing ${ids.length} cars to the grid`);
   try {
     await wait(60);
-    if (!mp) preloadLineup([...ids, carId]).catch(() => {}); // the drivers' suits for the starting grid screen come down beside the cars
-    const need = ids.filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb'); if (need.length) await loader.download(need);
+    // the drivers' suits for the starting grid screen come down beside the cars, counted on the bar (uncounted, the bar sat
+    // at 86% while they came: 8 MB on a first race)
+    const need = [...ids.filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb'), ...(mp ? [] : figureFiles([...ids, carId]))]; if (need.length) await loader.download(need);
+    if (!mp) preloadLineup([...ids, carId]).catch(() => {});
     const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, ids), Promise.all(ids.map(getCar))]);
     $('miniRivals').innerHTML = ''; dressRivals(rv, views);
     rv.key = ids.join(); rv.laps = opts.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; await applyLevel(); toGrid();
@@ -2087,7 +2089,8 @@ async function mpStart(d) {
   busy = true; loader.open(c.name || c.id, `Multiplayer race · ${d.laps} ${d.laps === 1 ? 'lap' : 'laps'}`);
   try {
     await wait(60); dropRivals(); mpClear(); if (c !== S.c) await openSession(c);
-    const need = botTeams.filter(t => !carViews.has(t)).map(t => '/cars/' + t + '.glb'); if (need.length) await loader.download(need);
+    const suits = Q.has('nolineup') ? [] : figureFiles([carId, ...m.players.map(p => p.team), ...botTeams].filter(Boolean)); // the starting grid's drivers, counted on the bar
+    const need = [...botTeams.filter(t => !carViews.has(t)).map(t => '/cars/' + t + '.glb'), ...suits]; if (need.length) await loader.download(need);
     $('miniRivals').innerHTML = '';
     if (mine) {
       const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, botTeams), Promise.all(botTeams.map(getCar))]);

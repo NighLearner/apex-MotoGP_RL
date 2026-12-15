@@ -28,6 +28,8 @@ const PAPER = 260;
 let figure = null; const skins = new Map();
 export const loadFigure = () => figure || (figure = new GLTFLoader().loadAsync('/driver/driver.glb'));
 export const loadSkin = id => { if (!skins.has(id)) skins.set(id, new THREE.TextureLoader().loadAsync('/driver/skins/' + id + '.webp').then(t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return t; })); return skins.get(id); };
+// the files the figure and these teams' suits still need, for the loading bar to fetch and count (see loader.download)
+export const figureFiles = teams => [...(figure ? [] : ['/driver/driver.glb']), ...[...new Set(teams)].filter(t => !skins.has(t)).map(t => '/driver/skins/' + t + '.webp')];
 // fetch the figure ahead of time, so the ceremony can start the moment the race ends
 export const preloadPodium = teams => { loadFigure().catch(() => {}); for (const t of teams) loadSkin(t).catch(() => {}); };
 
