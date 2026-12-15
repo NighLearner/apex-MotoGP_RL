@@ -11,6 +11,9 @@ const X = 'https://x.com/gourav_io';
 const mine = u => typeof u === 'string' && /^\/(api\/|t$|hb$|media\/)/.test(u);
 const refused = r => r.headers.get('x-bgp') === 'full' || ((r.status === 429 || r.status >= 500) && !r.headers.has('x-bgp'));
 let on = false, box = null, quiet = false; const told = [];
+let support = null;
+// the game hands in a way to open its Support panel; the notice then offers it (the leaderboard page has none)
+export const busySupport = f => { support = f; };
 
 export const busy = () => on;
 export const onBusy = f => { told.push(f); if (on) f(); };
@@ -26,6 +29,7 @@ function set() {
   box = document.createElement('div'); box.id = 'busy'; box.setAttribute('role', 'status'); box.hidden = quiet;
   box.style.cssText = 'position:fixed;z-index:90;left:50%;top:12px;transform:translateX(-50%);width:min(700px,calc(100vw - 24px));box-sizing:border-box;padding:12px 16px;background:#ffd21a;color:#111;font:600 15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:0;text-transform:none;text-align:left;border-radius:4px;box-shadow:0 8px 28px rgba(0,0,0,.5)';
   box.innerHTML = `<b style="font-weight:800">Full grid. We'll be right back.</b> Far more drivers turned up today than we expected, and our server has hit its limit for the day. Racing against AI still works. Multiplayer, leaderboards and saved laps are back at ${backAt()}. <a href="${X}" target="_blank" rel="noopener" style="color:#111;font-weight:800;text-decoration:underline">Follow @gourav_io on X for updates</a>`;
+  if (support) { const b = document.createElement('button'); b.textContent = 'Help pay for the server'; b.style.cssText = 'margin-left:8px;font:800 14px/1 system-ui,sans-serif;color:#ffd21a;background:#111;border:0;border-radius:6px;padding:6px 10px;cursor:pointer'; b.onclick = () => support(); box.append(' ', b); }
   (document.body || document.documentElement).append(box);
   for (const f of told) { try { f(); } catch { /* a listener's own trouble */ } }
 }

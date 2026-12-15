@@ -1,7 +1,3 @@
-#menuPaddock{position:absolute;bottom:6.5vh;left:42vw;display:flex;align-items:center;justify-content:center;gap:12px;background:#101116f5;color:white;border:1px solid #ffffff50;border-radius:7px;height:54px;padding:0 18px;font:italic 900 16px Archivo,sans-serif;cursor:pointer}
-#menuPaddock span{color:var(--yl);font-size:22px}
-html.phone #menuPaddock{bottom:2.5vh;left:36vw;height:60px}
-#menuPaddock:hover,#menuPaddock:focus-visible{outline:2px solid var(--yl)}
 #paddock{box-sizing:border-box;position:fixed;inset:0;margin:0;padding:0 5vw;border:0;width:100%;height:100%;max-width:none;max-height:none;background:linear-gradient(145deg,#191b21,#07080c 70%);color:#fff;font:600 clamp(15px,1.2vw,21px)/1.4 Archivo,Arial,sans-serif;overflow:hidden}
 #paddock[open]{display:flex;flex-direction:column}
 #paddock header,#paddock .pdStrip,#paddock .pdLine{display:flex;align-items:center;gap:1.4vw}

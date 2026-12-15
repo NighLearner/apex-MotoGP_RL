@@ -115,7 +115,10 @@ export function initPaddock({tracks,race,updates}) {
     if(d.race){event('race',d.race);dialog.close();race(d.race);}
   });
   dialog.addEventListener('close',()=>{clearInterval(timer);revision++;});
-  dialog.addEventListener('keydown',e=>e.stopPropagation());
+  dialog.addEventListener('keydown',e=>{
+    e.stopPropagation();
+    if (e.key==='Escape') { e.preventDefault(); dialog.close(); }
+  });
   return {dialog,open(){
     if(dialog.open)return;
     dialog.showModal();event('news');render('news');timer=setInterval(updateClock,1000);

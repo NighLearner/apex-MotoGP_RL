@@ -919,6 +919,13 @@ html:not(.phone) #s-menu.on~#hints{right:5.86vw;bottom:2.4vh;padding:0;backgroun
 #s-menu #menuAgain{display:none} /* F1 25's menu has one card bottom left */
 #menuHub{order:-2;align-self:stretch;margin:0 .2vw 0 -.5vw;padding:0 1vw;border-right:1px solid rgba(255,255,255,.28);font-size:clamp(10px,.95vw,15px);font-weight:700;color:#fff;white-space:nowrap}
 #menuHub::before{content:"";display:inline-block;vertical-align:-.25em;width:1.3em;height:1.3em;margin-right:.45em;border:2px solid var(--yl);border-radius:50%;box-sizing:border-box;background:radial-gradient(circle at 50% 38%,var(--yl) 0 18%,transparent 19%),radial-gradient(ellipse at 50% 100%,var(--yl) 0 42%,transparent 43%)}
+#menuDonate{order:-3;align-self:center;display:flex;align-items:center;gap:.45em;height:78%;margin:0 .7vw 0 -.1vw;padding:0 1vw 0 .8vw;background:var(--yl);color:#111;border:0;border-radius:0;font-size:clamp(10px,.9vw,15px);font-style:italic;font-weight:900;font-stretch:112%;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;transform:skewX(-12deg);box-shadow:0 2px 14px #ffd40040;cursor:pointer}
+#menuDonate>*{transform:skewX(12deg)}
+#menuDonate svg{width:1.35em;height:1.35em;flex:none}
+#menuDonate .short{display:none}
+#menuDonate:focus,#menuDonate:hover{background:#ffe24d;outline:2px solid #fff;outline-offset:2px}
+html.phone #menuDonate{height:auto;align-self:stretch;min-height:52px;margin:4px 8px 4px 0;padding:0 14px;font-size:15px}
+html.phone #menuDonate .long{display:none}html.phone #menuDonate .short{display:inline}
 #menuHub:focus,#menuHub:hover{background:rgba(255,255,255,.16);outline:none}
 #menuList button.soon.nudge{animation:nudge .32s}
 @keyframes nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
@@ -1176,14 +1183,15 @@ html.phone #menuMe{min-height:52px;padding:0 10px;margin:-14px -10px} /* a finge
 #menuNews .nSlide u{background:radial-gradient(120% 90% at 80% 10%,#e8112d55,transparent 60%),linear-gradient(135deg,#23262d,#0f1013)}
 #menuNews .nSlide::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,9,12,.96) 8%,rgba(8,9,12,.6) 42%,rgba(8,9,12,0) 70%)}
 #menuNews .nTxt{position:absolute;z-index:1;left:1vw;right:1vw;bottom:1.2vh;display:flex;flex-direction:column;gap:.35vh}
-#menuNews .nTxt em{font-style:normal;font-size:clamp(9px,.72vw,11px);font-weight:700;color:var(--yl)}
-#menuNews .nTxt b{font-size:clamp(14px,1.35vw,22px);font-weight:800;font-style:italic;text-transform:uppercase;line-height:1.05}
-#menuNews .nTxt small{font-size:clamp(10px,.8vw,13px);line-height:1.35;color:rgba(244,243,239,.78);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#menuNews .nFoot{display:flex;justify-content:space-between;align-items:center;padding:.9vh 1vw}
-#menuNews .nDots{display:flex;gap:6px}#menuNews .nDots i{width:18px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);transition:width .3s,background .3s}#menuNews .nDots i.on{width:34px;background:var(--yl)}
-#menuNews .nFoot small{font-size:clamp(9px,.75vw,12px);font-weight:700;color:var(--dim)}#menuNews:hover .nFoot small,#menuNews:focus .nFoot small{color:var(--ink)}
+#menuNews .nTxt b{font-size:clamp(14px,1.35vw,22px);font-weight:850;font-style:italic;line-height:1.13;overflow-wrap:anywhere}
+#menuNews .nFoot{display:flex;justify-content:space-between;align-items:center;padding:0 1vw}
+#menuNews .nDots{display:flex}
+#menuNews .nDots i{display:grid;place-items:center;width:42px;height:36px}
+#menuNews .nDots i::before{content:'';width:32px;height:5px;border-radius:4px;background:#fff5}
+#menuNews .nDots i.on::before{background:var(--yl)}
+#menuNews .nFoot small{font-size:clamp(11px,.9vw,15px);font-weight:800;color:var(--ink)}
 #menuNews .nBar{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--yl);text-decoration:none}#menuNews .nBar.run{width:100%;transition:width 6s linear}
-@media (max-width:860px){#menuNews{display:none}}
+@media (max-width:860px){#menuNews{width:max(210px,27vw)}}
 #backTag.warn{border-left-color:var(--yellow)}#backTag.flag{border-left:6px solid transparent;border-image:repeating-linear-gradient(45deg,#fff 0 4px,#111 4px 8px) 6}#backTag.pen{border-left-color:var(--red);color:#fff;background:rgba(120,10,24,.85)}
 #resultsTable small.pen{margin-left:6px;font-size:11px;color:#ff6b7f}
 /* controls tester */
@@ -1287,7 +1295,9 @@ html.phone #watchBar .tapW{display:flex;gap:8px;margin-left:12px;pointer-events:
    Leaderboards, ... Settings) is never covered; the page is laid out 1040 wide and at least about 424 tall on a phone */
 html.phone #menuDaily{left:auto;right:3vw;top:76px;bottom:auto;width:31vw}
 html.phone #menuNews{top:166px;bottom:auto;right:3vw;width:25vw}
-html.phone #menuNews .nTxt small{display:none}
+html.phone #menuNews .nDots i{width:48px;height:42px}
+html.phone #menuNews .nTrack{aspect-ratio:1.8}
+@media (max-height:440px){html.phone #menuNews .nTrack{aspect-ratio:2.8}}
 html.phone #wnTag{top:16px;left:24px}html.phone #wnTxt{left:24px;top:64px;width:440px}html.phone #wnTxt h1{font-size:38px;margin-bottom:10px}html.phone #wnTxt p{font-size:16px;margin-bottom:14px}
 html.phone #wnTxt em{margin-bottom:6px}html.phone #wnGo{font-size:15px;padding:12px 18px}
 html.phone #wnBottom{left:24px;right:24px;bottom:14px}html.phone #wnCards button{width:120px}html.phone #wnCards span{font-size:10px}html.phone #wnBtns button{font-size:16px;padding:13px 20px}
@@ -1476,6 +1486,9 @@ html.phone #mpPlayers .kick{height:40px;font-size:12px}
 #menuInstall::before{content:"";flex:none;width:1.2em;height:1.2em;margin-right:.45em;background:var(--yl);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat}
 #menuInstall:focus,#menuInstall:hover{background:rgba(255,255,255,.16);outline:none}
 html.phone #menuInstall{min-height:52px;padding:0 12px;margin:0}
+#menuWho #menuInstall{font-size:0;margin-left:-1.2vw;padding:0 .75vw;justify-content:center} /* icon only (Gourav, 15 Dec 2026), in the middle between the two lines beside it (the margin takes back the bar's gap); the menu's hint line says what it does */
+#menuInstall::before{width:clamp(14px,1.2vw,20px);height:clamp(14px,1.2vw,20px);margin:0}
+html.phone #menuWho #menuInstall{width:52px;margin-left:-8px;padding:0}html.phone #menuInstall::before{width:22px;height:22px}
 #installCard{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(6,7,12,.66)}
 #installCard.hidden{display:none}
 #installCard>div{width:min(560px,92vw);box-sizing:border-box;padding:26px 30px 22px;background:#12141d;border:1px solid rgba(255,255,255,.18);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
@@ -1620,3 +1633,49 @@ html.phone #pollCard .ok{font-size:12px;margin-top:6px}
 html.phone #pollCard .x{margin:4px auto 0;font-size:14px}
 html.phone #pollCard button,html.phone #pollCard input{min-height:52px}
 html.phone #pollCard{width:300px}html.phone #s-results.polled #resultsBox{width:min(620px,calc(100vw - 300px - 48px))}
+/* Support card and after-race strip (src/donate.js) */
+#donate{position:fixed;inset:0;z-index:95;display:grid;place-items:center;background:#05060ad0;backdrop-filter:blur(6px)}
+#donate .card{display:grid;grid-template-columns:210px 1fr;width:min(780px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;background:linear-gradient(180deg,#14161e,#0c0d12);border-top:5px solid var(--yl);color:var(--ink);box-shadow:0 30px 90px #000c,0 0 0 1px #ffffff14}
+#donate .art{display:grid;place-items:center;color:var(--yl);background:radial-gradient(circle at 50% 60%,#ffd40026,transparent 62%),repeating-linear-gradient(135deg,#ffffff06 0 14px,transparent 14px 28px)}
+#donate .art svg{width:130px;height:130px}
+#donate .body{padding:30px 32px 22px 8px;min-width:0}
+#donate .kick{font-size:13px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--yl);margin-bottom:10px}
+#donate h2{margin:0 0 12px;padding:0;background:none;border:0;font-size:40px;line-height:1;font-style:italic;font-weight:900;font-stretch:118%;text-transform:uppercase;letter-spacing:0;color:#fff}
+#donate p{margin:0 0 20px;font-size:16px;line-height:1.5;color:#b9bdc8}
+#donate .cta{display:flex;align-items:stretch;height:64px;margin-left:6px;text-decoration:none;transform:skewX(-12deg);box-shadow:0 10px 30px #ffd40030}
+#donate .cta>*>*{transform:skewX(12deg)}
+#donate .cta b{display:flex;align-items:center;gap:12px;padding:0 24px;background:var(--yl);color:#111;font-size:22px;font-style:italic;font-weight:900;font-stretch:112%;text-transform:uppercase;white-space:nowrap}
+#donate .cta b svg{width:30px;height:30px;flex:none}
+#donate .cta i{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 18px;background:#1d2029;border:1px solid #ffffff22;border-left:0;color:#fff;font-size:14px;font-style:normal;font-weight:700;white-space:nowrap}
+#donate .cta i em{font-style:normal;font-weight:600;color:#8fe388}
+#donate .cta:hover b,#donate .cta:focus-visible b{background:#ffe24d}
+#donate .cta:focus-visible{outline:2px solid #fff;outline-offset:4px}
+#donate .upi{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px;padding:12px;border:1px solid #ffffff1c}
+#donate .upi .lbl{width:100%;font-size:13px;font-weight:700;color:#8d92a0}
+#donate .upi img{background:#fff;padding:5px}
+#donate .upi .id{font:600 15px/1.2 var(--mono);color:#fff}
+#donate .sm{padding:9px 14px;background:#ffffff1a;border:0;color:#fff;font:700 14px/1 var(--wide);text-decoration:none;cursor:pointer}
+#donate .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;font-size:14px;color:#8d92a0}
+#donate .x{display:flex;align-items:center;gap:8px;padding:10px 14px;background:none;border:1px solid #ffffff33;color:#fff;font:700 15px/1 var(--wide);cursor:pointer;white-space:nowrap}
+#donate .x kbd{font:700 11px/1 var(--wide);border:1px solid #ffffff55;padding:3px 5px;color:#ccc;text-transform:uppercase}
+#donate .x:hover,#donate .x:focus-visible{background:#ffffff14;outline:none;border-color:#fff}
+html.phone #donate .card{grid-template-columns:1fr;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 16px)}
+html.phone #donate .art{display:none}
+html.phone #donate .body{padding:16px 18px 12px}
+html.phone #donate h2{font-size:28px;margin-bottom:8px}
+html.phone #donate p{font-size:14px;margin-bottom:12px}
+html.phone #donate .cta{height:56px}html.phone #donate .cta b{font-size:19px;padding:0 18px}
+html.phone #donate .foot{margin-top:12px}html.phone #donate .x{min-height:44px}html.phone #donate .x kbd{display:none}
+#coffeeStrip{display:flex;align-items:center;gap:14px;margin:4px 0 14px;padding:12px 12px 12px 16px;background:linear-gradient(90deg,#2a2410,#16140c 60%,#111);border:1px solid #ffd40066;text-align:left}
+#coffeeStrip .cup{color:var(--yl);flex:none;display:grid}#coffeeStrip .cup svg{width:38px;height:38px}
+#coffeeStrip .t{flex:1;min-width:0;font-size:14px;line-height:1.35;color:#e9e3c9}
+#coffeeStrip .t b{display:block;font-size:17px;font-style:italic;font-weight:900;font-stretch:112%;text-transform:uppercase;color:#fff}
+#coffeeStrip .go{display:flex;align-items:center;height:44px;padding:0 16px;background:var(--yl);color:#111;font-size:15px;font-style:italic;font-weight:900;font-stretch:112%;text-transform:uppercase;text-decoration:none;white-space:nowrap;transform:skewX(-10deg);flex:none}
+#coffeeStrip .go>span{transform:skewX(10deg)}
+#coffeeStrip .go:hover,#coffeeStrip .go:focus-visible{background:#ffe24d;outline:2px solid #fff;outline-offset:2px}
+#coffeeStrip .x{flex:none;width:36px;height:36px;display:grid;place-items:center;padding:0;background:none;border:1px solid #ffffff33;color:#ccc;font:700 15px/1 var(--wide);cursor:pointer}
+#coffeeStrip .x:hover,#coffeeStrip .x:focus-visible{border-color:#fff;color:#fff;outline:none}
+html.phone #coffeeStrip{gap:10px;padding:8px 8px 8px 10px;margin:2px 0 8px}html.phone #coffeeStrip .cup{display:none}
+html.phone #coffeeStrip .t{font-size:12px}html.phone #coffeeStrip .t b{font-size:14px}
+html.phone #coffeeStrip .go{height:44px;padding:0 12px;font-size:13px}html.phone #coffeeStrip .x{width:44px;height:44px}
+#menuDonate:not(.hidden)~#menuHub{margin-left:0}

@@ -60,14 +60,19 @@ await ev(`document.getElementById('wnNext').click(); 1`); await sleep(500); chec
 // 3. the next visit: seen, so straight to the menu
 await load({ 'apex.set.tutored': 'true', 'apex.set.newsSeen': JSON.stringify(await ev(`JSON.parse(localStorage.getItem('apex.set.newsSeen'))`)) });
 check(await st() === 'menu', 'next visit: straight to the menu');
+check(await ev(`document.querySelectorAll('#menuNews .nSlide').length===2 && !document.getElementById('menuPaddock') && document.getElementById('newsCount').textContent==='1 / 2'`), 'two cards, Paddock first, no duplicate button');
+await ev(`document.getElementById('menuNews').click(); 1`); await sleep(400);
+check(await ev(`document.getElementById('paddock').open`), 'first card opens Paddock');
+await press('Escape'); await sleep(300);
+check(await ev(`!document.getElementById('paddock').open`), 'Paddock closes on Escape');
 // 4. the menu's card opens it again, with Back, and Esc returns to the menu
-await ev(`document.getElementById('menuNews').click(); 1`); await sleep(500);
+await ev(`document.querySelector('#menuNews [data-k="1"]').click(); document.getElementById('menuNews').click(); 1`); await sleep(500);
 check(await st() === 'news' && await ev(`document.getElementById('wnSkip').textContent`) === 'Back', 'the menu card opens What\'s new with Back');
 await press('Escape'); check(await st() === 'menu', 'Esc: the menu');
 // 5. Skip and the entry's own button
 await load({ 'apex.set.tutored': 'true', 'apex.set.newsSeen': '"daily"' });
 await ev(`document.getElementById('wnSkip').click(); 1`); await sleep(400); check(await st() === 'menu', 'Skip: the menu');
-await ev(`document.getElementById('menuNews').click(); 1`); await sleep(400);
+await ev(`document.querySelector('#menuNews [data-k="1"]').click(); document.getElementById('menuNews').click(); 1`); await sleep(400);
 const go = await ev(`(() => { const b = [...document.querySelectorAll('#wnCards button')].find(b => b.textContent.includes('Gravel')); b.click(); return document.getElementById('wnGo').textContent; })()`);
 await ev(`document.getElementById('wnGo').click(); 1`); await sleep(800); check(await st() === 'single' && go === 'Try it at Monza', 'the Gravel entry\'s button opens the circuit screen (' + await st() + ')');
 // 6. a room link never gets it
@@ -84,7 +89,7 @@ check(sb.shown && sb.text.includes(online.toLocaleString('en')) && sb.text.inclu
 check(sb.inside && !sb.over.length && !sb.cut, 'scoreboard: on screen, over nothing, nothing cut ' + JSON.stringify(sb.over));
 }
 await shot(PHONE ? 'phone-online' : `online-${W}x${H}`);
-await ev(`document.getElementById('menuNews').click(); 1`); await sleep(300);
+await ev(`document.querySelector('#menuNews [data-k="1"]').click(); document.getElementById('menuNews').click(); 1`); await sleep(300);
 check(await ev(`document.getElementById('menuOnline').classList.contains('hidden')`), 'scoreboard: gone on other screens');
 console.log('errors', JSON.stringify(errs.slice(0, 3))); console.log(fails ? `${fails} FAILED` : 'all passed');
 ws.close(); chrome.kill(); process.exit(fails ? 1 : 0);
