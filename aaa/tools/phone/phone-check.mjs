@@ -45,7 +45,7 @@ const reach = () => ev(`(() => { const k = visualViewport.scale, out = [], scr =
     if (Math.min(rect.width,rect.height) * k < 40) out.push((b.id || b.innerText) + ' small tap target');
     continue;
   }
-  const r = b.getBoundingClientRect(), name = (b.id || b.dataset.go || b.textContent.trim().slice(0, 24) || b.tagName); const sc = b.closest('#worldCards,#circuitList, .cstrip, #boardTable, #boardCircuits, #mpList, #chatLines, .scroll'); if (!sc && (r.right < 4 || r.left > innerWidth - 4 || r.left < -2 || r.right > innerWidth + 2 || (!(rolls && scr.contains(b)) && (r.bottom < 4 || r.top > innerHeight - 4 || r.top < -2 || r.bottom > innerHeight + 2)))) out.push(name + ' off screen ' + [r.left, r.top, r.right, r.bottom].map(Math.round)); else if (Math.min(r.width, r.height) * k < 40 && !sc) out.push(name + ' small ' + Math.round(r.width * k) + 'x' + Math.round(r.height * k)); } return out; })()`);
+  const r = b.getBoundingClientRect(), name = (b.id || b.dataset.go || b.textContent.trim().slice(0, 24) || b.tagName); const sc = b.closest('#worldCards,#circuitList, .cstrip, #teamRow, #boardTable, #boardCircuits, #mpList, #chatLines, .scroll'); if (!sc && (r.right < 4 || r.left > innerWidth - 4 || r.left < -2 || r.right > innerWidth + 2 || (!(rolls && scr.contains(b)) && (r.bottom < 4 || r.top > innerHeight - 4 || r.top < -2 || r.bottom > innerHeight + 2)))) out.push(name + ' off screen ' + [r.left, r.top, r.right, r.bottom].map(Math.round)); else if (Math.min(r.width, r.height) * k < 40 && !sc) out.push(name + ' small ' + Math.round(r.width * k) + 'x' + Math.round(r.height * k)); } return out; })()`);
 const look = async name => { await shot(name); const r = await reach() || ['failed to measure controls']; check(name + ': every button can be reached by a finger', r.length === 0, r); };
 
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -136,7 +136,7 @@ await tap('#menuList [data-go=single]'); await sleep(500); await tap('#toSetup')
 await tap('#setupTiles [data-tile=team], #setupTiles [data-opt=team]'); await sleep(1500);
 check('the Team tile opens Team select', await ev(`__apx.state`) === 'team', await ev(`__apx.state`)); await look('14-team');
 const teams = await ev(`[...document.querySelectorAll('#teamRow button')].map(b => b.dataset.team || b.title || b.textContent.trim())`);
-await tap('#phoneBack'); await sleep(600); check('Back from Team select goes to the race settings', await ev(`__apx.state`) === 'setup', await ev(`__apx.state`));
+await tap('#teamBack'); await sleep(600); check('Back from Team select goes to the race settings', await ev(`__apx.state`) === 'setup', await ev(`__apx.state`));
 await tap('#phoneBack'); await sleep(300); await tap('#phoneBack'); await sleep(400);
 await tap('#menuList [data-go=settings]'); await sleep(500); await tap('#s-settings [data-tile=more], #s-settings [data-opt=more], #toMore'); await sleep(600);
 check('More settings opens', await ev(`__apx.state`) === 'more', await ev(`__apx.state`)); await look('16-more');

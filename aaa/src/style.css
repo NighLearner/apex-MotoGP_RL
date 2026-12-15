@@ -1281,6 +1281,7 @@ html.phone #menuDaily{left:auto;right:3vw;top:76px;bottom:auto;width:31vw}
 html.phone #menuNews{top:166px;bottom:auto;right:3vw;width:25vw}
 html.phone #menuNews .nDots i{width:48px;height:42px}
 html.phone #menuNews .nTrack{aspect-ratio:1.8}
+@media (max-height:440px){html.phone #menuNews .nTrack{aspect-ratio:2.8}}
 html.phone #wnTag{top:16px;left:24px}html.phone #wnTxt{left:24px;top:64px;width:440px}html.phone #wnTxt h1{font-size:38px;margin-bottom:10px}html.phone #wnTxt p{font-size:16px;margin-bottom:14px}
 html.phone #wnTxt em{margin-bottom:6px}html.phone #wnGo{font-size:15px;padding:12px 18px}
 html.phone #wnBottom{left:24px;right:24px;bottom:14px}html.phone #wnCards button{width:120px}html.phone #wnCards span{font-size:10px}html.phone #wnBtns button{font-size:16px;padding:13px 20px}

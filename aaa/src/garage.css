@@ -1,0 +1,100 @@
+:root{    /* cursors from Figma "Cursors (Community)": left_ptr (1:37) and hand2 (1:163), sources in cursors/ */
+    --cur-arrow: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cg transform='translate(3.96 -0.12)'%3E%3Cg%3E%3Cg filter='url(%23filter0_d_102_11)'%3E%3Cpath d='M2.16 17.76V0.96L14.28 13.1485H7.18952L6.75977 13.2786L2.16 17.76Z' fill-rule='evenodd' clip-rule='evenodd' fill='white'/%3E%3Cpath d='M10.7449 16.5635C11.1744 17.6016 10.6882 18.792 9.65484 19.2326C8.61036 19.678 7.40291 19.1896 6.96183 18.1434L2.88 8.46155L6.72302 6.84L10.7449 16.5635Z' fill-rule='evenodd' clip-rule='evenodd' fill='white'/%3E%3C/g%3E%3Cpath d='M9.77305 16.6772C10.0078 17.2234 9.74953 17.8559 9.19969 18.0818C8.66208 18.3028 8.04661 18.0515 7.81731 17.5174L4.92 10.7703L6.88612 9.96L9.77305 16.6772Z' fill-rule='evenodd' clip-rule='evenodd' fill='black'/%3E%3Cpath d='M3.12 3.48V15.12L6.21809 12.1382L6.6647 11.9936H11.64L3.12 3.48Z' fill-rule='evenodd' clip-rule='evenodd' fill='black'/%3E%3C/g%3E%3Cdefs%3E%3Cfilter id='filter0_d_102_11' x='-8.9407e-08' y='0' width='15.72' height='22.0374' filterUnits='userSpaceOnUse' color-interpolation-filters='sRGB'%3E%3CfeFlood flood-opacity='0' result='BackgroundImageFix'/%3E%3CfeColorMatrix in='SourceAlpha' type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0' result='hardAlpha'/%3E%3CfeOffset dx='-0.36' dy='0.84'/%3E%3CfeGaussianBlur stdDeviation='0.9'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.3 0'/%3E%3CfeBlend mode='normal' in2='BackgroundImageFix' result='effect1_dropShadow_102_11'/%3E%3CfeBlend mode='normal' in='SourceGraphic' in2='effect1_dropShadow_102_11' result='shape'/%3E%3C/filter%3E%3C/defs%3E%3C/g%3E%3C/svg%3E");
+    --cur-hand: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cg%3E%3Cg filter='url(%23filter0_d_102_3)'%3E%3Cpath d='M6.99667 16.6967C6.66322 16.3018 6.25814 15.494 5.53722 14.5136C5.12861 13.9591 4.11533 12.9149 3.81358 12.3845C3.55174 11.9158 3.57992 11.7056 3.64214 11.3172C3.75252 10.6262 4.50866 10.0881 5.3153 10.1608C5.92469 10.2147 6.44131 10.5921 6.90626 10.9486C7.18688 11.1632 7.53209 11.5802 7.7399 11.8157C7.93129 12.0313 7.97826 12.1205 8.18256 12.3757C8.45261 12.7135 8.53715 12.8808 8.43383 12.5089C8.35046 11.9631 8.21426 11.0311 8.01701 10.207C7.86672 9.58199 7.83031 9.48406 7.68707 9.00431C7.5356 8.49376 7.45812 8.13614 7.31604 7.59479C7.21741 7.21187 7.04012 6.42954 6.99198 5.9894C6.92506 5.38752 6.88982 4.40603 7.30195 3.95489C7.62485 3.60168 8.36573 3.49495 8.82481 3.71282C9.42597 3.9978 9.76765 4.81645 9.92382 5.14325C10.2044 5.73083 10.3782 6.40973 10.5297 7.301C10.7222 8.43544 11.0768 10.01 11.0886 10.3412C11.16 10.824 11.0087 9.08023 11.0839 8.69071C11.152 8.3375 11.469 7.92708 11.8659 7.81595C12.2016 7.72242 12.595 7.68832 12.9414 7.75543C13.3088 7.82586 13.6963 8.07233 13.8408 8.3045C14.2658 8.99111 14.274 10.394 14.2916 10.3192C14.3926 9.90548 14.375 8.9669 14.6251 8.57628C14.7895 8.31881 15.2087 8.08663 15.4318 8.04923C15.7769 7.992 16.2008 7.9744 16.5636 8.04042C16.8559 8.09434 17.2517 8.42003 17.3585 8.57628C17.6144 8.9548 17.76 10.0254 17.8034 10.4006C17.8211 10.5558 17.8903 9.9693 18.1475 9.59079C18.6242 8.88768 20.3114 8.75123 20.376 10.2939C20.4054 11.0135 20.3995 10.9805 20.3995 11.4646C20.3995 12.0335 20.3855 12.3757 20.3526 12.7872C20.3161 13.2274 20.2152 14.222 20.0684 14.7041C20.0023 14.9208 19.8362 15.3146 19.6368 15.6862C19.4365 16.0595 19.1574 16.3814 18.8863 16.7071C18.5057 17.1643 17.9896 17.8381 17.9045 18.2218C17.7659 18.8401 17.8117 18.8446 17.7847 19.2836C17.7658 19.59 17.8429 19.9643 17.8909 20.1614C17.9084 20.2334 17.8602 20.3059 17.7865 20.3134C17.505 20.3417 16.8649 20.3946 16.4779 20.3366C16.0188 20.2673 15.4505 19.4112 15.3037 19.1494C15.1018 18.7884 14.6708 18.8578 14.503 19.124C14.2388 19.5455 13.6705 20.3014 13.269 20.3488C12.514 20.4377 10.9776 20.3869 9.72746 20.3723C9.65243 20.3714 9.59565 20.3027 9.60515 20.2283C9.64502 19.9157 9.69386 19.1741 9.31679 18.8765C8.95867 18.5915 8.34224 18.0138 7.97357 17.7101L6.99667 16.6967Z' fill-rule='evenodd' clip-rule='evenodd' fill='white'/%3E%3Cpath d='M6.99667 16.6967C6.66322 16.3018 6.25814 15.494 5.53722 14.5136C5.12861 13.9591 4.11533 12.9149 3.81358 12.3845C3.55174 11.9158 3.57992 11.7056 3.64214 11.3172C3.75252 10.6262 4.50866 10.0881 5.3153 10.1608C5.92469 10.2147 6.44131 10.5921 6.90626 10.9486C7.18688 11.1632 7.53209 11.5802 7.7399 11.8157C7.93129 12.0313 7.97826 12.1205 8.18256 12.3757C8.45261 12.7135 8.53715 12.8808 8.43383 12.5089C8.35046 11.9631 8.21426 11.0311 8.01701 10.207C7.86672 9.58199 7.83031 9.48406 7.68707 9.00431C7.5356 8.49376 7.45812 8.13614 7.31604 7.59479C7.21741 7.21187 7.04012 6.42954 6.99198 5.9894C6.92505 5.38752 6.88982 4.40603 7.30195 3.95489C7.62485 3.60168 8.36573 3.49495 8.82481 3.71282C9.42597 3.9978 9.76765 4.81645 9.92382 5.14325C10.2044 5.73083 10.3782 6.40973 10.5297 7.301C10.7222 8.43544 11.0768 10.01 11.0886 10.3412C11.16 10.824 11.0087 9.08023 11.0839 8.69071C11.152 8.3375 11.469 7.92708 11.8659 7.81595C12.2016 7.72242 12.595 7.68832 12.9414 7.75543C13.3088 7.82586 13.6963 8.07233 13.8408 8.3045C14.2658 8.99111 14.274 10.394 14.2916 10.3192C14.3926 9.90548 14.375 8.9669 14.6251 8.57628C14.7895 8.31881 15.2087 8.08663 15.4318 8.04923C15.7769 7.992 16.2008 7.9744 16.5636 8.04042C16.8559 8.09434 17.2517 8.42003 17.3585 8.57628C17.6144 8.9548 17.76 10.0254 17.8034 10.4006C17.8211 10.5558 17.8903 9.9693 18.1475 9.59078C18.6242 8.88768 20.3114 8.75123 20.376 10.2939C20.4054 11.0135 20.3995 10.9805 20.3995 11.4646C20.3995 12.0335 20.3855 12.3757 20.3526 12.7872C20.3161 13.2274 20.2152 14.222 20.0684 14.7041C20.0023 14.9208 19.8362 15.3146 19.6368 15.6862C19.4365 16.0595 19.1574 16.3814 18.8863 16.7071C18.5057 17.1643 17.9896 17.8381 17.9045 18.2218C17.7659 18.8401 17.8117 18.8446 17.7847 19.2836C17.7658 19.59 17.8429 19.9643 17.8909 20.1614C17.9084 20.2334 17.8602 20.3059 17.7865 20.3134C17.505 20.3417 16.8649 20.3946 16.4779 20.3366C16.0188 20.2673 15.4505 19.4112 15.3037 19.1494C15.1018 18.7884 14.6708 18.8578 14.503 19.124C14.2388 19.5455 13.6705 20.3014 13.269 20.3488C12.514 20.4377 10.9776 20.3869 9.72746 20.3723C9.65243 20.3714 9.59565 20.3027 9.60515 20.2283C9.64502 19.9157 9.69386 19.1741 9.31679 18.8765C8.95867 18.5915 8.34224 18.0138 7.97357 17.7101L6.99667 16.6967Z' stroke-width='0.96' stroke='black'/%3E%3C/g%3E%3Cpath d='M16.68 17.04V13.32' stroke-width='0.84' stroke-linecap='round' stroke='black'/%3E%3Cpath d='M14.52 17.04V13.32' stroke-width='0.84' stroke-linecap='round' stroke='black'/%3E%3Cpath d='M11.88 13.32V17.04' stroke-width='0.84' stroke-linecap='round' stroke='black'/%3E%3C/g%3E%3Cdefs%3E%3Cfilter id='filter0_d_102_3' x='0.960123' y='2.16004' width='21.3599' height='21.3599' filterUnits='userSpaceOnUse' color-interpolation-filters='sRGB'%3E%3CfeFlood flood-opacity='0' result='BackgroundImageFix'/%3E%3CfeColorMatrix in='SourceAlpha' type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0' result='hardAlpha'/%3E%3CfeOffset dx='-0.36' dy='0.84'/%3E%3CfeGaussianBlur stdDeviation='0.9'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.3 0'/%3E%3CfeBlend mode='normal' in2='BackgroundImageFix' result='effect1_dropShadow_102_3'/%3E%3CfeBlend mode='normal' in='SourceGraphic' in2='effect1_dropShadow_102_3' result='shape'/%3E%3C/filter%3E%3C/defs%3E%3C/svg%3E");
+}
+body.is-engaged,body.is-engaged *{cursor:none!important}
+#menuList .soon small{display:inline-block;vertical-align:middle;font-size:min(.95vw,1.8vh);color:#ffda31;border:1px solid #ffd80088;padding:.35em .55em;border-radius:.4em;margin-left:.5em;letter-spacing:.05em}
+#s-menu #menuDonate,#s-menu #menuOpen,#s-team #teamSave{position:absolute;container-type:inline-size;overflow:visible;clip-path:none;transform:none;padding:0;margin:0;height:auto;min-height:0;border:0;box-shadow:none;background:transparent;border-radius:10px;cursor:pointer;aspect-ratio:10/3;width:min(25vw,38vh);z-index:3}
+#s-menu #menuOpen{top:9vh;right:5.3vw}
+#s-menu #menuDonate{bottom:7vh;left:42vw;aspect-ratio:1000/340;width:min(23vw,34vh)}
+#s-menu #menuDonate canvas,.aero canvas{position:absolute;inset:-73.333% auto auto -22%;width:144%;height:246.667%;pointer-events:none;transform:none}
+#s-menu #menuDonate canvas{width:225%;height:411.764706%;left:-62.5%;top:-155.882353%}
+#s-menu #menuDonate span,.aero em,#s-menu #menuOpen .qmInfo{position:absolute;inset:37% 0 4%;display:flex;justify-content:center;align-items:center;color:#111;font-size:10cqw;font-weight:950;font-style:italic;text-transform:uppercase;white-space:nowrap;z-index:1;pointer-events:none;transform:none;line-height:1}
+#s-menu #menuDonate span{inset:0;color:white;font-size:6.9cqw;gap:.32em;text-shadow:0 2px 3px black}
+#s-menu #menuDonate svg{color:#ffda00}
+#s-menu #menuOpen .qmInfo{inset:0 0 66%;gap:1em;margin:0;color:white;font-size:4.5cqw;font-style:normal;text-shadow:0 1px 3px black}
+#s-menu #menuOpen small{font-size:inherit;color:#84ffab}
+#s-menu #menuOpen:not(.loaded),#s-team #teamSave:not(.loaded){background:linear-gradient(#101116 34%,#ffd400 34%)}
+#s-menu #menuDonate:not(.loaded){background:#141417;border:2px solid #888}
+#s-menu :is(#menuDonate,#menuOpen):focus:not(:focus-visible){outline:none}
+#s-menu :is(#menuDonate,#menuOpen):focus-visible,#s-team button:focus-visible{outline:2px solid white;outline-offset:3px}
+body:has(#s-team.on) :is(#phoneBack,#hints){display:none!important}
+html.phone #s-menu #menuOpen{top:auto;bottom:2.5vh;right:3vw;width:31vw}
+html.phone #s-menu #menuDonate{bottom:2.5vh;left:39vw;width:21vw}
+html.phone #s-menu #menuDonate i{display:none}
+html.phone #s-menu #menuDonate span{font-size:10cqw}
+html.phone #s-menu #menuOnline{width:30vw!important}
+#s-menu #menuDonate span{font-size:10cqw}
+#s-menu #menuDonate i{display:none}
+#s-menu #menuDonate:hover{outline:none}
+#s-team{background:linear-gradient(90deg,#09040c66,transparent 38%),linear-gradient(transparent 55%,#07080c55 72%,#06080df5);--gap:.8vw;--count:7}
+#s-team h2,#teamBack{position:absolute;top:3.6vh;height:5.8vh;display:flex;align-items:center;justify-content:center}
+#s-team h2{left:calc(4vw + 6vh);font-style:italic;font-size:3.3vh;padding:0 1vw;transform:skewX(-10deg)}
+#teamBack,#s-team .cardArrow,#s-team #paintOpen{background:#0d0e1499;border:1px solid #fff8;border-radius:8px;color:white;text-align:center}
+#teamBack{left:3vw;width:6vh;font:4.2vh/1 Arial}
+#s-team button:focus-visible{outline:2px solid white;outline-offset:2px}
+#s-team #teamHead{left:3vw;top:12vh;pointer-events:none}
+#s-team #teamLogo{height:5.6vh;margin:0 0 .6vh}
+#s-team #teamName{font-size:min(2.9vw,5.6vh);font-style:italic;letter-spacing:-.03em}
+#s-team #teamFull{font-size:min(1.1vw,2.1vh);margin:.8vh 0 2vh}
+#s-team #teamFacts{display:flex;gap:1vw;padding:1vh .75vw;margin:0}
+#s-team #teamFacts dt{font-size:.81vw}
+#s-team #teamFacts dd{font-size:.97vw}
+#teamCar{position:absolute;inset:20% 2% 31% 28%;cursor:grab;touch-action:none}
+#teamCar:active{cursor:grabbing}
+#s-team #teamNote{inset:auto auto 26.5vh 52%;transform:translateX(-50%);background:none;text-align:center;padding:0;font-weight:700;font-size:1.85vh;pointer-events:none}
+#teamNote svg{display:block;width:9vh;margin:0 auto .7vh}
+#teamActions{position:absolute;right:3vw;bottom:24vh;z-index:2}
+#s-team #teamSave{position:relative;display:block;width:min(26vw,42vh)}
+#teamSave em{font-size:7.6cqw}
+#teamSave.longLabel em{font-size:6.1cqw}
+#s-team #teamSave:disabled{opacity:.6}
+#s-team #paintOpen,#s-team #paintDone{display:none}
+#s-team #paintBox{display:block;left:3vw;bottom:auto;top:39vh;width:24vw;padding:1.35vh 1vw;background:#0b090ec4;border:1px solid #fff4}
+#s-team #paintBox h4{font-size:2vh;margin:0 0 1.2vh;font-style:italic}
+#s-team #paintRows span{font-size:1.55vh;margin:0 0 .6vh}
+#s-team #paintRows p{display:grid;grid-template-columns:repeat(12,1fr);gap:.32vw;margin:0 0 1vh}
+#s-team #paintRows button{width:100%;height:min(1.55vw,3.3vh)}
+#s-team #paintRows button.sel{box-shadow:0 0 0 1px black,0 0 0 3px white}
+#s-team #paintRows button:hover,#s-team #paintRows button:focus{transform:none}
+#s-team #paintEnd button{font-size:min(1vw,1.9vh);padding:.8vh .25vw;text-align:center}
+#s-team #teamRow{left:4vw;right:4vw;bottom:3vh;height:19vh;display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% + var(--gap))/var(--count) - var(--gap));gap:var(--gap);overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;scroll-padding-inline:.45vw;padding:.7vh .45vw}
+#s-team #teamRow button{position:relative;min-width:0;scroll-snap-align:start;display:flex;align-items:center;justify-content:space-evenly;background:linear-gradient(155deg,#24262bf5,#0c0e12);border:1px solid #ffffff45;border-top:3px solid var(--c);padding:.5vh .4vw;gap:0;border-radius:1.15vh;transform:none}
+#s-team #teamRow button.sel{box-shadow:0 0 0 2px #ffda00,0 0 7px #ffdf0066;background:linear-gradient(150deg,color-mix(in srgb,var(--c) 30%,#131317),#0b0c10);border-color:#ffda00}
+#s-team #teamRow button:hover{border-color:white}
+#s-team #teamRow img{height:4vh;width:5vw;object-fit:contain}
+#s-team #teamRow img.miniCar{height:6vh;width:100%;max-width:none;filter:drop-shadow(0 4px 3px #000)}
+#s-team #teamRow span{font-style:italic;font-size:min(1.06vw,2.2vh);text-transform:uppercase;font-weight:900}
+#s-team #teamRow .sel span:after{color:#ffdf00}
+#s-team .cardArrow{position:absolute;width:3vw;bottom:8vh;height:9vh;padding:0;font:5vh/1 Arial}
+#teamNext{right:.6vw}#teamPrev{left:.6vw}
+#s-team .cardArrow:disabled{visibility:hidden}
+@media(max-width:900px),(pointer:coarse){
+#s-team{--count:4;--gap:1.35vw}
+html.phone #s-team h2,#s-team h2{left:calc(4vw + 10vh);height:9vh;font-size:4.6vh}
+#teamBack{width:10vh;height:9vh;font-size:7vh}
+html.phone #teamBack{min-width:56px;min-height:56px}html.phone #s-team .cardArrow{min-width:52px;min-height:52px}html.phone #s-team #paintOpen{min-height:54px}html.phone #s-team h2{left:calc(4vw + max(10vh,56px))}
+#s-team #teamHead{top:17vh}
+#s-team #teamLogo{height:8vh}
+#s-team #teamName{font-size:3.2vw}
+#s-team #teamFull{font-size:1.45vw}
+#s-team #teamFacts div:not(:first-child),#s-team #teamFacts dt{display:none}
+#s-team #teamFacts dd{font-size:2vw}
+#s-team #teamActions{left:3vw;right:3vw;bottom:25.5vh;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+#teamActions button{pointer-events:auto}
+#s-team #teamSave{width:min(25vw,49vh)}
+#s-team #paintOpen{display:block;padding:1.8vh 2vw;font-size:2.15vw;font-weight:900;text-transform:uppercase;font-style:italic}
+#paintOpen:before{content:'';display:inline-block;vertical-align:middle;width:1.15em;height:1.15em;margin-right:.6em;border-radius:50%;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+#s-team #paintBox,#s-team.painting #teamHead,#s-team.painting #paintBox h4,#s-team.painting #teamNote{display:none}
+#s-team.painting #paintBox{display:block;top:15vh;width:34vw;max-height:45vh;overflow:auto;background:#090a11f2}
+#s-team #paintRows span{font-size:2.8vh}
+#s-team #paintRows button{height:5.4vh}
+#s-team #paintEnd button{font-size:1.3vw;padding:1.4vh .2vw}
+#s-team #paintDone{display:block;color:#111;background:#ffdb00}
+#s-team #teamRow{height:22vh;bottom:1.5vh}
+#s-team #teamRow button{display:grid;grid-template-columns:22% 78%;grid-template-rows:43% 57%;padding:.6vh .7vw}
+#s-team #teamRow span{font-size:1.42vw}
+#s-team #teamRow img{width:100%;height:5vh}
+#s-team #teamRow img.miniCar{grid-column:1/-1;height:10vh}
+#s-team #teamNote{font-size:2.8vh;bottom:29vh;left:48%}
+}

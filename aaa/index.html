@@ -46,7 +46,7 @@
   @media(prefers-reduced-motion:reduce){#startup i::before{animation:none;width:100%}}
   #startup a {margin-top:24px;padding:12px;color:white;border:1px solid #ffffff66}
 </style>
-</head>
+<link rel="stylesheet" href="/src/garage.css"></head>
 <body>
 <noscript><p>Browser GP is a free 3D racing game that runs in your browser. Turn on JavaScript to play. <a href="/f1-game-online/">F1 game online</a> · <a href="/multiplayer/">Multiplayer</a> · <a href="/how-to-play/">How to play</a> · <a href="/circuits/">Circuits</a> · <a href="/leaderboard">Leaderboards</a> · <a href="/news/">Updates</a> · <a href="/press/">Press kit</a></p></noscript>
 <div id="startup" role="status">
@@ -162,17 +162,15 @@
   <h1 class="mark small">Browser <b>GP</b></h1>
   <nav id="menuList" aria-label="Main menu">
     <div class="main">
-      <button data-go="story" class="soon" data-help="Coming soon: a story told across a season, from a seat at the back of the grid to a fight for the title.">Story</button>
-      <button data-go="career" class="soon" data-help="Coming soon: sign for a team, race a full season and choose where you go next.">Career</button>
+      <button data-go="story" class="soon" data-help="Coming soon: a story told across a season, from a seat at the back of the grid to a fight for the title.">Story <small>Coming soon</small></button>
+      <button data-go="career" class="soon" data-help="Coming soon: sign for a team, race a full season and choose where you go next.">Career <small>Coming soon</small></button>
       <button data-go="single" data-help="Race the AI cars on any circuit. You pick the circuit, the team and the race length.">Grand Prix</button>
       <button data-go="world" data-help="Time trial, the leaderboards and today's track, and the lessons, the latest changes and our Discord.">GP World</button>
     </div>
     <div class="rest">
       <button data-go="multi" data-help="Find a Quick Match or join a public or private room.">Multiplayer</button>
       <button data-go="board" data-help="The fastest clean lap of every driver on each circuit, and today's track.">Leaderboards</button>
-      <button data-go="league" class="soon" data-help="Coming soon: a league of your own, with a calendar of races and points over a season.">League racing</button>
-      <button data-go="store" class="soon" data-help="Coming soon: paint, helmets and more for your car and driver.">Store</button>
-      <button data-go="theatre" class="soon" data-help="Coming soon: watch your races again and save the best moments.">Theatre</button>
+      <button data-go="team" data-help="Choose your team, rotate the car and customise its colours.">Team</button>
       <button data-go="settings" data-help="Driving level, camera, driving line, track map and sound.">Settings</button>
     </div>
   </nav>
@@ -181,11 +179,12 @@
     <svg viewBox="0 0 96 64" aria-hidden="true"><path/></svg>
     <span><i>Race again</i><b id="againName"></b><em id="againFacts"></em></span>
   </button>
-  <div id="menuWho"><button id="menuDonate" class="hidden" data-go="donate" aria-label="Buy me a coffee" data-help="Browser GP is free and made by one person. A coffee helps pay for the servers."><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 26h32v14a14 14 0 0 1-14 14h-4a14 14 0 0 1-14-14z" fill="currentColor"/><path d="M44 30h4a7 7 0 0 1 0 14h-4" fill="none" stroke="currentColor" stroke-width="5"/><path d="M8 58h44" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M22 6c-4 5 4 8 0 14M30 4c-4 6 4 9 0 16M38 6c-4 5 4 8 0 14" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" opacity=".75"/></svg><span class="long">Buy me a coffee</span><span class="short">Coffee</span></button><button id="menuHub" data-go="hub" data-help="Every player in the game by level. Your own profile, handle and best laps.">Player hub<i id="hubBadge" class="hidden"></i></button><button id="menuMe" data-go="account"><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span></button><button id="menuDev" type="button" data-help="See which keys and buttons do what, and test your keyboard, controller or touch buttons."></button><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span><button id="menuInstall" class="hidden" type="button" aria-label="Install Browser GP" title="Install Browser GP" data-help="Put Browser GP on your home screen or dock. It opens full screen, like an app, and always runs the latest version.">Install</button></div>
+  <div id="menuWho"><button id="menuHub" data-go="hub" data-help="Every player in the game by level. Your own profile, handle and best laps.">Player hub<i id="hubBadge" class="hidden"></i></button><button id="menuMe" data-go="account"><img id="menuWhoLogo" alt=""><span><b id="menuPlayer"></b><em id="menuWhoTeam"></em></span></button><button id="menuDev" type="button" data-help="See which keys and buttons do what, and test your keyboard, controller or touch buttons."></button><span id="menuLvl"><b id="menuLvlN"></b><span><em id="menuPts"></em><i><u id="menuLvlBar"></u></i></span></span><button id="menuInstall" class="hidden" type="button" aria-label="Install Browser GP" title="Install Browser GP" data-help="Put Browser GP on your home screen or dock. It opens full screen, like an app, and always runs the latest version.">Install</button></div>
   <div id="ticker" class="hidden" aria-hidden="true"><b>Live</b><div><p id="tickerRow" data-marquee></p></div></div>
   <button id="menuNews" aria-keyshortcuts="ArrowLeft ArrowRight"></button>
   <div id="menuOnline" class="hidden" aria-live="polite"><div><b id="onNow">0</b><small><i>Online now</i></small></div><div><b id="onTrack" class="trk">0</b><small><i class="trk">On track</i></small></div></div>
-  <button id="menuOpen" class="hidden" data-help="Race other players or start right away with AI."><b><svg viewBox="0 0 32 28" width="28" height="25" fill="currentColor"><path d="M7 2h24l-4 18H6l-2 7H1L7 2Z"/><path d="M10 3h5l-1 5H9zm10 0h5l-1 5h-5zM8 13h5l-1 5H7zm10 0h5l-1 5h-5zm-4-5h5l-1 5h-5zm10 0h5l-1 5h-5z" fill="#ffcf00"/></svg> Quick Match</b><span><strong>3 laps</strong><small id="qmCount">Find match</small></span><i>›</i></button>
+  <button id="menuOpen" class="hidden aero" data-help="Race three laps with players or AI."><span class="qmInfo"><strong>3 laps</strong><small id="qmCount">Find match</small></span><em>Quick Play</em></button>
+  <button id="menuDonate" class="hidden" data-go="donate" data-help="Support Browser GP with a coffee."><span><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M4 15h24v3h3a6 6 0 010 12h-5q-2 4-9 4h-3Q4 34 4 23zm24 6v6h3a3 3 0 000-6zM2 35h33l-3 3H5Z"/><path d="M11 12c3-4-4-5 0-10m6 10c3-4-4-5 0-10m6 10c3-4-4-5 0-10" stroke="currentColor" fill="none" stroke-width="2.5"/></svg>Support<i> Browser GP</i></span></button>
   <button id="menuDaily" class="daily hidden" data-help="One circuit for everyone, a new one every day. You drive it alone against the clock: your fastest clean lap goes on today's board, and the ten fastest score weekly points and can be replayed publicly."></button>
 </section>
 
@@ -216,21 +215,26 @@
 </section>
 
 <section id="s-team" class="screen" data-back="setup">
-  <h2>Team select</h2>
+  <button id="teamBack" aria-label="Back without saving">‹</button><h2>Team Select</h2>
+  <div id="teamCar" aria-label="Drag to rotate the car"></div>
+  <div id="teamActions"><button id="paintOpen" aria-expanded="false" aria-controls="paintBox">Paint</button>
+  <button id="teamSave" class="aero"><em>Select team</em></button></div>
   <div id="teamHead">
     <img id="teamLogo" alt="">
     <h3 id="teamName"></h3>
     <p id="teamFull"></p>
     <dl id="teamFacts"></dl>
   </div>
-  <p id="teamNote">Equal performance: every car drives the same</p>
+  <p id="teamNote"><svg viewBox="0 0 90 20" aria-hidden="true"><path d="M7 5 Q45 27 83 5" stroke="white" stroke-width="3" fill="none"/><path d="M0 1L17 1L6 15ZM90 1L73 1L84 15Z" fill="white"/></svg>Drag to rotate</p>
   <div id="teamLoad" class="hidden"><span id="teamLoadMsg"></span><b id="teamLoadPct"></b><div class="bar"><i id="teamLoadBar"></i></div></div>
   <div id="paintBox">
     <h4>Your paint</h4>
     <div id="paintRows"></div>
-    <div id="paintEnd"><button id="paintLogos">Sponsor logos <b>On</b></button><button id="paintReset">Team colours</button></div>
+    <div id="paintEnd"><button id="paintLogos">Sponsor logos <b>On</b></button><button id="paintReset">↺ Reset</button><button id="paintDone">Done</button></div>
   </div>
-  <nav id="teamRow"></nav>
+  <button class="cardArrow" id="teamPrev" aria-label="Previous teams">‹</button>
+  <nav id="teamRow" aria-label="Teams"></nav>
+  <button class="cardArrow" id="teamNext" aria-label="More teams">›</button>
 </section>
 
 <section id="s-board" class="screen panel wide" data-back="menu">

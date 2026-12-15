@@ -47,7 +47,7 @@ export function makeStudio() {
   // The team's driver, standing behind the nose of his car: one rigged figure (public/driver/driver.glb, playing its
   // Formal stance) that wears a different suit-and-helmet picture for each team (public/driver/skins/<team>.webp).
   const man = { root: null, mesh: null, mixer: null, team: '', skins: new Map(), ghost: null, wipe: 1, bones: [], yaw: 0, pitch: 0, until: 0, step: 0, react: 0, tgt: new THREE.Vector3(0.6, 0.9, 0) };
-  new GLTFLoader().loadAsync('/driver/driver.glb').then(g => {
+  const manReady = new GLTFLoader().loadAsync('/driver/driver.glb').then(g => {
     man.root = g.scene; man.root.position.set(3.25, 0, -1.25); man.root.rotation.y = -0.32;
     man.root.traverse(o => { if (o.isSkinnedMesh) { man.mesh = o; o.castShadow = true; o.frustumCulled = false; } });
     // the bones that turn to look, and the share of the turn each takes: a little from the chest, most from the neck and head
@@ -156,6 +156,8 @@ export function makeStudio() {
     scene,
     // ask for the garage picture ahead, so the menu never shows the plain room while it is on its way
     prepare: loadPlate,
+    // the driver is here and wears the suit picture of the team on show (or there is no driver file)
+    ready: () => manReady.then(() => new Promise(done => { const check = () => !man.mesh || man.mesh.material.map === man.skins.get(man.team) ? done() : setTimeout(check, 40); check(); })),
     // put a loaded car (carview.js) in the room, in the given team's colours
     show(view, team, env, menu) {
       if (stand === view) dropStand();                                                      // came back to the car that was standing in: it is simply shown
@@ -175,7 +177,7 @@ export function makeStudio() {
     // base = the game car's state, used for everything but where the car is and which way it faces
     // arrived = how much of the awaited car's file is here, 0..1 (null when nothing is awaited)
     // menu = the main menu's view: from ahead of the nose, with car and driver in the right-hand part of the picture
-    frame(camera, base, groundY, dt, arrived, menu) {
+    frame(camera, base, groundY, dt, arrived, menu, selection) {
       t.time += dt; glow.uniforms.uT.value = t.time; const c = Object.create(base);
       glowMan.uniforms.uT.value = t.time; glowMan.uniforms.uP.value = glow.uniforms.uP.value;
       if (man.wipe < 1 && man.mesh && man.mesh.material.map === man.skins.get(man.team)) { // his new suit is here: draw him in, feet to helmet
@@ -197,6 +199,7 @@ export function makeStudio() {
       const g = !!(menu && plate); garage(g); if (!g) wholeView(); if (g && man.root) man.root.visible = false;
       c.h = Math.PI / 2 + Math.sin(t.time * 0.32) * 0.2; // nose to the right, turning slowly a little each way
       if (g) c.h = GARAGE_H;
+      if(selection)c.h=Math.PI/2+selection.angle;
       c.wsteer = [0, 0, 0, 0]; c.wz = [0, 0, 0, 0];
       if (car) car.update(c, null, dt);
       if (stand && stand !== car) stand.update(c, null, dt);
@@ -206,6 +209,15 @@ export function makeStudio() {
         const win = Math.min(GARAGE_W, innerWidth / innerHeight), k = win / GARAGE_W, x0 = (1 - k) * GARAGE_AT; plate.repeat.set(k, 1); plate.offset.set(x0, 0);
         if (part.win !== win || camera.aspect !== GARAGE_W) { part.win = win; part.cam = camera; camera.aspect = GARAGE_W; camera.setViewOffset(GARAGE_W * 1000, 1000, x0 * GARAGE_W * 1000, 0, win * 1000, 1000); } // the camera sees the whole picture's width; the window shows the same part of it as of the picture
       } else if (menu) { const k = Math.max(1, 1.78 / camera.aspect); camera.position.set(MENU[3] + (MENU[0] - MENU[3]) * k, MENU[4] + (MENU[1] - MENU[4]) * k, MENU[5] + (MENU[2] - MENU[5]) * k); camera.lookAt(MENU[3], MENU[4], MENU[5]); } // a narrower window stands further back along the same line
+      else if(selection){
+        const ratio=innerWidth/innerHeight;
+        const compact=selection.phone && selection.painting;
+        const distance=Math.max(selection.phone ? 10.35 : 9.35,(compact ? 21.9 : 18.6)/ratio);
+        camera.position.set(0,1.22,distance);
+        camera.lookAt(0,.59,0);
+        camera.setViewOffset(innerWidth,innerHeight,-innerWidth*(compact ? .15 : .095),innerHeight*(selection.phone ? .06 : .035),innerWidth,innerHeight);
+        part.cam=camera;part.win=-1;
+      }
       else { camera.position.set(-0.05, 1.2, 9.9 * wide); camera.lookAt(-0.55, 1.02, 0); } // the car sits right of the middle and low, clear of the words top left
       const fov = g ? GARAGE_FOV : 28; if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     }

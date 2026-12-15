@@ -78,7 +78,8 @@ if (PHONE) { document.documentElement.classList.add('phone'); document.querySele
 // bare() puts it back in its own: the cars kept in carViews are also the AI drivers' cars, so only the player's own car
 // and the car on show in Team Select may wear paint.
 const paints = new Map((cleanPaints(settings.get('paint', '')) || '').split(';').filter(Boolean).map(p => p.split('=')));
-const paintOf = id => paints.get(id) || '', paintsText = () => [...paints].map(e => e.join('=')).join(';');
+let draftPaint = null;
+const paintOf = id => draftPaint?.has(id) ? draftPaint.get(id) : paints.get(id) || '', paintsText = () => [...paints].map(e => e.join('=')).join(';');
 const wear = (v, id) => { const p = readPaint(paintOf(id)); if (p || v.painted) paintCar(v.body, id, p); v.painted = p ? id : null; };
 const bare = v => { if (v && v.painted) { paintCar(v.body, v.painted, null); v.painted = null; } };
 
@@ -439,7 +440,8 @@ function show(name) {
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' || name === 'replay' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
   fullShow(name);
-  drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); menuOpen(); $('menuDonate').classList.toggle('hidden', !canDonate()); donateSeen(); } landSync();
+  drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name==='menu'||name==='team') import('./garageButtons.js').then(m=>m.mount(name)).catch(console.warn);
+  if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); menuOpen(); $('menuDonate').classList.toggle('hidden', !canDonate()); donateSeen(); } landSync();
   const el = $('s-' + name), first = el && ((name === 'menu' && el.querySelector('[data-go=single]')) || el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
 // Bring a circuit card into view in its strip. On a phone only the strip moves, sideways: the screen itself may scroll there, and must not jump.
@@ -467,6 +469,7 @@ function openDiscord(say) { let w = null; try { w = window.open(DISCORD, '_blank
 // Every main menu item, the Player hub button and the GP World cards go through here, by their data-go.
 function goTo(b, say) {
   const go = b.dataset.go;
+  if (go === 'team') return openTeam('menu');
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
   else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
@@ -480,7 +483,7 @@ for (const b of document.querySelectorAll('#worldCards button')) b.onmouseenter 
   const all = [...b.parentElement.children], i = all.indexOf(b); $('worldBar').style.setProperty('--at', i / all.length); $('worldBar').style.setProperty('--of', 1 / all.length);
 };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
-for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily, #menuNews, #menuOpen')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
+for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily, #menuNews, #menuOpen, #menuDonate')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
 // and race settings as they stand. Shown once the player has started a race or set a lap.
 $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
@@ -524,7 +527,7 @@ const news = { i:0, t:0, held:false, refresh:0 };
 function menuNews() {
   const el = $('menuNews');
   el.innerHTML = `<span class="nHead"><i></i><em id="newsCount"></em></span>
-    <span class="nTrack">${homeCards.map(card=>`<span class="nSlide"><img data-bg src="${card.image}" alt="" loading="lazy"><span class="nTxt"><b>${html(card.title)}</b></span></span>`).join('')}</span>
+    <span class="nTrack">${homeCards.map(card=>`<span class="nSlide"><img data-bg src="${card.image}" alt=""><span class="nTxt"><b>${html(card.title)}</b></span></span>`).join('')}</span>
     <span class="nFoot"><span class="nDots">${homeCards.map((card,k)=>`<i data-k="${k}" title="${card.name}"></i>`).join('')}</span><small></small></span><s class="nBar"></s>`;
   newsGo(0);
 }
@@ -996,23 +999,36 @@ const teamOf = id => teams.find(t => t.id === id) || teams[0];
 // Moving along the row shows that team's car; Enter or a click takes it; Esc goes back with the car you had.
 let teamFrom = 'setup'; // the screen Team Select goes back to
 function openTeam(from = 'setup') {
-  if (busy) return; teamFrom = from;
+  if (busy) return;
+  teamFrom = from;
+  draftPaint = new Map();
+  paintPanel(false);
+  turnAngle = 0;
   dropRivals(); // the cars on the grid depend on which team the player takes
   if (!studio) studio = makeStudio();
   const row = $('teamRow');
   if (!row.children.length) for (const t of teams) {
-    const b = document.createElement('button'); b.dataset.team = t.id; b.style.setProperty('--c', t.colour); b.innerHTML = `<img src="/teams/${t.id}.png" alt=""><span>${t.name}</span>`;
+    const b = document.createElement('button'); b.dataset.team = t.id; b.style.setProperty('--c', t.colour); b.innerHTML = `<img src="/teams/${t.id}.png" alt=""><span>${t.name}</span><img class="miniCar" src="/team-cards/${t.id}.webp" alt="">`;
     // a pointer has to rest on a team for a moment: on its way to the paint panel it crosses other teams
-    b.onfocus = () => previewTeam(t.id); b.onmouseenter = () => { clearTimeout(teamHover); teamHover = setTimeout(() => previewTeam(t.id), 140); }; b.onmouseleave = () => clearTimeout(teamHover);
-    b.onclick = () => { clearTimeout(teamHover); confirmTeam(t.id); }; row.append(b);
+    b.onfocus = () => { if (b.matches(':focus-visible')) previewTeam(t.id); };
+    b.onclick = () => previewTeam(t.id); row.append(b);
   }
   for (const b of row.children) b.classList.toggle('sel', b.dataset.team === carId);
   teamPick = null; scenePass.scene = studio.scene; lens.uniforms.amt.value = 0; state = 'team'; previewTeam(carId); show('team');
 }
 function previewTeam(id) {
-  if (state !== 'team' || id === teamPick) return;
-  teamPick = id; const t = teamOf(id), seq = ++teamSeq, put = v => { if (teamView !== v && teamView !== view) bare(teamView); wear(v, id); studio.show(v, t, S.world.scene.environment); teamView = v; };
+  if (busy || state !== 'team' || id === teamPick) return;
+  turnStart=null;turnAngle=0; teamPick = id; const t = teamOf(id), seq = ++teamSeq, put = v => { if (teamView !== v && teamView !== view) bare(teamView); wear(v, id); studio.show(v, t, S.world.scene.environment); teamView = v; };
   drawPaint(true);
+  $('s-team').style.setProperty('--teamAccent',t.colour);
+  $('teamSave').querySelector('em').textContent = 'Select ' + t.name;
+  $('teamSave').classList.toggle('longLabel', t.name.length > 9);
+  for (const b of $('teamRow').children) {
+    const active = b.dataset.team === id;
+    b.classList.toggle('sel',active);
+    b.setAttribute('aria-pressed',String(active));
+    if (active) requestAnimationFrame(()=>{ if (state==='team' && teamPick===id) b.scrollIntoView({block:'nearest',inline:'nearest'}); });
+  }
   $('teamLogo').src = '/teams/' + id + '.png'; $('teamName').textContent = t.name; $('teamFull').textContent = t.fullName === t.name ? '' : t.fullName;
   $('teamFacts').innerHTML = [['Car', t.car], ['Power unit', t.powerUnit], ['Base', t.base], ['First entry', t.firstEntry]].filter(f => f[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   clearTimeout(teamTimer);
@@ -1023,10 +1039,16 @@ function previewTeam(id) {
   teamTimer = setTimeout(async () => { const v = await getCar(id); if (seq === teamSeq && state === 'team') put(v); }, 170);
 }
 async function confirmTeam(id) {
-  if (busy || state !== 'team') return;
+  if (busy || state !== 'team' || !id || !carViews.has(id)) return;
   if (id !== carId) {
     busy = true;
     try { await loadCars(id); carId = id; settings.set('car', id); } finally { busy = false; }
+  }
+  if (draftPaint?.has(id)) {
+    const paint = draftPaint.get(id);
+    if(paint) paints.set(id,paint); else paints.delete(id);
+    settings.set('paint',paintsText()); settings.set('prefsAt',Date.now());
+    clearTimeout(prefsT); prefsT=setTimeout(()=>account.prefs(prefsNow()),1200);
   }
   closeTeam();
 }
@@ -1034,6 +1056,8 @@ async function confirmTeam(id) {
 // screen is left (a race starting, the room closing), so no path can leave the room on screen.
 function leaveTeam() {
   if (!studio || scenePass.scene !== studio.scene) return;
+  draftPaint=null;
+  if(view) wear(view,carId);
   clearTimeout(teamTimer); teamSeq++; studio.leave();
   clearTimeout(teamHover); if (teamView && teamView !== view) { bare(teamView); teamView.root.removeFromParent(); } teamView = null;
   S.world.scene.add(view.root, ghostView.root); scenePass.scene = S.world.scene;
@@ -1044,15 +1068,14 @@ function leaveTeam() {
 const PAINT_CHIPS = ['e8112d', 'ff6400', 'ffd400', '3ccf4e', '00a19b', '1b4fd8', '7a1fd1', 'ff2d8d', 'f2f2f2', '8a8f98', '101010'], PAINT_ROWS = ['Main colour', 'Second colour', 'Third colour'];
 function drawPaint(build) {
   const id = teamPick, zones = PAINT_ZONES[id] || [], p = (paintOf(id) || '...1').split('.');
-  if (build) $('paintRows').innerHTML = zones.map((own, k) => `<div><span>${PAINT_ROWS[k]}</span><p>` + ['', ...PAINT_CHIPS].map(c => `<button data-zone="${k}" data-c="${c}" style="--c:${c ? '#' + c : own}"${c ? '' : ' class="own" title="The team\'s own colour"'}></button>`).join('') + '</p></div>').join('');
+  if (build) $('paintRows').innerHTML = zones.map((own, k) => `<div><span>${PAINT_ROWS[k]}</span><p>` + ['', ...PAINT_CHIPS].map(c => `<button aria-label="${PAINT_ROWS[k]} ${c || 'original'}" data-zone="${k}" data-c="${c}" style="--c:${c ? '#' + c : own}"${c ? '' : ' class="own" title="The team\'s own colour"'}></button>`).join('') + '</p></div>').join('');
   for (const b of $('paintRows').querySelectorAll('button')) b.classList.toggle('sel', b.dataset.c === p[+b.dataset.zone]);
   $('paintLogos').querySelector('b').textContent = p[3] === '1' ? 'On' : 'Off'; $('paintReset').disabled = !paintOf(id);
 }
 function setPaint(k, c) { // k = which of the car's colours (0, 1, 2), or 'logos', or 'reset'
   const id = teamPick, p = (paintOf(id) || '...1').split('.'); if (!id) return;
   if (k === 'reset') p.splice(0, 4, '', '', '', '1'); else if (k === 'logos') p[3] = p[3] === '1' ? '0' : '1'; else p[k] = c;
-  const s = cleanPaint(p.join('.')); if (s) paints.set(id, s); else paints.delete(id);
-  settings.set('paint', paintsText()); settings.set('prefsAt', Date.now()); clearTimeout(prefsT); prefsT = setTimeout(() => account.prefs(prefsNow()), 1200);
+  draftPaint.set(id,cleanPaint(p.join('.')) || '');
   const v = carViews.get(id); if (v && (v === teamView || v === view)) wear(v, id);
   if (k === 'reset' && document.activeElement === $('paintReset')) $('paintLogos').focus(); // the button is about to switch off
   drawPaint();
@@ -1062,15 +1085,42 @@ $('paintLogos').onclick = () => setPaint('logos'); $('paintReset').onclick = () 
 // Arrow keys inside the panel go chip to chip and row to row; down from its last row goes to the team on show (the
 // nearest team button below may be another team, which would change the car being painted).
 function paintKeys(code, at) {
-  const rows = [...$('paintRows').querySelectorAll('p')].map(p => [...p.children]); rows.push([$('paintLogos'), $('paintReset')].filter(b => !b.disabled));
-  let r = rows.findIndex(l => l.includes(at)), i = rows[r].indexOf(at);
+  const rows = [...$('paintRows').querySelectorAll('p')].map(p => [...p.children]); rows.push([$('paintLogos'), $('paintReset'), $('paintDone')].filter(b => !b.disabled && b.offsetWidth));
+  let r = rows.findIndex(l => l.includes(at)); if(r<0)return; let i=rows[r].indexOf(at);
   if (code === 'ArrowLeft') i--; else if (code === 'ArrowRight') i++; else if (code === 'ArrowUp') r--; else r++;
-  if (r >= rows.length) { const b = document.querySelector(`#teamRow [data-team="${teamPick}"]`); if (b) b.focus(); return; }
+  if (r >= rows.length) { $('teamSave').focus(); return; }
   if (r < 0) return; const l = rows[r]; l[Math.max(0, Math.min(l.length - 1, i))].focus();
 }
+const cards=$('teamRow');
+function cardEdges(){
+  $('teamPrev').disabled=cards.scrollLeft<innerWidth*.006+2;
+  $('teamNext').disabled=cards.scrollLeft+cards.clientWidth>=cards.scrollWidth-innerWidth*.006-2;
+}
+cards.onscroll=cardEdges;
+new ResizeObserver(cardEdges).observe(cards);
+for(const [id,direction] of [['teamPrev',-1],['teamNext',1]]) $(id).onclick=()=>{
+  cards.scrollBy({left:direction*cards.clientWidth*.9,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+};
+let turnAngle=0,turnStart=null;
+const orbit = $('teamCar');
+orbit.ondblclick=()=>turnAngle=0;
+orbit.onpointerdown=e=>{orbit.setPointerCapture(e.pointerId);turnStart=[e.clientX,turnAngle];};
+orbit.onpointermove=e=>{if(turnStart) turnAngle=turnStart[1]+(e.clientX-turnStart[0])*Math.PI*2/orbit.clientWidth;};
+orbit.onlostpointercapture=()=>turnStart=null;
+function paintPanel(on) {
+  $('s-team').classList.toggle('painting',on);
+  $('paintOpen').setAttribute('aria-expanded',String(on));
+  $('paintOpen').textContent=on?'Teams':'Paint';
+}
+$('paintOpen').onclick=()=>paintPanel(!$('s-team').classList.contains('painting'));
+$('paintDone').onclick=()=>{paintPanel(false);$('paintOpen').focus()};
+$('teamSave').onclick=()=>confirmTeam(teamPick);
+$('teamBack').onclick=()=>closeTeam();
 function closeTeam() {
+  if (busy) return;
   leaveTeam(); toGrid(); optText();
-  if (teamFrom === 'multi') { if (mp) mp.ws.send(JSON.stringify({ t: 'team', team: carId, paint: paintOf(carId) })); drawLobby(); show('multi'); $('mpTeam').focus(); }
+  if (teamFrom === 'menu') { show('menu'); document.querySelector('#menuList [data-go=team]').focus(); }
+  else if (teamFrom === 'multi') { if (mp) mp.ws.send(JSON.stringify({ t: 'team', team: carId, paint: paintOf(carId) })); drawLobby(); show('multi'); $('mpTeam').focus(); }
   else { show('setup'); $('setupTiles').querySelector('[data-tile=team]').focus(); }
 }
 // The options, shown as tiles (race settings before a session, and Settings on the main menu). Enter on a tile changes it.
@@ -2718,10 +2768,13 @@ function key(code, e) {
   else if (state === 'news' && (code === 'ArrowLeft' || code === 'ArrowRight')) wnGo(wn.i + (code === 'ArrowLeft' ? -1 : 1));
   else if (state === 'menu' && (code === 'ArrowLeft' || code === 'ArrowRight') && at && at.id === 'menuNews') newsGo(news.i + (code === 'ArrowLeft' ? -1 : 1));
   else if (state === 'assists' && (code === 'ArrowLeft' || code === 'ArrowRight') && at && at.closest('.arow')) { if (!at.disabled) stepAst(at.dataset.a, code === 'ArrowLeft' ? -1 : 1); }
-  else if (state === 'team' && code === 'ArrowUp' && at && at.closest('#teamRow')) $('paintLogos').focus();
+  else if (state==='team' && at?.closest('#teamRow') && /^Arrow/.test(code)) {
+    const row=[...$('teamRow').children],dir=['ArrowLeft','ArrowUp'].includes(code)?-1:1;
+    const b=row[(row.indexOf(at)+dir+row.length)%row.length]; b.focus();previewTeam(b.dataset.team);
+  }
   else if (code === 'ArrowDown') moveFocus(0, 1); else if (code === 'ArrowUp') moveFocus(0, -1); else if (code === 'ArrowRight') moveFocus(1, 0); else if (code === 'ArrowLeft') moveFocus(-1, 0);
   else if (code === 'Enter' && !e) { const b = document.activeElement; if (b && b.tagName === 'BUTTON' && b.closest('.screen.on')) b.click(); else moveFocus(0, 1); } // a keyboard's Enter presses the button by itself
-  else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') closeTeam(); else { const back = state === 'settings' ? settingsBack : $('s-' + state).dataset.back; if (state === 'board' && back === 'single') openSingle(pick); else if (back) show(back); } }
+  else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') {if($('s-team').classList.contains('painting')) $('paintDone').click();else closeTeam();} else { const back = state === 'settings' ? settingsBack : $('s-' + state).dataset.back; if (state === 'board' && back === 'single') openSingle(pick); else if (back) show(back); } }
 }
 addEventListener('keydown', e => {
   if (capture) { e.preventDefault(); if (!e.repeat) takeKey(e); return; }
@@ -2904,9 +2957,9 @@ function frame(now) {
   if (state === 'team') {
     // a car still on its way: how much has arrived, as a number, a bar, and the glowing shape filling up from tail to nose
     const coming = teamPick && !carViews.has(teamPick), pct = coming ? carPct.get(teamPick) || 0 : null;
-    $('teamLoad').classList.toggle('hidden', !coming);
+    $('teamSave').disabled=!!coming || busy; $('teamLoad').classList.toggle('hidden', !coming);
     if (coming) { const t = teamOf(teamPick), n = Math.round(pct * 100); $('teamLoadMsg').textContent = pct >= 1 ? 'Building the ' + (t.car || 'car') : 'Loading the ' + (t.car || 'car'); $('teamLoadPct').textContent = n + '%'; $('teamLoadBar').style.width = n + '%'; }
-    studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, pct); composer.render(dt); return;
+    studio.frame(camera, S.car, S.T.y[S.car.idx] || 0, dt, pct, false, {angle:turnAngle, painting:$('s-team').classList.contains('painting'), phone:PHONE || innerWidth<=900}); composer.render(dt); return;
   }
   if (state === 'podium' && podium) {
     const k = podium.set.frame(camera, dt); lens.uniforms.amt.value = 0; if (k !== podium.shot) { podium.shot = k; podiumCard(k); }
@@ -3402,12 +3455,28 @@ let rpTape = null, rpFail = '';
 if (RP_CODE) { try { await loadCircuitList(); rpTape = await fetchReplay(RP_CODE); } catch (e) { rpFail = e.message || 'This replay could not be opened.'; gameReady = true; } }
 await loader.download([...(rpTape ? replayCars(rpTape) : GAME_FILES()), '/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 studio = makeStudio();
-await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL || rpTape ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
+// the main menu's own pictures and its buttons' code come during loading, so the menu opens whole
+const heldPics = [], prePic = src => new Promise(done => { const im = new Image(); heldPics.push(im); im.onload = im.onerror = () => done(); setTimeout(done, 8000); im.src = src; });
+await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL || rpTape ? null : studio.prepare(), STILL || rpTape ? null : Promise.all([...homeCards.map(c => c.image), '/button-texture.webp'].map(prePic)), STILL || rpTape ? null : import('./garageButtons.js').catch(() => {})]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
 await openSession((rpTape && rpTape.circuitOf) || circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
-await loader.settle(); loader.release();
+// The garage behind the menus and Team select's room (shadows, the standing driver) are drawn once, small and off
+// screen, under the loading screen, so their programs, pictures and shadow are made now and neither stalls when it opens.
+async function warmRooms() {
+  if (STILL || rpTape || !studio || !view) return;
+  const parent = view.root.parent, was = { p: camera.position.clone(), q: camera.quaternion.clone(), fov: camera.fov, aspect: camera.aspect }, y = S.T.y[S.car.idx] || 0;
+  const rt = composer.readBuffer.clone(); rt.setSize(64, 64); const draw = () => { renderer.setRenderTarget(rt); renderer.render(studio.scene, camera); renderer.setRenderTarget(null); };
+  studio.show(view, teamOf(carId), S.world.scene.environment, true);
+  await Promise.race([studio.ready(), new Promise(r => setTimeout(r, 4000))]);
+  studio.frame(camera, S.car, y, 0, null, true); draw();
+  studio.frame(camera, S.car, y, 0, null, false, { angle: 0, painting: false, phone: PHONE || innerWidth <= 900 }); draw();
+  rt.dispose(); studio.leave(); if (parent) parent.add(view.root);
+  camera.clearViewOffset(); camera.position.copy(was.p); camera.quaternion.copy(was.q); camera.fov = was.fov; camera.aspect = was.aspect; camera.updateProjectionMatrix();
+}
+await loader.settle(); await warmRooms(); loader.release();
 renderer.setAnimationLoop(frame);
 // The full-size ground pictures and sky come behind the game (src/world.js); a phone keeps the half-size ones.
+if (!rpTape) setTimeout(() => { for (const t of teams) { prePic('/teams/' + t.id + '.png'); prePic('/team-cards/' + t.id + '.webp'); } }, 2000); // Team select's cards, behind the title
 if (!PHONE && !Q.has('halfonly')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.skyFile)).then(ok => { fullHere = ok; }), 3000);
 if (rpTape && shapeOf(S.c.def.pts) !== rpTape.head.shape) { rpFail = 'This circuit has been changed since the race was driven, so the replay no longer fits it.'; rpTape = null; }
 if (rpTape) { view.root.visible = false; loader.end(); await startReplay(rpTape); prefsSync(); } // a replay link: the race, nothing else
