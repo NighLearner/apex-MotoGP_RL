@@ -738,7 +738,19 @@ vec3 faceWindow(vec2 b) {
   return view * 0.14 * fade;
 }
 
-vec3 aces(vec3 x); vec3 shadeGoo(vec2 p, vec4 g) {
+vec3 aces(vec3 x);
+// The rubber plate in the picture has its own letters (rows 1148-1207, columns 179-823). They are covered with the rubber
+// just above and just below them, each mirrored about its own edge so the cover has no seam at the top or bottom,
+// crossfaded in the middle and faded in at the sides.
+vec3 plateTex(vec2 q) {
+  vec3 c = textureLod(uLabel, q / vec2(1122., 1402.), .08).rgb;
+  float k = smoothstep(150., 172., q.x) * (1. - smoothstep(832., 854., q.x)) * step(1138., q.y) * step(q.y, 1220.);
+  if (k <= 0.) return c;
+  vec3 up = textureLod(uLabel, vec2(q.x, 2. * 1138. - q.y) / vec2(1122., 1402.), .08).rgb;
+  vec3 dn = textureLod(uLabel, vec2(q.x, 2. * 1220. - q.y) / vec2(1122., 1402.), .08).rgb;
+  return mix(c, mix(up, dn, smoothstep(1160., 1198., q.y)), k);
+}
+vec3 shadeGoo(vec2 p, vec4 g) {
   vec3 N = vec3(g.xy, sqrt(max(1e-4, 1.0 - dot(g.xy, g.xy))));
   float strandness = clamp(g.w - 1.0, 0.0, 1.0);
   vec3 V = vec3(0.0, 0.0, 1.0);
@@ -797,9 +809,8 @@ vec3 aces(vec3 x); vec3 shadeGoo(vec2 p, vec4 g) {
 
   vec2 uv = (p-uBtnP.xy)/uBtnP.zw;
   vec2 xy = vec2(477.,1192.) + uv*vec2(423.58,144.42);
-  if(abs(uv.x)<.79 && abs(uv.y)<.37) xy.y=1249.+(uv.y+.37)*50.;
-  vec3 a = textureLod(uLabel,xy/vec2(1122.,1402.),.08).rgb;
-  vec3 b = textureLod(uLabel,vec2(954.-xy.x,xy.y)/vec2(1122.,1402.),.08).rgb;
+  vec3 a = plateTex(xy);
+  vec3 b = plateTex(vec2(954.-xy.x,xy.y));
   vec3 worn = mix(a,b,smoothstep(.837,.898,uv.x));
   float skin = (1.-smoothstep(.035,.48,strandness))*smoothstep(.14,.85,N.z);
   vec3 rubber = pow(worn,vec3(2.2))*mix(.55,1.,sh*ao);
