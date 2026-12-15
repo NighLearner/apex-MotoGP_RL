@@ -49,5 +49,13 @@ live.reset(); ok(JSON.stringify(live.values) === JSON.stringify(st), 'back to st
   ok(fwd.gear >= 1 && fwd.kmh > 60, 'the throttle takes it forward again: ' + JSON.stringify(fwd));
   ok(atSpeed.gear >= 1, 'the brake at speed only brakes: ' + JSON.stringify(atSpeed));
 }
+{ // every slider at its lowest and highest, alone and all together, drives on without an error (slipstream 60 froze every tester's game, 16 Dec)
+  const { KNOBS } = await import('../../../src/libreCar.js'); let bad = [];
+  for (const end of ['min', 'max']) for (const k of [...KNOBS.map(k => [k]), KNOBS]) {
+    const tc = await loadLibre(T, line); tc.place(START, 0, 0, 40); tc.tune.set(Object.fromEntries(k.map(x => [x.key, x[end]])));
+    try { for (let t = 0; t < 1; t += tc.H) tc.step({ accel: true }); if (!(tc.car.vx >= 0)) throw new Error('speed ' + tc.car.vx); } catch (e) { bad.push(`${k.length > 1 ? 'all' : k[0].key} ${end}: ${e.message}`); }
+  }
+  ok(!bad.length, 'every slider at its ends drives without an error' + (bad.length ? ': ' + bad.join('; ') : ''));
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
