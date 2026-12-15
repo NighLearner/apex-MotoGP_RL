@@ -58,6 +58,22 @@ for(const reverse of [false,true]){
   send(b,msg(b,3,rear));send(3,msg(3,b,front));
   assert.deepEqual([adjusted(R,a,90),adjusted(R,b,90),adjusted(R,3,90)],[95,90,90]);
 }
+// Separate packet delay from differences between the reported impact times.
+// The driver ahead must never get a penalty, even when a report arrives late.
+for(const delay of [0,200,420,549,700]){
+  for(const skew of [-150,-60,0,60,150]){
+    for(const reverse of [true,false]){
+      const room={state:'race',players:new Map([[1,{}],[2,{}]]),last:{at:0}};
+      const messages=[msg(1,2,rear),msg(2,1,trace(4.95+skew*.03,30),1000+skew)];
+      if(reverse)messages.reverse();
+      for(const [i,m] of messages.entries())reviewContact(room,m.car,m,1150+i*delay);
+      assert.equal(adjusted(room,2,90),90);
+      const stale=1150+delay-messages[1].at>550;
+      assert.equal(adjusted(room,1,90),stale||Math.abs(skew)>80?90:95);
+    }
+  }
+}
+console.log('50 delayed, reversed and stale report pairs passed');
 console.log('Physics, forced exit, unsafe return, squeeze, ambiguous contact, report checks and chain passed');
 if(process.env.BASE){
   const url=process.env.BASE;
