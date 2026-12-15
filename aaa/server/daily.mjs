@@ -29,6 +29,19 @@ export function standings(rows) {
 
 // A daily recording contains just one car's fixed-rate columns, never account data.
 export const LAP_LIMIT = 512000;
+// The server keeps the recorded best lap of the day's fastest TAPE_TOP drivers, today's and yesterday's, for the
+// all-laps-at-once films (admin read). Players can watch and race only the fastest REPLAY_TOP.
+export const TAPE_TOP = 1000, REPLAY_TOP = 10;
+// A recording as stored by the Cloudflare server: { shape, cols } as gzipped JSON (about 28 KB against 84 KB).
+// Rows from before packing hold the plain JSON text, so both are read.
+export async function packLap(r) {
+  const s = new Blob([JSON.stringify({ shape: r.shape, cols: r.cols })]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+export async function unpackLap(data) {
+  if (typeof data === 'string') return JSON.parse(data);
+  return JSON.parse(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
 export function validLapData(r, time) {
   const n = r?.cols?.[0]?.length;
   return Number.isFinite(time) && time > 20 && time <= 300 && Math.abs(n - 1 - time * 20) <= 1.1 &&

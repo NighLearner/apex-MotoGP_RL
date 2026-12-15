@@ -158,6 +158,11 @@ export async function admin(req, env, url) {
     if (!b || !Array.isArray(b.rows) || b.rows.length > 1000) return json({ error: 'Up to 1000 rows a call' }, 400);
     return json(await env.BOARD.get(env.BOARD.idFromName('board')).seedLaps(b.rows));
   }
+  if (api === 'daily-laps') { // the kept recordings of today's track, for films of every lap at once: ?day=N (today or yesterday)&after=<next>&limit=1..100. Owner only
+    if (me.role !== 'owner') return json({ error: 'Only the owner can read the recorded laps.' }, 403);
+    const q = url.searchParams, r = await env.BOARD.get(env.BOARD.idFromName('board')).dailyLaps(q.has('day') ? Math.floor(+q.get('day')) : null, int(+(q.get('after') || 0), 0, 1e6) ?? 0, int(+(q.get('limit') || 50), 1, 100) ?? 50);
+    return json(r, r.error ? 404 : 200);
+  }
   if (api === 'unseed' && req.method === 'POST') return json(await env.BOARD.get(env.BOARD.idFromName('board')).unseed()); // take every made-up lap out again
   if (api === 'events') { // the activity feed, older pages: ?before=<id of the oldest row you have>&type=lap&limit=100
     const q = url.searchParams, type = (q.get('type') || '').replace(/[^a-z_]/g, '').slice(0, 24);

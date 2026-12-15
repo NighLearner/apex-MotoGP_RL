@@ -41,7 +41,7 @@ import { playerRow, listPlayers } from './players.mjs';
 import { friends, invite } from './friends.mjs';
 import { cleanPaints, cleanLapInfo } from './open.mjs';
 import { feedItems } from './feed.mjs';
-import { dayNow, trackOf, endsAt, weekFrom, standings, validLapData, LAP_LIMIT } from './daily.mjs';
+import { dayNow, trackOf, endsAt, weekFrom, standings, validLapData, LAP_LIMIT, TAPE_TOP, REPLAY_TOP } from './daily.mjs';
 
 const HANDLE = /^[A-Za-z0-9_]{3,16}$/, SLUG = /^[a-z0-9-]{2,24}$/, TOP = 50, MAX_KEYS = 5, WRITES_A_MINUTE = 30;
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -54,6 +54,9 @@ const cleanPrefs = p => { if (!p || typeof p !== 'object' || Array.isArray(p)) r
 export function makeBoard(file, google) {
   let db = { users: {}, laps: {} };
   try { db = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first run: empty */ }
+  // db.tapes = { day: { id: { time, shape, cols } } }: the recorded best lap of the day's fastest TAPE_TOP drivers, today and yesterday.
+  // The older store (db.recordings, one per player, top 10 only) moves across once.
+  if (db.recordings) { db.tapes ||= {}; for (const [id, r] of Object.entries(db.recordings)) if (r && r.day) (db.tapes[r.day] ||= {})[id] ||= { time: r.time, shape: r.shape, cols: r.cols }; delete db.recordings; }
   let timer = null;
   const save = () => { if (timer) return; timer = setTimeout(() => { timer = null; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(db)); fs.renameSync(file + '.tmp', file); }, 300); };
   const recent = new Map(); // address -> times of its recent writes
@@ -85,15 +88,15 @@ export function makeBoard(file, google) {
         return send(res, 200, { boards });
       }
       if (req.method === 'GET' && url.pathname === '/daily/recording') {
-        const day = dayNow(), q = url.searchParams, id = (q.get('handle') || '').toLowerCase(), r = db.recordings?.[id];
-        if (r && +q.get('day') === day && r.day === day && r.time === +q.get('time') && dayLaps(day).slice(0,10).some(l => l.handle.toLowerCase() === id && l.time === r.time)) return send(res, 200, { shape:r.shape, cols:r.cols });
+        const day = dayNow(), q = url.searchParams, id = (q.get('handle') || '').toLowerCase(), r = db.tapes?.[day]?.[id];
+        if (r && +q.get('day') === day && r.time === +q.get('time') && dayLaps(day).slice(0, REPLAY_TOP).some(l => l.handle.toLowerCase() === id && l.time === r.time)) return send(res, 200, { shape:r.shape, cols:r.cols });
         return send(res, 404, { error: 'Lap unavailable.' });
       }
       if (req.method === 'GET' && url.pathname === '/daily') {
         const day = dayNow(), all = dayLaps(day), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: all.slice(0, TOP), of: all.length, joined: Object.values(db.users).filter(u => u.at >= new Date(day * 86400000).toISOString()).length }, h = String(url.searchParams.get('handle') || '').toLowerCase();
         out.laps = out.laps.map((l,i) => {
-          const r = db.recordings?.[l.handle.toLowerCase()];
-          return { ...l, replay:i < 10 && r?.day === day && r.time === l.time };
+          const r = db.tapes?.[day]?.[l.handle.toLowerCase()];
+          return { ...l, replay:i < REPLAY_TOP && r?.time === l.time };
         });
         const k = h ? all.findIndex(l => l.handle.toLowerCase() === h) : -1; if (k >= 0) { out.me = { place: k + 1, ...all[k] }; if (k > 0) out.ahead = { handle: all[k - 1].handle, time: all[k - 1].time }; }
         return send(res, 200, out);
@@ -173,11 +176,11 @@ export function makeBoard(file, google) {
       }
       if (url.pathname === '/daily/recording') {
         if (!owns(u, b.key)) return send(res, 403, { error: 'Sign in again.' });
-        const day = dayNow(), top = dayLaps(day).slice(0,10);
-        if (b.day !== day || !top.some(l => l.handle.toLowerCase() === id && l.time === b.time) || !validLapData(b,b.time)) return send(res,409,{ error:'Lap unavailable.' });
-        const records = db.recordings ||= {};
-        for (const k of Object.keys(records)) if (records[k].day !== day || !top.some(l => l.handle.toLowerCase() === k)) delete records[k];
-        records[id] = { day, time:b.time, shape:b.shape, cols:b.cols };
+        const day = dayNow(), mine = db.daily?.[day]?.[id];
+        if (b.day !== day || !mine || mine.time !== b.time || dayLaps(day).filter(l => l.time < b.time).length >= TAPE_TOP || !validLapData(b,b.time)) return send(res,409,{ error:'Lap unavailable.' });
+        const tapes = db.tapes ||= {};
+        for (const k of Object.keys(tapes)) if (+k < day - 1) delete tapes[k];
+        (tapes[day] ||= {})[id] = { time:b.time, shape:b.shape, cols:b.cols };
         save(); return send(res,200,{ ok:true });
       }
       if (url.pathname === '/daily/lap') { // a lap on today's track: the player's best of the day

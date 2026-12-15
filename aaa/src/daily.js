@@ -4,7 +4,7 @@ import { keep } from './phys.js';
 // server's own (server/daily.mjs), so the circuit is known at once, with no call, and the server only keeps the laps.
 import { account } from './account.js';
 import { fmtLap } from './laps.js';
-import { dayNow, trackOf, endsAt } from '../server/daily.mjs';
+import { dayNow, trackOf, endsAt, TAPE_TOP } from '../server/daily.mjs';
 
 const SLOT = keep('apex.daily'); // { day, t, team }: this browser's best clean lap on that day's track
 const read = () => { try { return JSON.parse(localStorage.getItem(SLOT)) || {}; } catch { return {}; } };
@@ -46,7 +46,7 @@ export const daily = {
     if (m.day !== this.day || !m.t) return null;
     const r = await account.dailyLap(this.circuit, m.team || '', m.t);
     if (r) at = 0;
-    if (rec && player === account.me && r?.place <= 10 && r.best === rec.time && r.day === rec.day && m.t === rec.time) {
+    if (rec && player === account.me && r?.place <= TAPE_TOP && r.best === rec.time && r.day === rec.day && m.t === rec.time) {
       const { tape } = rec;
       account.saveRecording(rec.day, rec.time, tape.head.shape, tape.cols[0].map(c => Array.from(c.subarray(0,tape.n))))
         .then(() => { at = 0; if (pending === rec) pending = null; }).catch(() => {}); // keep the time even if upload fails

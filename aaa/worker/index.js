@@ -10,7 +10,7 @@ import { makeGoogleCheck } from '../server/google.mjs';
 import { addRecord } from '../server/record.mjs';
 import { playerRow, listPlayers } from '../server/players.mjs';
 import { friends, invite } from '../server/friends.mjs';
-import { dayNow, trackOf, endsAt, weekFrom, standings, validLapData, LAP_LIMIT } from '../server/daily.mjs';
+import { dayNow, trackOf, endsAt, weekFrom, standings, validLapData, LAP_LIMIT, TAPE_TOP, REPLAY_TOP, packLap, unpackLap } from '../server/daily.mjs';
 import { Stats, intake, admin, FULL, full, statsOf, poll } from './stats.js';
 import { BUILD } from './build.js';
 import { feedItems, FEED_MS } from '../server/feed.mjs';
@@ -36,6 +36,7 @@ const below = (a, x) => { let lo = 0, hi = a.length; while (lo < hi) { const m =
 export class Board extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql; this.recent = new Map();
+    this.shift = (Math.floor(+env.TEST_DAY_SHIFT) || 0) * 864e5; // local tests only (wrangler dev --var TEST_DAY_SHIFT:1): the day as if that many days later
     this.sql.exec('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, handle TEXT NOT NULL, keys TEXT NOT NULL, code TEXT, google TEXT, at TEXT NOT NULL)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS users_google ON users (google)');
     try { this.sql.exec('ALTER TABLE users ADD COLUMN prefs TEXT'); } catch { /* the column is there already */ }
@@ -56,7 +57,12 @@ export class Board extends DurableObject {
     try { this.sql.exec('ALTER TABLE laps ADD COLUMN seed INTEGER'); } catch { /* the column is there already */ } // 1 = a made-up driver's lap (seedLaps)
     // today's track (server/daily.mjs): a driver's best lap of each day
     this.sql.exec('CREATE TABLE IF NOT EXISTS daily (day INTEGER NOT NULL, id TEXT NOT NULL, handle TEXT NOT NULL, team TEXT NOT NULL, time REAL NOT NULL, at TEXT NOT NULL, PRIMARY KEY (day, id))');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS daily_recording (id TEXT PRIMARY KEY, day INTEGER, time REAL, data TEXT)');
+    // the recorded best lap of each of the day's fastest TAPE_TOP drivers, today's and yesterday's; data = packLap (gzipped JSON)
+    this.sql.exec('CREATE TABLE IF NOT EXISTS daily_tape (day INTEGER NOT NULL, id TEXT NOT NULL, time REAL NOT NULL, data BLOB NOT NULL, PRIMARY KEY (day, id))');
+    if (this.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'daily_recording'").toArray().length) { // the older top-10 store, keyed by player alone: its laps move across once
+      this.sql.exec('INSERT OR IGNORE INTO daily_tape (day, id, time, data) SELECT day, id, time, data FROM daily_recording WHERE day IS NOT NULL AND time IS NOT NULL AND data IS NOT NULL');
+      this.sql.exec('DROP TABLE daily_recording');
+    }
     this.sql.exec('CREATE INDEX IF NOT EXISTS daily_time ON daily (day, time)');
     // shared replays uploaded per UTC day and sender (a hash of the address), for the day's limits (replayUpload)
     this.sql.exec('CREATE TABLE IF NOT EXISTS replay_uploads (day INTEGER NOT NULL, sender TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, sender))');
@@ -85,7 +91,7 @@ export class Board extends DurableObject {
   // for the admin page: how many handles and leaderboard laps there are
   // the news ticker's part from the boards (server/feed.mjs): the newest real laps, today's-track laps and new handles
   feedRows() {
-    const place = (t, c, time) => this.placeOf(t, c, time), day = dayNow();
+    const place = (t, c, time) => this.placeOf(t, c, time), day = this.day();
     return {
       laps: this.sql.exec('SELECT circuit, handle, time, at FROM laps WHERE seed IS NULL ORDER BY at DESC LIMIT 12').toArray().map(l => ({ ...l, place: place('laps', l.circuit, l.time) })),
       daily: this.sql.exec('SELECT handle, time, at FROM daily WHERE day = ? ORDER BY at DESC LIMIT 6', day).toArray().map(l => ({ ...l, circuit: trackOf(day), place: place('daily', day, l.time) })),
@@ -109,6 +115,7 @@ export class Board extends DurableObject {
     if (!m.daily.has(k)) { if (m.daily.size > 3) m.daily.clear(); m.daily.set(k, this.sql.exec('SELECT time FROM daily WHERE day = ? ORDER BY time', k).toArray().map(r => r.time)); }
     return m.daily.get(k);
   }
+  day() { return dayNow(Date.now() + this.shift); } // today's track day (shift: local tests only)
   placeOf(t, k, time) { return below(this.times(t, k), time) + 1; }
   ofCount(t, k) { return this.times(t, k).length; }
   // the fastest driver's name on a circuit, kept until that circuit's best lap changes
@@ -124,7 +131,7 @@ export class Board extends DurableObject {
     return this.jn.n;
   }
   named(handle, at) {
-    if (this.jn && this.jn.day === dayNow()) this.jn.n++;
+    if (this.jn && this.jn.day === this.day()) this.jn.n++;
     if (this.pl) this.pl.rows.push(playerRow(handle, null, null, at));
   }
   // a player's best moved from `from` (null = new) to `to`; only lists already in memory are changed, the others are read fresh when needed
@@ -141,6 +148,18 @@ export class Board extends DurableObject {
   tuneSay(code, who, text, data) { return tuneStore.tuneSay(this.sql, code, who, text, data); }
   tuneNumbers(code, numbers) { return tuneStore.tuneNumbers(this.sql, code, numbers); }
   tuneNumbersRead(code, after) { return tuneStore.tuneNumbersRead(this.sql, code, after); }
+  // For the admin page's owner only (worker/stats.js): the kept recordings of `day` (today or yesterday), fastest first, a page
+  // at a time: { day, circuit, of, kept, laps: [{ place, handle, team, time, shape, cols }], next } (next = `after` for the next page, or null)
+  async dailyLaps(day, after, limit) {
+    const today = this.day(); if (day === null) day = today;
+    if (day !== today && day !== today - 1) return { error: 'Only today\'s and yesterday\'s laps are kept.', today };
+    const cut = this.times('daily', day)[TAPE_TOP - 1] ?? 1e9, from = 'FROM daily d JOIN daily_tape t ON t.day = d.day AND t.id = d.id AND t.time = d.time WHERE d.day = ? AND d.time <= ?';
+    const kept = this.sql.exec('SELECT COUNT(*) n ' + from, day, cut).one().n, laps = [];
+    for (const r of this.sql.exec('SELECT d.handle, d.team, d.time, t.data ' + from + ' ORDER BY d.time, d.id LIMIT ? OFFSET ?', day, cut, limit, after).toArray()) {
+      const { shape, cols } = await unpackLap(r.data); laps.push({ place: this.placeOf('daily', day, r.time), handle: r.handle, team: r.team, time: r.time, shape, cols });
+    }
+    return { day, circuit: trackOf(day), of: this.ofCount('daily', day), kept, laps, next: after + laps.length < kept ? after + laps.length : null };
+  }
   setLap(circuit, id, time) { this.tm = null; this.sql.exec('UPDATE laps SET time = ? WHERE circuit = ? AND id = ?', time, circuit, id); return { laps: this.sql.exec('SELECT circuit, handle, time FROM laps WHERE circuit = ? AND id = ?', circuit, id).toArray() }; }
   // Made-up drivers that fill out the boards (tools/board/seed.mjs; only the admin page's key reaches these: worker/stats.js).
   // rows = [{ circuit, handle, team, time, at }]. A made-up lap never replaces a lap that is there and never takes a real
@@ -212,13 +231,14 @@ export class Board extends DurableObject {
         for (const [c, a] of this.tm.laps) if (a.length) boards[c] = { of: a.length, best: a[0], by: this.leader(c) };
         return json(200, { boards });
       }
-      if (req.method === 'GET' && path === '/daily/recording') {
-        const day = dayNow(), q = url.searchParams;
-        const row = +q.get('day') === day && this.sql.exec('SELECT data FROM daily_recording JOIN (SELECT id, time, day FROM daily WHERE day=? ORDER BY time,id LIMIT 10) USING(id,time,day) WHERE id=? AND time=?', day, (q.get('handle') || '').toLowerCase(), +q.get('time')).toArray()[0];
-        return row ? json(200, JSON.parse(row.data)) : json(404, { error: 'Lap unavailable.' });
+      if (req.method === 'GET' && path === '/daily/recording') { // players may watch and race only today's fastest REPLAY_TOP
+        const day = this.day(), q = url.searchParams, id = (q.get('handle') || '').toLowerCase(), time = +q.get('time');
+        const top = +q.get('day') === day && this.sql.exec('SELECT id, time FROM daily WHERE day = ? ORDER BY time, id LIMIT ?', day, REPLAY_TOP).toArray().some(l => l.id === id && l.time === time);
+        const row = top && this.sql.exec('SELECT data FROM daily_tape WHERE day = ? AND id = ? AND time = ?', day, id, time).toArray()[0];
+        return row ? json(200, await unpackLap(row.data)) : json(404, { error: 'Lap unavailable.' });
       }
       if (req.method === 'GET' && path === '/daily') { // today's track and its board (the same answer as server/board.mjs)
-        const day = dayNow(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at, EXISTS(SELECT 1 FROM daily_recording r WHERE r.day=d.day AND r.id=d.id AND r.time=d.time) AS replay FROM daily d WHERE day = ? ORDER BY time, id LIMIT ?', day, TOP).toArray(), of: this.ofCount('daily', day), joined: this.joined(day) }; // joined: names claimed since today's track began
+        const day = this.day(), out = { day, circuit: trackOf(day), ends: endsAt(day), now: Date.now(), laps: this.sql.exec('SELECT handle, team, time, at, EXISTS(SELECT 1 FROM daily_tape r WHERE r.day=d.day AND r.id=d.id AND r.time=d.time) AS replay FROM daily d WHERE day = ? ORDER BY time, id LIMIT ?', day, TOP).toArray().map((l, i) => ({ ...l, replay: i < REPLAY_TOP && !!l.replay })), of: this.ofCount('daily', day), joined: this.joined(day) }; // joined: names claimed since today's track began
         const h = String(url.searchParams.get('handle') || '').toLowerCase(), mine = h && HANDLE.test(h) ? this.sql.exec('SELECT handle, team, time, at FROM daily WHERE day = ? AND id = ?', day, h).toArray()[0] : null;
         if (mine) {
           out.me = { place: this.placeOf('daily', day, mine.time), ...mine };
@@ -227,7 +247,7 @@ export class Board extends DurableObject {
         return json(200, out);
       }
       if (req.method === 'GET' && path === '/standings') { // this week's points, Monday to today
-        const day = dayNow(), from = weekFrom(day), all = standings(this.sql.exec('SELECT day, id, handle, time FROM daily WHERE day >= ? AND day <= ?', from, day).toArray());
+        const day = this.day(), from = weekFrom(day), all = standings(this.sql.exec('SELECT day, id, handle, time FROM daily WHERE day >= ? AND day <= ?', from, day).toArray());
         const out = { from, day, rows: all.slice(0, TOP), of: all.length }, h = String(url.searchParams.get('handle') || '').toLowerCase(), k = h ? all.findIndex(r => r.handle.toLowerCase() === h) : -1;
         if (k >= 0) out.me = { place: k + 1, ...all[k] };
         return json(200, out);
@@ -296,17 +316,18 @@ export class Board extends DurableObject {
         const laps = this.sql.exec('SELECT circuit, time FROM laps WHERE id = ?', id).toArray().map(l => ({ ...l, place: this.placeOf('laps', l.circuit, l.time), of: this.ofCount('laps', l.circuit) }));
         return json(200, { record, since: u.at, laps });
       }
-      if (path === '/daily/recording') {
+      if (path === '/daily/recording') { // the recording of the player's best lap of today, kept while that lap is in the day's TAPE_TOP
         if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
-        const day = dayNow();
-        if (day !== b.day || !this.sql.exec('SELECT id,time FROM daily WHERE day=? ORDER BY time,id LIMIT 10', day).toArray().some(l => l.id === id && l.time === b.time) || !validLapData(b, b.time)) return json(409, { error: 'Lap unavailable.' });
-        this.sql.exec('DELETE FROM daily_recording WHERE day<>? OR id NOT IN (SELECT id FROM daily WHERE day=? ORDER BY time,id LIMIT 10)', day, day);
-        this.sql.exec('INSERT OR REPLACE INTO daily_recording VALUES (?,?,?,?)', id, day, b.time, JSON.stringify({ shape:b.shape, cols:b.cols }));
+        const day = this.day(), mine = this.sql.exec('SELECT time FROM daily WHERE day = ? AND id = ?', day, id).toArray()[0];
+        if (day !== b.day || !mine || mine.time !== b.time || this.placeOf('daily', day, b.time) > TAPE_TOP || !validLapData(b, b.time)) return json(409, { error: 'Lap unavailable.' });
+        const data = (await packLap(b)).buffer;
+        this.sql.exec('DELETE FROM daily_tape WHERE day < ?', day - 1);
+        this.sql.exec('INSERT OR REPLACE INTO daily_tape (day, id, time, data) VALUES (?, ?, ?, ?)', day, id, b.time, data);
         return json(200, { ok:true });
       }
       if (path === '/daily/lap') { // a lap on today's track: the player's best of the day
         if (!u || typeof b.key !== 'string' || !u.keys.includes(await hash(b.key))) return json(403, { error: 'Sign in again.' });
-        const day = dayNow(), c = trackOf(day), team = String(b.team || ''), time = Math.round(+b.time * 1000) / 1000;
+        const day = this.day(), c = trackOf(day), team = String(b.team || ''), time = Math.round(+b.time * 1000) / 1000;
         if (String(b.circuit || '') !== c) return json(409, { error: 'Today\'s track has changed.', day, circuit: c });
         if ((team && !SLUG.test(team)) || !(time > 20 && time < 3600)) return json(400, { error: 'That lap could not be read.' });
         const had = this.sql.exec('SELECT time FROM daily WHERE day = ? AND id = ?', day, id).toArray()[0];
