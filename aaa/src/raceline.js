@@ -1,5 +1,6 @@
 // The racing line round a circuit and how fast the car can be at each point of it.
 // Used for the driving-line help drawn on the road, and by the test driver.
+import { EIGHT } from './phys.js';
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -8,7 +9,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // grip, and top speed. tools/torcs-ref/js/line-check.mjs measures the real car (downforce 0.005 per (m/s)^2) and has the test
 // driver follow the line: with these numbers it laps Harbor Ring in 53.6 s and stays within 2.5 m of the line. Asking for
 // more (1.75 / 0.0048) is 5 s a lap quicker but the car runs 7 m wide of the line, which is no use as a guide.
-export const LINE_CAR = { mu: 1.55, kDown: 0.0035, brake: 0.85, vmax: 88 };
+export const LINE_CAR = EIGHT ? { mu: 1.55, kDown: 0.003, brake: 0.84, vmax: 100 } : { mu: 1.55, kDown: 0.0035, brake: 0.85, vmax: 88 };
 
 // T = the circuit (track.js). margin = how far the line stays from the road's edge, in metres.
 export function raceLine(T, car = LINE_CAR, margin = 1.9) {
@@ -32,10 +33,25 @@ export function raceLine(T, car = LINE_CAR, margin = 1.9) {
   }
   for (let i = 0; i < N; i++) { let s = 0; for (let j = -2; j <= 2; j++) s += raw[(i + j + N) % N]; kap[i] = s / 5; }
   // fastest speed through each point, then walk backwards so each point is reachable under braking
-  const v = new Float32Array(N), g = 9.81;
-  for (let i = 0; i < N; i++) { const den = kap[i] - car.mu * car.kDown; v[i] = den <= 1e-5 ? car.vmax : Math.min(car.vmax, Math.sqrt(car.mu * g / den)); }
-  for (let p = 2 * N; p >= 0; p--) { const i = p % N, vn = v[(i + 1) % N]; v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * car.brake * car.mu * (g + car.kDown * vn * vn) * T.ds)); }
-  return { x, z, d, v, kap, d0: i => d[i] }; // d0 = how far the line is to the left of the road's middle at a sample
+  // Brake assistance reduces corner entry speeds. In the eight-speed
+  // trial, plan those entries backwards without capping clear straights.
+  function speedPlan(pace) {
+    const v = new Float32Array(N), g = 9.81;
+    for (let i = 0; i < N; i++) {
+      const den = kap[i] - car.mu * car.kDown;
+      v[i] = den <= 1e-5 ? car.vmax : Math.min(car.vmax, pace * Math.sqrt(car.mu * g / den));
+    }
+    for (let p = 2 * N; p >= 0; p--) {
+      const i = p % N, vn = v[(i + 1) % N];
+      v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * car.brake * pace * car.mu * (g + car.kDown * vn * vn) * T.ds));
+    }
+    return v;
+  }
+  const v = speedPlan(1);
+  // Keys match BRAKE_AST (High, Medium, Low). Leave a margin even on
+  // Low for a player holding full throttle through chicanes.
+  const assisted = EIGHT ? { 0.82: speedPlan(0.82), 0.9: speedPlan(0.87), 1: speedPlan(0.91) } : null;
+  return { x, z, d, v, assisted, kap, d0: i => d[i] };
 }
 
 // The line drawn on the road ahead of the car, in the style of the official F1 game's 3D racing line: a row of short flat

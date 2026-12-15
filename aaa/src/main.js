@@ -1,6 +1,6 @@
 import { todayPage } from './today.js';
 import { trackMap } from './trackmap.js';
-import { TRIAL, CAR_FILE, awdXml } from './phys.js';
+import { EIGHT, TRIAL, CAR_FILE, awdXml } from './phys.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -71,7 +71,7 @@ if (PHONE) {
   for (const t of ['touchstart', 'touchend']) document.addEventListener(t, e => { if (racing() && !e.target.closest('input')) e.preventDefault(); }, { passive: false });
   document.addEventListener('dblclick', e => e.preventDefault());
 }
-if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
+if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = EIGHT ? '8-speed trial · RWD · Local laps only' : 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
 if (PHONE) { document.documentElement.classList.add('phone'); document.querySelector('meta[name=viewport]').content = 'width=1040, user-scalable=no, viewport-fit=cover'; }
 // The player's own paint for each car they have painted: one short string per team (server/open.mjs), kept in this
 // browser and with the handle. A car with no entry is never touched. wear() puts a car in the player's paint for it,
@@ -282,7 +282,7 @@ async function reloadCar() {
 $('driveAsk').onclick = e => { const b = e.target.closest('[data-awd]'); if (b) pickDrive(+b.dataset.awd); };
 const driveAsk = () => !$('driveAsk').classList.contains('hidden');
 function askDrive() {
-  if (settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
+  if (EIGHT || settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
   $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('[data-awd="1"]').focus(); // all-wheel drive is the one picked unless the player moves
 }
 function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v, n: v }); /* n: which one, counted on the admin page */ const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
@@ -415,6 +415,7 @@ const fitScreen = () => requestAnimationFrame(() => { const on = document.queryS
 addEventListener('resize', fitScreen);
 let dayGhost = null, dayTape = null;
 function show(name) {
+  if (EIGHT) $('trialTag').hidden = !['menu', 'single', 'setup', 'title'].includes(name);
   if (['menu','multi','single','today','setup','title'].includes(name)) dayGhost = null;
   fitScreen();
   if (name === 'menu') { newsGo(0); setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
@@ -908,7 +909,7 @@ const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard',
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
-  awd: settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
+  awd: (EIGHT || settings.get('awd', 1) === 0) ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 cams.apex = opts.apex;
@@ -938,7 +939,7 @@ const AST_ROWS = [
 const astVal = k => k === 'prof' ? profNow() : k === 'line' ? (opts.line ? 'On' : 'Off') : k === 'awd' ? AST_ROWS.find(r => r.k === 'awd').vals[opts.awd] : AST_ROWS.find(r => r.k === k).vals[astNow()[k]];
 // d: -1 / +1 for the arrows (they stop at the ends), 0 for Enter or a click on the row (it goes round)
 function stepAst(k, d) {
-  if (roomAst()) return; const r = AST_ROWS.find(x => x.k === k), n = r.vals.length;
+  if (roomAst() || (EIGHT && k === 'awd')) return; const r = AST_ROWS.find(x => x.k === k), n = r.vals.length;
   if (k === 'prof') { const i = r.vals.indexOf(profNow()), j = d ? clamp((i < 0 ? (d > 0 ? -1 : n) : i) + d, 0, n - 1) : (i + 1) % n, [key, , line] = PROFICIENCY[j]; opts.ast = { ...AST_PRESET[key] }; opts.line = !!line; settings.set('line', opts.line); }
   else if (k === 'line') { opts.line = d ? d > 0 : !opts.line; settings.set('line', opts.line); }
   else if (k === 'awd') { const v = d ? clamp(opts.awd + d, 0, 1) : 1 - opts.awd; if (v !== opts.awd) { opts.awd = v; settings.set('awd', v); reloadCar(); } drawAst(); return; }
@@ -954,7 +955,7 @@ function drawAst() {
   }
   if (!$('assistHelpText').textContent) $('assistHelpText').textContent = AST_ROWS[0].help;
   const room = !!roomAst();
-  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = b.dataset.a === 'awd' ? !!(mp || settingsBack === 'pause') : room && b.dataset.a !== 'line'; }
+  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = b.dataset.a === 'awd' ? !!(EIGHT || mp || settingsBack === 'pause') : room && b.dataset.a !== 'line'; }
   $('assistNote').textContent = room ? 'The host of this room has set the assists for everybody.' : '';
   optText();
 }
@@ -1637,7 +1638,9 @@ function mpLinks(m) {
   for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
 let quickPending = null;
-function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
+function mpConnect(code, how = 'code', o = {}) {
+  if (EIGHT) { $('mpMsg').textContent = 'The eight-speed trial is for solo races only.'; return; }
+  // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return;
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
   if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }

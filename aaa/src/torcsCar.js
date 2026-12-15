@@ -4,13 +4,15 @@ import { locate, wrapPi } from './track.js';
 import { createSim, GfParmGetStr, SEM_COLLISION_XYSCENE } from './torcs/index.js';
 import { createHuman } from './torcs/human.js';
 import { makeGround } from './torcsGround.js';
-import { CAR_FILE } from './phys.js'; // ?phys=friend: every car in the session is the trial car
+import { formulaEight } from './formulaEight.js';
+import { CAR_FILE, EIGHT } from './phys.js'; // ?phys=friend: every car in the session is the trial car
 
 const DT = 0.002, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const PRO_GRIP = { mu: 1.75, kDown: 0.005, push: 660 }; // push: the engine's power for the car's weight, W/kg (from how the car gains speed at 240 km/h) // the grip the top level of opponents plans with: about what the car has (tyres 1.6 on a road of 1.1, less under load; downforce measured)
 
 export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
-  const xml = carXml || await (await fetch(CAR_FILE)).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
+  const source = carXml || await (await fetch(CAR_FILE)).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
+  const xml = EIGHT ? formulaEight(source) : source;
   const ground = makeGround(T, runoff);
   // the fields the camera, car model, sound and HUD read (same names as the old car.js state), plus per-wheel values
   const car = { x: 0, z: 0, y: 0, h: 0, roll: 0, pitch: 0, vx: 0, vy: 0, r: 0, delta: 0, thr: 0, brk: 0, ax: 0, ay: 0, gear: 1, rpm: 4000, rpmReal: 0,
@@ -39,10 +41,10 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     car.vx = g.DynGC.vel.x; car.vy = g.DynGC.vel.y; car.r = g.DynGC.vel.az; car.ax = g.DynGC.acc.x; car.ay = g.DynGC.acc.y;
     car.delta = (g.wheel[0].steer + g.wheel[1].steer) / 2; car.thr = e.ctrl.accelCmd; car.brk = e.ctrl.brakeCmd;
     const gear = g.transmission.gearbox.gear;
-    car.shiftT = gear !== car.gear ? 0.05 : Math.max(0, car.shiftT - DT); car.gear = gear;
+    car.shiftT = gear !== car.gear ? (EIGHT ? 0.035 : 0.05) : Math.max(0, car.shiftT - DT); car.gear = gear;
     const en = g.engine;
     car.rpmReal = en.rads * 30 / Math.PI;
-    car.rpm = 4000 + clamp((en.rads - en.tickover) / (en.revsLimiter - en.tickover), 0, 1) * 8500; // the rev bar and engine sound expect 4000 to 12500
+    car.rpm = EIGHT ? clamp(car.rpmReal, 4000, 12500) : 4000 + clamp((en.rads - en.tickover) / (en.revsLimiter - en.tickover), 0, 1) * 8500; // the rev bar and engine sound expect 4000 to 12500
     const sk = e.priv.skid;
     car.slipF = 0.8 + 2 * Math.max(sk[0], sk[1]); car.slipR = 0.8 + 2 * Math.max(sk[2], sk[3]);
     let grass = 0, kerb = 0, dirt = 0;
@@ -112,7 +114,8 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   function assist(input) {
     const h = input.help;
     if (car.vx < 3 || Math.abs(wrapPi(car.h - T.th[car.idx])) > 1.2) return null; // stopped, reversing or turned round: the person has it all
-    bot.back = 0; autoInput(h.line.v, aid, h.pace || 0.9, h.line); // pace: how careful a driver is asked (lower brakes earlier)
+    const pace = h.pace || 0.9, plan = h.line.assisted?.[pace];
+    bot.back = 0; autoInput(plan || h.line.v, aid, plan ? 1 : pace, h.line); // pace: how careful a driver is asked (lower brakes earlier)
     if (h.brake && aid.brakeAxis > 0) { input.brakeAxis = Math.max(aid.brakeAxis, input.brakeAxis || 0, input.brake ? 1 : 0); input.accelAxis = 0; }
     return h.steer === 2 && aid.wheel !== undefined ? aid.wheel : null;
   }
