@@ -2,8 +2,8 @@
 // <lap.json> comes from openf1.py (the car's own speed about 3.7 times a second and its position on F1's map). F1's map is
 // fitted onto ours (turn, shift, size, mirror; nearest-point fit), each real position is put on our track as distance
 // along it and distance from its middle, and the ghost is written 20 times a second in the game's ghost format. Along the
-// track the ghost follows the real speed (so its lap time is the real one to the millisecond); across the track it
-// follows the real positions, smoothed.
+// track the ghost goes where the real positions put it at each moment, moving between them as the real speed says (its
+// lap time is the real one to the millisecond); across the track it follows the real positions, smoothed.
 import fs from 'node:fs';
 import { buildTrack, fitRunoff, locate, wrapPi } from '../../../src/track.js';
 const [, , lapFile, id, out] = process.argv;
@@ -36,10 +36,17 @@ console.log(`map fit: mirror ${f.m}, turn ${(f.a * 180 / Math.PI).toFixed(1)} de
 // real positions on our track
 const loc = {}; let hint = -1; const pts = [];
 for (const p of P) { const [x, z] = apply(f, p[1], p[2]); locate(T, x, z, hint, loc); hint = loc.idx; pts.push({ t: p[0], s: loc.s, d: loc.d }); }
-// distance along the track from the real speed, scaled so one lap is our lap, started where the real lap starts
-// the speed samples stop a little before the lap's end: the last bit is carried on at the last speed
-const s0 = pts[0].s, D = L.d.at(-1) + L.v.at(-1) / 3.6 * (L.lap - L.t.at(-1)), k = T.len / D;
-const sAt = t => { if (t > L.t.at(-1)) return s0 + k * (L.d.at(-1) + L.v.at(-1) / 3.6 * (t - L.t.at(-1))); let i = L.t.findIndex(x => x >= t); if (i < 0) i = L.t.length - 1; if (i === 0) i = 1; const a = i - 1, w = (t - L.t[a]) / (L.t[i] - L.t[a] || 1); return s0 + k * (L.d[a] + (L.d[i] - L.d[a]) * Math.min(1, Math.max(0, w))); };
+// distance along the track: the real speed added up over time (smooth, but it drifts tens of metres over a lap), nudged
+// onto where the real positions say the car was (right on average, but each one jumps a few metres): the gap between
+// the two is smoothed over about a second and a half either side and added back
+const s0 = pts[0].s; let prev = s0, lap = 0; const sp = pts.map(p => { if (p.s - prev < -T.len / 2) lap += T.len; prev = p.s; return { t: p.t, s: p.s + lap }; });
+const vAt = t => { let i = L.t.findIndex(x => x >= t); if (i < 0) i = L.t.length - 1; if (i === 0) return L.v[0] / 3.6; const a = i - 1, w = (t - L.t[a]) / (L.t[i] - L.t[a] || 1); return (L.v[a] + (L.v[i] - L.v[a]) * w) / 3.6; };
+const H = 0.01, run = [0]; for (let t = H; t <= L.lap + 2; t += H) run.push(run.at(-1) + vAt(t - H / 2) * H);
+const sInt = t => { const u = Math.max(0, t / H), i = Math.min(run.length - 2, Math.floor(u)); return s0 + run[i] + (run[i + 1] - run[i]) * (u - i); };
+const gap = sp.map(p => ({ t: p.t, g: p.s - sInt(p.t) }));
+const gAt = t => { let w = 0, x = 0; for (const q of gap) { const k2 = Math.exp(-((q.t - t) ** 2) / (2 * 1.5 * 1.5)); w += k2; x += k2 * q.g; } return x / w; };
+const sAt = t => sInt(t) + gAt(t);
+const D = sAt(L.lap) - s0;
 // across the track: real offsets, smoothed over a third of a second either side
 const dRaw = t => { let i = pts.findIndex(p => p.t >= t); if (i < 0) return pts.at(-1).d; if (i === 0) return pts[0].d; const a = pts[i - 1], b = pts[i]; return a.d + (b.d - a.d) * (t - a.t) / (b.t - a.t || 1); };
 const dAt = t => { let s = 0, n = 0; for (let q = -0.33; q <= 0.33; q += 0.066) { s += dRaw(Math.min(L.lap, Math.max(0, t + q))); n++; } return s / n; };
@@ -57,5 +64,5 @@ for (let n = 0; n <= Math.floor(L.lap * HZ); n++) {
 const startS = ((s0 % T.len) + T.len) % T.len;
 fs.writeFileSync(out, JSON.stringify({ t: L.lap, f: fr, who: L.driver, team: L.team, source: 'OpenF1 (api.openf1.org): car speed and position from F1 timing', startS: +startS.toFixed(1), fit: +fitErr.toFixed(2) }));
 console.log(`ghost clock starts ${(L.lap - tc).toFixed(3)} s before the end of the real lap (where the real car crosses our start line)`);
-console.log(`ghost: ${L.driver}, ${L.lap} s, ${fr.length / 6} frames; real lap starts ${startS.toFixed(0)} m round our lap (0 = our start line); real distance by speed ${D.toFixed(0)} m, ours ${T.len.toFixed(0)} m (x${k.toFixed(3)})`);
+console.log(`ghost: ${L.driver}, ${L.lap} s, ${fr.length / 6} frames; real lap starts ${startS.toFixed(0)} m round our lap (0 = our start line); real distance by position ${D.toFixed(0)} m, ours ${T.len.toFixed(0)} m`);
 console.log('how far the real positions sit from our track middle (m): ' + [0.5, 0.9, 1].map(q => { const a = pts.map(p => Math.abs(p.d)).sort((x, y) => x - y); return q * 100 + '% ' + a[Math.floor((a.length - 1) * q)].toFixed(1); }).join(', ') + ' (our road is ' + (c.width || 12) + ' m wide)');
