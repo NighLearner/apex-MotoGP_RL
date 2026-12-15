@@ -674,6 +674,7 @@ html.phone #hubList{max-height:56vh}html.phone #hubList button{grid-template-col
 .ctabs.tight button i{display:none}.ctabs.tight{gap:4px}.ctabs.tight button{padding:0 7px;font-size:10.5px}
 .ctabs.stack{left:auto;right:5vw;padding:0;bottom:calc(var(--cb,10.5vh) + 134px + var(--tabh,46px))}
 .ctabs button{flex-shrink:0}
+html.phone .ctabs button{min-width:52px;justify-content:center}
 #s-multi.mpGuest #mpCircuitsTabs,#mpIn:not(.picking) #mpCircuitsTabs{display:none}
 html:not(.phone) #mpIn.picking #mpCircuitV{display:none} /* the tabs take its place; the event card names the circuit */
 html:not(.phone) #mpCircuitsTabs{--tabh:40px;padding:0}
