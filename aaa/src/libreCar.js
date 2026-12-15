@@ -209,8 +209,9 @@ export async function loadLibre(T, line) {
       const P = w.DynGCg.pos, v = w.DynGC.vel.x; if (!(v > 1)) continue; // another player's car: TORCS's x is the game's z
       locate(T, P.y, P.x, -1, near); emit.push({ sMeters: near.s, lateralOffsetM: -near.d, speedMs: v });
     }
-    const st = evaluateAeroWakeDeficit(sim.sMeters, sim.lateralOffsetM, sim.vxMs, emit, T.len), k = stock ? val('tow') / 100 : 1;
-    if (k !== 1) for (const f of Object.keys(st)) if (/Multiplier$/.test(f)) st[f] = 1 - (1 - st[f]) * k;
+    // their answer can be a frozen object (no car ahead), so the slipstream slider scales a copy
+    let st = evaluateAeroWakeDeficit(sim.sMeters, sim.lateralOffsetM, sim.vxMs, emit, T.len); const k = stock ? val('tow') / 100 : 1;
+    if (k !== 1) { st = { ...st }; for (const f of Object.keys(st)) if (/Multiplier$/.test(f)) st[f] = 1 - (1 - st[f]) * k; }
     sim.setAeroWakeState(st); simu.towK = st.dragMultiplier;
   }
 
