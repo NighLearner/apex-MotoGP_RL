@@ -139,6 +139,8 @@ export class Board extends DurableObject {
   tuneList() { return tuneStore.tuneList(this.sql); }
   tuneRead(code, after, full) { return tuneStore.tuneRead(this.sql, code, after, full); }
   tuneSay(code, who, text, data) { return tuneStore.tuneSay(this.sql, code, who, text, data); }
+  tuneNumbers(code, numbers) { return tuneStore.tuneNumbers(this.sql, code, numbers); }
+  tuneNumbersRead(code, after) { return tuneStore.tuneNumbersRead(this.sql, code, after); }
   setLap(circuit, id, time) { this.tm = null; this.sql.exec('UPDATE laps SET time = ? WHERE circuit = ? AND id = ?', time, circuit, id); return { laps: this.sql.exec('SELECT circuit, handle, time FROM laps WHERE circuit = ? AND id = ?', circuit, id).toArray() }; }
   // Made-up drivers that fill out the boards (tools/board/seed.mjs; only the admin page's key reaches these: worker/stats.js).
   // rows = [{ circuit, handle, team, time, at }]. A made-up lap never replaces a lap that is there and never takes a real

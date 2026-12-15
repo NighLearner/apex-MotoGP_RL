@@ -64,8 +64,13 @@ check('Claude\'s side gets the message, the numbers and the driving', m && m.who
   m && { text: m.text, grip: m.data.setup.grip, rows: m.data.drive.rows.length, where: m.data.where });
 const summary = spawn('node', ['tools/physics/libre/tune-watch.mjs', code], { env: { ...process.env, BASE: BASE.replace(/\/$/, ''), KEY, ONCE: '1', ALL: '1', STATE: '/tmp/browser-gp-tune-watch' } });
 let sumOut = ''; summary.stdout.on('data', d => sumOut += d); await new Promise(r => summary.on('close', r));
-check('the watcher prints a short summary of it', /tester message/.test(sumOut) && /grip 92 \(stock 100\)/.test(sumOut) && /driving: /.test(sumOut), sumOut.split('\n').slice(0, 4));
+check('the watcher prints a short summary of it', /libre-tune-ui-check \(\w+\) message \d+ at/.test(sumOut) && /tyre grip % 92 \(stock 100\)/.test(sumOut) && /driving: /.test(sumOut), sumOut.split('\n').slice(0, 4));
 
+await sleep(3500);
+const nums = await admin('tune?code=' + code + '&numbers=1');
+check('every set of numbers is kept on Claude\'s side without a message', nums.rows && nums.rows.some(r => r.numbers.grip === 92), nums.rows && nums.rows.map(r => r.numbers.grip));
+const rec = readFileSync('/tmp/browser-gp-tune-watch/tuning-record.md', 'utf8');
+check('the record file lists the tester\'s change', /tyre grip % 100 → 92/.test(rec) && /Numbers now: tyre grip % 92/.test(rec), rec.split('\n').slice(3, 8));
 await admin('tune?code=' + code, { text: 'Try more front brake and less power.', numbers: { bias: 60, power: 80, nonsense: 3 } });
 await until(`!!document.querySelector('#tuneChat .m:not(.me) button')`, 10, 'Claude\'s answer with its Apply button');
 check('the Apply button names only real numbers', await ev(`document.querySelector('#tuneChat .m:not(.me) button').textContent`) === 'Apply: Brake balance (front) 60, Engine power 80', await ev(`document.querySelector('#tuneChat .m:not(.me) button').textContent`));
