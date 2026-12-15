@@ -28,6 +28,7 @@ const FLAGS = [
   ["type = 'donate' AND why LIKE 'upi%'", 'don_upi'], ["type = 'donate' AND why = 'kofi'", 'don_kofi'],
   // Append only. Existing visitor records store the earlier flags at fixed bit positions.
   ["type = 'paddock'", 'pd_users'], ["why = 'day_watch'", 'daily_viewers'], ["why = 'day_ghost'", 'daily_ghosts'],
+  ["type = 'donate' AND why LIKE 'amt%'", 'don_amt'],
 ];
 const FBITS = FLAGS.map(([c], i) => `(MAX(CASE WHEN ${c} THEN 1 ELSE 0 END) << ${i})`).join(' | ');
 
