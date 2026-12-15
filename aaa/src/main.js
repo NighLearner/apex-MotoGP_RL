@@ -3462,6 +3462,20 @@ dailyCircuit(); // today's track joins the circuits when it is not one of them a
 await openSession((rpTape && rpTape.circuitOf) || circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 // The garage behind the menus and Team select's room (shadows, the standing driver) are drawn once, small and off
 // screen, under the loading screen, so their programs, pictures and shadow are made now and neither stalls when it opens.
+// The menu's two 3D plates (garageButtons.js) are set up under the loading screen too: the menu is laid out unseen for a
+// moment so the plates have a size, their drawing code is built, the picture is on the graphics card and they have
+// drawn once. When the menu shows, they only have to draw again.
+async function warmPlates() {
+  if (STILL || rpTape) return; const m = $('s-menu');
+  m.style.opacity = '0'; m.style.pointerEvents = 'none'; m.classList.add('on'); $('menuDonate').classList.toggle('hidden', !canDonate());
+  try {
+    (await import('./garageButtons.js')).mount('menu');
+    const done = () => $('menuDonate').classList.contains('hidden') || $('menuDonate').classList.contains('loaded');
+    await new Promise(r => { const t0 = performance.now(), check = () => done() || performance.now() - t0 > 4000 ? r() : setTimeout(check, 30); check(); });
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  } catch (e) { console.warn(e); }
+  m.classList.remove('on'); m.style.opacity = ''; m.style.pointerEvents = '';
+}
 async function warmRooms() {
   if (STILL || rpTape || !studio || !view) return;
   const parent = view.root.parent, was = { p: camera.position.clone(), q: camera.quaternion.clone(), fov: camera.fov, aspect: camera.aspect }, y = S.T.y[S.car.idx] || 0;
@@ -3473,7 +3487,7 @@ async function warmRooms() {
   rt.dispose(); studio.leave(); if (parent) parent.add(view.root);
   camera.clearViewOffset(); camera.position.copy(was.p); camera.quaternion.copy(was.q); camera.fov = was.fov; camera.aspect = was.aspect; camera.updateProjectionMatrix();
 }
-await loader.settle(); await warmRooms(); loader.release();
+await loader.settle(); await warmRooms(); await warmPlates(); loader.release();
 renderer.setAnimationLoop(frame);
 // The full-size ground pictures and sky come behind the game (src/world.js); a phone keeps the half-size ones.
 if (!rpTape) setTimeout(() => { for (const t of teams) { prePic('/teams/' + t.id + '.png'); prePic('/team-cards/' + t.id + '.webp'); } }, 2000); // Team select's cards, behind the title
