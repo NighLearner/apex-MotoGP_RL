@@ -7,8 +7,8 @@
     "dev": "vite --port 5391 --strictPort",
     "build": "node tools/seo/pages.mjs && vite build",
     "gate": "sh tools/deploy/gate.sh",
-    "deploy:staging": "sh tools/deploy/gate.sh && npx wrangler@4 deploy --env staging",
-    "deploy": "sh tools/deploy/gate.sh && npx wrangler@4 deploy"
+    "deploy:staging": "sh tools/deploy/deploy.sh staging",
+    "deploy": "sh tools/deploy/deploy.sh production"
   },
   "dependencies": {
     "three": "^0.180.0"
