@@ -1,4 +1,4 @@
-// The ?phys=libre trial in a hidden copy of the game: it loads, the race starts with no AI cars, the car drives on
+// The ?phys=libre trial in a hidden copy of the game (real controllers hidden from it): it loads, the race starts with no AI cars, the car drives on
 // real key presses (accelerate, steer, brake), Auto drive laps it with their driver, Reset puts it back, laps stay
 // apart from the normal car's, rooms are refused, and no script errors. Writes a few pictures.
 //   node tools/physics/libre/libre-game-check.mjs [folder for pictures]      needs a dev server (BASE, default :5394)
@@ -25,6 +25,7 @@ const car = () => ev(`(c => ({ kmh: +(c.vx * 3.6).toFixed(1), gear: c.gear, d: +
 const shot = async name => { if (!OUT) return; const r = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); writeFileSync(`${OUT}/${name}.jpg`, Buffer.from(r.result.data, 'base64')); };
 
 await cmd('Runtime.enable'); await cmd('Page.enable');
+await cmd('Page.addScriptToEvaluateOnNewDocument', { source: 'navigator.getGamepads = () => [];' }); // a hidden browser sees the Mac's real controllers: one with its stick held steered the car
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
 await cmd('Page.navigate', { url: BASE + '?phys=libre&circuit=monza&mute&nostats&notutor&nonews&nopodium' });
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
@@ -35,7 +36,7 @@ await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.st
 await ev(`document.getElementById('startRace').click(); 1`);
 await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 180, 'the car to reach the grid');
 check('no AI cars in the trial', await ev('!__apx.S.rivals'));
-await ev(`window.__steps = {}; const tc = __apx.S.tc, st = tc.step; tc.step = (i, h) => { const k = [h ? 'held' : 'free', 'auto' in i ? 'auto ' + i.auto : 'player', i.accel ? 'accel' : '-', __apx.state].join(' '); __steps[k] = (__steps[k] || 0) + 1; return st(i, h); }; 1`); // every input the car is given, for a failure's report
+await ev(`window.__steps = {}; const tc = __apx.S.tc, st = tc.step; tc.step = (i, h) => { const k = [h ? 'held' : 'free', 'auto' in i ? 'auto ' + i.auto : 'player', i.accel ? 'accel' : '-', i.left ? 'left' : '', i.right ? 'right' : '', i.steer !== undefined ? 'stick ' + i.steer : '', i.wheel !== undefined ? 'wheel ' + i.wheel : '', __apx.state].join(' '); __steps[k] = (__steps[k] || 0) + 1; return st(i, h); }; 1`); // every input the car is given, for a failure's report
 await ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
 for (let k = 0; k < 80 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');
 check('the lights go out and the race starts', await ev('__apx.state') === 'drive', await ev('__apx.state'));
