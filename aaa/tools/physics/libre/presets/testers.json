@@ -1,0 +1,60 @@
+{
+ "_note": "Slider sets for the trial car (?phys=libre), saved so testers can always go back. Paste a set into the tuning chat (Claude sends it with an Apply button).",
+ "shubam-2026-12-16-v2": {
+  "saved": "16 Dec 2026 00:52 IST, his updated set, asked to send to Gourav",
+  "numbers": {
+   "grip": 111,
+   "power": 107,
+   "brakes": 105,
+   "bias": 61.5,
+   "keysLow": 115,
+   "keysHigh": 150,
+   "keysBack": 95,
+   "steer": -0.5,
+   "wingF": 6,
+   "wingR": 9,
+   "barR": -10,
+   "diff": -20
+  }
+ },
+ "shubam-2026-12-16-v1": {
+  "saved": "16 Dec 2026 00:42 IST",
+  "numbers": {
+   "grip": 111,
+   "power": 106,
+   "brakes": 105,
+   "bias": 61.5,
+   "keysLow": 105,
+   "keysHigh": 140,
+   "keysBack": 95,
+   "steer": -0.4,
+   "wingF": 4,
+   "wingR": 9,
+   "barR": -10,
+   "diff": -20
+  }
+ },
+ "divyanshu-2026-12-15": {
+  "saved": "15 Dec 2026 23:46 IST",
+  "numbers": {
+   "grip": 103,
+   "power": 93,
+   "tc": 7,
+   "keysLow": 200,
+   "keysHigh": 200,
+   "keysBack": 200,
+   "steer": 0.6,
+   "tow": 60
+  }
+ },
+ "real-f1-monza-2025": {
+  "saved": "16 Dec 2026, closest the sliders get to Verstappen Monza 2025 pole (OpenF1 data)",
+  "numbers": {
+   "grip": 115,
+   "power": 120,
+   "brakes": 130,
+   "wingF": -20,
+   "wingR": -20
+  }
+ }
+}

@@ -42,4 +42,18 @@ export function makeGhost(id) {
   };
 }
 
+// A real driver's lap from F1's own data (public/ghosts/, made by tools/physics/real/ghost.mjs), in the same format;
+// nothing of the player's is kept in it
+export function fixedGhost(data) {
+  const best = { t: data.t, f: data.f };
+  return { time: data.t, real: data, begin() {}, sample() {}, finish() {}, pose(t, out) { if (t < 0 || t > best.t) return false; return poseOf(best, t, out); } };
+}
+function poseOf(best, t, out) {
+  const f = best.f, n = f.length / 6, u = Math.min(t * HZ, n - 1.001), i = Math.floor(u), k = u - i, a = i * 6, b = a + 6;
+  const mix = q => f[a + q] + (f[b + q] - f[a + q]) * k;
+  let dh = (f[b + 3] - f[a + 3]) / 1000; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  out.x = mix(0) / 100; out.y = mix(1) / 100; out.z = mix(2) / 100; out.h = f[a + 3] / 1000 + dh * k; out.pitch = mix(4) / 1000; out.roll = mix(5) / 1000;
+  return true;
+}
+
 export const settings = { get: (k, d) => read('apex.set.' + k, d), set: (k, v) => write('apex.set.' + k, v) };

@@ -16,7 +16,7 @@ import { makeCameras, driveCams, CAM_NAMES } from './cameras.js';
 import { makeMirrors } from './mirrors.js';
 import { FinishPass } from './finish.js';
 import { levelOf } from './level.js';
-import { makeGhost, topLaps, addLap, bestLap, fmtLap, settings, MIN_LAP } from './laps.js';
+import { makeGhost, fixedGhost, topLaps, addLap, bestLap, fmtLap, settings, MIN_LAP } from './laps.js';
 import { raceLine, makeLineView } from './raceline.js';
 import * as audio from './audio.js';
 import { makeStudio } from './studio.js';
@@ -306,7 +306,7 @@ async function openSession(c) {
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
   world.scene.add(view.root, ghostView.root, lineView.mesh); scenePass.scene = world.scene;
-  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: makeGhost(c.id), sectors: makeSectors({ length: T.len, circuit: c.id, store: SEC_STORE }), map: mapPath(T, 200, 160, 12) }; applySens(); applyDrive(); applyStep();
+  S = { c, T, world, tc, car: tc.car, line, lineView, ghost: realGhost(c.id) || makeGhost(c.id), sectors: makeSectors({ length: T.len, circuit: c.id, store: SEC_STORE }), map: mapPath(T, 200, 160, 12) }; applySens(); applyDrive(); applyStep();
   c.lengthKm = c.lengthKm || T.len / 1000;
   toGrid(); $('miniPath').setAttribute('d', S.map.d); $('miniEdge').setAttribute('d', S.map.d); setMap();
 }
@@ -2628,12 +2628,18 @@ function simStep(dt) {
     if (race && ++race.crossings === raceLaps() + 1) finishRace();
   }
 }
+// A real driver's lap as the ghost on the test copy (a tuning link or &realghost), where one is saved for the circuit: it
+// drives in races too, so testers can see how far off the real car they are
+const REAL_GHOST = (Q.has('tune') || Q.has('realghost')) && !/browsergp\.com$|honkpop\.com$/.test(location.hostname) && !Q.has('noreal');
+const REAL_GHOSTS = { monza: '/ghosts/monza-verstappen-2025.json' }, realGhosts = {};
+if (REAL_GHOST) for (const [id, url] of Object.entries(REAL_GHOSTS)) fetch(url).then(r => r.ok ? r.json() : null).then(d => { if (!d) return; realGhosts[id] = d; if (S && S.c.id === id) S.ghost = fixedGhost(d); }).catch(() => {});
+function realGhost(id) { return realGhosts[id] ? fixedGhost(realGhosts[id]) : null; }
 const gp = {};
 function drawGhost() {
   const elapsed = raceT - lapStart;
-  const on = !race && !mp && lapStart >= 0 && (dayGhost && dayGhost.head.circuit === S.c.id
+  const on = (S.ghost.real ? !mp : !race && !mp) && lapStart >= 0 && (!S.ghost.real && dayGhost && dayGhost.head.circuit === S.c.id
     ? elapsed <= (dayGhost.n - 1) / dayGhost.hz && poseAt(dayGhost,0,elapsed,gp)
-    : opts.ghost && S.ghost.pose(elapsed, gp));
+    : (S.ghost.real || opts.ghost) && S.ghost.pose(elapsed, gp));
   ghostView.root.visible = !!on; $('miniGhost').style.display = on ? '' : 'none';
   if (!on) return;
   ghostView.root.position.set(gp.x, gp.y, gp.z); ghostView.root.rotation.set(gp.pitch, gp.h, gp.roll); ghostView.rig.position.z = view.rig.position.z;
