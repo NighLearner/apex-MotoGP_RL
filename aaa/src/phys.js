@@ -1,7 +1,10 @@
 // ?phys=friend: the trial car made from a friend's physics numbers (tools/physics/friend-car.py). Laps set in it are a
 // different car's, so they are kept apart in this browser and never sent to the leaderboards or today's track.
 // ?phys=libre: the player's car on LibreCorsa's F1 2026 physics (libreCar.js); a solo trial, kept apart the same way.
-const variant = typeof location !== 'undefined' && new URLSearchParams(location.search).get('phys');
+// A tuning link (&tune=CODE, test copy) with no ?phys is the trial car: Gourav's testers have those links; ?phys=live
+// gives the tuning panel on the live game's car.
+const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const variant = Q && (Q.get('phys') || (Q.has('tune') && !/browsergp\.com$|honkpop\.com$/.test(location.hostname) ? 'libre' : null));
 export const LIBRE = variant === 'libre';
 export const TRIAL = variant === 'friend' || LIBRE;
 export const CAR_FILE = variant === 'friend' ? '/torcs/apex-f1-friend.xml' : '/torcs/apex-f1.xml';
