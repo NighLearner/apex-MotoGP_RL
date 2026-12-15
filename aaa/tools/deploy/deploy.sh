@@ -19,19 +19,16 @@ fi
 echo "$where from $(pwd), started $(date '+%d %b %H:%M')" >"$LOCK/who"
 trap 'rm -rf "$LOCK"' EXIT INT TERM
 
-branch=$(git branch --show-current)
-if [ "$branch" != "$want" ]; then
-  echo "deploy: $where deploys only from the '$want' branch; this folder is on '$branch' (see RELEASING.md)"
-  exit 1
-fi
+# Folders never share the branch itself (two worktrees on one branch overwrite each other's view of it): any folder
+# may deploy, as long as what it holds is exactly GitHub's $want, with nothing changed.
 git fetch -q origin || { echo "deploy: could not reach GitHub"; exit 1; }
-if [ -n "$(git status --porcelain)" ]; then
-  echo "deploy: this folder has uncommitted or untracked files; deploy from a clean '$want'"
-  git status --short | head -10
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$want")" ]; then
+  echo "deploy: $where deploys only GitHub's '$want' exactly; this folder holds $(git rev-parse --short HEAD), '$want' is $(git rev-parse --short "origin/$want") (see RELEASING.md)"
   exit 1
 fi
-if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$want")" ]; then
-  echo "deploy: local '$want' differs from GitHub's; pull or push first"
+if [ -n "$(git status --porcelain)" ]; then
+  echo "deploy: this folder has uncommitted or untracked files; deploy from a clean copy of '$want'"
+  git status --short | head -10
   exit 1
 fi
 if [ "$where" = production ] && ! git merge-base --is-ancestor HEAD origin/staging; then

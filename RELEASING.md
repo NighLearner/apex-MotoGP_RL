@@ -19,23 +19,26 @@ Never commit straight to `main` or `staging`. Never deploy from any other branch
    One piece of work per branch, and one agent per branch. Give it its own worktree so agents never share a folder.
 2. **Do the work** on that branch. Commit as you go. Push the branch to GitHub so others can see it.
 3. **Show Gourav** the design before code and the result after (screenshots), as always.
-4. **Into staging.** When the work is done and checked:
+4. **Into staging.** When the work is done and checked, in your own folder (never check out the `staging` or `main`
+   branch itself: two folders on one branch overwrite each other's view of it):
    ```
    git fetch origin
-   git switch staging && git pull --ff-only
+   git switch --detach origin/staging
    git merge --no-ff release/<short-name>
+   git push origin HEAD:staging
    ```
+   If the push is refused, someone merged first: fetch, `git switch --detach origin/staging` and merge again.
    If the merge clashes, keep both sides' work. If you cannot tell how both can live together, stop and ask Gourav;
-   never throw away another agent's changes. Push `staging`, then `npm run deploy:staging` from `aaa/`.
+   never throw away another agent's changes. Then `npm run deploy:staging` from `aaa/`.
 5. **Check on staging.** Look at the change on the staging copy. Other agents' work is there too: make sure you did
    not break theirs.
 6. **Into production, only on Gourav's yes.** Announce first (`node tools/deploy/announce.mjs 7` from `aaa/`),
    then at the announced time:
    ```
-   git switch main && git pull --ff-only
-   git merge --ff-only origin/staging
-   git push origin main
-   cd aaa && npm run deploy
+   git fetch origin
+   git switch --detach origin/staging
+   git push origin HEAD:main            (refused unless it only moves main forward)
+   git fetch origin && cd aaa && npm run deploy
    ```
    `main` only ever moves forward to a commit that was on staging, so production never gets code staging did not run.
 7. **After production:** run `LIVE=1 node tools/deploy/check.mjs` about 6 minutes later. Delete your release branch
@@ -48,9 +51,8 @@ step 6: either wait, or take that piece back out of `staging` with `git revert -
 
 `npm run deploy` and `npm run deploy:staging` both run `tools/deploy/deploy.sh`, which refuses to deploy when:
 
-- you are not on `main` (production) or `staging` (staging);
+- the folder does not hold exactly GitHub's `main` (production) or `staging` (staging);
 - there are uncommitted changes;
-- your branch differs from GitHub's copy (pull or push first);
 - for production: `main` has a commit that `staging` never had;
 - another deploy is already running on this Mac (lock folder `~/.browser-gp-deploy.lock`; if no deploy is running
   and the lock is still there, a deploy was killed half-way: delete the folder);
