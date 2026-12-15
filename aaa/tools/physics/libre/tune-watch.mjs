@@ -83,9 +83,9 @@ async function once(c, withNumbers) {
     writeFileSync(join(dir, `${c}-${m.id}.json`), JSON.stringify(m));
     console.log(`--- ${T.label} (${c}) message ${m.id} at ${ist(m.at)} IST: ${JSON.stringify(m.text)}\n${summary(m.data || {})}`);
   }
-  if (withNumbers) {
-    const n = await get(`tune?code=${c}&numbers=1&after=${T.last.num}`);
-    for (const r of n.rows) { T.last.num = r.id; T.nums.push({ at: r.at, numbers: r.numbers }); changed = true; }
+  if (withNumbers) { // the record of numbers is kept quietly: a failure here goes to stderr, never wakes anyone
+    try { const n = await get(`tune?code=${c}&numbers=1&after=${T.last.num}`); for (const r of n.rows) { T.last.num = r.id; T.nums.push({ at: r.at, numbers: r.numbers }); changed = true; } }
+    catch (e) { console.error(`numbers (${T.label}): ${e.message}`); }
   }
   if (changed) { keepLast(c); keepHist(c); }
   return changed;
