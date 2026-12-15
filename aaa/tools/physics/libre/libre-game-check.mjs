@@ -35,12 +35,13 @@ await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.st
 await ev(`document.getElementById('startRace').click(); 1`);
 await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 180, 'the car to reach the grid');
 check('no AI cars in the trial', await ev('!__apx.S.rivals'));
+await ev(`window.__steps = {}; const tc = __apx.S.tc, st = tc.step; tc.step = (i, h) => { const k = [h ? 'held' : 'free', 'auto' in i ? 'auto ' + i.auto : 'player', i.accel ? 'accel' : '-', __apx.state].join(' '); __steps[k] = (__steps[k] || 0) + 1; return st(i, h); }; 1`); // every input the car is given, for a failure's report
 await ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
 for (let k = 0; k < 80 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');
 check('the lights go out and the race starts', await ev('__apx.state') === 'drive', await ev('__apx.state'));
 await shot('1-start');
 await drive(['ArrowUp'], 4); const a = await car(); await shot('2-four-seconds-flat-out');
-check('4 s flat out on keys: it goes', a.kmh > 120, a);
+check('4 s flat out on keys: it goes', a.kmh > 120, a); if (a.kmh <= 120) console.log('   inputs so far: ' + JSON.stringify(await ev('__steps')));
 await drive(['ArrowUp', 'ArrowRight'], 0.6); const b = await car();
 check('a right key moves it right', b.d < a.d - 0.3, { before: a.d, after: b.d });
 await drive(['ArrowUp', 'ArrowLeft'], 0.6);
