@@ -8,6 +8,8 @@
 //   repeat    the same stops begun a few steps apart and from different places across the road: how much they vary.
 //   sweep     threshold braking at each slip from 3% to 20%: where this tyre stops shortest.
 //   tyre      the tyre's grip at each slip, as the game runs it (TORCS's "rookie" rule) and without that rule.
+//   keys      the brake key and a steering key held together at 250 km/h: what the anti-lock rule does to the brake. It reads
+//             TORCS's own key steering (which winds to full lock in 0.8 s), not the wheel the car is really given (keySteer).
 //   lap       (only when asked: PART=lap) a flying lap of Monza on the game's own driver, and seconds with four wheels off.
 //   t1        Monza's first corner from full speed: the latest place each way of braking can start and still make it,
 //             on analog controls and on keys (a phone's buttons press the same keys, src/touch.js).
@@ -30,7 +32,7 @@ const { buildTrack, fitRunoff } = await import('../../src/track.js');
 const { raceLine } = await import('../../src/raceline.js');
 const { awdXml, EIGHT, CAR_FILE } = await import('../../src/phys.js');
 const base = readFileSync(new URL('../../public' + CAR_FILE, import.meta.url), 'utf8'), xml = EIGHT ? base : awdXml(base);
-const PART = process.env.PART || 'tyre,straight,repeat,sweep,t1', has = p => PART.split(',').includes(p);
+const PART = process.env.PART || 'tyre,straight,repeat,sweep,keys,t1', has = p => PART.split(',').includes(p);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, f = (v, n = 1) => Number.isFinite(v) ? v.toFixed(n) : '-';
 const pad = (s, n) => String(s).padEnd(n), lpad = (s, n) => String(s).padStart(n);
 // SKILL=3: TORCS's "pro" tyre rule (a sliding tyre gets no extra grip) in place of the "rookie" rule the game runs. For measuring only.
@@ -158,6 +160,26 @@ if (has('repeat')) {
     out.repeat[name] = { runs: ds.length, shortest: lo, longest: hi, peak50: [Math.min(...gs), Math.max(...gs)], yawMost: Math.max(...yaws) };
     console.log(pad(name, 44) + ds.length + ' runs: ' + f(lo) + ' to ' + f(hi) + ' m (spread ' + f(hi - lo, 2) + ' m), peak g over 50 ms ' + f(Math.min(...gs), 2) + ' to ' + f(Math.max(...gs), 2) + ', most yaw ' + f(Math.max(...yaws), 1) + ' deg');
   }
+}
+
+if (has('keys')) {
+  console.log('\nBrake key and a steering key held together from 250 km/h on a straight (keys or a phone\'s buttons)');
+  console.log(pad('', 44) + ['0.1 s', '0.2 s', '0.3 s', '0.4 s', '0.5 s', '0.6 s'].map(x => lpad(x, 17)).join('') + lpad('km/h lost in 0.5 s', 20));
+  const line = raceLine(straight); out.keys = {};
+  for (const [name, abs, keys] of [['steadied keys, anti-lock on (the default)', 1, true], ['steadied keys, anti-lock OFF', 0, true], ['TORCS\'s own keys, anti-lock on', 1, false], ['TORCS\'s own keys, anti-lock OFF', 0, false]]) {
+    const tc = await loadTorcs(straight, 11, xml, SIM), c = tc.car; tc.place(2500, 0);
+    let n = 0; while (c.vx * 3.6 < 250 && n++ < 30000) tc.step({ accel: true, wheel: keepStraight(c, 0) });
+    tc.human.HCtx.ParamAbs = abs;
+    const help = keys ? { line, brake: false, steer: 1, keys: true, pace: 1 } : null, lock = tc.sim.simu.steer.steerLock, v0 = c.vx * 3.6, cells = []; let lost = 0;
+    for (let k = 1; k <= 300; k++) {
+      tc.step({ brake: true, left: true, right: false, accel: false, help });
+      if (k % 50 === 0) cells.push(f(c.brk, 2) + '  ' + f(tc.human.HCtx.prevLeftSteer, 2) + '/' + f(c.delta / lock, 2));
+      if (k === 250) lost = v0 - c.vx * 3.6;
+    }
+    out.keys[name] = { cells, lost };
+    console.log(pad(name, 44) + cells.map(x => lpad(x, 17)).join('') + lpad(f(lost), 20));
+  }
+  console.log('   each cell: the brake the car gets (1 = full), then the steering the anti-lock rule reads / the steering the car is given (1 = full lock)');
 }
 
 if (has('lap')) {
