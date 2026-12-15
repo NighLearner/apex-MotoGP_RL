@@ -4,13 +4,15 @@ import { locate, wrapPi } from './track.js';
 import { createSim, GfParmGetStr, SEM_COLLISION_XYSCENE } from './torcs/index.js';
 import { createHuman } from './torcs/human.js';
 import { makeGround } from './torcsGround.js';
+import { TORCS_KNOBS, torcsStock, torcsXml, snapTorcs } from './torcsTune.js';
 import { CAR_FILE } from './phys.js'; // ?phys=friend: every car in the session is the trial car
 
 const DT = 0.002, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const PRO_GRIP = { mu: 1.75, kDown: 0.005, push: 660 }; // push: the engine's power for the car's weight, W/kg (from how the car gains speed at 240 km/h) // the grip the top level of opponents plans with: about what the car has (tyres 1.6 on a road of 1.1, less under load; downforce measured)
 
 export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
-  const xml = carXml || await (await fetch(CAR_FILE)).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
+  const baseXml = carXml || await (await fetch(CAR_FILE)).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
+  let xml = baseXml; // the tuning panel (src/tune.js, test copy) may swap in an edited copy: tune below
   const ground = makeGround(T, runoff);
   // the fields the camera, car model, sound and HUD read (same names as the old car.js state), plus per-wheel values
   const car = { x: 0, z: 0, y: 0, h: 0, roll: 0, pitch: 0, vx: 0, vy: 0, r: 0, delta: 0, thr: 0, brk: 0, ax: 0, ay: 0, gear: 1, rpm: 4000, rpmReal: 0,
@@ -61,7 +63,8 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   // How quickly the steering answers the player (the settings screen): keys = how fast a held key turns the wheel, times
   // TORCS's own rate; stick = the power the stick's travel is raised to. Only what the player's hands ask for changes.
   let sens = null;
-  function setSens(keys, stick) { sens = { keys, stick }; if (human) human.setSteerSens(keys, stick); }
+  let handsK = 1; // the tuning panel's key steering speed, on top of the setting
+  function setSens(keys, stick) { sens = { keys, stick }; if (human) human.setSteerSens(keys * handsK, stick); }
 
   // skillLevel 0 = "rookie", the player setting TORCS ships with (human.xml): tyres keep more grip while sliding
   function place(s, d = 0, turned = 0, speed = 0) { // turned = radians to the left of the track's direction; speed = m/s along the car, for tests
@@ -73,7 +76,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     sim = createSim(xml, ground, { skillLevel: 0, fuelFactor: 0, ...simOptions, x: T.z[i] + T.nz[i] * d, y: T.x[i] + T.nx[i] * d, yaw: T.th[i] + turned, speed });
     plain = { fuel: sim.simu.fuel, scx: sim.simu.aero.SCx2, mu: sim.simu.wheel.map(w => w.mu) }; fit();
     human = createHuman(humanPrefs);
-    if (sens) human.setSteerSens(sens.keys, sens.stick);
+    if (sens) human.setSteerSens(sens.keys * handsK, sens.stick); else if (handsK !== 1) human.setSteerSens(handsK, 1);
     human.newRace(sim.car, GfParmGetStr(sim.carHandle, 'Drivetrain', 'type', 'RWD'));
     if (!speed) for (let k = 0; k < 500; k++) sim.step({ brakeCmd: 1, accelCmd: 0, steer: 0, gear: 0 }); // let it settle on its springs with the brakes on, as TORCS does before a start
     const P = sim.simu.DynGCg.pos;
@@ -97,6 +100,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
       else if (input.help && input.help.steer === 1 && !hold) { ks = 0; steady(sim.car.ctrl); }
       if (hold) { const c = sim.car.ctrl; c.gear = 0; c.brakeCmd = 1; c.steer = 0; } // waiting for the start lights: out of gear, brakes on, the engine can still be revved
     }
+    if (rebuildAt && time >= rebuildAt) rebuild();
     tick++; time += DT;
     pvx = sim.simu.DynGCg.vel.x; pvy = sim.simu.DynGCg.vel.y;
     sim.step();
@@ -137,7 +141,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   // A slide is caught as in steady().
   let ks = 0, kHeld = 0, kDir = 0; // the wheel as the keys have it (-1..1, + = left); how long the present key has been down; which way it was
   function keySteer(ctrl, input) {
-    const dt = 2 * DT, v = Math.max(car.vx, 0), dir = (input.left ? 1 : 0) - (input.right ? 1 : 0), f = sens ? sens.keys : 1;
+    const dt = 2 * DT, v = Math.max(car.vx, 0), dir = (input.left ? 1 : 0) - (input.right ? 1 : 0), f = (sens ? sens.keys : 1) * handsK;
     const grip = 1.5 * (9.81 + 0.0035 * v * v), most = v < 6 ? 1 : Math.min(1, 1.5 * wheelbase() * grip / (v * v) / steerLock());
     if (!dir) { kHeld = 0; kDir = 0; ks *= Math.exp(-dt / 0.05); if (Math.abs(ks) < 0.002) ks = 0; }
     else {
@@ -259,5 +263,52 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     return out;
   }
 
-  return { H: DT, car, place, step, autoInput, setSens, works: setWorks, easyGrass: on => ground.easyGrass(on), get sim() { return sim; }, get human() { return human; } };
+  // The tuning panel (src/tune.js, test copy only): numbers in the car file, applied by making the car again from the
+  // edited file where it is, at its speed, a quarter of a second after the last change (a slider being dragged changes
+  // many times). The cars nobody tunes keep the file as it is.
+  const stock = torcsStock(baseXml); let tuned = {}, rebuildAt = 0;
+  // The new car takes over the old one's motion: where it is and how it moves, every wheel's spin and suspension, the
+  // engine's revs, the gear and the clutch. Only numbers are copied, into fields the new car has; its own masses, grips
+  // and sizes (the edited file) stay its own.
+  const MOVING = ['DynGC', 'DynGCg', 'preDynGC', 'corner', 'trkPos', 'speed', 'airSpeed2', 'Cosz', 'Sinz', 'worldPosX', 'worldPosY', 'publishedPosX', 'publishedPosY', 'restPos'];
+  const WHEEL = ['susp', 'relPos', 'bodyVel', 'spinVel', 'prespinVel', 'spinTq', 'rideHeight', 'zRoad', 'worldPosX', 'worldPosY', 'worldPosZ', 'state', 'steer', 'sa', 'sx', 'trkPos', 'forces', 'rel_vel', 'axleFz', 'preFn', 'preFt'];
+  function copyNums(from, to, depth = 0) {
+    if (!from || !to || typeof from !== 'object' || depth > 4) return;
+    for (const k of Object.keys(to)) {
+      const f = from[k];
+      if (typeof f === 'number' && typeof to[k] === 'number') to[k] = f;
+      else if (k === 'seg' && f) to[k] = f;
+      else if (f && typeof f === 'object' && to[k] && typeof to[k] === 'object') copyNums(f, to[k], depth + 1);
+    }
+  }
+  function carry(from, to) {
+    const a = from.simu, b = to.simu;
+    for (const k of MOVING) if (k in a) { if (typeof a[k] === 'number') b[k] = a[k]; else copyNums(a[k], b[k]); }
+    a.wheel.forEach((w, i) => { for (const k of WHEEL) if (k in w) { if (typeof w[k] === 'number') b.wheel[i][k] = w[k]; else copyNums(w[k], b.wheel[i][k]); } });
+    b.engine.rads = a.engine.rads;
+    const ta = a.transmission, tb = b.transmission;
+    tb.gearbox.gear = ta.gearbox.gear; copyNums(ta.clutch, tb.clutch); tb.curOverallRatio = tb.overallRatio[tb.gearbox.gear + 1]; tb.curI = ta.curI;
+    ta.differential.forEach((d, k) => { for (const f of ['in', 'feedBack']) copyNums(d[f], tb.differential[k][f]); d.inAxis.forEach((x, j) => copyNums(x, tb.differential[k].inAxis[j])); d.outAxis.forEach((x, j) => copyNums(x, tb.differential[k].outAxis[j])); });
+    to.car.priv.gear = from.car.priv.gear; copyNums(from.car.ctrl, to.car.ctrl); copyNums(from.car.pub, to.car.pub);
+  }
+  function rebuild() {
+    rebuildAt = 0; const next = torcsXml(baseXml, { ...stock, ...tuned }, stock); if (next === xml || !sim) { xml = next; return; }
+    xml = next; const old = sim, P = old.simu.DynGCg.pos;
+    sim = createSim(xml, ground, { skillLevel: 0, fuelFactor: 0, ...simOptions, x: P.x, y: P.y, yaw: P.az, speed: old.simu.DynGC.vel.x });
+    carry(old, sim);
+    plain = { fuel: sim.simu.fuel, scx: sim.simu.aero.SCx2, mu: sim.simu.wheel.map(w => w.mu) }; fit();
+  }
+  const tune = {
+    knobs: TORCS_KNOBS, stock, get values() { return Object.fromEntries(TORCS_KNOBS.map(k => [k.key, tuned[k.key] ?? stock[k.key]])); }, get pending() { return false; },
+    set(vals) {
+      const took = {};
+      for (const [k, v] of Object.entries(vals || {})) { const x = snapTorcs(k, v); if (x !== null) { tuned[k] = x; took[k] = x; } }
+      if ('keys' in took) { handsK = took.keys / 100; if (sens) setSens(sens.keys, sens.stick); else if (human) human.setSteerSens(handsK, 1); }
+      if (Object.keys(took).some(k => k !== 'keys')) rebuildAt = time + 0.25;
+      return took;
+    },
+    reset() { tuned = {}; handsK = 1; if (sens) setSens(sens.keys, sens.stick); rebuildAt = time + 0.25; },
+    get live() { return sim && { mu: sim.simu.wheel.map(w => +w.mu.toFixed(3)), handsK, file: xml !== baseXml }; },
+  };
+  return { H: DT, car, place, step, autoInput, setSens, works: setWorks, tune, easyGrass: on => ground.easyGrass(on), get sim() { return sim; }, get human() { return human; } };
 }

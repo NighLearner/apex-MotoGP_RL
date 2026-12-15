@@ -17,10 +17,13 @@ const get = async path => { const r = await fetch(base + '/admin/api/' + path, {
 
 // stock numbers of the car (src/libreCar.js KNOBS; brake balance, ABS and TC as the car reads them when made)
 const STOCK = { grip: 100, power: 100, brakes: 100, bias: 56, abs: 5, tc: 5, keysLow: 100, keysHigh: 100, keysBack: 100, steer: 0, wingF: 0, wingR: 0, barF: 0, barR: 0, diff: 0, engBrake: 0, tow: 100 };
-const NAMES = { grip: 'tyre grip %', power: 'engine power %', brakes: 'brake strength %', bias: 'brake balance % front', abs: 'ABS', tc: 'traction control', keysLow: 'key steering slow corners %', keysHigh: 'key steering fast corners %', keysBack: 'key steering straightens %',
+// the game's own car (src/torcsTune.js, from public/torcs/apex-f1.xml); a set of numbers with gripR in it is that car's
+const STOCK_LIVE = { grip: 100, gripR: 100, slide: 70, power: 100, brakes: 100, bias: 47, keys: 100, lock: 21, steerSpeed: 360, wingF: 13, wingR: 10, barF: 0, barR: 0, diff: 0.03, mass: 600 };
+const stockOf = n => 'gripR' in n ? STOCK_LIVE : STOCK;
+const NAMES = { gripR: 'rear grip vs front %', slide: 'grip while sliding %', keys: 'key steering speed %', lock: 'steering lock deg', steerSpeed: 'steering speed limit deg/s', mass: 'weight kg', grip: 'tyre grip %', power: 'engine power %', brakes: 'brake strength %', bias: 'brake balance % front', abs: 'ABS', tc: 'traction control', keysLow: 'key steering slow corners %', keysHigh: 'key steering fast corners %', keysBack: 'key steering straightens %',
   steer: 'steering ratio', wingF: 'front wing clicks', wingR: 'rear wing clicks', barF: 'front bar %', barR: 'rear bar %', diff: 'diff preload Nm', engBrake: 'engine braking %', tow: 'slipstream %' };
 const ist = at => new Date(at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' });
-const vsStock = n => Object.entries(n).filter(([k, v]) => k in STOCK && v !== STOCK[k]).map(([k, v]) => `${NAMES[k] || k} ${v} (stock ${STOCK[k]})`);
+const vsStock = n => { const st = stockOf(n); return Object.entries(n).filter(([k, v]) => k in st && v !== st[k]).map(([k, v]) => `${NAMES[k] || k} ${v} (stock ${st[k]})`); };
 
 const S = {};
 const labels = await get('tune').then(j => Object.fromEntries(j.rows.map(r => [r.code, r.note || r.code]))).catch(() => ({}));
@@ -36,7 +39,7 @@ const keepHist = c => writeFileSync(join(dir, c + '.history.json'), JSON.stringi
 const f1 = v => Math.round(v * 10) / 10;
 export function summary(d) {
   const out = [];
-  if (d.where) out.push(`where: ${d.where.circuit}, lap ${d.where.lap}, ${Math.round(d.where.s)} m round, ${d.where.room ? 'room race' : d.where.cars ? d.where.cars + ' AI cars' : 'alone'}${d.where.input ? ', on ' + d.where.input : ''}`);
+  if (d.where) out.push(`where: ${d.where.circuit}, lap ${d.where.lap}, ${Math.round(d.where.s)} m round, ${d.where.room ? 'room race' : d.where.cars ? d.where.cars + ' AI cars' : 'alone'}${d.where.input ? ', on ' + d.where.input : ''}${d.where.phys ? ', ' + d.where.phys + ' physics' : ''}`);
   const changed = d.setup ? Object.entries(d.setup).filter(([, v]) => v && v.v !== v.d).map(([k, v]) => `${NAMES[k] || k} ${v.v} (stock ${v.d})`) : [];
   out.push('numbers: ' + (changed.length ? changed.join(', ') : 'all stock'));
   const D = d.drive; if (!D || !D.rows || !D.rows.length) { out.push('driving: none sent'); return out.join('\n'); }
@@ -56,14 +59,14 @@ export function summary(d) {
 
 // the record: per tester, the numbers now, every change, and what they wrote
 function writeRecord() {
-  const out = [`# Tuning record (LibreCorsa trial, test copy)\n\nWritten ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' })} IST by tune-watch.mjs. Stock numbers: ${Object.entries(STOCK).map(([k, v]) => `${NAMES[k]} ${v}`).join(', ')}.\n`];
+  const out = [`# Tuning record (LibreCorsa trial, test copy)\n\nWritten ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' })} IST by tune-watch.mjs. Stock numbers, LibreCorsa car: ${Object.entries(STOCK).map(([k, v]) => `${NAMES[k]} ${v}`).join(', ')}. Game's own car: ${Object.entries(STOCK_LIVE).map(([k, v]) => `${NAMES[k] || k} ${v}`).join(', ')}.\n`];
   for (const c of codes) {
     const T = S[c], now = T.nums.length ? T.nums[T.nums.length - 1].numbers : null;
     out.push(`## ${T.label} (session ${c})\n`);
     out.push(`Numbers now: ${now ? (vsStock(now).join(', ') || 'all stock') : 'none sent yet'}\n`);
     if (T.nums.length) {
       out.push('| time (IST) | changed |\n|---|---|');
-      let prev = STOCK;
+      let prev = stockOf(T.nums[0].numbers);
       for (const r of T.nums) { const d = Object.entries(r.numbers).filter(([k, v]) => prev[k] !== v).map(([k, v]) => `${NAMES[k] || k} ${prev[k]} → ${v}`); if (d.length) out.push(`| ${ist(r.at)} | ${d.join(', ')} |`); prev = r.numbers; }
       out.push('');
     }
