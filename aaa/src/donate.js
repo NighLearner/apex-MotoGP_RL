@@ -10,7 +10,7 @@
 import { stat } from './stats.js';
 
 const Q = new URLSearchParams(location.search), DEMO = Q.get('donate') === 'demo';
-const UPI_ID = DEMO ? 'browsergp@upi' : '';
+const UPI_ID = DEMO ? 'browsergp@upi' : 'herculeswarrior.in@oksbi';
 const KOFI = 'https://buymeacoffee.com/gourav_io';
 const QR = '/donate/upi-qr.png';
 export const canDonate = () => !!(UPI_ID || KOFI);
@@ -19,7 +19,7 @@ export const CUP = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 26h
 let seen = false, box = null, back = null;
 export function donateSeen() { if (seen || !canDonate()) return; seen = true; stat('donate', { why: 'seen' }); }
 
-const upiLink = () => `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent('Browser GP')}&cu=INR&tn=${encodeURIComponent('Support Browser GP')}`;
+const upiLink = () => `upi://pay?pa=${encodeURIComponent(UPI_ID).replace('%40', '@')}&pn=${encodeURIComponent('Browser GP')}&cu=INR&tn=${encodeURIComponent('Support Browser GP')}`;
 const phone = () => document.documentElement.classList.contains('phone');
 
 export function openDonate(from) {
