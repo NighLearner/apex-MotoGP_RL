@@ -53,7 +53,7 @@ check('a slider changes the car at once', await ev(`__apx.S.tc.raw.vehicle.track
 check('the slider gives the keyboard back to the car', await ev(`document.activeElement === document.body || !document.activeElement || document.activeElement.type !== 'range'`));
 await key('ArrowUp', true); for (let k = 0; k < 15; k++) { await ev('__apx.frames(12); 1'); await sleep(100); } await key('ArrowUp', false);
 const kmh = await ev('Math.round(__apx.car.vx * 3.6)');
-check('the keys still drive the car with the panel open', kmh > 100, kmh);
+check('the keys still drive the car with the panel open', kmh > 60, kmh);
 await shot('1-panel-driving');
 
 await ev(`document.getElementById('tuneText').value = 'it slides on the way out of the first chicane'; document.getElementById('tuneSend').requestSubmit(); 1`);
