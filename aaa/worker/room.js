@@ -1,4 +1,3 @@
-import { reviewContact, adjusted } from '../server/stewards.mjs';
 // A multiplayer room on Cloudflare: one Durable Object per room code. The rules are those of server/rooms.mjs (the
 // room server the game uses on a computer); what differs is how the room is kept, because Cloudflare bills a room for
 // every second it is running.
@@ -100,7 +99,7 @@ export class Room extends DurableObject {
   goIfReady() { const R = this.R; if (!R.warm || R.wait !== 'auto') return; const here = this.seats().filter(p => !p.awayUntil); if (here.length && here.every(p => p.ready)) this.go(); }
   start() {
     const R = this.R;
-    R.review = null; R.state = 'race'; for (const p of this.seats()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone = []; R.endAt = 0; R.over = false; R.due.clock = 0;
+    R.state = 'race'; for (const p of this.seats()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone = []; R.endAt = 0; R.over = false; R.due.clock = 0;
     const grid = makeGrid(R.grid, this.seats(), R.bots);
     // the warm-up begins: no time for the lights yet ('go' brings it). by = when it ends by itself; 0 = only when the host says go
     R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + WARM_MS : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact !== 'off', contactMode: R.contact, line: R.line, wait: R.wait };
@@ -180,11 +179,6 @@ export class Room extends DurableObject {
     const R = this.wake(), a = att(ws), me = R && a && R.players[a.id]; if (!me || me.conn !== a.conn) return; // not a seat's own connection
     let m; try { m = JSON.parse(data); } catch { return; }
     const id = me.id, driver = R.host === id, host = driver && !R.sched;
-    if (m.t === 'contact') {
-      const verdict = reviewContact(R, id, m);
-      if (verdict) { this.all(verdict); this.save(); }
-      return;
-    }
     // car reports, link-making and pings change nothing that is kept: handled and done
     if (m.t === 'pose') {
       const o = R.state === 'race' && cleanPose(m, id, driver, R.bots); if (!o) return;
@@ -226,9 +220,9 @@ export class Room extends DurableObject {
     }
     else if (m.t === 'host' && host && (R.state === 'lobby' || !R.bots) && Number.isInteger(m.id) && m.id !== id && R.players[m.id] && !R.players[m.id].awayUntil) { R.host = m.id; this.all({ t: 'room', ...this.info() }); this.pub(); } // the host hands the room to another player (not during a race with AI cars: the host's browser drives them)
     else if (m.t === 'go' && host && R.warm) this.go();
-    else if (m.t === 'finish' && Number.isInteger(m.b)) { if (driver && R.state === 'race' && !R.warm && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.includes(m.b) && m.time > 0 && m.time < 36000) { R.botDone.push(m.b); this.all({ t: 'finish', id: m.b, time: adjusted(R, m.b, m.time) }, id); } }
+    else if (m.t === 'finish' && Number.isInteger(m.b)) { if (driver && R.state === 'race' && !R.warm && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.includes(m.b) && m.time > 0 && m.time < 36000) { R.botDone.push(m.b); this.all({ t: 'finish', id: m.b, time: +m.time }, id); } }
     else if (m.t === 'finish' && R.state === 'race' && !R.warm && !R.over && !me.done && !me.out && m.time > 0 && m.time < 36000) {
-      me.done = adjusted(R, id, m.time); this.all({ t: 'finish', id, time: me.done });
+      me.done = +m.time; this.all({ t: 'finish', id, time: me.done });
       if (!R.endAt && this.seats().some(p => !p.done && !p.out)) { R.endAt = Date.now() + CLOCK; this.all({ t: 'clock', at: R.endAt }); R.due.clock = R.endAt + 30; }
       this.settle();
     }

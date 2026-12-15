@@ -34,13 +34,13 @@ await ev('__apx.frames(400); 1');
 const trip = async () => {
   await ev(`__apx.auto(true); for (let i = 0; i < 1200 && (__apx.car.vx < 40 || i < 240); i++) __apx.frames(1); __apx.auto(false); __apx.key('ArrowUp', true); __apx.key('ArrowRight', true); 1`);
   const v = await ev(`(() => { let v = 0; for (let i = 0; i < 240 && __apx.car.grassWheels < 4; i++) { v = __apx.car.vx; __apx.frames(1); } return Math.round(v * 3.6); })()`);
-  await ev(`__apx.key('ArrowUp', false); __apx.key('ArrowRight', false); __apx.frames(38); 1`);
-  const r = await ev(`({ warn: __apx.race.warn, pen: __apx.race.pen, note: document.getElementById('decision').textContent, kind: document.getElementById('decision').className })`);
+  await ev(`__apx.key('ArrowUp', false); __apx.key('ArrowRight', false); __apx.frames(20); 1`);
+  const r = await ev(`({ warn: __apx.race.warn, pen: __apx.race.pen, note: document.getElementById('backTag').textContent, kind: document.getElementById('backTag').className })`);
   await ev(`__apx.S.tc.place(__apx.car.s, 0); __apx.frames(150); 1`); return { ...r, kmh: v };
 };
-const r1 = await trip(); check('first trip off at speed: warning 1 of 3', r1.warn === 1 && r1.pen === 0 && /Warning.*1 \/ 3/.test(r1.note), r1);
-const r2 = await trip(); check('second: warning 2 of 3', r2.warn === 2 && /Warning.*2 \/ 3/.test(r2.note), r2);
-const r3 = await trip(); check('third: black and white flag', r3.warn === 3 && r3.kind === 'flag' && /black and white/i.test(r3.note), r3); await shot('flag');
+const r1 = await trip(); check('first trip off at speed: warning 1 of 3', r1.warn === 1 && r1.pen === 0 && /warning 1 of 3/.test(r1.note), r1);
+const r2 = await trip(); check('second: warning 2 of 3', r2.warn === 2 && /warning 2 of 3/.test(r2.note), r2);
+const r3 = await trip(); check('third: black and white flag', r3.warn === 3 && r3.kind === 'flag' && /black and white/.test(r3.note), r3); await shot('flag');
 const r4 = await trip(); check('fourth: +5 s penalty', r4.warn === 4 && r4.pen === 5 && r4.kind === 'pen', r4); await shot('penalty');
 const r5 = await trip(); check('fifth: 10 s in all', r5.pen === 10, r5);
 await ev(`__apx.frames(10); 1`);

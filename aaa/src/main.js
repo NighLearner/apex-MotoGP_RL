@@ -1,4 +1,3 @@
-import { control, forcedExit, makeGaps, applyLimits } from './raceControl.js';
 import { todayPage } from './today.js';
 import { trackMap } from './trackmap.js';
 import { TRIAL, CAR_FILE, awdXml } from './phys.js';
@@ -416,7 +415,6 @@ const fitScreen = () => requestAnimationFrame(() => { const on = document.queryS
 addEventListener('resize', fitScreen);
 let dayGhost = null, dayTape = null;
 function show(name) {
-  if(name!=='drive')audio.stopEngineer();
   if (['menu','multi','single','today','setup','title'].includes(name)) dayGhost = null;
   fitScreen();
   if (name === 'menu') { newsGo(0); setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
@@ -963,36 +961,10 @@ function drawAst() {
 const roomDrive = v => (v && v !== 'free' && DRIVE[v] ? v : '');
 let warmT = 0;
 // the note above the dials when the car is put back on the road, or may not be
-function announceRace(kind,title,detail,line) {
-  if(!race || after || state!=='drive')return;
-  const el=$('decision');
-  if(kind!=='pen' && race.notice>raceT && el.className==='pen')return;
-  el.className=kind;el.querySelector('b').textContent=title;el.querySelector('span').textContent=detail;
-  el.hidden=false;race.notice=raceT+5;
-  $('radio').querySelector('span').textContent=line;
-  $('radio').classList.add('on');capT=performance.now()+3800;
-  audio.engineer(line);
-}
 function trackLimits() {
-  const n=++race.warn; rec.mark('limits', { t: +raceT.toFixed(3), n });
-  if(n>=4){
-    race.pen+=5;
-    announceRace('pen','+5s time penalty','Track limits','Five seconds added. Stay on track.');
-  }else announceRace(n===3?'flag':'warn',n===3?'Final warning':'Warning',n===3?'Track limits · Black and white flag':'Track limits · '+n+' / 3',n===3?'Next cut costs five seconds.':'Keep it inside the white lines.');
-}
-function ruling(d){
-  if(!race?.control)return;
-  race.control.ruling(d);
-
-  rec.mark('ruling',{t:+raceT.toFixed(3),fault:d.fault,reason:d.reason,seconds:d.seconds});
-}
-function resolveExit(){
-  const exit=race.exit;if(!exit)return;
-  race.exit=null;
-  if(forcedExit(exit.impact,exit)){
-    rec.mark('forcedExit',{t:+raceT.toFixed(3)});
-    announceRace('clear','No track penalty','Forced off track','You were pushed wide. Rejoin safely.');
-  }else trackLimits();
+  const n = race.warn; rec.mark('limits', { t: +raceT.toFixed(3), n });
+  if (n >= 4) { race.pen += 5; backNote(`Track limits: +5 s time penalty (${race.pen} s in all)`, 'pen'); }
+  else backNote(n === 3 ? 'Track limits: warning 3 of 3, black and white flag' : `Track limits: warning ${n} of 3`, n === 3 ? 'flag' : 'warn');
 }
 function backNote(text, kind) { $('backTag').className = kind || ''; $('backTag').textContent = text; $('backTag').classList.remove('hidden'); backT = raceT + 2.2; }
 const applyDrive = () => { if (S && S.tc) S.tc.easyGrass(!!astNow().grass); };
@@ -1371,13 +1343,12 @@ function dressRivals(rv, views) {
 }
 function dropRivals() { if (!S || !S.rivals) return; for (const r of S.rivals.list) r.view.root.removeFromParent(); $('miniRivals').innerHTML = ''; S.rivals = null; }
 // Everyone in the race, leader first. dist = metres raced; finish = the time a car completed the race, 0 if it has not.
-function raceCost(e){ return (race.control?.costs.get(e.id)||0)+(e.me?race.pen:0); }
 function standings() {
   const all = [], T = S.T;
-  if (S.rivals) for (const r of S.rivals.list) all.push({ id:race.control?.ids.get(r.tc), team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.car.s), finish: r.finish ? r.finish+(race.control?.costs.get(race.control.ids.get(r.tc))||0) : 0, v: r.car.vx, bot: true, view: r.view });
-  if (mp && mp.racing) for (const r of mp.remotes.values()) all.push({ id:r.id, team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.s), finish: mp.finish.get(r.id) || 0, v: r.car.vx, bot: r.bot, view: r.view, out: r.out || (mp.dnf && mp.dnf.has(r.id) ? 'dnf' : ''), lost: !r.out && !!r.last && clock() + mp.offset - r.last[13] > 1500 });
+  if (S.rivals) for (const r of S.rivals.list) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.car.s), finish: r.finish, v: r.car.vx, bot: true, view: r.view });
+  if (mp && mp.racing) for (const r of mp.remotes.values()) all.push({ team: r.team, name: r.name, dist: raceDistance(T, r.crossings, r.s), finish: mp.finish.get(r.id) || 0, v: r.car.vx, bot: r.bot, view: r.view, out: r.out || (mp.dnf && mp.dnf.has(r.id) ? 'dnf' : ''), lost: !r.out && !!r.last && clock() + mp.offset - r.last[13] > 1500 });
   const back = race.crossings > 0 && lapQ === 0 && S.car.s > T.len * 0.75 ? T.len : 0; // the player has backed over the line: behind it, not a lap ahead
-  if (!(mp && mp.watching)) all.push({ id:race.control?.mine, me: true, team: teamOf(carId), dist: raceDistance(T, race.crossings, S.car.s) - back, finish: race.finish, v: S.car.vx, view, out: after && after.why !== 'finish' ? after.why : '' });
+  if (!(mp && mp.watching)) all.push({ me: true, team: teamOf(carId), dist: raceDistance(T, race.crossings, S.car.s) - back, finish: race.finish, v: S.car.vx, view, out: after && after.why !== 'finish' ? after.why : '' });
   // finishers by their time, then the cars still racing by distance, then those who retired or ran out of time
   const rank = e => e.finish ? 0 : e.out ? 2 : 1;
   return all.sort((a, b) => rank(a) - rank(b) || (a.finish && b.finish ? a.finish - b.finish : b.dist - a.dist));
@@ -1403,23 +1374,12 @@ function drawLiveScreen(now) {
   drawScreen(t.image.getContext('2d'), t.image.width, t.image.height, d); t.needsUpdate = true;
 }
 function drawTower() {
-  const st = standings(), me = st.findIndex(e => e.me), n = st.length, count=PHONE?3:5, from = clamp(me - Math.floor(count/2), 0, Math.max(0, n-count));
+  const st = standings(), me = st.findIndex(e => e.me), n = st.length, from = clamp(me - 2, 0, Math.max(0, n - 5));
   const lap = me < 0 ? (st[0] ? Math.floor(st[0].dist / S.T.len) + 1 : 1) : race.crossings; // a spectator: the leader's lap
   $('posT').textContent = me < 0 ? '–' : `${me + 1} / ${n}`; $('towerLap').innerHTML = `Lap <b>${clamp(lap, 1, raceLaps())}</b> / ${raceLaps()}`;
   // each row's time behind the leader, as on a timing screen
-  if(state==='drive')race.gaps?.(st,raceT);
-  const rows=st.slice(from,from+count).map((e,k)=>{
-    const li=document.createElement('li');
-    li.className=e.me?'me':e.lost||e.out?'lost':'';
-    const pos=document.createElement('i'),stripe=document.createElement('u'),label=document.createElement('b'),time=document.createElement('span');
-    pos.textContent=from+k+1;stripe.style.background=e.team.colour;
-    label.textContent=e.me?'You':who(e);
-    const seconds=raceCost(e);
-    time.textContent=e.out?'OUT':e.lost?'No signal':seconds?'+'+seconds+'s':e.finish?'FIN':state==='grid'||e.me?'':e.interval;
-    time.classList.toggle('cost',!!seconds && !e.out && !e.lost);
-    li.append(pos,stripe,label,time);return li;
-  });
-  $('towerRows').replaceChildren(...rows);
+  $('towerRows').innerHTML = st.slice(from, from + 5).map((e, k) => { const gap = Math.max(0, st[0].dist - e.dist) / 55; // at a typical lap speed of 55 m/s, so a car crawling through a hairpin does not show a huge gap
+    return `<li${e.me ? ' class="me"' : e.lost || e.out ? ' class="lost"' : ''}><i>${from + k + 1}</i><img src="/teams/${e.team.id}.png" alt=""><b>${who(e).toUpperCase()}</b>${e.out ? '<span>out</span>' : e.finish ? '<span>finished</span>' : e.lost ? '<span>no signal</span>' : state === 'grid' ? '' : `<span>${from + k === 0 ? '–:––.–––' : '+' + gap.toFixed(3)}</span>`}</li>`; }).join(''); // no gaps while everyone is standing on the grid
   if (mp && mp.racing) mpNet();
 }
 // The chequered flag. The player's part of the race is run, but the session carries on: the car drives its slow-down lap
@@ -1429,18 +1389,15 @@ function drawTower() {
 // the trackside camera stands, rest: the cars that still touch each other, watch: the car being followed }
 const MOMENT = 5.5;
 function finishRace() {
-  resolveExit();
-  race.submitted=raceT+race.pen;
-  race.finish = race.submitted+(race.control?.costs.get(race.control.mine)||0); if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'finish', time: +(race.submitted??race.finish).toFixed(3) })); // the time penalties for track limits go on the race time
+  race.finish = raceT + race.pen; if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'finish', time: +race.finish.toFixed(3) })); // the time penalties for track limits go on the race time
   const st = standings(), me = st.findIndex(e => e.me);
-  const totalPenalty=race.pen+(race.control?.costs.get(race.control.mine)||0);
   rec.mark('finish', { t: +raceT.toFixed(3), place: me + 1, of: st.length, order: st.map(e => e.me ? 'YOU' : e.name || (e.team && e.team.driver) || '?') });
   stat('finish', { mode: playMode(), circuit: S.c.id, team: carId, time: +raceT.toFixed(3), n: me + 1 });
   pollRaceDone(); pollReady = true;
   bankDrive(); if (st.length > 1) record.add({ races: 1, wins: me === 0 ? 1 : 0, podiums: me < 3 ? 1 : 0, rooms: mp && mp.racing && mp.players.length > 1 ? 1 : 0 }); record.sync(); // a race needs someone to race: a run alone counts its laps and distance only
   for (const k in keys) keys[k] = false;
   after = { why: 'finish', t: 0, spot: finishSpot(), rest: S.everyone && S.rivals ? S.everyone.slice(1) : [], watch: null, snap: true };
-  $('finishPlace').textContent = placeName(me) + ' of ' + st.length; $('finishTime').textContent = fmtLap(race.finish) + (totalPenalty ? ` (incl. ${totalPenalty} s penalty)` : '');
+  $('finishPlace').textContent = placeName(me) + ' of ' + st.length; $('finishTime').textContent = fmtLap(race.finish) + (race.pen ? ` (incl. ${race.pen} s penalty)` : '');
 }
 // where the trackside camera stands for the finish: 150 m up the road, on the side with more room, inside the barrier
 function finishSpot() {
@@ -1548,7 +1505,7 @@ function drawResults() {
   const cell = (e, k) => e.finish ? (k === 0 ? fmtLap(e.finish) : '+' + (e.finish - first.finish).toFixed(3)) : e.out === 'retire' ? 'Retired' : e.out ? 'Did not finish' : live ? 'Still racing'
     : first.finish && (e.bot || !online) ? '+' + (Math.max(0, raceT - first.finish) + (raceLaps() * S.T.len - e.dist) / Math.max(30, e.v)).toFixed(3) : 'Did not finish';
   $('resultsTable').innerHTML = '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Time</th></tr>' + st.map((e, k) =>
-    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${who(e)}${e.me ? ' (you)' : ''}${quick && e.bot ? '<small class="aidriver">AI</small>' : ''}</td><td>${e.team.name}</td><td>${cell(e, k)}${race && raceCost(e) ? ` <small class="pen">incl. ${raceCost(e)} s penalty</small>` : ''}</td></tr>`).join('') + '</table>';
+    `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${who(e)}${e.me ? ' (you)' : ''}${quick && e.bot ? '<small class="aidriver">AI</small>' : ''}</td><td>${e.team.name}</td><td>${cell(e, k)}${e.me && race && race.pen ? ` <small class="pen">incl. ${race.pen} s penalty</small>` : ''}</td></tr>`).join('') + '</table>';
   const shown = { watch: live && !!after, replay: !live && !!tape && tape.n > TAPE_HZ * 5, room: online && !quick, quick: quick && !live, again: !online || mp.host === mp.id, menu: !online || quick }; // in a room Race again is the host's: it restarts the race for everyone
   for (const b of $('resultsList').children) b.classList.toggle('hidden', !shown[b.dataset.result]);
   clockText();
@@ -1763,7 +1720,7 @@ function mpGot(m, d) {
       if (d.state !== 'race') { if (m.racing) mpToRoom(); }                                   // the host has taken everyone back to the room
       else if (d.start && d.start.at && m.racing && m.warm) mpGo(m, d.start);                 // the lights were set while this browser was away
       else if (d.start && (!m.racing || (d.start.at || 0) !== m.startAt)) { m.goAt = 0; mpStart(d.start); }          // a race was started, or started again
-      else if (race && race.finish) m.ws.send(JSON.stringify({ t: 'finish', time: +(race.submitted??race.finish).toFixed(3) }));
+      else if (race && race.finish) m.ws.send(JSON.stringify({ t: 'finish', time: +race.finish.toFixed(3) }));
       else if (after && after.why === 'retire') m.ws.send(JSON.stringify({ t: 'retire' }));
     }
   } else if (d.t === 'start') { m.goAt = 0; mpStart(d); }
@@ -1780,8 +1737,7 @@ function mpGot(m, d) {
   else if (d.t === 'chat') mpSaid(m, d);
   else if (d.t === 'bots') { if (d.id === m.driver) mpBots(m, d.l); }
   else if (d.t === 'pose') { const r = m.remotes.get(d.id); if (r && d.p) mpHeard(m, r, d.p); if (d.l && d.id === m.driver) mpBots(m, d.l); }
-  else if (d.t === 'ruling' && m.racing && d.start===m.startAt) ruling(d);
-  else if (d.t === 'finish') { if(d.id===m.id && race)race.finish=d.time; m.finish.set(d.id, d.time); if (state === 'results') drawResults(); }
+  else if (d.t === 'finish') { m.finish.set(d.id, d.time); if (state === 'results') drawResults(); }
   else if (d.t === 'retire') { const r = m.remotes.get(d.id); if (r) { r.out = 'retire'; r.view.root.visible = false; r.dot.style.display = 'none'; } if (state === 'results') drawResults(); }
   else if (d.t === 'clock') { if (Number.isFinite(d.at)) m.endAt = d.at; if (state === 'results') drawResults(); }
   else if (d.t === 'over') mpOver(m, d);
@@ -2344,14 +2300,14 @@ function mpTouch(dt) {
   mpBack -= dt; const ts = mpTs - mpBack * 1000, me = S.car, mine = S.tc.sim.simu.DynGCg.pos, rv = S.rivals; mpCars.length = 0;
   if (after && !rv) return; // out of the race, with no AI cars to look after: nothing here touches anything
   const lap1 = mp.contact === 'lap1', past = n => !lap1 || n >= 2; // 'lap1': no contact for a car still on the opening lap, so the first corner is not a pile-up
-  if (!after && past(race.crossings)) {S.tc.contactLap=race.crossings;mpCars.push(S.tc);} // a car that has finished, retired or run out of time touches nobody
-  if (rv) for (const r of rv.list) if (!r.finish && past(r.crossings)) {r.tc.contactLap=r.crossings;mpCars.push(r.tc);} // AI cars driven here are real cars: they bump this car, each other and the other players' stand-ins
+  if (!after && past(race.crossings)) mpCars.push(S.tc); // a car that has finished, retired or run out of time touches nobody
+  if (rv) for (const r of rv.list) if (past(r.crossings)) mpCars.push(r.tc); // AI cars driven here are real cars: they bump this car, each other and the other players' stand-ins
   for (const r of mp.remotes.values()) {
     if (!r.last || r.out || mp.finish.has(r.id) || !past(r.crossings)) continue; const w = mpWhere(r, ts, W); if (!w.live) continue;
     const x = w.x + r.ex, z = w.z + r.ez; if (!rv && (Math.abs(x - me.x) > 8 || Math.abs(z - me.z) > 8)) continue;
-    (r.solid || (r.solid = makeStandIn(S.tc))).set(z, x, mine.z + w.y + r.ey - me.y, w.h + r.eh, w.vZ, w.vX, w.yaw); r.solid.remoteId=r.id; mpCars.push(r.solid);
+    (r.solid || (r.solid = makeStandIn(S.tc))).set(z, x, mine.z + w.y + r.ey - me.y, w.h + r.eh, w.vZ, w.vX, w.yaw); mpCars.push(r.solid);
   }
-  if (mpCars.length > 1) collideCars(mpCars,race?.control?.hit);
+  if (mpCars.length > 1) collideCars(mpCars);
 }
 
 // Leaderboards. Down the left the circuits (outline, name, how many drivers are on each board); beside them the chosen
@@ -2507,12 +2463,7 @@ function startGrid() {
   linkWake();
   if (!(mp && mp.watching)) stat('drive', { mode: playMode(), circuit: S.c.id, team: carId, ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', cam: CAMS[camIdx].id, room: mp && mp.racing ? mp.room : undefined });
   if (S.rivals) { S.rivals.laps = raceLaps(); S.rivals.level = S.rivals.mixed ? 1 : AI_LEVELS[aiLevel()][1]; } // which plan the rivals drive by was settled when they were brought to the grid (applyLevel)
-  const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0, warn: 0, pen: 0, offArmed: true, onT: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); $('decision').hidden=true; $('radio').classList.remove('on');capT=0;hitT=offT=-99;
-  if (race) {
-    race.gaps=makeGaps();
-    race.control=control(S,online?mp:null,announceRace);
-    drawTower();
-  }
+  const online = !!(mp && mp.racing); race = S.rivals || online ? { crossings: 0, finish: 0, warn: 0, pen: 0, offArmed: true, onT: 0 } : null; $('hud').classList.toggle('race', !!race); $('tower').classList.toggle('hidden', !race); $('towerNet').classList.toggle('hidden', !online); if (race) drawTower();
   stuckT = lostT = backT = 0; $('backTag').classList.add('hidden'); seqT = 0; lightsOn = 0; lightsOutAt = online ? 6 : 5.2 + 0.4 + Math.random() * 1.8; raceT = 0; // online the lights go out at the same moment for everyone
   lapStart = -1; lapValid = true; lapQ = 0; lastLap = 0; best = bestLap(S.c.id); camSnap = true;
   S.sectors.reset(); drawSectors();
@@ -2620,8 +2571,7 @@ function simStep(dt) {
   const gone = after && after.why !== 'finish'; // retired or out of time: this player's car is off the track
   raceT += dt; if (!gone) S.tc.step(input());
   const warm = !!(mp && mp.warm); // a room's warm-up: the AI cars wait on the grid, nothing touches, no lap is timed
-  if(!warm)race?.control?.tick(raceT);
-  if (S.rivals) { if (warm) S.rivals.step(car, true, 0); else S.rivals.step(gone ? null : car, false, raceT); if (opts.contact && !(mp && mp.racing)) collideCars(after ? after.rest : S.everyone,race?.control?.hit); } // in a room, mpTouch does the contact
+  if (S.rivals) { if (warm) S.rivals.step(car, true, 0); else S.rivals.step(gone ? null : car, false, raceT); if (opts.contact && !(mp && mp.racing)) collideCars(after ? after.rest : S.everyone); } // in a room, mpTouch does the contact
   if (mp && mp.racing && !warm && mp.contact !== 'off') mpTouch(dt);
   if (after) return; // this player's race is run: no more laps are timed
   rec.step(raceT, 1, car, T, tin, auto, S.rivals && S.rivals.list, race ? race.crossings : 0, S.tc.sim.simu.towK);
@@ -2636,7 +2586,8 @@ function simStep(dt) {
   // warning; the third brings the black and white flag, and every one after it adds 5 s to the race time. A trip counts
   // once, and the next counts only after a second back on the road.
   if (race && !race.finish && !auto && !tut && !(mp && mp.warm) && raceT > 3) {
-    applyLimits(race,car,dt,raceT,resolveExit);
+    if (car.grassWheels === 4 && race.offArmed && car.vx > 15) { race.offArmed = false; race.warn++; trackLimits(); }
+    else if (car.grassWheels === 0) { race.onT += dt; if (race.onT > 1) race.offArmed = true; } else race.onT = 0;
   }
   if ((car.grassWheels === 4 || (auto && !AUTO_LAPS)) && lapValid && lapStart >= 0) lapValid = false; // all four wheels off the road: this lap is not kept (nothing on screen says so: Gourav asked for the message to go)
   if (lapStart >= 0) { S.ghost.sample(raceT - lapStart, car); daySample(car,raceT - lapStart); }
@@ -2671,7 +2622,7 @@ let hudT = 0, towerT = 0;
 function drawSectors() {
   const v = S.sectors.view(), el = $('secs').children;
   for (let i = 0; i < 3; i++) {
-    const s = v.sectors[i], e = el[i], cls = s.live ? 'live' : (s.time == null ? '' : s.state === 'none' ? 'done' : s.state) + (s.old ? ' old' : ''), txt = race ? 'S'+(i+1) : s.live ? 'S' + (i + 1) + ' ' + Math.max(0, v.running).toFixed(1) : s.time == null ? 'S' + (i + 1) : fmtSector(s.time);
+    const s = v.sectors[i], e = el[i], cls = s.live ? 'live' : (s.time == null ? '' : s.state === 'none' ? 'done' : s.state) + (s.old ? ' old' : ''), txt = s.live ? 'S' + (i + 1) + ' ' + Math.max(0, v.running).toFixed(1) : s.time == null ? 'S' + (i + 1) : fmtSector(s.time);
     if (e.className !== cls) e.className = cls; if (e.textContent !== txt) e.textContent = txt;
     if (s.live) { const a = i ? S.sectors.lines[i - 1] : 0, b = i < 2 ? S.sectors.lines[i] : S.T.len; e.style.setProperty('--p', (clamp((S.car.s - a) / (b - a), 0, 1) * 100).toFixed(1) + '%'); } // the bar along the top of the sector being driven fills as the car goes through it
   }
@@ -2732,7 +2683,6 @@ function hud(now) {
   view.screen({ gear: $('gear').textContent, kmh: Math.round(sp * 3.6), lap: race ? Math.min(raceLaps(), Math.max(1, race.crossings)) + '/' + raceLaps() : '', revs: clamp((car.rpm - 4000) / 8500, 0, 1) });
   if (lapStart >= 0) { $('lapT').textContent = fmtLap(raceT - lapStart); drawSectors(); }
   if (toastT && now > toastT) { $('lapToast').className = ''; toastT = 0; }
-  if(!race || raceT>race.notice)$('decision').hidden=true;
   if (backT && raceT > backT) { $('backTag').classList.add('hidden'); backT = 0; }
   if (mp && mp.warm && now - warmT > 250) { warmT = now; drawWarm(); }
   if (camToastT && now > camToastT) { $('camName').classList.remove('on'); camToastT = 0; }
@@ -3141,7 +3091,7 @@ function radioWatch(now) {
   if (car.hit > 0.55 && raceT - hitT > 12) { hitT = raceT; offT = raceT; key = 'hit'; }
   else if (car.off && !wasOff && Math.abs(car.vx) > 20 && raceT - offT > 15) { offT = raceT; key = 'off'; }
   wasOff = car.off;
-  if (key && !capT) { const r = audio.radio(key, key === 'hit'); if (r) { $('radio').querySelector('span').textContent = '“' + r.text + '”'; $('radio').classList.add('on'); capT = now + r.seconds * 1000 + 600; } }
+  if (key) { const r = audio.radio(key, key === 'hit'); if (r) { $('radio').textContent = '“' + r.text + '”'; $('radio').classList.add('on'); capT = now + r.seconds * 1000 + 600; } }
   if (capT && now > capT) { $('radio').classList.remove('on'); capT = 0; }
 }
 

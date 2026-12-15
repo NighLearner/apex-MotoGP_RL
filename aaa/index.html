@@ -46,8 +46,7 @@
   @media(prefers-reduced-motion:reduce){#startup i::before{animation:none;width:100%}}
   #startup a {margin-top:24px;padding:12px;color:white;border:1px solid #ffffff66}
 </style>
-<link rel="stylesheet" href="/src/garage.css">
-<link rel="stylesheet" href="/src/raceControl.css"></head>
+<link rel="stylesheet" href="/src/garage.css"></head>
 <body>
 <noscript><p>Browser GP is a free 3D racing game that runs in your browser. Turn on JavaScript to play. <a href="/f1-game-online/">F1 game online</a> · <a href="/multiplayer/">Multiplayer</a> · <a href="/how-to-play/">How to play</a> · <a href="/circuits/">Circuits</a> · <a href="/leaderboard">Leaderboards</a> · <a href="/news/">Updates</a> · <a href="/press/">Press kit</a></p></noscript>
 <div id="startup" role="status">
@@ -475,7 +474,7 @@
 <div id="hud" class="hidden">
   <div id="tags"></div>
   <div id="prox"></div>
-  <div id="tower" class="hidden"><header><b aria-label="Browser GP">BGP</b><i>Race</i></header><p id="towerLap"></p><ol id="towerRows"></ol><p id="towerNet" class="hidden"></p></div>
+  <div id="tower" class="hidden"><header><b>Browser GP</b><i>Race</i></header><p id="towerLap"></p><ol id="towerRows"></ol><p id="towerNet" class="hidden"></p></div>
   <div id="lap"><div id="lapTop"><b class="racing" id="posT">–</b><b id="lapT">0:00.000</b><span id="lapSide"><em>Lap time</em><i id="lapGap"></i></span></div><div id="lapRefs"><span><em>Last</em><b id="lastT">–</b></span><span><em>Best</em><b id="bestT">–</b></span><span><em>Optimal</em><b id="optT">–</b></span><span><em>Predicted</em><b id="predT">–</b></span></div><div id="secs"><i>S1</i><i>S2</i><i>S3</i></div></div>
   <div id="autoTag" class="hidden"><span class="noTap">Auto drive is on. Press P to take over.</span><span class="tap">Auto drive is on.</span></div>
   <div id="backTag" class="hidden">Back on the road</div>
@@ -494,8 +493,7 @@
     <circle id="pvY" class="b" cx="112" cy="37" r="5"/><circle id="pvA" class="b" cx="112" cy="57" r="5"/><circle id="pvX" class="b" cx="102" cy="47" r="5"/><circle id="pvB" class="b" cx="122" cy="47" r="5"/>
   </svg>
   <div id="towTag">Slipstream</div>
-  <aside id="decision" role="status" hidden><svg viewBox="0 0 36 40" aria-hidden="true"><path d="M13 3h10m-5 0v5m10 4 3-3M18 15v8l4 3"/><circle cx="18" cy="23" r="14"/></svg><div><strong>Race control</strong><b></b><span></span></div></aside>
-  <div id="radio" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V11a9 9 0 0 1 18 0v7m-18-5h4v7H3zm18 0h-4v7h4z"/></svg><i aria-hidden="true"><u></u><u></u><u></u><u></u><u></u></i><span></span></div>
+  <div id="radio"></div>
   <div id="camName"></div>
   <div id="fps"></div>
   <div id="lapToast"><b></b><span></span></div>

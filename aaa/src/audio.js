@@ -31,7 +31,7 @@ export function start() {
   fetch('/sound/radio/lines.json').then(r => r.json()).then(lines => { for (const key in lines) fetch('/sound/radio/' + key + '.wav').then(r => r.ok ? r.arrayBuffer() : null).then(b => b && ctx.decodeAudioData(b)).then(buf => { if (buf) clips[key] = { buf, text: lines[key] }; }).catch(() => {}); });
   eng = { voices, lp, eg, wind: nz(500, 0.5), tyre: nz(1250, 5), dirt: nz(220, 0.8), intake: nz(2400, 1.2), kerbO, kerbG };
 }
-export function setOn(v) { on = v; if(!on)stopEngineer(); }
+export function setOn(v) { on = v; }
 // Play one radio message. Returns its text (for the caption), or null if the radio is busy or the clip is missing.
 export function radio(prefix, urgent) {
   if (!ctx || !on) return null;
@@ -70,23 +70,4 @@ export function beep(freq, len) {
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.frequency.value = freq;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.1, t + 0.01); g.gain.setValueAtTime(0.1, t + len); g.gain.linearRampToValueAtTime(0, t + len + 0.04);
   o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + 0.06);
-}
-
-// Prefer an installed English voice. Captions remain available with sound
-// off or when the browser has no local voice or won't play speech.
-let speaking;
-export function stopEngineer(){
-  if(speaking){speaking=null;window.speechSynthesis.cancel();}
-}
-export function engineer(text){
-  if(!on || !ctx || !window.speechSynthesis || !window.SpeechSynthesisUtterance)return;
-  const voice=window.speechSynthesis.getVoices().find(v=>v.localService && /^en[-_]/i.test(v.lang));
-  if(!voice)return;
-  stopEngineer();
-  const line=new SpeechSynthesisUtterance(text);
-  line.voice=voice;line.lang=voice.lang;line.rate=1.05;
-  line.onend=line.onerror=()=>{if(speaking===line)speaking=null;};
-  speaking=line;
-  radioUntil=ctx.currentTime+2.8;
-  window.speechSynthesis.speak(line);
 }
