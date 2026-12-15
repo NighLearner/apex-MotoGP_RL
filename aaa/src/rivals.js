@@ -30,13 +30,13 @@ export function matchDriver(rank, count) {
 }
 
 // ids = one entry per rival (a team id, kept on the rival as .id); line = the racing line (raceline.js); xml = the car file, in tests
-export async function makeRivals(T, runoff, line, ids, xml) {
+export async function makeRivals(T, runoff, line, ids, xml, load) { // load: another physics for the cars (the ?phys=libre trial)
   const L = T.len, lim = T.halfW - 1.15, n = ids.length, N = T.N;
   // How far ahead of each point of the lap the road stays straight enough to drive two abreast, in metres (0 in a corner).
   // A car only pulls out to pass where this covers the pass; in and into corners it follows.
   const room = new Float32Array(N); { let run = 0; for (let p = 2 * N; p >= 0; p--) { const i = p % N; run = line.kap[i] > 0.0045 ? 0 : Math.min(600, run + T.ds); room[i] = run; } }
   const list = await Promise.all(ids.map(async (id, k) => {
-    const tc = await loadTorcs(T, runoff, xml);
+    const tc = load ? await load() : await loadTorcs(T, runoff, xml);
     // the quickest is a little under the pace Auto drive laps at, the slowest about a tenth slower
     return { id, tc, car: tc.car, inp: {}, pace: 0.985 - 0.095 * (n > 1 ? k / (n - 1) : 0), /* one opponent alone (a duel) is the quickest there is, and its pace does not drift */ off: 0, want: 0, cap: Infinity, crossings: 0, finish: 0, slot: 0, r: null };
   }));

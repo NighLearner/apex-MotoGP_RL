@@ -24,7 +24,8 @@ async function open(port, tag, extra = '') { // extra: more of the address, e.g.
   await cmd('Runtime.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
   // messages this browser sends to the room server (each is billed): counted, for roomMessagesPerSecond below
   await cmd('Page.enable'); await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{ const s = WebSocket.prototype.send; window.__roomSent = 0; WebSocket.prototype.send = function (d) { if (/\\/mp\\b/.test(this.url)) window.__roomSent++; return s.call(this, d); }; }` });
-  await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&circuit=monza&pr=0.5' + (process.env.RELAY ? '&relay' : '') + extra }); // RELAY=1: no direct links, everything through the room
+  await cmd('Page.addScriptToEvaluateOnNewDocument', { source: 'navigator.getGamepads = () => [];' }); // the Mac's real controllers are not the players'
+  await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&circuit=monza&pr=0.5' + (process.env.RELAY ? '&relay' : '') + (process.env.Q || '') + extra }); // Q: more of the address for both, e.g. Q='&phys=libre' // RELAY=1: no direct links, everything through the room
   await until(`window.__apx && (window.__apx.state === 'title' || window.__apx.state === 'multi')`, 180, 'the game to load');
   return { ev, until, errors, tag };
 }

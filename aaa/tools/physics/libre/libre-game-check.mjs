@@ -1,6 +1,7 @@
-// The ?phys=libre trial in a hidden copy of the game (real controllers hidden from it): it loads, the race starts with no AI cars, the car drives on
+// The ?phys=libre trial in a hidden copy of the game (real controllers hidden from it): it loads, the race starts, the car drives on
 // real key presses (accelerate, steer, brake), Auto drive laps it with their driver, Reset puts it back, laps stay
-// apart from the normal car's, rooms are refused, and no script errors. Writes a few pictures.
+// apart from the normal car's, and no script errors. Writes a few pictures.
+// AI=1: a race against 5 AI cars on their physics instead (all moving on the road after 30 s, frame time).
 //   node tools/physics/libre/libre-game-check.mjs [folder for pictures]      needs a dev server (BASE, default :5394)
 import { spawn } from 'node:child_process';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -31,11 +32,26 @@ await cmd('Page.navigate', { url: BASE + '?phys=libre&circuit=monza&mute&nostats
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 check('the trial tag says which physics', /LibreCorsa/.test(await ev(`document.getElementById('trialTag')?.textContent || ''`)), await ev(`document.getElementById('trialTag')?.textContent`));
 check('the trial car is LibreCorsa\'s', await ev('!!__apx.S.tc.libre'));
+const AI = process.env.AI === '1';
+await ev(`localStorage.setItem('apex.libre.set.rivals', '${AI ? 10 : 0}'); localStorage.setItem('apex.set.rivals', '${AI ? 10 : 0}'); 1`);
 await ev(`document.getElementById('titleGo').click(); document.querySelector('#menuList [data-go=single]').click(); 1`); await sleep(400);
 await ev(`document.getElementById('toSetup').click(); 1`); await until(`__apx.state === 'setup'`, 20, 'the set-up screen');
 await ev(`document.getElementById('startRace').click(); 1`);
 await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 180, 'the car to reach the grid');
-check('no AI cars in the trial', await ev('!__apx.S.rivals'));
+if (AI) {
+  check('5 AI cars, all on their physics', await ev('!!__apx.S.rivals && __apx.S.rivals.list.length === 5 && __apx.S.rivals.list.every(r => r.tc.libre)'), await ev('__apx.S.rivals && __apx.S.rivals.list.length'));
+  await ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
+  for (let k = 0; k < 80 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');
+  await ev('__apx.auto(true); 1'); const t0 = performance.now(); await ev('__apx.frames(60 * 30); 1'); const ms = (performance.now() - t0) / (60 * 30);
+  const cars = await ev(`__apx.S.rivals.list.map(r => [Math.round(r.car.vx * 3.6), r.car.grassWheels, Math.round(r.car.s)])`);
+  check('after 30 s every AI car is moving on the road', cars.every(c => c[0] > 40 && c[1] < 4), cars);
+  console.log('   slipstream felt, drag share per car: ' + JSON.stringify(await ev('__apx.S.everyone.map(t => +t.sim.simu.towK.toFixed(2))')));
+  console.log('   hidden browser: ' + ms.toFixed(1) + ' ms per frame with 6 cars (picture included)');
+  await shot('5-ai-race');
+  check('no script errors', errs.length === 0, errs.slice(0, 3));
+  console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+}
+check('no AI cars when Opponents is off', await ev('!__apx.S.rivals'));
 await ev(`window.__steps = {}; const tc = __apx.S.tc, st = tc.step; tc.step = (i, h) => { const k = [h ? 'held' : 'free', 'auto' in i ? 'auto ' + i.auto : 'player', i.accel ? 'accel' : '-', i.left ? 'left' : '', i.right ? 'right' : '', i.steer !== undefined ? 'stick ' + i.steer : '', i.wheel !== undefined ? 'wheel ' + i.wheel : '', __apx.state].join(' '); __steps[k] = (__steps[k] || 0) + 1; return st(i, h); }; 1`); // every input the car is given, for a failure's report
 await ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
 for (let k = 0; k < 80 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');

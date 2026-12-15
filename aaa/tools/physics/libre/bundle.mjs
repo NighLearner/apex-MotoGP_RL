@@ -6,7 +6,7 @@
 // The folder: git clone --filter=blob:none --no-checkout https://github.com/librecorsa/librecorsa.git x && cd x &&
 // git sparse-checkout set --no-cone '/src/lib/**' '/src/types/**' '/LICENSE' && git checkout 0b3dbd9b102dc318ff7e98cce9cbf328fab5e879
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 
@@ -30,6 +30,8 @@ const entry = `
 export { createLc26Sim, LC26_SIM_PROFILE } from './lib/sim/f12026-car/Lc26Sim';
 export { setActiveTrack, getActiveTrackData, LAT_PROFILE_OFFSETS } from './lib/track-data';
 export { TrackWallQuery } from './lib/sim/f12026-car/TrackColliderQuery';
+export { resolveSimPair, resolveSimVsRemote } from ${JSON.stringify(join(dirname(fileURLToPath(import.meta.url)), 'glue.ts'))};
+export { evaluateAeroWakeDeficit } from './lib/sim/aero-wake';
 `;
 const r = await esbuild.build({
   stdin: { contents: entry, resolveDir: join(src, 'src'), loader: 'ts' },
