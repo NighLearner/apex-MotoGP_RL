@@ -9,7 +9,7 @@
 import { buttonFit, verifyButtonCheck } from './button-fit.mjs';
 import { spawn } from 'node:child_process';
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
-const PORT = 9665, PROF = '/tmp/browser-gp-cut-chrome', OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
+const PORT = process.env.PHONE ? 9666 : 9665, PROF = '/tmp/browser-gp-cut-chrome' + (process.env.PHONE ? '-phone' : ''), OUT = process.argv[2], BASE = process.env.BASE || 'http://localhost:5391/';
 const PHONE = !!process.env.PHONE;
 const local = ['localhost','127.0.0.1'].includes(new URL(BASE).hostname);
 const rooms = ['room', ...(PHONE ? ['drivers','chat'] : []), 'queue'];
