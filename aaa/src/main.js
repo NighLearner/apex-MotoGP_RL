@@ -484,6 +484,7 @@ for (const b of document.querySelectorAll('#worldCards button')) b.onmouseenter 
 };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
 for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily, #menuNews, #menuOpen, #menuDonate')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
+for (const b of document.querySelectorAll('[data-go="board"]')) { b.addEventListener('focus', () => { clearTimeout(warmWait); warmWait = setTimeout(warmBoard, 250); }); b.addEventListener('blur', () => clearTimeout(warmWait)); b.addEventListener('pointerdown', warmBoard); }
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
 // and race settings as they stand. Shown once the player has started a race or set a lap.
 $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
@@ -2298,15 +2299,33 @@ function mpTouch(dt) {
 // Leaderboards. Down the left the circuits (outline, name, how many drivers are on each board); beside them the chosen
 // circuit's board (boardview.js): the shared one if it can be reached, else the laps set in this browser.
 // Enter on a circuit goes to Race here; Race here opens the circuit screen with that circuit chosen.
-let boardFor = null, boardSeq = 0;
+let boardFor = null, boardSeq = 0, boardHover = 0;
+// Every circuit's outline for the list, in one small file made by the build (vite.config.js), asked for once.
+let outlinesAsk = null;
+const outlines = () => outlinesAsk || (outlinesAsk = fetch('/circuits/outlines.json').then(r => r.ok ? r.json() : {}).catch(() => ({})));
+// The last board seen on each circuit, kept in this browser: the screen shows it at once and the server's answer
+// replaces it when it comes. A few circuits are kept; the oldest goes first.
+const SEEN = 'apex.boardSeen', SEEN_MAX = 8;
+const seenKey = id => id + '|' + (account.me ? account.me.handle : ''); // the answer holds the player's own place, so one copy per name
+const boardSeen = id => { try { return (JSON.parse(localStorage.getItem(SEEN)) || {})[seenKey(id)] || null; } catch { return null; } };
+function keepBoard(id, data) {
+  try { const all = JSON.parse(localStorage.getItem(SEEN)) || {}, k = seenKey(id); delete all[k]; all[k] = data; const ids = Object.keys(all); for (const k of ids.slice(0, Math.max(0, ids.length - SEEN_MAX))) delete all[k]; localStorage.setItem(SEEN, JSON.stringify(all)); } catch { /* storage full or blocked: nothing kept */ }
+}
+// Asked for once the pointer or keys rest on Leaderboards in the menu (passing over it on the way to another item asks
+// for nothing), so the answer is often here by the time it opens.
+let warmWait = 0;
+function warmBoard() { account.board(S.c.id).catch(() => {}); account.boards().catch(() => {}); outlines(); }
 function openBoard(c, back) {
   pick = c || S.c; $('s-board').dataset.back = back || 'menu'; const nav = $('boardCircuits'), seq = ++boardSeq; nav.innerHTML = '';
   for (const c of circuits) {
     const b = document.createElement('button'); b.dataset.c = c.id; b.innerHTML = `<svg viewBox="0 0 46 30" aria-hidden="true"><path/></svg><div><b>${c.id === 'cota' ? 'COTA' : c.name || c.id}</b><span>${c.countryCode ? c.country : 'Test circuit'}</span></div><em></em>`;
     const look = () => { if (pick === c && boardFor === c) return; pick = c; for (const q of nav.children) q.classList.toggle('sel', q === b); drawBoard(c); };
-    b.onfocus = b.onmouseenter = look; b.onclick = () => { look(); $('boardRace').focus(); };
+    // a pointer has to rest on a row for a moment: passing over rows on its way does not load each one's board. Nor does
+    // the screen opening under a pointer that has not moved (the menu's Leaderboards button sits where a row appears).
+    b.onfocus = look; b.onpointermove = () => { clearTimeout(boardHover); boardHover = setTimeout(look, 140); }; b.onpointerleave = () => clearTimeout(boardHover);
+    b.onclick = () => { clearTimeout(boardHover); look(); $('boardRace').focus(); };
     c === pick && b.classList.add('sel'); nav.append(b);
-    circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3))).catch(() => { /* the row keeps its name without an outline */ });
+    if (c.def) b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3)); else outlines().then(o => { if (o[c.id]) b.querySelector('path').setAttribute('d', o[c.id]); else return circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3))); }).catch(() => { /* the row keeps its name without an outline */ });
   }
   account.boards().then(r => { if (seq === boardSeq) for (const b of nav.children) { const n = (r.boards[b.dataset.c] || {}).of || 0; b.querySelector('em').textContent = n ? n + (n === 1 ? ' driver' : ' drivers') : ''; } }).catch(() => { /* no counts without the shared leaderboard */ });
   boardFor = null; $('s-board').classList.toggle('inroom', inRoom() && !PHONE); drawBoard(pick); show('board');
@@ -2326,13 +2345,22 @@ async function boardLeader(c, top) {
 }
 async function drawBoard(c) {
   boardFor = c; const me = account.me, box = $('boardTable'), own = bestLap(c.id);
-  $('boardTitle').textContent = c.fullName || c.name || c.id; $('boardSub').textContent = 'Loading the leaderboard'; $('boardFoot').innerHTML = ''; $('boardLink').classList.toggle('hidden', !c.countryCode); $('boardLink').textContent = 'Copy link'; box.innerHTML = waitHtml('Loading the leaderboard');
+  $('boardTitle').textContent = c.fullName || c.name || c.id; $('boardSub').textContent = 'Loading the leaderboard'; $('boardFoot').innerHTML = ''; $('boardLink').classList.toggle('hidden', !c.countryCode); $('boardLink').textContent = 'Copy link';
+  const seen = boardSeen(c.id); if (seen) paintBoard(c, seen); else box.innerHTML = waitHtml('Loading the leaderboard');
   let data = null; try { data = await account.board(c.id); } catch { data = null; }
   if (boardFor !== c) return; // the player has moved to another circuit meanwhile
+  if (!data && seen) { $('boardSub').textContent = 'The last board seen here. The shared leaderboard cannot be reached right now.'; return; }
   if (!data) { // the shared leaderboard cannot be reached: this browser's own laps, in the same form
     const laps = topLaps(c.id); $('boardSub').textContent = 'Your own laps in this browser. The shared leaderboard cannot be reached right now.';
     box.innerHTML = laps.length ? boardHtml({ rows: laps.map(l => ({ handle: 'You', team: carId, time: l.t, at: l.at })), teams }) : '<p class="none">No lap set here yet. Drive a clean lap and it will show up.</p>'; return;
   }
+  keepBoard(c.id, data);
+  if (seen && JSON.stringify(seen) === JSON.stringify(data)) return; // what is on screen already
+  if (document.activeElement && document.activeElement.id === 'boardName') return; // the player is typing a name into the kept board
+  paintBoard(c, data);
+}
+function paintBoard(c, data) {
+  const me = account.me, box = $('boardTable'), own = bestLap(c.id);
   const ask = !me && own > MIN_LAP, rows = data.laps.map(l => ({ ...l, mark: !!me && l.handle === me.handle, you: !!me && l.handle === me.handle }));
   // a player with a lap here and no handle sees that lap where it would stand, marked as not saved, and a field to save it
   let shown = false; if (ask) { const k = rows.filter(l => l.time < own).length; if (k < rows.length || data.of <= rows.length) { rows.splice(k, 0, { handle: 'You (not saved)', team: carId, time: own, unsaved: true, mark: true }); shown = true; } }
@@ -3492,7 +3520,7 @@ await loader.download([...(rpTape ? replayCars(rpTape) : GAME_FILES()), '/cars/'
 studio = makeStudio();
 // the main menu's own pictures and its buttons' code come during loading, so the menu opens whole
 const heldPics = [], prePic = src => new Promise(done => { const im = new Image(); heldPics.push(im); im.onload = im.onerror = () => done(); setTimeout(done, 8000); im.src = src; });
-await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL || rpTape ? null : studio.prepare(), STILL || rpTape ? null : Promise.all([...homeCards.map(c => c.image), '/button-texture.webp'].map(prePic)), STILL || rpTape ? null : import('./garageButtons.js').catch(() => {})]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
+await Promise.all([loadCars(carId), loadCircuitList().then(() => { const dc = dailyCircuit(); return dc && !dc.def && !STILL && !rpTape ? circuitDef(dc).catch(() => {}) : null; }), loadTeams(), STILL || rpTape ? null : studio.prepare(), STILL || rpTape ? null : Promise.all([...homeCards.map(c => c.image), '/button-texture.webp'].map(prePic)), STILL || rpTape ? null : import('./garageButtons.js').catch(() => {})]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
 await openSession((rpTape && rpTape.circuitOf) || circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 // The garage behind the menus and Team select's room (shadows, the standing driver) are drawn once, small and off
@@ -3512,6 +3540,7 @@ await loader.settle(); await warmRooms(); loader.release();
 renderer.setAnimationLoop(frame);
 // The full-size ground pictures and sky come behind the game (src/world.js); a phone keeps the half-size ones.
 if (!rpTape) setTimeout(() => { for (const t of teams) { prePic('/teams/' + t.id + '.png'); prePic('/team-cards/' + t.id + '.webp'); } }, 2000); // Team select's cards, behind the title
+setTimeout(outlines, 2500); // the leaderboard's circuit outlines, one small file, behind the title
 if (!PHONE && !Q.has('halfonly')) setTimeout(() => fetchFull(!(LIGHT && LIGHT.skyFile)).then(ok => { fullHere = ok; }), 3000);
 if (rpTape && shapeOf(S.c.def.pts) !== rpTape.head.shape) { rpFail = 'This circuit has been changed since the race was driven, so the replay no longer fits it.'; rpTape = null; }
 if (rpTape) { view.root.visible = false; loader.end(); await startReplay(rpTape); prefsSync(); } // a replay link: the race, nothing else

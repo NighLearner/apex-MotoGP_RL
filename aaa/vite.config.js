@@ -5,6 +5,7 @@ import { makeBoard } from './server/board.mjs';
 import { makeGoogleCheck } from './server/google.mjs';
 import { makeRooms } from './server/rooms.mjs';
 import { makeReplays } from './server/replays-local.mjs';
+import { outline } from './src/boardview.js';
 
 // The game reports its frame times here every few seconds, from whichever machine is playing, and they are appended to
 // tools/perf/perf.log (one line of JSON each). This works on `vite` and `vite preview`; on a plain web host the address
@@ -51,6 +52,20 @@ const sizes = () => ({
   }
 });
 
+// Every circuit's small outline (the leaderboard's circuit list draws them), in one file written whenever the server or
+// a build starts: one download with the game in place of one circuit file per row when the leaderboard opens.
+// The rows draw them 46 by 30 px, so at most about 60 points of each circuit are used.
+const outlines = () => ({
+  name: 'apex-outlines',
+  config() {
+    const out = {};
+    for (const f of fs.readdirSync('public/circuits')) if (f.endsWith('.json') && f !== 'index.json' && f !== 'outlines.json') {
+      try { const d = JSON.parse(fs.readFileSync('public/circuits/' + f, 'utf8')); if (d.pts && d.pts.length > 2) { const k = Math.ceil(d.pts.length / 60); out[f.slice(0, -5)] = outline(d.pts.filter((_, i) => i % k === 0), 46, 30, 3); } } catch { /* not a circuit file */ }
+    }
+    fs.writeFileSync('public/circuits/outlines.json', JSON.stringify(out));
+  }
+});
+
 // Handles and the shared leaderboard (server/board.mjs), kept in tools/server-data/board.json on this machine.
 // Sign in with Google is on when a client ID is given: GOOGLE_CLIENT_ID in the environment, or { "googleClientId": "..." }
 // in tools/server-data/config.json. The ID is public; there is no secret to keep.
@@ -84,4 +99,4 @@ const startupPaint = () => ({
   } }
 });
 
-export default defineConfig({ define: { __BUILD__: JSON.stringify(building ? BUILD : 'dev') }, server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [startupPaint(), perfLog(), sizes(), stamp(), rooms(), replays(), board()] });
+export default defineConfig({ define: { __BUILD__: JSON.stringify(building ? BUILD : 'dev') }, server: { host: true, port: 5391, strictPort: true, allowedHosts: true }, preview: { host: true, port: 5392, strictPort: true, allowedHosts: true }, build: { target: 'es2022', rollupOptions: { input: { main: new URL('./index.html', import.meta.url).pathname, leaderboard: new URL('./leaderboard.html', import.meta.url).pathname } } }, plugins: [startupPaint(), perfLog(), outlines(), sizes(), stamp(), rooms(), replays(), board()] });
