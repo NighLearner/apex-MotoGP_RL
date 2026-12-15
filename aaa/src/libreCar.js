@@ -119,7 +119,8 @@ export async function loadLibre(T, line) {
   }
 
   // Auto drive and the slow-down lap after the flag: their own driver, at this share of its pace
-  const autoInput = (prof, out, pace = 1) => { for (const k in out) delete out[k]; out.auto = clamp(pace, 0.3, 1); return out; };
+  // its own object: the game passes its shared input object in, and a flag left on that would keep their driver on
+  const AUTO = { auto: 1 }, autoInput = (prof, out, pace = 1) => { AUTO.auto = clamp(pace, 0.3, 1); return AUTO; };
 
   return { H: DT, car, place, step, autoInput, setSens() {}, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, get raw() { return sim; } };
 }
