@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pitAlong, pitSpot } from './track.js';
 import { addBuildings } from './buildings.js';
+import { realScene, standRects } from './realscene.js';
 import { TREE_KINDS } from './treeKinds.js';
 import { boardOrder, boardWords } from './sponsors.js';
 
@@ -77,7 +78,7 @@ function quads() {
 // A grandstand of the newer look, in its own frame (x along the road, z away from it, the front edge at z = 0): real
 // steps, a row of people standing up from each step with stairways between the blocks of seats, a banner along the
 // front, and a roof on columns and beams.
-function newStand(L, D, H, M, seed, out) {
+function newStand(L, D, H, M, seed, out, open) {
   const ROWS = 16, tw = D / ROWS, rh = H / ROWS, y0 = 1.3, x0 = -L / 2 + 0.3, x1 = L / 2 - 0.3, steps = quads(), ppl = quads(), ban = quads();
   const nSec = Math.max(2, Math.round(L / 11.5)), AISLE = 1.3, LEAN = 0.5, ws = (x1 - x0 - (nSec - 1) * AISLE) / nSec;
   for (let r = 0; r < ROWS; r++) {
@@ -92,8 +93,9 @@ function newStand(L, D, H, M, seed, out) {
     }
   }
   ban.add([[x0, 0.22, -0.04], [x1, 0.22, -0.04], [x1, 1.2, -0.04], [x0, 1.2, -0.04]], [0, 0, -1], [[0, 0], [(x1 - x0) / 14, 0], [(x1 - x0) / 14, 1], [0, 1]]);
-  out.steps.push(steps.geo().applyMatrix4(M)); out.people.push(ppl.geo().applyMatrix4(M)); out.banners.push(ban.geo().applyMatrix4(M));
+  out.steps.push(steps.geo().applyMatrix4(M)); if (!open) out.people.push(ppl.geo().applyMatrix4(M)); out.banners.push(ban.geo().applyMatrix4(M)); // open (traced) stands: empty seats, as the photo shows them
   // the roof: a slab that slopes down a little towards the track, a deep beam along its front edge, columns at the back and a beam from each out under the slab
+  if (open) { out.dark.push(new THREE.BoxGeometry(L, 1.1, 0.12).translate(0, y0 + H + 1.1 + 0.55, D + 0.5).applyMatrix4(M)); return; } // open seating: no roof (real Roggia)
   const tilt = -0.09, ry = H + 5.4, rz = D * 0.56, rd = D * 1.0;
   out.roofs.push(new THREE.BoxGeometry(L + 2, 0.3, rd).rotateX(tilt).translate(0, ry, rz).applyMatrix4(M));
   out.dark.push(new THREE.BoxGeometry(L + 2.1, 0.75, 0.3).translate(0, ry - 0.2 + Math.sin(tilt) * rd / 2, rz - Math.cos(tilt) * rd / 2).applyMatrix4(M));
@@ -117,13 +119,13 @@ const STAND = { fir_sapling_medium: [9, 14, 0.12], island_tree_01: [8, 13, 0.22]
 export function advertStretches(T, { run, hasWall }) {
   const N = T.N, startN = Math.round(300 / T.ds), block = PANEL * BRANDS.length;
   const pit = (s, j) => T.pit && s === T.pit.side && pitAlong(T, j) >= 0; // the pit wall carries adverts along all its length
-  return (s, j) => hasWall(s, j) && run(s, j) >= 1.2 && (j < startN || j > N - startN || pit(s, j) || rnd(Math.floor(j * T.ds / block) * 2.3 + s) < 0.6);
+  return (s, j) => hasWall(s, j) && run(s, j) >= 1.2 && !(T.wallL && (s > 0 ? T.wallL : T.wallR)[j]) && (j < startN || j > N - startN || pit(s, j) || rnd(Math.floor(j * T.ds / block) * 2.3 + s) < 0.6);
 }
 
-// opts: W = half the road's width; run(s, j) = metres from the road's edge to the barrier on side s (1 left, -1 right) at
+// opts: run(s, j) = metres from the road's edge to the barrier on side s (1 left, -1 right) at
 // lap sample j; hasWall(s, j); strip and canvasTex from world.js; groundAt(x, z) = the height of the open ground
-export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, groundAt }) {
-  const N = T.N, at = (j, d) => [T.x[j] + T.nx[j] * d, T.z[j] + T.nz[j] * d], lap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d); };
+export function dressTrack(scene, T, { run, hasWall, strip, canvasTex, groundAt }) {
+  const N = T.N, HW = T.hw, W = Math.max(...HW), at = (j, d) => [T.x[j] + T.nx[j] * d, T.z[j] + T.nz[j] * d], lap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d); };
 
   // Is the point (x, z) clear of every stretch of road, barrier and run-off? Around its own stretch (lap samples within
   // `own` of j) only the far side of its own barrier is asked for; everywhere else, the far side of either barrier.
@@ -136,7 +138,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
     for (let a = -far; a <= far; a++) for (let b = -far; b <= far; b++) {
       const list = cells.get(key(cx + a, cz + b)); if (!list) continue;
       for (const i of list) {
-        const dx = x - T.x[i], dz = z - T.z[i], mine = lap(i, j) <= own, need = W + (mine ? run(s, i) : Math.max(T.runL[i], T.runR[i])) + gap;
+        const dx = x - T.x[i], dz = z - T.z[i], mine = lap(i, j) <= own, need = HW[i] + (mine ? run(s, i) : (dx * T.nx[i] + dz * T.nz[i] > 0 ? T.runL[i] : T.runR[i])) + gap; // the run-off on the side the point is on
         if (dx * dx + dz * dz < need * need) return false;
       }
     }
@@ -148,14 +150,14 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
   // (with the way these strips are wound, the side towards the road is the back face)
   const FACE = THREE.BackSide, plain = new THREE.MeshStandardMaterial({ color: 0x8f9499, roughness: 0.9, side: THREE.FrontSide });
   for (const s of [1, -1]) {
-    const d = (j, more = 0) => s * (W + run(s, j) + 0.34 + more);
+    const d = (j, more = 0) => s * (HW[j] + run(s, j) + 0.34 + more);
     const art = adverts(canvasTex, s < 0), board = new THREE.MeshStandardMaterial({ map: art, emissive: 0xffffff, emissiveMap: art, emissiveIntensity: 0.22, roughness: 0.6, side: FACE }); // a little of its own light, so a wall in shade can still be read
     // on the barrier's own line (the steel is not drawn along these stretches: world.js), with a flat top a foot deep
     // (the top is narrow enough that the picture wraps onto it as plain board colour, with none of the lettering)
     let prof = [{ d: j => d(j, -0.38), h: 0.0 }, { d: j => d(j, -0.38), h: 1.15 }, { d: j => d(j, -0.2), h: 1.15 }]; if (s < 0) prof.reverse();
     // the lettering is on the road's side only; from behind (across a hairpin, say) a wall is plain grey
     for (const m of strip(scene, T, prof, { on: j => advertOn(s, j), uTile: 1.15, vTile: block }, board, { receiveShadow: true, name: 'adverts' })) { const back = new THREE.Mesh(m.geometry, plain); back.name = 'adverts'; scene.add(back); }
-    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: 0xd6dade, roughness: 0.5, metalness: 0.6, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); // one pass: three.js draws a see-through two-sided material twice otherwise, marking it changed each time (its shader settings worked out again, every frame)
+    const mesh = new THREE.MeshStandardMaterial({ map: wire(canvasTex), color: T.scene ? 0x3a3e44 : 0xd6dade, roughness: T.scene ? 0.8 : 0.5, metalness: T.scene ? 0.3 : 0.6, transparent: true, opacity: T.scene ? 0.6 : 1, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); // fainter on real circuits (a full-strength mesh shimmers at a distance); one pass: three.js draws a see-through two-sided material twice otherwise, marking it changed each time (its shader settings worked out again, every frame)
     prof = [{ d: j => d(j, 0.02), h: 1.17 }, { d: j => d(j, 0.02), h: 3.5 }, { d: j => d(j, -0.55), h: 4.25 }]; if (s < 0) prof.reverse();
     strip(scene, T, prof, { on: j => wallOn(s, j), uTile: 0.3, vTile: 0.3 }, mesh, { name: 'fence', renderOrder: 2 });
   }
@@ -163,7 +165,7 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
     const step = Math.max(1, Math.round(4 / T.ds)), geo = mergeGeometries([new THREE.BoxGeometry(0.09, 3.5, 0.09).translate(0, 1.75, 0), new THREE.BoxGeometry(0.09, 0.95, 0.09).rotateZ(0.63).translate(-0.29, 3.86, 0)]);
     const posts = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x9ea4a9, metalness: 0.9, roughness: 0.5 }), Math.ceil(N / step) * 2), M = new THREE.Matrix4(); let q = 0;
     for (let j = 0; j < N; j += step) for (const s of [1, -1]) {
-      if (!wallOn(s, j)) continue; const [x, z] = at(j, s * (W + run(s, j) + 0.4));
+      if (!wallOn(s, j)) continue; const [x, z] = at(j, s * (HW[j] + run(s, j) + 0.4));
       M.makeRotationY(T.th[j] + (s > 0 ? 0 : Math.PI)); M.setPosition(x, T.y[j], z); posts.setMatrixAt(q++, M);
     }
     posts.count = q; posts.name = 'fence-posts'; scene.add(posts);
@@ -173,24 +175,36 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
   const stands = [], body = [], seats = [], roofs = [], LOOK = !!(T.side && T.side.full), fresh = { steps: [], people: [], banners: [], roofs, dark: [] }; // T.side: the newer look is asked for (track.js planSides)
   {
     const E = new THREE.Euler(), M = new THREE.Matrix4(), startN = Math.round(260 / T.ds), gapN = Math.round(52 / T.ds);
-    for (let j = 0; j < N; j += gapN) for (const s of [1, -1]) {
+    // one stand: L long, D deep, the top row H up, in the frame M (x along its front, z away from the road, front edge at z = 0)
+    const build = (M, L, D, H, seed, open) => {
+      const side = new THREE.Shape(); side.moveTo(0, -8); side.lineTo(0, 1.3); side.lineTo(D, H + 1.3); side.lineTo(D + 0.6, H + 1.3); side.lineTo(D + 0.6, -8); side.closePath();
+      // the shape is drawn in (z, y) and pushed out along x; turned so its length runs along the road
+      body.push(new THREE.ExtrudeGeometry(side, { depth: L, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(L / 2, 0, 0).applyMatrix4(M));
+      if (LOOK) { newStand(L, D, H, M, seed, fresh, open); return; }
+      const rake = Math.atan2(H, D), len = Math.hypot(H, D), face = new THREE.PlaneGeometry(L - 0.6, len - 0.5, 1, 1), uv = face.attributes.uv;
+      for (let v = 0; v < uv.count; v++) uv.setX(v, uv.getX(v) * L / 46); // the same size of person on every stand
+      if (!open) seats.push(face.rotateX(-(Math.PI / 2 - rake)).rotateY(Math.PI).translate(0, 1.3 + H / 2 + 0.05, D / 2).applyMatrix4(M));
+      if (!open) roofs.push(new THREE.BoxGeometry(L + 1.5, 0.25, D * 0.8).rotateX(-0.09).translate(0, H + 5.2, D * 0.62).applyMatrix4(M));
+      for (const px of [-L / 2 + 1, 0, L / 2 - 1]) body.push(new THREE.BoxGeometry(0.3, 4.6, 0.3).translate(px, H + 3.2, D + 0.3).applyMatrix4(M));
+    };
+    for (let j = T.scene ? N : 0; j < N; j += gapN) for (const s of [1, -1]) { // made-up stands only where the real ones are not known
       const onStart = j < startN || j > N - startN, L = onStart ? 46 : 34 + Math.floor(rnd(j + s) * 3) * 6, D = 13, H = 8.2;
       if (!wallOn(s, j) || (!onStart && rnd(j * 3.1 + s) > 0.3) || Math.abs(T.k[j]) > 0.012) continue;
-      const d0 = W + run(s, j) + 3.2, ok = [[-L / 2, 0], [L / 2, 0], [-L / 2, D], [L / 2, D], [0, D / 2], [-L / 2, D / 2], [L / 2, D / 2]].every(([a, b]) => {
+      const d0 = HW[j] + run(s, j) + 3.2, ok = [[-L / 2, 0], [L / 2, 0], [-L / 2, D], [L / 2, D], [0, D / 2], [-L / 2, D / 2], [L / 2, D / 2]].every(([a, b]) => {
         const c = Math.cos(T.th[j]), sn = Math.sin(T.th[j]), [x, z] = at(j, s * (d0 + b)); return !inPit(x + a * sn, z + a * c, 4) && free(x + a * sn, z + a * c, j, s, Math.round((L / 2 + 30) / T.ds), 2.5); });
       if (!ok) continue;
       // local frame: x along the road, z away from it, the front edge at z = 0
       const [x, z] = at(j, s * d0); M.makeRotationFromEuler(E.set(0, T.th[j] + (s > 0 ? Math.PI / 2 : -Math.PI / 2), 0)).setPosition(x, T.y[j], z);
-      const side = new THREE.Shape(); side.moveTo(0, -8); side.lineTo(0, 1.3); side.lineTo(D, H + 1.3); side.lineTo(D + 0.6, H + 1.3); side.lineTo(D + 0.6, -8); side.closePath();
-      // the shape is drawn in (z, y) and pushed out along x; turned so its length runs along the road
-      body.push(new THREE.ExtrudeGeometry(side, { depth: L, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(L / 2, 0, 0).applyMatrix4(M));
-      if (LOOK) { newStand(L, D, H, M, j * 0.37 + s, fresh); stands.push({ x: x + T.nx[j] * s * D / 2, z: z + T.nz[j] * s * D / 2, r: L / 2 + 5, j, s, L }); continue; }
-      const rake = Math.atan2(H, D), len = Math.hypot(H, D), face = new THREE.PlaneGeometry(L - 0.6, len - 0.5, 1, 1), uv = face.attributes.uv;
-      for (let v = 0; v < uv.count; v++) uv.setX(v, uv.getX(v) * L / 46); // the same size of person on every stand
-      seats.push(face.rotateX(-(Math.PI / 2 - rake)).rotateY(Math.PI).translate(0, 1.3 + H / 2 + 0.05, D / 2).applyMatrix4(M));
-      roofs.push(new THREE.BoxGeometry(L + 1.5, 0.25, D * 0.8).rotateX(-0.09).translate(0, H + 5.2, D * 0.62).applyMatrix4(M));
-      for (const px of [-L / 2 + 1, 0, L / 2 - 1]) body.push(new THREE.BoxGeometry(0.3, 4.6, 0.3).translate(px, H + 3.2, D + 0.3).applyMatrix4(M));
+      build(M, L, D, H, j * 0.37 + s);
       stands.push({ x: x + T.nx[j] * s * D / 2, z: z + T.nz[j] * s * D / 2, r: L / 2 + 5, j, s, L });
+    }
+    // the real grandstands (realscene.js): each one built as a stand inside its own outline, its front towards the road
+    if (T.scene) for (const r of standRects(T, T.scene)) {
+      const y = groundAt(r.fx, r.fz); if (!(y > -1e8)) continue;
+      if ((T.sides?.hideStands || []).some(([x, z, R]) => (r.cx - x) ** 2 + (r.cz - z) ** 2 < R * R)) continue; // the map has a stand the traced photo does not show
+      M.makeRotationFromEuler(E.set(0, r.a, 0)).setPosition(r.fx, y + 0.2, r.fz);
+      build(M, r.L, r.D, r.H, r.fx * 0.013 + r.fz * 0.007, (T.sides?.openStands || []).some(([x, z, R]) => (r.cx - x) ** 2 + (r.cz - z) ** 2 < R * R)); // stands a traced photo shows without a roof
+      stands.push({ x: r.cx, z: r.cz, r: Math.hypot(r.L, r.D) / 2 + 3, L: r.L });
     }
     const add = (list, mat, cast) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g)), mat); m.castShadow = cast; m.receiveShadow = true; m.name = 'stand'; scene.add(m); };
     add(body, new THREE.MeshStandardMaterial({ color: LOOK ? 0x565b62 : 0x6f747a, roughness: 0.9 }), true);
@@ -201,11 +215,14 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
       add(fresh.banners, new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide, map: canvasTex(1024, 72, (x, w, h) => { x.fillStyle = '#141a2e'; x.fillRect(0, 0, w, h); x.fillStyle = '#c8202b'; x.fillRect(0, h - 9, w, 9); x.fillStyle = '#f4f3ef'; x.font = 'italic 800 44px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BROWSER GP', w / 4, h / 2 - 3); x.fillText((T.name || 'GRAND PRIX').toUpperCase(), 3 * w / 4, h / 2 - 3, w / 2 - 40); }) }), false);
     }
     add(seats, new THREE.MeshStandardMaterial({ map: crowd(canvasTex), roughness: 0.95 }), false);
-    add(roofs, new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.7 }), true);
+    add(roofs, new THREE.MeshStandardMaterial({ color: T.scene ? 0x93a4b2 : 0xe9ecef, roughness: T.scene ? 0.45 : 0.7 }), true); // real circuits: grey-blue clear roof sheets (Monza)
   }
 
   // bridges, screens, marshal posts and the buildings further back (buildings.js); the trees keep off them too
-  for (const b of addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, free, inPit, stands })) stands.push(b);
+  for (const b of addBuildings(scene, T, { run, hasWall, canvasTex, groundAt, free, inPit, stands })) stands.push(b);
+  // the real buildings, grandstands, ground, roads and woods round the circuit, where the map gives them
+  const real = T.scene ? realScene(scene, T, T.scene, { open: (x, z, gap) => !inPit(x, z, gap) && free(x, z, 0, 1, -1, gap), groundAt }) : null;
+  if (real) for (const t of real.taken) stands.push(t);
 
   // trees behind the barriers, in clumps, kept clear of every road, stand and building; one mesh for each 400 m or so of lap
   {
@@ -215,15 +232,11 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
     const shade = new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const pick = seed => { let r = rnd(seed) * TREE_KINDS.reduce((a, k) => a + STAND[k.name][2], 0); for (let k = 0; k < TREE_KINDS.length; k++) if ((r -= STAND[TREE_KINDS[k].name][2]) < 0) return k; return 0; };
     const want = 3000, tries = want * 1.7 / N, CH = Math.max(40, Math.round(400 / T.ds)), groups = new Map();
-    for (let j = 0; j < N; j += 2) for (const s of [1, -1]) {
-      const n = Math.floor(tries * (0.4 + 1.2 * rnd(Math.floor(j / 40) * 1.7 + s * 0.3)) + rnd(j * 0.77 + s)); // clumps: some 80 m stretches are thick, some thin
-      for (let k = 0; k < n; k++) {
-        const seed = j * 13.7 + s * 3.3 + k * 101.9, kind = pick(seed + 0.33), K = TREE_KINDS[kind], [lo, hi] = STAND[K.name], tall = lo + (hi - lo) * rnd(seed + 0.7), sc = tall / (K.h * 0.95), wide = sc * (0.9 + rnd(seed + 0.2) * 0.25);
-        const reach = K.w * wide / 2 + 0.6; // half the crown's width, and a little: no bough hangs over a barrier
-        const d = W + run(s, j) + reach + 1 + rnd(seed) * rnd(seed + 0.5) * 70, [x, z] = at(j, s * d);
-        if (inPit(x, z, reach) || !free(x, z, j, s, 12, reach) || stands.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) continue;
-        const y = groundAt(x, z) - 0.02 * K.h * sc - 0.15; if (!(y > -1e8)) continue;
-        const g = Math.floor(j / CH); if (!groups.has(g)) groups.set(g, { pos: [], uv: [], col: [], nor: [], idx: [], spos: [], suv: [], sidx: [] });
+    // one tree of kind `kind` at x, z, `tall` metres high, in the mesh of group g
+    const plant = (x, z, seed, kind, sc, wide, g) => {
+      const K = TREE_KINDS[kind];
+        const y = groundAt(x, z) - 0.02 * K.h * sc - 0.15; if (!(y > -1e8)) return;
+        if (!groups.has(g)) groups.set(g, { pos: [], uv: [], col: [], nor: [], idx: [], spos: [], suv: [], sidx: [] });
         // (the pictures are of trees in even white light, and the game's sun is three times as strong: hence the dark tint)
         const L = groups.get(g), turn = rnd(seed + 0.4) * 6.283, tint = 0.46 + rnd(seed + 0.9) * 0.2, cr = tint * (0.9 + rnd(seed + 0.1) * 0.14), cb = tint * (0.78 + rnd(seed + 0.6) * 0.14), hw = K.w * wide / 2, hh = K.h * sc;
         // two cards through the trunk, a quarter turn apart, each with its own view of the tree; lit as if facing the
@@ -235,8 +248,31 @@ export function dressTrack(scene, T, { W, run, hasWall, strip, canvasTex, ground
           for (let q = 0; q < 4; q++) { L.col.push(cr, tint, cb); L.nor.push(0, 1, 0); }
           L.idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2);
         }
+        // traced circuits: a third card lying flat in the crown (the crown half of the picture), so from above a tree is a crown, not two thin lines
+        if (T.sides) { const tile = kind * 2, u0 = (tile % SHEET) / SHEET, v0 = 1 - (Math.floor(tile / SHEET) + 1) / SHEET, vm = v0 + 0.45 / SHEET, r = hw * 0.6, cy = y + hh * 0.66, c = Math.cos(turn + 0.8) * r, s2 = Math.sin(turn + 0.8) * r, b = L.pos.length / 3;
+          L.pos.push(x - c + s2, cy, z - s2 - c, x + c + s2, cy, z + s2 - c, x + c - s2, cy, z + s2 + c, x - c - s2, cy, z - s2 + c);
+          L.uv.push(u0, vm, u0 + 1 / SHEET, vm, u0 + 1 / SHEET, v0 + 1 / SHEET, u0, v0 + 1 / SHEET);
+          for (let q = 0; q < 4; q++) { L.col.push(cr * 0.9, tint * 0.9, cb * 0.9); L.nor.push(0, 1, 0); }
+          L.idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2); }
         // the dark patch of ground under its crown
         { const r = hw * 0.95, b = L.spos.length / 3, gy = y + 0.02 * K.h * sc + 0.22; L.spos.push(x - r, gy, z - r, x + r, gy, z - r, x + r, gy, z + r, x - r, gy, z + r); L.suv.push(0, 0, 1, 0, 1, 1, 0, 1); L.sidx.push(b, b + 2, b + 1, b, b + 3, b + 2); }
+    };
+    const size = seed => { const kind = pick(seed + 0.33), K = TREE_KINDS[kind], [lo, hi] = STAND[K.name], tall = lo + (hi - lo) * rnd(seed + 0.7), sc = tall / (K.h * 0.95); return [kind, sc, sc * (0.9 + rnd(seed + 0.2) * 0.25)]; };
+    if (real) {
+      // the woods the map gives, one tree at each point realscene.js found inside them; grouped by 200 m squares
+      for (const t of real.trees) {
+        const [kind, sc, wide] = size(t.seed), reach = TREE_KINDS[kind].w * wide / 2 + 0.6;
+        if (stands.some(b => (t.x - b.x) ** 2 + (t.z - b.z) ** 2 < (b.r + reach) ** 2)) continue;
+        plant(t.x, t.z, t.seed, kind, sc, wide, Math.floor(t.x / 200) * 1000 + Math.floor(t.z / 200));
+      }
+    } else for (let j = 0; j < N; j += 2) for (const s of [1, -1]) {
+      const n = Math.floor(tries * (0.4 + 1.2 * rnd(Math.floor(j / 40) * 1.7 + s * 0.3)) + rnd(j * 0.77 + s)); // clumps: some 80 m stretches are thick, some thin
+      for (let k = 0; k < n; k++) {
+        const seed = j * 13.7 + s * 3.3 + k * 101.9, [kind, sc, wide] = size(seed), K = TREE_KINDS[kind];
+        const reach = K.w * wide / 2 + 0.6; // half the crown's width, and a little: no bough hangs over a barrier
+        const d = HW[j] + run(s, j) + reach + 1 + rnd(seed) * rnd(seed + 0.5) * 70, [x, z] = at(j, s * d);
+        if (inPit(x, z, reach) || !free(x, z, j, s, 12, reach) || stands.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) continue;
+        plant(x, z, seed, kind, sc, wide, Math.floor(j / CH));
       }
     }
     for (const L of groups.values()) {

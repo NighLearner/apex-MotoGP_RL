@@ -1,6 +1,6 @@
 import { todayPage } from './today.js';
 import { trackMap } from './trackmap.js';
-import { TRIAL, CAR_FILE, awdXml } from './phys.js';
+import { EIGHT, TRIAL, CAR_FILE, awdXml } from './phys.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -50,6 +50,7 @@ import { makeClip, clipSize, drawMark, saveFile, saved as savedFiles, CLIP_MAX, 
 import { makeTicker } from './ticker.js';
 import { NEWS, newSince } from './news.js';
 import { installWay, installNow, onInstallChange } from './install.js';
+import { makeStoryRoom, CHAPTERS, CAST, goalText, placeText, levelFor, startFor, easier as storyEasier, judge, save as storySave } from './story.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const Q = new URLSearchParams(location.search), wait = ms => new Promise(r => setTimeout(r, ms)), LOOK2 = Q.has('look2');
@@ -71,7 +72,7 @@ if (PHONE) {
   for (const t of ['touchstart', 'touchend']) document.addEventListener(t, e => { if (racing() && !e.target.closest('input')) e.preventDefault(); }, { passive: false });
   document.addEventListener('dblclick', e => e.preventDefault());
 }
-if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
+if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = EIGHT ? '8-speed trial · RWD · Local laps only' : 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
 if (PHONE) { document.documentElement.classList.add('phone'); document.querySelector('meta[name=viewport]').content = 'width=1040, user-scalable=no, viewport-fit=cover'; }
 // The player's own paint for each car they have painted: one short string per team (server/open.mjs), kept in this
 // browser and with the handle. A car with no entry is never touched. wear() puts a car in the player's paint for it,
@@ -282,7 +283,7 @@ async function reloadCar() {
 $('driveAsk').onclick = e => { const b = e.target.closest('[data-awd]'); if (b) pickDrive(+b.dataset.awd); };
 const driveAsk = () => !$('driveAsk').classList.contains('hidden');
 function askDrive() {
-  if (settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
+  if (EIGHT || settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
   $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('[data-awd="1"]').focus(); // all-wheel drive is the one picked unless the player moves
 }
 function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v, n: v }); /* n: which one, counted on the admin page */ const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
@@ -384,9 +385,9 @@ function drawMap(car) {
 // Everyone to the grid. Alone, the player has pole; in a race the rivals take the front and the player starts last.
 function toGrid() {
   endAfter();
-  const rv = S.rivals, g = gridSlot(S.T, mp && mp.racing ? mp.slot : rv ? rv.list.length : 0); // in a room the server draws the grid
+  const rv = S.rivals, mine = storyRun && rv ? Math.min(storyRun.slot, rv.list.length) : -1, g = gridSlot(S.T, mp && mp.racing ? mp.slot : mine >= 0 ? mine : rv ? rv.list.length : 0); // in a room the server draws the grid; in a story race the chapter does
   S.tc.place(g.s, g.d); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0);
-  if (rv) { rv.grid(rv.list.map((r, k) => mp && mp.racing ? r.mpSlot : k)); for (const r of rv.list) r.view.update(r.car, S.T, 0); }
+  if (rv) { rv.grid(rv.list.map((r, k) => mp && mp.racing ? r.mpSlot : mine >= 0 && k >= mine ? k + 1 : k)); for (const r of rv.list) r.view.update(r.car, S.T, 0); }
 }
 
 // outline of a circuit fitted into a w x h box, and a function from track position to that box
@@ -399,12 +400,12 @@ function mapPath(T, w, h, pad) {
 }
 
 // ── screens ──
-const SCREENS = ['today', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'keys', 'lineup', 'news', 'world', 'replay', 'hub', 'profile', 'assists', 'controls'];
+const SCREENS = ['today', 'title', 'menu', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'pause', 'ready', 'results', 'podium', 'more', 'keys', 'lineup', 'news', 'world', 'replay', 'hub', 'profile', 'assists', 'controls', 'story'];
 let state = 'boot';
 let capture = null, capUp = ''; // capture: the place waiting for a key ({ id, k }); capUp: the key just taken, whose release must not press the button again
-const HINTS = { hub: 'Type to find a player · ↑ ↓ choose · Enter open · Esc back', profile: 'Esc back', replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', keys: '↑ ↓ ← → choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
+const HINTS = { story: '↑ ↓ choose · Enter select · Esc back', hub: 'Type to find a player · ↑ ↓ choose · Enter open · Esc back', profile: 'Esc back', replay: 'Space play · ← → 5 s · ↑ ↓ car · C camera · Esc back', news: 'Esc back', world: '← → choose · Enter select · Esc back', ready: '↑ ↓ choose · Enter select', title: '', menu: '↑ ↓ ← → choose · Enter select', multi: '↑ ↓ ← → choose · Enter select · Esc back', account: 'Type a handle · Enter claim · Esc back', single: '← → choose circuit · Enter select · Esc back', setup: '↑ ↓ ← → choose · Enter change · Esc back', team: '← → choose team · ↑ paint · Enter select · Esc back', board: '↑ ↓ choose circuit · Esc back', settings: '↑ ↓ choose · Enter change · Esc back', more: '↑ ↓ choose · Enter change · Esc back', keys: '↑ ↓ ← → choose · Enter change · Esc back', pause: '↑ ↓ choose · Enter select · Esc resume', results: '← → choose · Enter select', podium: 'Enter skip', lineup: 'Enter skip' };
 // The screens that keep the main menu's room (the team's wall, the car, the driver) behind them when they are reached from the menu.
-const ROOM = ['menu', 'board', 'settings', 'more', 'assists', 'keys', 'account', 'news', 'hub', 'profile', 'controls'];
+const ROOM = ['menu', 'board', 'settings', 'more', 'assists', 'keys', 'account', 'news', 'hub', 'profile', 'controls', 'story'];
 const inRoom = () => !!studio && scenePass.scene === studio.scene;
 // The title and the menus over still pictures (landing.js) in place of the 3D garage: nothing is drawn behind them.
 const STILL = Q.has('still'), land = makeLanding($('landing'));
@@ -415,6 +416,7 @@ const fitScreen = () => requestAnimationFrame(() => { const on = document.queryS
 addEventListener('resize', fitScreen);
 let dayGhost = null, dayTape = null;
 function show(name) {
+  if (EIGHT) $('trialTag').hidden = !['menu', 'single', 'setup', 'title'].includes(name);
   if (['menu','multi','single','today','setup','title'].includes(name)) dayGhost = null;
   fitScreen();
   if (name === 'menu') { newsGo(0); setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
@@ -423,6 +425,7 @@ function show(name) {
   if (name !== 'drive') sharpNow();
   if (name !== state && !(ROOM.includes(state) && ROOM.includes(name))) leaveTeam(); // Settings from the pause menu, and Player from the leaderboard, never entered the room: the track stays behind them
   if (state === 'lineup' && name !== 'lineup') lineupOff();
+  if (storyRun && !STORY_KEEP.includes(name)) storyEnd();
   if (name === 'single' || name === 'world') globeOn(name); else globeOff();
   if (tut && name !== 'drive' && name !== 'grid' && name !== 'pause' && name !== 'settings' && name !== 'more' && name !== 'assists' && name !== 'keys') { tut = null; $('coach').classList.add('hidden'); settings.set('tutored', true); } // left the lessons part-way: they are not forced on the player again
   const racing = s => s === 'drive' || s === 'grid' || s === 'pause'; if (racing(state) !== racing(name)) setTimeout(onTrackChanged, 0);
@@ -436,7 +439,7 @@ function show(name) {
   if (name !== 'drive' && name !== 'grid') { $('padView').classList.add('hidden'); towNow = 0; tow.update(0, 0, 0); $('towTag').classList.remove('on'); $('rdState').classList.remove('on'); $('rdIcons').classList.remove('on'); }
   $('lights').classList.toggle('hidden', name !== 'grid'); $('mpWarm').classList.toggle('hidden', !(mp && mp.racing && mp.warm && (name === 'drive' || name === 'pause')));
   if (touch) { touch.show(name === 'drive' || name === 'grid'); $('touch').classList.toggle('noreset', !!(mp && mp.racing && mp.reset === false)); const el = $('s-' + name); $('phoneBack').classList.toggle('hidden', name === 'news' || !(name === 'team' || (el && el.dataset.back))); } /* What's new has its own Skip */
-  if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; } // in a room only the host can restart
+  if (name === 'pause') { const racing = !!(mp && mp.racing); $('pauseRetire').classList.toggle('hidden', !(racing && race && !after && !mp.over && pausedFrom === 'drive')); $('pauseRestart').classList.toggle('hidden', racing && mp.host !== mp.id); $('pauseRestart').innerHTML = racing ? '<b>Restart race</b><span>From the grid, for everyone in the room</span>' : '<b>Restart session</b>'; $('pauseList').lastElementChild.innerHTML = storyRun ? '<b>Back to the team</b><span>The story room</span>' : '<b>Back to main menu</b>'; } // in a room only the host can restart
   $('shade').className = name === 'drive' || name === 'grid' || name === 'intro' || name === 'podium' || name === 'lineup' || name === 'replay' ? '' : name === 'title' ? 'low' : name === 'team' ? 'team' : name === 'world' ? '' : name === 'menu' || (ROOM.includes(name) && inRoom()) ? 'menu' : name === 'single' ? 'pick' : name === 'board' ? 'board' : 'side';
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
   fullShow(name);
@@ -471,6 +474,7 @@ function goTo(b, say) {
   const go = b.dataset.go;
   if (go === 'team') return openTeam('menu');
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
+  else if (go === 'story') openStory();
   else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
@@ -908,7 +912,7 @@ const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard',
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
-  awd: settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
+  awd: (EIGHT || settings.get('awd', 1) === 0) ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 cams.apex = opts.apex;
@@ -938,7 +942,7 @@ const AST_ROWS = [
 const astVal = k => k === 'prof' ? profNow() : k === 'line' ? (opts.line ? 'On' : 'Off') : k === 'awd' ? AST_ROWS.find(r => r.k === 'awd').vals[opts.awd] : AST_ROWS.find(r => r.k === k).vals[astNow()[k]];
 // d: -1 / +1 for the arrows (they stop at the ends), 0 for Enter or a click on the row (it goes round)
 function stepAst(k, d) {
-  if (roomAst()) return; const r = AST_ROWS.find(x => x.k === k), n = r.vals.length;
+  if (roomAst() || (EIGHT && k === 'awd')) return; const r = AST_ROWS.find(x => x.k === k), n = r.vals.length;
   if (k === 'prof') { const i = r.vals.indexOf(profNow()), j = d ? clamp((i < 0 ? (d > 0 ? -1 : n) : i) + d, 0, n - 1) : (i + 1) % n, [key, , line] = PROFICIENCY[j]; opts.ast = { ...AST_PRESET[key] }; opts.line = !!line; settings.set('line', opts.line); }
   else if (k === 'line') { opts.line = d ? d > 0 : !opts.line; settings.set('line', opts.line); }
   else if (k === 'awd') { const v = d ? clamp(opts.awd + d, 0, 1) : 1 - opts.awd; if (v !== opts.awd) { opts.awd = v; settings.set('awd', v); reloadCar(); } drawAst(); return; }
@@ -954,7 +958,7 @@ function drawAst() {
   }
   if (!$('assistHelpText').textContent) $('assistHelpText').textContent = AST_ROWS[0].help;
   const room = !!roomAst();
-  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = b.dataset.a === 'awd' ? !!(mp || settingsBack === 'pause') : room && b.dataset.a !== 'line'; }
+  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = b.dataset.a === 'awd' ? !!(EIGHT || mp || settingsBack === 'pause') : room && b.dataset.a !== 'line'; }
   $('assistNote').textContent = room ? 'The host of this room has set the assists for everybody.' : '';
   optText();
 }
@@ -1305,6 +1309,79 @@ $('toSetup').onclick = async () => { if (busy) return; if (pick !== S.c) await s
 $('toBoard').onclick = () => openBoard(pick, 'single');
 $('startRace').onclick = async () => { if (busy) return; await setupRivals(); startIntro(); };
 
+// ── Story mode (story.js): six races of one season, told in a room between them ──
+// A story race is an ordinary race against AI with the chapter's circuit, cars, laps, opponents' level and grid place.
+// storyRun = the chapter being raced: { i, slot (grid place, 0 = pole), keep (the player's own race settings, put back
+// when the story is left), place (where the player finished), ok (goal met), saidStart, saidLast, hudT, bigT }
+let storyRun = null;
+const STORY_KEEP = ['intro', 'lineup', 'grid', 'drive', 'pause', 'settings', 'more', 'assists', 'keys', 'controls', 'podium', 'results', 'replay'];
+const storyRoom = makeStoryRoom({ race: i => storyRace(i), menu: () => show('menu') });
+// then: what the room plays first (the lines after a race)
+function openStory(then) {
+  show('story'); menuRoom(); $('shade').className = 'menu';
+  storyRoom.open(then);
+}
+async function storyRace(i) {
+  if (busy) return;
+  const ch = CHAPTERS[i], c = circuitOf(ch.circuit), s = storyRoom.state; if (!c) return;
+  storyRun = { i, slot: startFor(s, i) - 1, keep: { rivals: opts.rivals, laps: opts.laps, level: opts.level, circuit: settings.get('circuit', '') }, place: 0, ok: false, saidStart: false, saidLast: false, hudT: 0, bigT: 0 };
+  opts.rivals = ch.cars - 1; opts.laps = ch.laps; opts.level = levelFor(s, i);
+  if (c !== S.c) await swapCircuit(c);
+  await setupRivals(); startIntro();
+}
+function storyEnd() {
+  const k = storyRun.keep; storyRun = null;
+  Object.assign(opts, { rivals: k.rivals, laps: k.laps, level: k.level }); if (k.circuit) settings.set('circuit', k.circuit);
+  $('storyBox').classList.add('hidden'); $('storyBig').classList.add('hidden'); $('s-intro').classList.remove('story'); $('storyCard').classList.add('hidden'); $('scFig').classList.add('hidden');
+}
+// the chapter card over the fly-over, in place of the circuit's name
+function storyCard() {
+  const on = !!storyRun; $('s-intro').classList.toggle('story', on); $('storyCard').classList.toggle('hidden', !on); $('scFig').classList.toggle('hidden', !on); if (!on) return;
+  const ch = CHAPTERS[storyRun.i];
+  $('scGp').textContent = ch.gp; $('scSub').textContent = `Chapter ${storyRun.i + 1} of ${CHAPTERS.length} · ${ch.part.split(' · ')[1]}`; $('scCh').textContent = 'What happened';
+  $('scTxt').textContent = ch.card; $('scGoal').textContent = goalText(ch.goal);
+}
+function storyGrid() {
+  const on = !!storyRun; $('storyBox').classList.toggle('hidden', !on); if (!on) return;
+  $('radio').classList.remove('on'); // the last race's radio line is not carried onto this grid
+  const ch = CHAPTERS[storyRun.i]; storyRun.saidStart = storyRun.saidLast = false; storyRun.hudT = 0; storyRun.place = 0; storyRun.ok = false;
+  $('sbGoal').textContent = goalText(ch.goal); $('sbNow').textContent = ''; $('storyBox').className = '';
+  $('storyBig').textContent = 'Goal: ' + goalText(ch.goal); $('storyBig').classList.remove('hidden'); storyRun.bigT = performance.now() + 4200;
+}
+// the engineer on the radio, as text where the team's radio shows
+function storySay(text, now) { $('radio').textContent = CAST.mia.name.split(' ')[0] + ': “' + text + '”'; $('radio').classList.add('on'); capT = now + 4800; }
+function storyHud(now) {
+  if (!storyRun || !race || now - storyRun.hudT < 250) return; storyRun.hudT = now;
+  const ch = CHAPTERS[storyRun.i], st = standings(), me = st.findIndex(e => e.me) + 1, goal = Math.min(ch.goal, ch.cars), ok = me <= goal;
+  if (storyRun.bigT && now > storyRun.bigT) { $('storyBig').classList.add('hidden'); storyRun.bigT = 0; }
+  if (after) return;
+  $('sbNow').textContent = state === 'grid' ? `You start ${placeText(me)}` : ok ? `${placeText(me)} · on target` : `${placeText(me)} · ${me - goal} more to pass`;
+  $('storyBox').className = state === 'grid' ? '' : ok ? 'ok' : 'no';
+  if (state === 'drive' && !storyRun.saidStart && raceT > 2) { storyRun.saidStart = true; storySay(ch.radio.start, now); }
+  if (state === 'drive' && !storyRun.saidLast && raceLaps() > 1 && race.crossings >= raceLaps()) { storyRun.saidLast = true; storySay(ch.radio.last, now); }
+}
+function storyJudge(place) { storyRun.place = place; storyRun.ok = judge(storyRoom.state, storyRun.i, place, true); }
+// the result screen in a story race: who speaks, and which buttons
+function storyShown() {
+  const r = storyRun, ch = CHAPTERS[r.i], s = storyRoom.state, line = (r.ok ? ch.win : ch.miss)[0], easier = storyEasier(s, r.i);
+  $('storyEasier').textContent = easier;
+  const el = $('storyEnd'); el.className = r.ok ? 'ok' : 'no';
+  $('seFig').src = CAST[line[0]].pic; $('seTag').textContent = (r.ok ? 'Goal met' : 'Goal missed') + ' · ' + goalText(ch.goal);
+  $('seHead').textContent = r.ok ? (r.i === CHAPTERS.length - 1 ? 'Champion' : `Chapter ${r.i + 1} done`) : `You finished ${placeText(r.place)}`;
+  $('seLine').textContent = CAST[line[0]].name.split(' ')[0] + ': “' + line[1] + '”';
+  if (PHONE) setTimeout(() => el.scrollIntoView({ block: 'start' }), 60); // a phone's result scrolls: the story's part and its buttons in view
+  return { again: false, 'story-next': r.ok, 'story-retry': !r.ok, 'story-easier': !r.ok && !!easier, menu: true };
+}
+function storyResult(what) {
+  const r = storyRun; if (!r) return;
+  if (what === 'story-retry') { startIntro(); return; }
+  if (what === 'story-easier') { const s = storyRoom.state; s.ease[r.i] = (s.ease[r.i] || 0) + 1; storySave(s); opts.level = levelFor(s, r.i); r.slot = startFor(s, r.i) - 1; applyLevel().then(startIntro); return; }
+  // the goal met: back to the room, where the rest of the team has its say (and maybe a question from the press), then the next chapter
+  const ch = CHAPTERS[r.i], last = r.i === CHAPTERS.length - 1, lines = [...ch.win.slice(1)];
+  if (ch.ask) lines.push([ch.ask.who, ch.ask.text, null, ch.ask]);
+  toGrid(); openStory(() => storyRoom.scene(lines.length ? lines : ch.win, last ? null : () => storyRoom.scene(CHAPTERS[r.i + 1].scene)));
+}
+
 // ── the other cars in a race (rivals.js): one per other team, in the order of TEAMS ──
 // How hard the rivals drive (AI_LEVELS): in a race against AI the player's own setting, in a private room what the host
 // chose for the room. Quick Match assigns each driver a pace of its own.
@@ -1391,6 +1468,7 @@ const MOMENT = 5.5;
 function finishRace() {
   race.finish = raceT + race.pen; if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'finish', time: +race.finish.toFixed(3) })); // the time penalties for track limits go on the race time
   const st = standings(), me = st.findIndex(e => e.me);
+  if (storyRun) storyJudge(me + 1);
   rec.mark('finish', { t: +raceT.toFixed(3), place: me + 1, of: st.length, order: st.map(e => e.me ? 'YOU' : e.name || (e.team && e.team.driver) || '?') });
   stat('finish', { mode: playMode(), circuit: S.c.id, team: carId, time: +raceT.toFixed(3), n: me + 1 });
   pollRaceDone(); pollReady = true;
@@ -1507,10 +1585,12 @@ function drawResults() {
   $('resultsTable').innerHTML = '<table><tr><th>Place</th><th>Driver</th><th>Team</th><th>Time</th></tr>' + st.map((e, k) =>
     `<tr${e.me ? ' class="me"' : ''}><td>${k + 1}</td><td><u style="background:${e.team.colour}"></u>${who(e)}${e.me ? ' (you)' : ''}${quick && e.bot ? '<small class="aidriver">AI</small>' : ''}</td><td>${e.team.name}</td><td>${cell(e, k)}${e.me && race && race.pen ? ` <small class="pen">incl. ${race.pen} s penalty</small>` : ''}</td></tr>`).join('') + '</table>';
   const shown = { watch: live && !!after, replay: !live && !!tape && tape.n > TAPE_HZ * 5, room: online && !quick, quick: quick && !live, again: !online || mp.host === mp.id, menu: !online || quick }; // in a room Race again is the host's: it restarts the race for everyone
+  if (storyRun) Object.assign(shown, storyShown());
+  $('storyEnd').classList.toggle('hidden', !storyRun || !storyRun.place);
   for (const b of $('resultsList').children) b.classList.toggle('hidden', !shown[b.dataset.result]);
   clockText();
 }
-$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result === 'quick') { mpLeave(); mpQuickRace(); } else if (b.dataset.result === 'menu' && mp?.sched) { mpLeave(); show('menu'); } else if (b.dataset.result === 'again') { if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'restart' })); else startIntro(); } else if (b.dataset.result === 'watch') { show('drive'); last = performance.now(); } else if (b.dataset.result === 'replay') { ownTape().then(tp => { if (tp) { endPodium(); startReplay(tp); } }); } else if (b.dataset.result === 'room') mpToRoom(); else { toGrid(); show('menu'); } };
+$('resultsList').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.result.startsWith('story-')) storyResult(b.dataset.result); else if (b.dataset.result === 'quick') { mpLeave(); mpQuickRace(); } else if (b.dataset.result === 'menu' && mp?.sched) { mpLeave(); show('menu'); } else if (b.dataset.result === 'again') { if (mp && mp.racing) mp.ws.send(JSON.stringify({ t: 'restart' })); else startIntro(); } else if (b.dataset.result === 'watch') { show('drive'); last = performance.now(); } else if (b.dataset.result === 'replay') { ownTape().then(tp => { if (tp) { endPodium(); startReplay(tp); } }); } else if (b.dataset.result === 'room') mpToRoom(); else { toGrid(); show('menu'); } };
 
 // ── multiplayer (server/rooms.mjs): a room of up to 8, every player driving their own car in their own browser ──
 // mp = the room this player is in: { ws, id, room, host, players, circuit, laps, offset (the server's clock minus this one's),
@@ -1637,7 +1717,9 @@ function mpLinks(m) {
   for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
 let quickPending = null;
-function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
+function mpConnect(code, how = 'code', o = {}) {
+  if (EIGHT) { $('mpMsg').textContent = 'The eight-speed trial is for solo races only.'; return; }
+  // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return;
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
   if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }
@@ -2424,12 +2506,13 @@ function startIntro() {
   $('introFacts').textContent = [c.lengthKm.toFixed(3) + ' km', c.turns && c.turns + ' turns'].filter(Boolean).join('   ');
   lineupFor = null;
   if (S.rivals && !mp) { const rv = S.rivals; preloadLineup(gridOrder().map(e => e.team.id)).then(() => { lineupFor = rv; }).catch(() => {}); if (!lineupSet && !lineupWait) lineupWait = makeLineup(S.world.scene.environment).then(s => { lineupSet = s; }).catch(() => { /* no driver file: straight to the lights */ }); }
+  storyCard();
   seqT = 0; show('intro');
 }
 // ── the starting grid (lineup.js): after the fly-over, the drivers two at a time, from the front of the grid to the back ──
 const PAIR_T = 2;
 let lineupSet = null, lineupWait = null, lineupFor = null, lineup = null; // the room, once it has loaded; the field whose suits have all arrived; and the showing in progress: { order, k (pair), t (seconds into it) }
-const gridOrder = () => [...S.rivals.list].sort((a, b) => a.slot - b.slot).map(r => ({ team: r.team })).concat({ me: true, team: teamOf(carId) }); // the player starts last
+const gridOrder = () => [...S.rivals.list].map(r => ({ team: r.team, slot: r.slot })).concat({ me: true, team: teamOf(carId), slot: storyRun ? storyRun.slot : 1e9 }).sort((a, b) => a.slot - b.slot); // the player starts last, except in a story race
 const code3 = e => who(e).normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
 function startLineup(order = gridOrder(), pairT = PAIR_T, until = 0) { // until: in a room, the moment (performance.now) the grid must take over
   const c = S.c; lineup = { order, k: -1, t: 0, pairT, until };
@@ -2471,6 +2554,7 @@ function startGrid() {
   rec.begin({ circuit: S.c.id, len: +S.T.len.toFixed(1), car: carId, drive: JSON.stringify(astNow()), laps: raceLaps(), contact: opts.contact, room: online, level: S.rivals ? aiLevel() : '', pace: S.rivals ? S.rivals.level : 0, pro: !!(S.rivals && S.rivals.pro), help: S.rivals && S.rivals.pro && S.rivals.pro.help || null,
     ai: S.rivals ? S.rivals.list.map(r => ({ id: r.id, name: r.name || (r.team && r.team.driver), slot: r.slot, pace: +r.pace.toFixed(4), pro: !!r.pro })) : [] });
   setLights(0); $('lapT').textContent = '0:00.000'; $('lastT').textContent = '–'; $('bestT').textContent = best ? fmtLap(best) : '–';
+  storyGrid();
   show('grid'); if (mp && mp.racing && mp.watching) spectate();
 }
 function setLights(n) { lightsOn = n; S.world.startLights(n); [...$('lights').children].forEach((el, q) => el.classList.toggle('on', q < n)); }
@@ -2675,6 +2759,7 @@ function hud(now) {
   }
   $('autoTag').classList.toggle('hidden', !auto);
   drawMap(car); if (tut) coach(now);
+  storyHud(now);
   if (S.rivals) for (const r of S.rivals.list) { const q = S.map.at(r.car.x, r.car.z); r.dot.setAttribute('cx', q[0]); r.dot.setAttribute('cy', q[1]); }
   if (now - hudT < 80) return; hudT = now;
   if (race && now - towerT > 200) { towerT = now; drawTower(); if (mp && mp.racing) clockText(); }
@@ -2834,6 +2919,7 @@ function key(code, e) {
   if (state === 'title') { if (code === 'Enter' || code === 'Space') { e && e.preventDefault(); $('titleGo').click(); } return; }
   if (state === 'intro' || state === 'lineup') { if (code === 'Enter' || code === 'Space' || code === 'Escape') { e && e.preventDefault(); startGrid(); } return; }
   if (state === 'podium') { if (code === 'Enter' || code === 'Space' || code === 'Escape') { e && e.preventDefault(); toResults(); } return; }
+  if (state === 'story' && code === 'Escape' && storyRoom.esc()) return;
   // minus and plus change the number on the tile that has the keyboard, where it has one (race length)
   if (/^(Minus|NumpadSubtract|Equal|NumpadAdd)$/.test(code)) { const a = document.activeElement, st = a && a.querySelector && a.querySelector(`[data-step="${/Minus|Subtract/.test(code) ? -1 : 1}"]`); if (st && !a.disabled) st.click(); return; }
   // the circuit screen: up from any card goes to Continue, and down from the buttons goes back to the chosen card (the
@@ -2943,7 +3029,7 @@ addEventListener('keyup', e => { if (e.code === capUp) { e.preventDefault(); cap
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (capture) endCapture(''); });
 let pausedFrom = 'drive';
 const resume = () => { show(pausedFrom); last = performance.now(); };
-$('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'settings') openSettings('pause'); else if (a === 'retire') mpRetire(); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); else if (mp.host === mp.id) mp.ws.send(JSON.stringify({ t: 'restart' })); } else if (mp && mp.racing) mpLeave(); else { toGrid(); show('menu'); } };
+$('pauseList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.pause; if (a === 'resume') resume(); else if (a === 'settings') openSettings('pause'); else if (a === 'retire') mpRetire(); else if (a === 'restart') { if (!(mp && mp.racing)) startIntro(); else if (mp.host === mp.id) mp.ws.send(JSON.stringify({ t: 'restart' })); } else if (mp && mp.racing) mpLeave(); else if (storyRun) { toGrid(); openStory(); } else { toGrid(); show('menu'); } };
 if (PHONE) {
   $('titleGo').textContent = 'Tap to start'; $('hints').classList.add('hidden');
   // the first tap also asks for the whole screen, held sideways (an iPhone has no such thing: it plays inside the browser's bars)
@@ -3585,10 +3671,10 @@ presence(() => mp && mp.watching ? { screen: 'multi', circuit: S.c.id } : ({ scr
 
 // test hooks: drive it from the console, or step it exactly when the tab is hidden
 window.__apx = { online(n, d) { Object.assign(onlineNow, { n, d, at: Date.now() }); drawOnline(); }, // for checks: the scoreboard with these numbers
-  open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => openNews('world'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
+  open: name => ({ menu: () => show('menu'), world: () => show('world'), news: () => openNews('world'), settings: () => openSettings(), more: () => show('more'), keys: () => openKeys(), single: () => openSingle(), setup: () => openSetup(), team: () => openTeam(), board: () => openBoard(null, 'world'), multi: () => openMulti(), hub: () => openHub(), account: () => openAccount(), story: () => openStory() })[name](), // tools/checks/cut-check.mjs: any menu screen by name
   get globeOn() { return !!globe && scenePass.scene === globe.scene; }, sharp: async () => (await fetchFull(!(LIGHT && LIGHT.skyFile))) && sharpen(S.world.scene), get keys() { return keys; }, get S() { return S; }, get liveScreen() { return liveScreen.tex; }, get view() { return view; }, get camera() { return camera; }, get car() { return S.car; }, get dash() { return dashKind; }, get state() { return state; }, get warm() { return !!(mp && mp.racing && mp.warm); }, get astNow() { return JSON.stringify(astNow()); }, get awd() { return opts.awd + ':' + (S && S.tc.sim.car ? 1 : 0); }, toRoom() { mpToRoom(); }, get fps() { return fps; }, get quality() { return { level, pixelRatio: PR, levels: LEVELS, steps: STEPS, step: STEPS[level], gfx, screenFrameMs: perf.interval, badOfLast5: perf.bad.filter(Boolean).length }; }, step(n) { level = Math.max(0, Math.min(STEPS.length - 1, n)); applyStep(); return STEPS[level]; }, get best() { return best; }, get last() { return lastLap; }, camera, renderer, composer, circuits,
   auto(v) { auto = v; }, tow(v) { towTest = v; }, key(code, down) { keys[code] = down; }, get after() { return after; }, get podium() { return podium; }, get lapClock() { return { start: lapStart, valid: lapValid, best }; }, get lineup() { return lineup; }, get lineupSet() { return lineupSet; }, get lineupFor() { return lineupFor === (S && S.rivals); }, get race() { return race; }, get mp() { return mp; }, finish() { if (race && !race.finish && !after) finishRace(); }, press(code) { key(code); }, show, menuRoom(on) { if (on) menuRoom(); else leaveTeam(); }, startIntro, startGrid, swapCircuit,
-  lightsOut() { seqT = lightsOutAt; }, tapeCompare, get opts() { return opts; },
+  lightsOut() { seqT = lightsOutAt; }, tapeCompare, get storyRun() { return storyRun; }, storyRoom, get opts() { return opts; },
   sees: (...a) => sees(...a), tvSpot: (...a) => tvSpot(...a), get sightGrid() { return sightGrid; }, get play() { return play; }, get tape() { return tape; }, get tapeT() { return tapeT; }, get clip() { return clipRec; }, get saved() { return savedFiles; }, // replays: the one being watched, the race being recorded and its clock
   get daily() { return daily; }, lap(time) { lapDone(time); }, // today's track; and a lap of that time as if the car had just crossed the line (clean or not as the lap clock stands)
   // Stretches of the lap with something on or over the road. There should be none. Three tests at every 2 m of the lap,

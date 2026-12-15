@@ -1,5 +1,6 @@
 // The racing line round a circuit and how fast the car can be at each point of it.
 // Used for the driving-line help drawn on the road, and by the test driver.
+import { EIGHT } from './phys.js';
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -8,18 +9,18 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // grip, and top speed. tools/torcs-ref/js/line-check.mjs measures the real car (downforce 0.005 per (m/s)^2) and has the test
 // driver follow the line: with these numbers it laps Harbor Ring in 53.6 s and stays within 2.5 m of the line. Asking for
 // more (1.75 / 0.0048) is 5 s a lap quicker but the car runs 7 m wide of the line, which is no use as a guide.
-export const LINE_CAR = { mu: 1.55, kDown: 0.0035, brake: 0.85, vmax: 88 };
+export const LINE_CAR = EIGHT ? { mu: 1.55, kDown: 0.003, brake: 0.84, vmax: 100 } : { mu: 1.55, kDown: 0.0035, brake: 0.85, vmax: 88 };
 
 // T = the circuit (track.js). margin = how far the line stays from the road's edge, in metres.
 export function raceLine(T, car = LINE_CAR, margin = 1.9) {
-  const N = T.N, lim = T.halfW - margin, d = new Float32Array(N), x = Float32Array.from(T.x), z = Float32Array.from(T.z);
+  const N = T.N, d = new Float32Array(N), x = Float32Array.from(T.x), z = Float32Array.from(T.z);
   // Bend the line as little as possible while staying on the road: each point moves across the track towards where its
   // neighbours say a smooth curve would be. Coarse spacing first so whole corners straighten out, then finer.
   for (const [k, iters] of [[24, 500], [12, 400], [6, 300], [3, 200], [1, 120]]) {
     for (let it = 0; it < iters; it++) for (let i = 0; i < N; i++) {
       const a = (i - 2 * k + 2 * N) % N, b = (i - k + N) % N, c = (i + k) % N, e = (i + 2 * k) % N;
       const tx = (-x[a] + 4 * x[b] + 4 * x[c] - x[e]) / 6, tz = (-z[a] + 4 * z[b] + 4 * z[c] - z[e]) / 6;
-      const want = clamp((tx - T.x[i]) * T.nx[i] + (tz - T.z[i]) * T.nz[i], -lim, lim);
+      const lim = T.hw[i] - margin, want = clamp((tx - T.x[i]) * T.nx[i] + (tz - T.z[i]) * T.nz[i], -lim, lim);
       d[i] += (want - d[i]) * 0.5; x[i] = T.x[i] + T.nx[i] * d[i]; z[i] = T.z[i] + T.nz[i] * d[i];
     }
   }
@@ -32,10 +33,25 @@ export function raceLine(T, car = LINE_CAR, margin = 1.9) {
   }
   for (let i = 0; i < N; i++) { let s = 0; for (let j = -2; j <= 2; j++) s += raw[(i + j + N) % N]; kap[i] = s / 5; }
   // fastest speed through each point, then walk backwards so each point is reachable under braking
-  const v = new Float32Array(N), g = 9.81;
-  for (let i = 0; i < N; i++) { const den = kap[i] - car.mu * car.kDown; v[i] = den <= 1e-5 ? car.vmax : Math.min(car.vmax, Math.sqrt(car.mu * g / den)); }
-  for (let p = 2 * N; p >= 0; p--) { const i = p % N, vn = v[(i + 1) % N]; v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * car.brake * car.mu * (g + car.kDown * vn * vn) * T.ds)); }
-  return { x, z, d, v, kap, d0: i => d[i] }; // d0 = how far the line is to the left of the road's middle at a sample
+  // Brake assistance reduces corner entry speeds. In the eight-speed
+  // trial, plan those entries backwards without capping clear straights.
+  function speedPlan(pace) {
+    const v = new Float32Array(N), g = 9.81;
+    for (let i = 0; i < N; i++) {
+      const den = kap[i] - car.mu * car.kDown;
+      v[i] = den <= 1e-5 ? car.vmax : Math.min(car.vmax, pace * Math.sqrt(car.mu * g / den));
+    }
+    for (let p = 2 * N; p >= 0; p--) {
+      const i = p % N, vn = v[(i + 1) % N];
+      v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * car.brake * pace * car.mu * (g + car.kDown * vn * vn) * T.ds));
+    }
+    return v;
+  }
+  const v = speedPlan(1);
+  // Keys match BRAKE_AST (High, Medium, Low). Leave a margin even on
+  // Low for a player holding full throttle through chicanes.
+  const assisted = EIGHT ? { 0.82: speedPlan(0.82), 0.9: speedPlan(0.87), 1: speedPlan(0.91) } : null;
+  return { x, z, d, v, assisted, kap, d0: i => d[i] };
 }
 
 // The line drawn on the road ahead of the car, in the style of the official F1 game's 3D racing line: a row of short flat

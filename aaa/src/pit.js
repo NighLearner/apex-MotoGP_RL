@@ -54,9 +54,9 @@ const people = canvasTex => canvasTex(1024, 128, (x, w, h) => {
   }
 });
 
-export function buildPit(scene, T, { W, strip, canvasTex, pbr, aniso, noise }) {
+export function buildPit(scene, T, { strip, canvasTex, pbr, aniso, noise }) {
   const P = T.pit; if (!P) return null;
-  const N = T.N, s = P.side, len = P.count * T.ds, edge = W + P.wall + 0.45, D = P.depth;
+  const N = T.N, s = P.side, len = P.count * T.ds, edge = i => T.hw[i] + P.wall + 0.45, D = P.depth; // edge(i): metres from the road's middle to the pit lane's near side at sample i
   const laneW = D >= 34 ? 13 : 10.5, deep = Math.max(8, Math.min(15, D - laneW - 1)), yard = D - laneW - deep, ease = Math.min(55, len * 0.18);
   const fit = Math.min(24, Math.floor((len - 2 * (ease + 14)) / BAY)), per = fit >= 24 ? 2 : 1, teams = Math.max(0, Math.min(11, Math.floor((fit - 2) / per))), bays = teams ? teams * per + 2 : 0;
   const u0 = len / 2 - bays * BAY / 2, u1 = u0 + bays * BAY;
@@ -66,7 +66,7 @@ export function buildPit(scene, T, { W, strip, canvasTex, pbr, aniso, noise }) {
   // The frame for a part standing u metres along the lane and e metres behind the pit wall's line: x runs along the
   // lane, y is up, z points away from the road. It leans with the road's slope, so a long building follows the hill.
   const frame = (u, e, M = new THREE.Matrix4()) => {
-    const q = Math.round(u / T.ds), i = (P.from + q + N) % N, al = u - q * T.ds, o = s * (edge + e), zx = s * T.nx[i], zz = s * T.nz[i], xx = zz, xz = -zx;
+    const q = Math.round(u / T.ds), i = (P.from + q + N) % N, al = u - q * T.ds, o = s * (edge(i) + e), zx = s * T.nx[i], zz = s * T.nz[i], xx = zz, xz = -zx;
     return M.set(xx, 0, zx, T.x[i] + T.tx[i] * al + T.nx[i] * o, T.slope[i] * (xx * T.tx[i] + xz * T.tz[i]), 1, 0, T.y[i] + T.slope[i] * al, xz, 0, zz, T.z[i] + T.tz[i] * al + T.nz[i] * o, 0, 0, 0, 1);
   };
   const along = -s; // +1 where a part's x runs the way the cars go, -1 where it runs against them
@@ -86,13 +86,13 @@ export function buildPit(scene, T, { W, strip, canvasTex, pbr, aniso, noise }) {
   // ── the ground: lane asphalt, then pale concrete under and behind the building, with a side down to the earth ──
   {
     const prof = [{ e: () => 0, c: 0 }, { e: u => Math.max(0, lane(u) - 0.05), c: 0 }, { e: u => lane(u) + 0.05, c: 1 }, { e: u => Math.max(lane(u) + 0.05, paved(u)), c: 1 }, { e: u => Math.max(lane(u) + 0.05, paved(u)), c: 1, drop: 1 }];
-    const cols = prof.map(p => ({ d: j => s * (edge + p.e(Math.max(0, pitAlong(T, j)))), h: p.drop ? -4 : 0.0, c: p.c })); if (s > 0) cols.reverse();
+    const cols = prof.map(p => ({ d: j => s * (edge(j) + p.e(Math.max(0, pitAlong(T, j)))), h: p.drop ? -4 : 0.0, c: p.c })); if (s > 0) cols.reverse();
     strip(scene, T, cols, { on: j => pitAlong(T, j) >= 0, worldUV: 6.5, color: (j, c, x, z) => { const k = cols[c].c ? 3.5 * (0.88 + 0.16 * noise(x * 0.06, z * 0.06)) : 2.35 * (0.86 + 0.2 * noise(x * 0.05, z * 0.05)); return [k, k * 0.99, k * 0.965]; } },
       pbr('asphalt_track', 1, 1, aniso, { vertexColors: true, roughness: 1 }), { receiveShadow: true, name: 'pit-lane' });
     // the line along the fast lane's edge
     const white = new THREE.MeshStandardMaterial({ color: 0xe9e9e4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const on = j => { const u = pitAlong(T, j); return u > ease * 0.9 && u < len - ease * 0.9; };
-    let line = [{ d: j => s * (edge + 4.55), h: 0.006 }, { d: j => s * (edge + 4.7), h: 0.006 }]; if (s > 0) line.reverse();
+    let line = [{ d: j => s * (edge(j) + 4.55), h: 0.006 }, { d: j => s * (edge(j) + 4.7), h: 0.006 }]; if (s > 0) line.reverse();
     strip(scene, T, line, { on }, white, { receiveShadow: true, name: 'pit-paint' });
   }
   const up = 0.012; // paint lies this far above the ground

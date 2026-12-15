@@ -56,9 +56,9 @@ export function drawScreen(x, w, h, d = {}) {
 }
 const screenTex = canvasTex => (liveScreen.tex = canvasTex(512, 288, (x, w, h) => drawScreen(x, w, h)));
 
-// opts: W, run(s, j), hasWall(s, j), canvasTex, groundAt(x, z), free(x, z, j, s, own, gap), inPit(x, z, gap),
+// opts: run(s, j), hasWall(s, j), canvasTex, groundAt(x, z), free(x, z, j, s, own, gap), inPit(x, z, gap),
 // stands = the grandstands [{ x, z, r, j, s, L }]. Returns the ground taken, as circles [{ x, z, r }], for the trees to keep off.
-export function addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, free, inPit, stands }) {
+export function addBuildings(scene, T, { run, hasWall, canvasTex, groundAt, free, inPit, stands }) {
   const N = T.N, n = m => Math.max(1, Math.round(m / T.ds)), w = i => ((i % N) + N) % N, taken = [];
   const lists = {}, put = (key, g, M) => { g = g.index ? g.toNonIndexed() : g; if (M) g.applyMatrix4(M); (lists[key] || (lists[key] = [])).push(g); };
   const box = (bw, h, d, x, y, z) => new THREE.BoxGeometry(bw, h, d).translate(x, y + h / 2, z);
@@ -76,7 +76,7 @@ export function addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, f
     let last = -1e9, made = 0;
     for (let j = n(320); j < N - n(320) && made < 3; j += n(40)) {
       if ((j - last) * T.ds < 900 || !straight(j, 60) || !wallOn(1, j) || !wallOn(-1, j) || T.bridge[j] || T.under[j] || beside(1, j) || beside(-1, j)) continue;
-      const dl = W + run(1, j) + 1.7, dr = -(W + run(-1, j) + 1.7), ok = [dl, dr].every(d => free(T.x[j] + T.nx[j] * d, T.z[j] + T.nz[j] * d, j, Math.sign(d), n(30), 1.2));
+      const dl = T.hw[j] + run(1, j) + 1.7, dr = -(T.hw[j] + run(-1, j) + 1.7), ok = [dl, dr].every(d => free(T.x[j] + T.nx[j] * d, T.z[j] + T.nz[j] * d, j, Math.sign(d), n(30), 1.2));
       if (!ok) continue;
       const M = at(j, 0), span = dl - dr, mid = (dl + dr) / 2, key = 'banner' + made;
       for (const d of [dl, dr]) { put('steel', box(1.1, 9.6, 1.1, d, -0.5, 0), M); put('steel', box(1.7, 0.5, 1.7, d, -0.5, 0), M); }
@@ -89,7 +89,7 @@ export function addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, f
   {
     let made = 0;
     for (const st of stands) {
-      if (made >= 8 || st.j === undefined) continue; const j = w(st.j + n(st.L / 2 + 10)), s = st.s, d = s * (W + run(s, j) + 7.5), x = T.x[j] + T.nx[j] * d, z = T.z[j] + T.nz[j] * d;
+      if (made >= 8 || st.j === undefined) continue; const j = w(st.j + n(st.L / 2 + 10)), s = st.s, d = s * (T.hw[j] + run(s, j) + 7.5), x = T.x[j] + T.nx[j] * d, z = T.z[j] + T.nz[j] * d;
       if (!wallOn(s, j) || !free(x, z, j, s, n(20), 6) || !clear(x, z, 6)) continue;
       const M = at(j, d, 0, s > 0 ? -Math.PI * 0.72 : Math.PI * 0.72); // its face looks across the road and back up it
       for (const px of [-4.2, 4.2]) put('steel', box(0.5, 6, 0.5, px, -0.9, 0.4), M); put('steel', box(12.4, 7.2, 0.5, 0, 4.7, 0.3), M);
@@ -99,7 +99,7 @@ export function addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, f
   // ── marshal posts: an orange hut behind the fence every few hundred metres, with a light panel towards the cars coming ──
   for (let j = n(110), q = 0; j < N; j += n(230), q++) {
     const s = q % 2 ? 1 : -1; if (!wallOn(s, j) || run(s, j) < 2 || beside(s, j) || T.bridge[j]) continue;
-    const d = s * (W + run(s, j) + 2.1), x = T.x[j] + T.nx[j] * d, z = T.z[j] + T.nz[j] * d; if (!free(x, z, j, s, n(12), 1.4) || !clear(x, z, 2)) continue;
+    const d = s * (T.hw[j] + run(s, j) + 2.1), x = T.x[j] + T.nx[j] * d, z = T.z[j] + T.nz[j] * d; if (!free(x, z, j, s, n(12), 1.4) || !clear(x, z, 2)) continue;
     const M = at(j, d);
     put('plain', tint(box(2.3, 1.8, 1.7, 0, -0.6, 0), '#e9eaec'), M); put('plain', tint(box(2.3, 1.5, 1.7, 0, 1.2, 0), '#f2691c'), M); put('plain', tint(box(2.7, 0.12, 2.1, 0, 2.7, 0), '#2a2d31'), M);
     put('plain', tint(box(0.9, 0.9, 0.08, -s * 0.5, 3.0, -0.2), '#15171a'), M); put('lamp', box(0.62, 0.62, 0.03, -s * 0.5, 3.14, -0.25), M); taken.push({ x, z, r: 2.2 });
@@ -121,7 +121,7 @@ export function addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, f
     put('plain', tint(new THREE.ExtrudeGeometry(sh, { depth: d + 0.6, bevelEnabled: false }).translate(0, 2.4, -0.3), '#fbfbf9'), M);
   };
   const town = TOWN.has(T.id);
-  for (const s of [1, -1]) {
+  if (!T.scene) for (const s of [1, -1]) { // a circuit with its real surroundings (realscene.js) gets none of these made-up ones
     let j = Math.floor(rnd(s + 3) * n(60)), seed = s * 1000;
     while (j < N) {
       seed += 7.31; const bw = town ? 16 + Math.floor(rnd(seed) * 5) * BAYW : 14 + rnd(seed) * 16, d = town ? 12 + rnd(seed + 1) * 9 : 9 + rnd(seed + 1) * 5, back = town ? 6 + rnd(seed + 2) * 5 : 9 + rnd(seed + 2) * 30;
@@ -129,7 +129,7 @@ export function addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, f
       if (rnd(seed + 4) < (town ? 0.1 : 0.25) || !hasWall(s, here) || Math.abs(T.k[here]) > 0.02) continue;
       for (let row = 0; row < (town ? 3 : 1); row++) {
         if (row && rnd(seed + 20 + row) < 0.35) break;
-        const d0 = W + run(s, here) + back + row * (d + 9), c = (d0 + d / 2) * s, x = T.x[here] + T.nx[here] * c, z = T.z[here] + T.nz[here] * c, r = Math.hypot(bw, d) / 2;
+        const d0 = T.hw[here] + run(s, here) + back + row * (d + 9), c = (d0 + d / 2) * s, x = T.x[here] + T.nx[here] * c, z = T.z[here] + T.nz[here] * c, r = Math.hypot(bw, d) / 2;
         // its four corners and its middle are clear of every road, the pit lane and what is already built
         const cs = Math.cos(T.th[here]), sn = Math.sin(T.th[here]), ok = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => { const e = (d0 + d / 2 + b * d / 2) * s; return free(T.x[here] + T.nx[here] * e + a * bw / 2 * sn, T.z[here] + T.nz[here] * e + a * bw / 2 * cs, here, s, n(bw / 2 + 25), 3); });
         if (!ok || !clear(x, z, r * 0.8)) continue; const y = groundAt(x, z); if (!(y > -1e8)) continue;
@@ -142,7 +142,7 @@ export function addBuildings(scene, T, { W, run, hasWall, canvasTex, groundAt, f
     }
   }
   // ── a far skyline: towers a kilometre or so off, all to one side ──
-  if (SKYLINE.has(T.id)) {
+  if (SKYLINE.has(T.id) && !T.scene) {
     let cx = 0, cz = 0, R = 0; for (let i = 0; i < N; i++) { cx += T.x[i] / N; cz += T.z[i] / N; } for (let i = 0; i < N; i++) R = Math.max(R, Math.hypot(T.x[i] - cx, T.z[i] - cz));
     const a0 = rnd(T.len) * 6.283, M = new THREE.Matrix4();
     for (let q = 0; q < 46; q++) {

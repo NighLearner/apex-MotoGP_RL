@@ -4,13 +4,15 @@ import { locate, wrapPi } from './track.js';
 import { createSim, GfParmGetStr, SEM_COLLISION_XYSCENE } from './torcs/index.js';
 import { createHuman } from './torcs/human.js';
 import { makeGround } from './torcsGround.js';
-import { CAR_FILE } from './phys.js'; // ?phys=friend: every car in the session is the trial car
+import { formulaEight } from './formulaEight.js';
+import { CAR_FILE, EIGHT } from './phys.js'; // ?phys=friend: every car in the session is the trial car
 
 const DT = 0.002, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const PRO_GRIP = { mu: 1.75, kDown: 0.005, push: 660 }; // push: the engine's power for the car's weight, W/kg (from how the car gains speed at 240 km/h) // the grip the top level of opponents plans with: about what the car has (tyres 1.6 on a road of 1.1, less under load; downforce measured)
 
 export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
-  const xml = carXml || await (await fetch(CAR_FILE)).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
+  const source = carXml || await (await fetch(CAR_FILE)).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
+  const xml = EIGHT ? formulaEight(source) : source;
   const ground = makeGround(T, runoff);
   // the fields the camera, car model, sound and HUD read (same names as the old car.js state), plus per-wheel values
   const car = { x: 0, z: 0, y: 0, h: 0, roll: 0, pitch: 0, vx: 0, vy: 0, r: 0, delta: 0, thr: 0, brk: 0, ax: 0, ay: 0, gear: 1, rpm: 4000, rpmReal: 0,
@@ -39,10 +41,10 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     car.vx = g.DynGC.vel.x; car.vy = g.DynGC.vel.y; car.r = g.DynGC.vel.az; car.ax = g.DynGC.acc.x; car.ay = g.DynGC.acc.y;
     car.delta = (g.wheel[0].steer + g.wheel[1].steer) / 2; car.thr = e.ctrl.accelCmd; car.brk = e.ctrl.brakeCmd;
     const gear = g.transmission.gearbox.gear;
-    car.shiftT = gear !== car.gear ? 0.05 : Math.max(0, car.shiftT - DT); car.gear = gear;
+    car.shiftT = gear !== car.gear ? (EIGHT ? 0.035 : 0.05) : Math.max(0, car.shiftT - DT); car.gear = gear;
     const en = g.engine;
     car.rpmReal = en.rads * 30 / Math.PI;
-    car.rpm = 4000 + clamp((en.rads - en.tickover) / (en.revsLimiter - en.tickover), 0, 1) * 8500; // the rev bar and engine sound expect 4000 to 12500
+    car.rpm = EIGHT ? clamp(car.rpmReal, 4000, 12500) : 4000 + clamp((en.rads - en.tickover) / (en.revsLimiter - en.tickover), 0, 1) * 8500; // the rev bar and engine sound expect 4000 to 12500
     const sk = e.priv.skid;
     car.slipF = 0.8 + 2 * Math.max(sk[0], sk[1]); car.slipR = 0.8 + 2 * Math.max(sk[2], sk[3]);
     let grass = 0, kerb = 0, dirt = 0;
@@ -55,7 +57,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     car.wheelRot = car.wrot[2];
     car.hit = Math.max(0, car.hit - DT * 3);
     // a barrier takes away half of the speed into it each step it is touched (rebound 0.5), so twice the change is the speed of the hit
-    if (g.collision & SEM_COLLISION_XYSCENE) car.hit = Math.max(car.hit, Math.min(1, 2 * Math.hypot(g.DynGCg.vel.x - pvx, g.DynGCg.vel.y - pvy) / 12));
+    if (g.collision & SEM_COLLISION_XYSCENE) { car.hit = Math.max(car.hit, Math.min(1, 2 * Math.hypot(g.DynGCg.vel.x - pvx, g.DynGCg.vel.y - pvy) / 12)); car.walled = (car.walled || 0) + 1; } /* walled: steps spent against a barrier (for the checks: car.hit is also set by another car) */
   }
 
   // How quickly the steering answers the player (the settings screen): keys = how fast a held key turns the wheel, times
@@ -112,7 +114,8 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   function assist(input) {
     const h = input.help;
     if (car.vx < 3 || Math.abs(wrapPi(car.h - T.th[car.idx])) > 1.2) return null; // stopped, reversing or turned round: the person has it all
-    bot.back = 0; autoInput(h.line.v, aid, h.pace || 0.9, h.line); // pace: how careful a driver is asked (lower brakes earlier)
+    const pace = h.pace || 0.9, plan = h.line.assisted?.[pace];
+    bot.back = 0; autoInput(plan || h.line.v, aid, plan ? 1 : pace, h.line); // pace: how careful a driver is asked (lower brakes earlier)
     if (h.brake && aid.brakeAxis > 0) { input.brakeAxis = Math.max(aid.brakeAxis, input.brakeAxis || 0, input.brake ? 1 : 0); input.accelAxis = 0; }
     return h.steer === 2 && aid.wheel !== undefined ? aid.wheel : null;
   }
@@ -179,7 +182,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     // The top level's plan may itself have wheels off the road (a searched lap, pro.js): such a car is only "off the road"
     // with all four off, far past the edge, or with two or more off somewhere its plan does not go.
     const v = car.vx, rel = wrapPi(car.h - T.th[car.idx]), away = lane && lane.pro ? Math.abs(car.d - path.d[car.idx] - (lane.off || 0)) : 0;
-    const offRoad = lane && lane.pro ? car.grassWheels === 4 || Math.abs(car.d) > T.halfW + 2.4 || (car.grassWheels >= 2 && away > 2.6) : car.grassWheels >= 2 || Math.abs(car.d) > T.halfW + 0.5;
+    const offRoad = lane && lane.pro ? car.grassWheels === 4 || Math.abs(car.d) > T.hw[car.idx] + 2.4 || (car.grassWheels >= 2 && away > 2.6) : car.grassWheels >= 2 || Math.abs(car.d) > T.hw[car.idx] + 0.5;
     out.accelAxis = 0; out.brakeAxis = 0;
     // stopped but trying to move: nose is against the barrier or the wheels are spinning on the spot. Back away for a moment.
     bot.still = Math.hypot(car.vx, car.vy) < 0.6 && bot.back <= 0 ? bot.still + DT : 0;
@@ -205,7 +208,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     // flick from side to side).
     const ld = (offRoad ? 16 : 8) + sp * 0.28, at = (car.s + ld) / T.ds, j0 = ((Math.floor(at) % T.N) + T.N) % T.N, j1 = (j0 + 1) % T.N, fr = at - Math.floor(at);
     const off = lane ? lane.off : 0;
-    const aim = q => { const home = off && path.d ? path.d[q] : 0, dq = off ? clamp(home + off, 1.15 - T.halfW, T.halfW - 1.15) - home : 0; return [path.x[q] + T.nx[q] * dq, path.z[q] + T.nz[q] * dq]; }; // beside another car, the point aimed at is held on the road (the line may cross the road faster than the car's place beside the other is looked at again)
+    const aim = q => { const home = off && path.d ? path.d[q] : 0, dq = off ? clamp(home + off, 1.15 - T.hw[q], T.hw[q] - 1.15) - home : 0; return [path.x[q] + T.nx[q] * dq, path.z[q] + T.nz[q] * dq]; }; // beside another car, the point aimed at is held on the road (the line may cross the road faster than the car's place beside the other is looked at again)
     const A0 = aim(j0), A1 = aim(j1);
     const px = A0[0] + (A1[0] - A0[0]) * fr - car.x, pz = A0[1] + (A1[1] - A0[1]) * fr - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
     out.wheel = clamp(Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) / steerLock(), -1, 1);
@@ -236,7 +239,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     const N = T.N, off = lane.off || 0, j = (car.idx + Math.round((7 + sp * 0.25) / T.ds)) % N;
     // Off its line to go round a car, the point it aims at is held on the road: the line may cross from one edge to the other
     // faster than the car's place beside it is looked at again, and at speed an aim past the edge is a car on the grass.
-    const dj = off ? clamp(path.d[j] + off, Math.min(1.15 - T.halfW, path.d[j]), Math.max(T.halfW - 1.15, path.d[j])) : 0, ax = off ? T.x[j] + T.nx[j] * dj : path.x[j], az = off ? T.z[j] + T.nz[j] * dj : path.z[j];
+    const dj = off ? clamp(path.d[j] + off, Math.min(1.15 - T.hw[j], path.d[j]), Math.max(T.hw[j] - 1.15, path.d[j])) : 0, ax = off ? T.x[j] + T.nx[j] * dj : path.x[j], az = off ? T.z[j] + T.nz[j] * dj : path.z[j];
     const px = ax - car.x, pz = az - car.z, alpha = wrapPi(Math.atan2(px, pz) - car.h), dist = Math.hypot(px, pz) || 1;
     const err = path.d[car.idx] + off - car.d; // above zero: the line is to the left of the car
     out.wheel = clamp((Math.atan(2 * wheelbase() * Math.sin(alpha) / dist) + Math.atan(0.9 * err / (sp + 8)) * 0.6) / steerLock(), -1, 1);

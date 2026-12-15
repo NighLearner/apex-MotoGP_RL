@@ -6,7 +6,7 @@ import { loadTorcs } from '../../src/torcsCar.js';
 import { collideCars, makeStandIn } from '../../src/contact.js';
 const xml = fs.readFileSync(new URL('../../public/torcs/apex-f1.xml', import.meta.url), 'utf8');
 const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/monza.json', import.meta.url), 'utf8'));
-const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), 11), STAND = process.env.MODE === 'standin';
+const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides, kerbColours: c.kerbColours }), 11), STAND = process.env.MODE === 'standin';
 const A = await loadTorcs(T, 11, xml), B = await loadTorcs(T, 11, xml); A.place(120, 1.6, -0.04); B.place(120, -1.6, 0);
 const inp = { accel: true }, both = [A, B]; let sA, sB;
 const put = (s, tc) => { const g = tc.sim.simu.DynGCg; s.set(g.pos.x, g.pos.y, g.pos.z, g.pos.az, g.vel.x, g.vel.y, g.vel.az); };

@@ -1,4 +1,5 @@
 // Engine = a real recording, looped. Wind, tyres and kerbs are made in code.
+import { EIGHT } from './phys.js';
 let ctx, master, eng, on = true, radioBus, duck = 1, radioUntil = 0;
 const clips = {};
 const noiseBuf = c => { const b = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
@@ -51,8 +52,8 @@ export function update(c, dt) {
   const t = ctx.currentTime, sp = Math.hypot(c.vx, c.vy), set = (p, v, k = 0.04) => p.setTargetAtTime(v, t, k);
   duck += ((t < radioUntil ? 0.4 : 1) - duck) * Math.min(1, dt * 6); // engine dips under the radio
   set(master.gain, on ? 0.5 * duck : 0, 0.08);
-  const load = c.shiftT > 0 ? 0 : c.thr, rate = 0.5 + (c.rpm - 4000) / 8500 * 1.05; // the loop was recorded at about 640 Hz
-  for (const v of eng.voices) set(v.src.playbackRate, rate * v.det, 0.03);
+  const load = c.shiftT > 0 ? 0 : c.thr, rate = EIGHT ? c.rpm / 10000 : 0.5 + (c.rpm - 4000) / 8500 * 1.05; // the loop was recorded at about 640 Hz
+  for (const v of eng.voices) set(v.src.playbackRate, rate * v.det, EIGHT && c.shiftT > 0 ? 0.009 : 0.03);
   set(eng.lp.frequency, 1500 + load * 9000 + c.rpm * 0.15, 0.05);
   set(eng.eg.gain, 0.22 + load * 0.55, 0.035);
   set(eng.intake.g.gain, load * 0.05 * (c.rpm / 12500), 0.05);
