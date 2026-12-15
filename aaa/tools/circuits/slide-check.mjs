@@ -22,7 +22,7 @@ const DRIVERS = (process.env.WHO || 'pad,eager,keys,rough').split(','), SECS = +
 const total = {};
 for (const id of ids) {
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
+  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides, kerbColours: c.kerbColours }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
   for (const [level, help] of LEVELS) for (const who of DRIVERS) {
     const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}, own = {}; tc.easyGrass(!!(help && help.grass)); tc.place(T.len - 26, 0);
     let still = 0, back = 0, press = 0, sliding = 0, slideFrom = '', spun = false;

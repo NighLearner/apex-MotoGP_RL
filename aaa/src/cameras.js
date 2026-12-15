@@ -44,7 +44,7 @@ export function makeCameras(camera, lens) {
   // car = the game's car state, view = the car model (already placed for this frame)
   // The lowest a camera beside or behind the car may go: 0.45 m above whatever is under it, the road (its height where
   // the camera stands, not where the car is) or the land beside it (ground(x, z), from the world, set by the game).
-  const floorAt = (T, x, z, i) => { let g = -1e9; if (T) { locate(T, x, z, i, fl); if (Math.abs(fl.d) < T.halfW + 30) g = T.y[fl.idx]; } if (api.ground) g = Math.max(g, api.ground(x, z)); return g + 0.45; }, fl = {};
+  const floorAt = (T, x, z, i) => { let g = -1e9; if (T) { locate(T, x, z, i, fl); if (Math.abs(fl.d) < T.hw[fl.idx] + 30) g = T.y[fl.idx]; } if (api.ground) g = Math.max(g, api.ground(x, z)); return g + 0.45; }, fl = {};
   function drive(cam, car, T, view, dt, snap) {
     const sp = Math.hypot(car.vx, car.vy), s01 = clamp(sp / 95, 0, 1);
     st.t += dt;
@@ -77,7 +77,7 @@ export function makeCameras(camera, lens) {
       // Keep the camera on the track side of the barrier. When the car is against it there is no room behind the car,
       // so the camera slides along the barrier and rises to look down over the car, and never ends up behind the boards.
       if (T.runL) {
-        const pull = () => { locate(T, cx, cz, car.idx, at); const s = Math.sign(at.d) || 1, r = s > 0 ? T.runL[at.idx] : T.runR[at.idx]; if (r < 0.3) return; const over = Math.abs(at.d) - (T.halfW + r - 0.95); if (over > 0) { cx -= T.nx[at.idx] * over * s; cz -= T.nz[at.idx] * over * s; } };
+        const pull = () => { locate(T, cx, cz, car.idx, at); const s = Math.sign(at.d) || 1, r = s > 0 ? T.runL[at.idx] : T.runR[at.idx]; if (r < 0.3) return; const over = Math.abs(at.d) - (T.hw[at.idx] + r - 0.95); if (over > 0) { cx -= T.nx[at.idx] * over * s; cz -= T.nz[at.idx] * over * s; } };
         pull();
         const room = Math.hypot(cx - car.x, cz - car.z) / st.dist;
         up = room < 1 ? (1 - room) * 3.2 : 0;

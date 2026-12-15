@@ -13,7 +13,7 @@ const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['monza', 'sp
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
 for (const id of ids) {
   const c = JSON.parse(fs.readFileSync(new URL('../../public/circuits/' + id + '.json', import.meta.url), 'utf8'));
-  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
+  const T = fitRunoff(buildTrack({ name: c.name, width: c.width || 12, pts: c.pts, gravel: c.gravel, kerbs: c.kerbs, paint: c.paint, paved: c.paved, sides: c.sides, kerbColours: c.kerbColours }), id === 'monaco' ? 1.8 : 11), line = raceLine(T);
   // the three driving levels of the game (DRIVE in main.js): braking help, how early it brakes, steadied steering, easy grass
   for (const [name, brake, steer, pace, grass, hands] of [['Pro (no help)', false, 0, 0.9, false, true], ['Standard', true, 1, 1, false, true], ['Beginner', true, 1, 0.82, true, true]]) {
     const tc = await loadTorcs(T, 11, xml), car = tc.car, inp = {}; tc.easyGrass(grass); tc.place(T.len - 26, 0);

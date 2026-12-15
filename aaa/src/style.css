@@ -1825,3 +1825,5 @@ html.phone #storyEnd{padding:8px 12px 0;margin-bottom:10px}html.phone #storyEnd 
 @media (max-height:700px){#stLeft{top:28vh}}
 html.phone #stLeft{top:28vh}
 #stFigs img{bottom:0;height:min(94vh,62vw)}#stFigB{height:min(82vh,54vw)!important}html.phone #stFigs img{height:96vh}
+
+html.phone #gearOld{font-size:52px}

@@ -31,7 +31,7 @@ export function matchDriver(rank, count) {
 
 // ids = one entry per rival (a team id, kept on the rival as .id); line = the racing line (raceline.js); xml = the car file, in tests
 export async function makeRivals(T, runoff, line, ids, xml) {
-  const L = T.len, lim = T.halfW - 1.15, n = ids.length, N = T.N;
+  const L = T.len, limAt = i => T.hw[i] - 1.15, n = ids.length, N = T.N; // how far either side of the road's middle a car may aim, at a sample
   // How far ahead of each point of the lap the road stays straight enough to drive two abreast, in metres (0 in a corner).
   // A car only pulls out to pass where this covers the pass; in and into corners it follows.
   const room = new Float32Array(N); { let run = 0; for (let p = 2 * N; p >= 0; p--) { const i = p % N; run = line.kap[i] > 0.0045 ? 0 : Math.min(600, run + T.ds); room[i] = run; } }
@@ -95,7 +95,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
   // player = the one among them that a person is driving: the top level races that car hard (below); among themselves the
   // AI cars keep the calmer manners, which keep a whole field on the road
   function think(r, others, player) {
-    const me = r.car, v = Math.max(me.vx, 0), home = pathOf(r).d[me.idx]; let want = home; r.cap = Infinity; r.why = ''; r.slow = 0;
+    const me = r.car, v = Math.max(me.vx, 0), home = pathOf(r).d[me.idx], lim = limAt(me.idx); let want = home; r.cap = Infinity; r.why = ''; r.slow = 0;
     const hard = o => r.pro && o === player;
     const hold = (speed, why) => { if (speed < r.cap) { r.cap = speed; r.why = why; } }; // why: which rule is holding the car back, for tools to read
     // The top level also reads where each car is heading across the road (from where it was a moment ago): a car ahead that is
@@ -114,7 +114,7 @@ export async function makeRivals(T, runoff, line, ids, xml) {
         // comes as near as beside it, and cannot be pushed further off its line than that lane takes. Only a car that is
         // further ahead than that, with this car's plan about to slow, is given way to.
         if (g < -3.2) continue;
-        const lane = T.halfW - 3.7, near = 2.35;
+        const lane = T.hw[me.idx] - 3.7, near = 2.35;
         want = o.d < me.d ? Math.max(want, Math.min(o.d + near, Math.max(home, -lane))) : Math.min(want, Math.max(o.d - near, Math.min(home, lane)));
         if (g > 3.2 && slows(r, me.idx, v)) hold(Math.max(3, o.vx - 2), 'gives way');
       }
@@ -181,11 +181,11 @@ export async function makeRivals(T, runoff, line, ids, xml) {
       }
       if (g) think(g, [...list.map(o => o.car), ...api.extra]);
     }
-    if (g) { g.off += clamp(g.want - g.off, -0.005, 0.005); const home = line.d[g.car.idx], edge = room[g.car.idx] > 40 ? lim : Math.max(Math.abs(home), T.halfW - 1.9); g.off = clamp(g.off, -edge - home, edge - home); }
+    if (g) { g.off += clamp(g.want - g.off, -0.005, 0.005); const home = line.d[g.car.idx], edge = room[g.car.idx] > 40 ? limAt(g.car.idx) : Math.max(Math.abs(home), T.hw[g.car.idx] - 1.9); g.off = clamp(g.off, -edge - home, edge - home); }
     for (const r of list) {
       r.off += clamp(r.want - r.off, -0.005, 0.005); // 2.5 m/s sideways at most
       // never aimed off the road; in a corner no further out than the racing line itself goes, which already uses the road it can
-      const P = pathOf(r), home = P.d[r.car.idx], edge = Math.max(Math.abs(home), room[r.car.idx] > 40 ? lim : T.halfW - 1.9); r.off = clamp(r.off, -edge - home, edge - home); // its own path is always allowed, also where a searched lap's path is past the edge
+      const P = pathOf(r), home = P.d[r.car.idx], edge = Math.max(Math.abs(home), room[r.car.idx] > 40 ? limAt(r.car.idx) : T.hw[r.car.idx] - 1.9); r.off = clamp(r.off, -edge - home, edge - home); // its own path is always allowed, also where a searched lap's path is past the edge
       const h = r.h; // a person: slow to react at the lights, a pace that drifts, and a corner arrived at too fast now and then
       r.tc.step(r.tc.autoInput(r.pro ? pro.v : line.v, r.inp, r.pace * api.level * (h ? 1 + h.form + (h.kind === 'late' ? 0.11 : 0) : 1 + r.form), P, r), hold || (!!h && raceT < h.react));
       const c = r.car; if (c.prevS > L * 0.75 && c.s < L * 0.25 && c.vx > 0) { r.crossings++; r.lastCross = raceT; if (r.crossings === api.laps + 1 && !r.finish) r.finish = raceT; }

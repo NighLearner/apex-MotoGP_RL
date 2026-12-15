@@ -4,6 +4,7 @@
   python3 build.py monza spa   only these (index.json is rebuilt from every file present)
   --dry          build and report, write nothing
   --noheights    do not ask the height servers (everything comes out flat)
+  --tumwidth     with --realwidth: the database's edges even where traced/<id>-edges.json has the photo's
   --heights=car  take heights from the Formula 1 car lap instead of a height model (no open licence: see README)
   --shapes=a,b   only try these shapes (raceway, roads, raceway@lap, roads@lap, roads+jumps@lap, bacinger)
 
@@ -423,7 +424,7 @@ def lap_heights(c, D, frame, unreliable=()):
 
 # ---------- control points ----------
 
-def control_points(D, H, tol=0.45):
+def control_points(D, H, tol=0.45, W=None):
     """Pick control points on the dense loop so the game's spline through them stays within `tol` metres of it."""
     n, ds = len(D), loop_len(D) / len(D)
     k = gauss_closed([abs(v) for v in curvature(D)], 5.0 / ds)
@@ -451,7 +452,7 @@ def control_points(D, H, tol=0.45):
                 j += 1
             f = (target - u[j]) / (u[j + 1] - u[j])
             a, b = D[j], D[(j + 1) % n]
-            pts.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, H[j] + (H[(j + 1) % n] - H[j]) * f))
+            pts.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, H[j] + (H[(j + 1) % n] - H[j]) * f) + ((W[j] + (W[(j + 1) % n] - W[j]) * f,) if W else ()))
         dev = spline_dev(pts, D)
         if best is None or dev < best[1]:
             best = (pts, dev)
@@ -482,6 +483,36 @@ def spline_dev(pts, D):
 def tum_line(c):
     rows = [list(map(float, r)) for r in csv.reader(open(os.path.join(CACHE, f"tum_{c['tum']}.csv"))) if not r[0].startswith('#')]
     return [(r[0], r[1]) for r in rows], statistics.median(r[2] + r[3] for r in rows)
+
+
+def real_edges(c, q, D):
+    """The road's real edges from the TUM file (measured on satellite pictures), placed on our loop D with the same
+    fit as the centre line. Returns, for every sample of D, how far the left and the right edge are from it (metres)."""
+    rows = [list(map(float, r)) for r in csv.reader(open(os.path.join(CACHE, f"tum_{c['tum']}.csv"))) if not r[0].startswith('#')]
+    m, f = len(rows), q['f']
+    edges = ([], [])
+    for i, r in enumerate(rows):
+        a, b = rows[i - 1], rows[(i + 1) % m]
+        tx, ty = b[0] - a[0], b[1] - a[1]
+        l = math.hypot(tx, ty)
+        lx, ly = -ty / l, tx / l
+        edges[0].append(f((r[0] - lx * r[2], r[1] - ly * r[2])))  # the file's right edge
+        edges[1].append(f((r[0] + lx * r[3], r[1] + ly * r[3])))  # its left edge
+    near = [Near(e, cell=30.0) for e in edges]
+    n, dL, dR = len(D), [], []
+    for i in range(n):
+        a, b, p = D[i - 1], D[(i + 1) % n], D[i]
+        tx, ty = b[0] - a[0], b[1] - a[1]
+        l = math.hypot(tx, ty)
+        lx, ly = -ty / l, tx / l
+        side = []
+        for k in (0, 1):
+            d, j, t = near[k].query(p, reach=4)
+            e0, e1 = edges[k][j], edges[k][(j + 1) % m]
+            side.append((e0[0] + (e1[0] - e0[0]) * t - p[0]) * lx + (e0[1] + (e1[1] - e0[1]) * t - p[1]) * ly)  # + = left of our line
+        dL.append(max(side)); dR.append(-min(side))
+    sig = 8.0 / (loop_len(D) / n)
+    return gauss_closed(dL, sig), gauss_closed(dR, sig)
 
 
 SHAPES = {
@@ -647,6 +678,39 @@ def build(c):
     measured = width if wsrc != 'estimate' else None
     if c['id'] in FIA_WIDTH:  # the official figure wins; the satellite-measured one is kept beside it
         width, wsrc = FIA_WIDTH[c['id']][0], f"FIA list of licensed circuits ({FIA_WIDTH[c['id']][1]}), reference width"
+    W = None
+    tum_ok = bool(c['tum']) and q['max'] < 12 and not os.environ.get('NOTUM')   # NOTUM=1: a test, as if the edge database did not hold this circuit
+    has_photo = c['id'] in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ground', 'sources.json')))
+    if '--realwidth' in sys.argv and (tum_ok or has_photo):
+        # The real width all round the lap: our line moves to the middle between the real edges and every point
+        # carries the road's width there.
+        # (a circuit the database does not hold, but with an aerial photo: the official width about the map's line, as
+        # the first guess ground/road_edges.py starts from)
+        dL, dR = real_edges(c, q, D) if tum_ok else ([width / 2] * n, [width / 2] * n)
+        dense = {'D': D, 'dL': dL, 'dR': dR}   # the line the edges are measured from, kept for tools/circuits/ground/road_edges.py
+        # Edges read off an aerial photo (traced/<id>-edges.json, written by ground/road_edges.py) replace the file's:
+        # each is the distance from the same line D to the road's edge, a quarter metre outside the white line's middle.
+        photo = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'traced', c['id'] + '-edges.json')
+        photo = json.load(open(photo)) if os.path.exists(photo) and '--tumwidth' not in sys.argv else None
+        if photo and photo['n'] == n:
+            dL, dR = photo['dL'], photo['dR']
+        else:
+            if photo:
+                print(f"{c['id']}: traced/{c['id']}-edges.json has {photo['n']} points, the line has {n}: the database's edges are used. Run ground/road_edges.py again.", file=sys.stderr)
+            photo = None
+        shift = []
+        for i in range(n):
+            a, b = D[i - 1], D[(i + 1) % n]
+            tx, ty = b[0] - a[0], b[1] - a[1]
+            l = math.hypot(tx, ty)
+            o = (dL[i] - dR[i]) / 2
+            shift.append((D[i][0] - ty / l * o, D[i][1] + tx / l * o))
+        D, W = shift, [a + b for a, b in zip(dL, dR)]
+        rep.update(realWidthMin=min(W), realWidthMax=max(W), realShiftMax=max(abs(a - b) / 2 for a, b in zip(dL, dR)))
+        if tum_ok or photo:
+            width, wsrc = round(statistics.median(W), 1), 'TUMFTM/racetrack-database (satellite-measured edges), real width at every point; this figure is the median'
+        if photo:
+            wsrc = 'white lines read off ' + photo['source'] + ' at every point (' + ('TUMFTM/racetrack-database' if tum_ok else 'the official width about the map line') + ' where no line shows); this figure is the median'
 
     # heights
     H, flat, hsrc = [0.0] * n, True, 'flat (no believable height data)'
@@ -683,13 +747,18 @@ def build(c):
         rep['demPick'] = 'car'
     rep.update(flat=flat, heightSource=hsrc, carRange=round(max(zcar) - min(zcar), 1) if zcar else None)
 
-    pts, dev = control_points(D, H)
+    pts, dev = control_points(D, H, W=W)
     rep.update(splineDev=dev, n=len(pts))
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    if W:
+        if photo:
+            cx, cy = photo['origin']   # the map's origin stays where it was when the edges were read, so nothing traced in game metres moves
+        os.makedirs(os.path.join(CACHE, 'ground'), exist_ok=True)
+        json.dump({'origin': [cx, cy], **dense}, open(os.path.join(CACHE, 'ground', c['id'] + '-dense.json'), 'w'))
     lo = min(p[2] for p in pts)
     # the game's z axis points south
-    out_pts = [[round(p[0] - cx, 2), round(-(p[1] - cy), 2), round(p[2] - lo, 2)] for p in pts]
+    out_pts = [[round(p[0] - cx, 2), round(-(p[1] - cy), 2), round(p[2] - lo, 2)] + ([round(p[3], 2)] if W else []) for p in pts]
     start_ll = unproject([D[0]], frame)[0]
     doc = {
         'id': c['id'], 'name': c['name'], 'fullName': c['fullName'], 'country': c['country'], 'countryCode': c['cc'],
@@ -700,20 +769,171 @@ def build(c):
         'startLonLat': [round(start_ll[0], 6), round(start_ll[1], 6)],
         'pts': out_pts,
         'source': source + '. Heights: ' + hsrc + '. Start/finish line and direction: ' + rep['startFrom'] + '.',
-        'sourceLicence': licence + ('' if flat else ('; heights: Licence Ouverte 2.0, IGN' if rep.get('demPick', '').startswith('ign') else '; heights: no open licence (Formula 1 timing data via OpenF1)' if rep.get('demPick') == 'car' else '; heights: open elevation model served by opentopodata.org')),
+        'sourceLicence': licence + ('; road width: LGPL-3.0, TUMFTM/racetrack-database' if W and tum_ok else '') + ('' if flat else ('; heights: Licence Ouverte 2.0, IGN' if rep.get('demPick', '').startswith('ign') else '; heights: no open licence (Formula 1 timing data via OpenF1)' if rep.get('demPick') == 'car' else '; heights: open elevation model served by opentopodata.org')),
     }
     if c.get('figureEight'):
         doc['figureEight'] = True
+    if c['id'] in TUNNELS:
+        doc['tunnels'] = TUNNELS[c['id']]
+    scn = real_scene(c, D, frame, cx, cy)
+    if scn:
+        doc['scene'] = scn
+        doc['sourceLicence'] += '; buildings, woods, land use and roads beside the circuit: ODbL, OpenStreetMap contributors' + ('; tree cover: CC BY 4.0, ESA WorldCover 2021' if 'trees' in scn else '')
+        rep['scene'] = {k: len(v) for k, v in scn.items() if isinstance(v, list)}
+    traced = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'traced', c['id'] + '.json')
+    if os.path.exists(traced):  # kerbs and paint traced by hand from an aerial photo (traced/<id>.json says which)
+        t = json.load(open(traced))
+        if 'kerbs' in t:  # (a circuit with nothing traced by hand keeps the game's own rule for where kerbs go)
+            doc['kerbs'], doc['paint'], doc['paved'] = t.get('kerbs', []), t.get('paint', []), t.get('paved', [])
+        if t.get('sides'): doc['sides'] = t['sides']
+        if t.get('kerbColours'): doc['kerbColours'] = t['kerbColours']
+        if t.get('kerbBlock'): doc['kerbBlock'] = t['kerbBlock']
+        src = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ground', 'sources.json'))).get(c['id'])
+        if src: doc['sourceLicence'] += '; ' + src['licenceLine']
+    gravel = real_gravel(c, D, frame, cx, cy)
+    if gravel:
+        doc['gravel'] = gravel
+        doc['sourceLicence'] += '; gravel traps: ODbL, OpenStreetMap contributors'
+        rep['gravelAreas'] = len(gravel)
     return doc, rep
+
+
+def simplify(P, tol, closed):
+    # Douglas-Peucker: drop points that lie within `tol` metres of the line through their neighbours
+    if len(P) < 4:
+        return P
+    def dp(a, b):
+        (ax, ay), (bx, by) = P[a], P[b]
+        L = math.hypot(bx - ax, by - ay) or 1e-9
+        k, best = -1, tol
+        for i in range(a + 1, b):
+            d = abs((bx - ax) * (ay - P[i][1]) - (ax - P[i][0]) * (by - ay)) / L
+            if d > best:
+                k, best = i, d
+        return [P[a]] if k < 0 else dp(a, k) + dp(k, b)
+    if closed:
+        m = max(range(len(P)), key=lambda i: (P[i][0] - P[0][0]) ** 2 + (P[i][1] - P[0][1]) ** 2)
+        return dp(0, m) + dp(m, len(P) - 1) + [P[-1]]
+    return dp(0, len(P) - 1) + [P[-1]]
+
+
+def osm_height(t, kind):
+    for k in ('height', 'building:height'):
+        try:
+            return round(float(str(t[k]).split()[0].replace(',', '.')), 1)
+        except (KeyError, ValueError):
+            pass
+    try:
+        return round(float(t['building:levels']) * 3.2 + 1, 1)
+    except (KeyError, ValueError):
+        return 0
+
+
+# What stands round the circuit, from OpenStreetMap (cache/osm_scene_<id>.json, an Overpass answer with geometry, plus the
+# race roads in cache/osm_gravel_<id>.json), in the game's coordinates:
+#   buildings [{p: outline, h: metres (0 = not mapped), k: kind}]  within 450 m of the lap (grandstands included, k 'grandstand')
+#   woods     [outline]                                           any part within 450 m
+#   land      [{p: outline, k: grass | farmland | meadow | residential | industrial | parking | pitch | park ...}]  within 450 m
+#   lines     [{p: points, k: road kind or 'raceway', w: metres wide}]  roads and the other race roads (the old banked oval, the
+#             junior circuit) within 450 m, leaving out whatever runs along this lap
+#   coast     [points]  the coastline as mapped, any that the map has near the lap; the sea lies to the RIGHT of each line's direction
+#             in the map (x east, y north), which in the game's x, z (z south) is the side the normal (-dz, dx) points to
+def real_scene(c, D, frame, cx, cy, reach=450):
+    f = os.path.join(CACHE, f"osm_scene_{c['id']}.json")
+    if not os.path.exists(f):
+        return None
+    lon0, lat0, mx, my = frame
+    near = Near(D, cell=60.0)
+    to = lambda q: ((q['lon'] - lon0) * mx, (q['lat'] - lat0) * my)
+    game = lambda P: [[round(x - cx, 1), round(-(y - cy), 1)] for x, y in P]
+    dmin = lambda P: min(near.query(p, reach=1 + int(reach // 60))[0] for p in P[::max(1, len(P) // 40)] + [P[-1]])
+    els, seen = [], set()
+    for path in (f, os.path.join(CACHE, f"osm_scene2_{c['id']}.json"), os.path.join(CACHE, f"osm_gravel_{c['id']}.json")):
+        if os.path.exists(path):
+            for e in json.load(open(path))['elements']:
+                if (e['type'], e['id']) not in seen:
+                    seen.add((e['type'], e['id']))
+                    els.append(e)
+    out = dict(buildings=[], woods=[], land=[], lines=[], coast=[])
+    LAND = ('grass', 'farmland', 'meadow', 'residential', 'industrial', 'commercial', 'retail', 'orchard', 'cemetery', 'railway')
+    ROADW = {'motorway': 14, 'trunk': 12, 'primary': 9, 'secondary': 8, 'tertiary': 7, 'residential': 5.5, 'unclassified': 5.5, 'living_street': 5, 'service': 4, 'track': 3,
+             'raceway': 10, 'pedestrian': 4, 'cycleway': 2.5, 'footway': 2, 'path': 1.8, 'bridleway': 2}
+    for e in els:
+        t = e.get('tags', {})
+        rings = [e['geometry']] if e.get('geometry') else [m['geometry'] for m in e.get('members', []) if m.get('role') == 'outer' and m.get('geometry')]
+        for g in rings:
+            P = [to(q) for q in g]
+            closed = len(g) > 3 and g[0] == g[-1]
+            if len(P) < 2:
+                continue
+            if t.get('natural') == 'coastline':   # the sea is on the right of the way's direction; kept whole and in order, however far it lies
+                out['coast'].append(game(simplify(P, 1.0, closed)))
+                continue
+            d = dmin(P)
+            if d > reach:
+                continue
+            if 'building' in t and closed:
+                out['buildings'].append(dict(p=game(simplify(P[:-1], 0.4, True)), h=osm_height(t, t['building']), k=t['building']))
+            elif closed and (t.get('natural') == 'wood' or t.get('landuse') == 'forest'):
+                out['woods'].append(game(simplify(P[:-1], 2.0, True)))
+            elif closed and t.get('amenity') == 'parking':
+                out['land'].append(dict(p=game(simplify(P[:-1], 0.6, True)), k='parking'))
+            elif closed and (t.get('leisure') == 'track' or t.get('sport') == 'karting' or t.get('highway') == 'raceway' or t.get('area:highway')):
+                out['land'].append(dict(p=game(simplify(P[:-1], 0.4, True)), k='paved'))
+            elif closed and t.get('natural') in ('scrub', 'heath', 'grassland'):
+                out['land'].append(dict(p=game(simplify(P[:-1], 1.0, True)), k=t['natural']))
+            elif closed and (t.get('landuse') in LAND or t.get('leisure') in ('pitch', 'golf_course', 'sports_centre', 'garden')):
+                out['land'].append(dict(p=game(simplify(P[:-1], 1.0, True)), k=t.get('landuse') or t.get('leisure')))
+            elif t.get('highway') in ROADW and not closed:
+                # a race road that runs along this lap is this lap: keep only what lies away from it
+                if t['highway'] == 'raceway' and sum(1 for p in P if near.query(p, reach=1)[0] < 9) > 0.5 * len(P):
+                    continue
+                out['lines'].append(dict(p=game(simplify(P, 0.5, False)), k=t['highway'], w=ROADW[t['highway']]))
+    # tree cover (treecover.py): the grid of 10 m squares turned into the game's x, z (x = x0 + col * dx, z = z0 + row * dz)
+    tc = os.path.join(CACHE, f"treecover_{c['id']}.json")
+    if os.path.exists(tc):
+        g = json.load(open(tc))
+        out['trees'] = dict(x0=round((g['lon0'] - lon0) * mx - cx, 2), z0=round(-((g['lat0'] - lat0) * my - cy), 2), dx=round(g['dlon'] * mx, 4), dz=round(-g['dlat'] * my, 4),
+                            cols=g['cols'], rows=g['rows'], bits=g['bits'], source=g['source'])
+    return {k: v for k, v in out.items() if v}
+
+
+# The gravel traps beside the lap as mapped in OpenStreetMap (natural=sand / shingle, or a gravel or sand surface), in the
+# game's coordinates (x east, z south, metres from the middle of the circuit), each a closed outline. Only areas that come
+# within 40 m of the lap are kept. Reads cache/osm_gravel_<id>.json (an Overpass answer with geometry); none = no list.
+def real_gravel(c, D, frame, cx, cy):
+    f = os.path.join(CACHE, f"osm_gravel_{c['id']}.json")
+    if not os.path.exists(f):
+        return None
+    lon0, lat0, mx, my = frame
+    near, out = Near(D, cell=40.0), []
+    for e in json.load(open(f))['elements']:
+        t, g = e.get('tags', {}), e.get('geometry')
+        if not g or len(g) < 4 or g[0] != g[-1] or 'highway' in t:
+            continue
+        if not (t.get('natural') in ('sand', 'shingle') or t.get('surface') in ('gravel', 'sand', 'fine_gravel', 'pebblestone')):
+            continue
+        P = [((q['lon'] - lon0) * mx, (q['lat'] - lat0) * my) for q in g[:-1]]
+        if min(near.query(p, reach=2)[0] for p in P) > 40:
+            continue
+        out.append([[round(x - cx, 1), round(-(y - cy), 1)] for x, y in P])
+    return out
+
+
+# Covered stretches of a lap, in metres from the start, read off the map's tunnel ways (Monaco: Boulevard Louis II under the hotel).
+TUNNELS = {'monaco': [[1491, 1853]]}
 
 
 def write_doc(doc):
     os.makedirs(OUT, exist_ok=True)
-    head = {k: v for k, v in doc.items() if k != 'pts'}
+    head = {k: v for k, v in doc.items() if k not in ('pts', 'gravel', 'scene', 'kerbs', 'paint', 'paved', 'sides')}
     body = json.dumps(head, ensure_ascii=False, indent=1)[:-2]
     rows = ',\n  '.join(json.dumps(p) for p in doc['pts'])
+    gravel = (',\n "gravel": [\n  ' + ',\n  '.join(json.dumps(a, separators=(',', ':')) for a in doc['gravel']) + '\n ]') if doc.get('gravel') else ''
+    scene = (',\n "scene": {\n' + ',\n'.join(f'  "{k}": ' + (json.dumps(v, separators=(',', ':')) if isinstance(v, dict) else '[\n   ' + ',\n   '.join(json.dumps(a, separators=(',', ':')) for a in v) + '\n  ]') for k, v in doc['scene'].items()) + '\n }') if doc.get('scene') else ''
     with open(os.path.join(OUT, doc['id'] + '.json'), 'w', encoding='utf-8') as f:
-        f.write(body + ',\n "pts": [\n  ' + rows + '\n ]\n}\n')
+        small = ''.join(f',\n "{k}": ' + json.dumps(doc[k], separators=(',', ':')) for k in ('kerbs', 'paint', 'paved', 'sides') if doc.get(k))
+        f.write(body + ',\n "pts": [\n  ' + rows + '\n ]' + small + gravel + scene + '\n}\n')
 
 
 def main():

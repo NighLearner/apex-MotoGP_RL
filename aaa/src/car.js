@@ -30,7 +30,7 @@ const tyre = (alpha, load, mu) => -mu * load * Math.sin(CAR.tyreC * Math.atan(CA
 export function stepCar(c, inp, dt, T) {
   const P = CAR, m = P.mass, L = P.wheelbase;
   const sp = Math.hypot(c.vx, c.vy), q = 0.5 * P.rho * sp * sp, down = q * P.ClA;
-  const edge = Math.abs(c.d) - T.halfW;
+  const edge = Math.abs(c.d) - T.hw[c.idx];
   c.off = edge > 1.3;
   const mu = c.off ? 0.8 : P.mu;
   c.thr = inp.thr; c.brk = inp.brk;
@@ -100,12 +100,12 @@ export function stepCar(c, inp, dt, T) {
   c.wheelRot += vx / 0.345 * dt;
 
   // kerbs sit on the outside edges; feel them as a rumble
-  const e2 = Math.abs(c.d) - T.halfW;
+  const e2 = Math.abs(c.d) - T.hw[c.idx];
   c.kerb = e2 > -0.9 && e2 < 1.3 && sp > 5 ? 1 : 0;
 
   // barrier
   c.hit = Math.max(0, c.hit - dt * 3);
-  const lim = T.halfW + P.runoff - 1.0;
+  const lim = T.hw[c.idx] + P.runoff - 1.0;
   if (Math.abs(c.d) > lim) {
     const side = Math.sign(c.d), over = Math.abs(c.d) - lim, j = c.idx;
     c.x -= T.nx[j] * over * side; c.z -= T.nz[j] * over * side; c.d = lim * side;
