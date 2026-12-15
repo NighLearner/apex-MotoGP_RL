@@ -1,12 +1,13 @@
 // ?phys=libre: the player's car runs on LibreCorsa's F1 2026 car physics (their LC26 car on their rigid-body engine,
 // MIT-licensed code of 14 Nov 2026, vendor/librecorsa/lc26.js) in place of TORCS. A trial, for one player alone: no AI
-// cars, no rooms, laps kept off the leaderboards (phys.js). This file hands their engine our circuit and gives the game
+// rooms beyond invite-only ones, laps kept off the leaderboards (phys.js). Contact between cars and the slipstream are
+// theirs too (their contact solver and wake model, copied in tools/physics/libre/glue.ts). This file hands their engine our circuit and gives the game
 // back the same car fields torcsCar.js gives (camera, model, HUD, sound read those), with the same calls: place, step.
 // Their engine steps at 500 Hz, as ours does, so one call of step() here is one step of theirs.
 import * as THREE from 'three';
 import { locate, wrapPi } from './track.js';
 import { KERB_W } from './torcsGround.js';
-import { createLc26Sim, setActiveTrack, getActiveTrackData, TrackWallQuery } from '../vendor/librecorsa/lc26.js';
+import { createLc26Sim, setActiveTrack, getActiveTrackData, TrackWallQuery, evaluateAeroWakeDeficit, resolveSimPair, resolveSimVsRemote } from '../vendor/librecorsa/lc26.js';
 
 const DT = 0.002, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
@@ -46,16 +47,25 @@ function walls(T) {
   return root;
 }
 
+// their track and our barriers, built once per circuit and shared by every car on it
+const built = new WeakMap();
+function trackFor(T, line) {
+  let b = built.get(T);
+  if (!b) { setActiveTrack('browsergp', rawTrack(T, line)); b = { track: getActiveTrackData(), walls: TrackWallQuery.fromTrackRoot(walls(T)) }; built.set(T, b); }
+  return b;
+}
+const WAKE_EVERY = 8, near = { s: 0, d: 0, idx: -1 };
+
 export async function loadLibre(T, line) {
-  setActiveTrack('browsergp', rawTrack(T, line));
-  const track = getActiveTrackData();
+  const { track, walls: wallQuery } = trackFor(T, line);
   let sim = null, tick = 0;
   const car = { x: 0, z: 0, y: 0, h: 0, roll: 0, pitch: 0, vx: 0, vy: 0, r: 0, delta: 0, thr: 0, brk: 0, ax: 0, ay: 0, gear: 1, rpm: 4000, rpmReal: 0,
     shiftT: 0, slipF: 0, slipR: 0, off: false, kerb: 0, hit: 0, idx: 0, s: 0, d: 0, prevS: 0, wheelRot: 0,
     wrot: [0, 0, 0, 0], wsteer: [0, 0, 0, 0], wz: [0, 0, 0, 0], wradius: [0.36, 0.36, 0.36, 0.36], grassWheels: 0,
     axleF: 1.6, axleR: -1.3, prev: { x: 0, y: 0, z: 0, h: 0, roll: 0, pitch: 0 } };
-  // what the game reads of TORCS's own state in a single-player race: slipstream (none here) and the car's place
-  const simu = { towK: 1, DynGCg: { pos: { x: 0, y: 0, z: 0, az: 0 }, vel: { x: 0, y: 0, az: 0 } }, DynGC: { vel: { x: 0 } }, aero: { Cd: 0 } };
+  // what the game reads of TORCS's own state: the slipstream felt (towK, drag share) and the car's place. linkWake()
+  // in main.js puts the other cars' records in simu.wake; another of these cars carries its engine in simu.lc.
+  const simu = { towK: 1, lc: null, DynGCg: { pos: { x: 0, y: 0, z: 0, az: 0 }, vel: { x: 0, y: 0, az: 0 } }, DynGC: { vel: { x: 0 } }, aero: { Cd: 0 } };
   const fwd = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
   let zRest = 0, rest = false;
   // TORCS's wheel order (front right, front left, rear right, rear left), from their wheels by corner
@@ -91,7 +101,7 @@ export async function loadLibre(T, line) {
 
   // s, d: where on the lap and how far left of the road's middle; turned: radians to the left of the road's direction
   function place(s, d = 0, turned = 0, speed = 0) {
-    if (!sim) { sim = createLc26Sim(track, null); sim.vehicle.setWalls(TrackWallQuery.fromTrackRoot(walls(T))); sim.setOvertakingRules('straight-mode-2026'); } // 2026 rules: the flaps open on every straight (their aids open them for the player)
+    if (!sim) { sim = createLc26Sim(track, null); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; } // 2026 rules: the flaps open on every straight (their aids open them for the player)
     const i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N, x = T.x[i] + T.nx[i] * d, z = T.z[i] + T.nz[i] * d;
     sim.restorePose({ x, z, yawRad: T.th[i] + turned, speedMs: speed, s: i * T.ds });
     sim.aiAutopilot = false;
@@ -105,6 +115,7 @@ export async function loadLibre(T, line) {
   const ctl = { throttle: 0, brake: 0, steerLeft: 0, steerRight: 0, manualOverride: false, toggleXMode: false, shiftUp: false, shiftDown: false };
   function step(input, hold) {
     sim.aiAutopilot = !!input.auto && !hold; if (input.auto) sim.aiPaceScale = input.auto;
+    sim.aiLineBiasM = input.auto ? input.bias : 0; sim.aiSpeedCapMs = input.auto ? input.cap : Infinity;
     ctl.throttle = input.accelAxis !== undefined ? input.accelAxis : input.accel ? 1 : 0;
     ctl.brake = hold ? 1 : input.brakeAxis !== undefined ? Math.max(input.brakeAxis, input.brake ? 1 : 0) : input.brake ? 1 : 0;
     ctl.analogSteer = ctl.padSteer = ctl.kbSteer = undefined;
@@ -114,13 +125,39 @@ export async function loadLibre(T, line) {
     // 2026 straight mode: their car opens its flaps on a press, where a straight allows it. Pressed here for the player
     // whenever the car allows it and the foot is down, so no new key is needed; a lift or the brake closes them.
     const vt = sim.vehicle.telemetry; ctl.toggleXMode = !!vt.drsAvailable && !sim.vehicle.drsOpen && ctl.throttle > 0.95 && ctl.brake < 0.05 && !(tick & 1);
+    if (tick % WAKE_EVERY === 0) wake();
     sim.step(DT, ctl); tick++;
     sync();
   }
 
-  // Auto drive and the slow-down lap after the flag: their own driver, at this share of its pace
-  // its own object: the game passes its shared input object in, and a flag left on that would keep their driver on
-  const AUTO = { auto: 1 }, autoInput = (prof, out, pace = 1) => { AUTO.auto = clamp(pace, 0.3, 1); return AUTO; };
+  // Their slipstream: the wake of every car ahead (their aero-wake.ts), from the cars linkWake() gives this one
+  const emit = [];
+  function wake() {
+    const list = simu.wake; emit.length = 0;
+    if (list) for (const w of list) {
+      if (w.lc) { emit.push({ sMeters: w.lc.sMeters, lateralOffsetM: w.lc.lateralOffsetM, speedMs: w.lc.vxMs }); continue; }
+      const P = w.DynGCg.pos, v = w.DynGC.vel.x; if (!(v > 1)) continue; // another player's car: TORCS's x is the game's z
+      locate(T, P.y, P.x, -1, near); emit.push({ sMeters: near.s, lateralOffsetM: -near.d, speedMs: v });
+    }
+    const st = evaluateAeroWakeDeficit(sim.sMeters, sim.lateralOffsetM, sim.vxMs, emit, T.len);
+    sim.setAeroWakeState(st); simu.towK = st.dragMultiplier;
+  }
 
-  return { H: DT, car, place, step, autoInput, setSens() {}, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, get raw() { return sim; } };
+  // Contact, their solver: with another car simulated here (an AI car), and with another player's car as the room
+  // reports it (moved on to now). heading as car.h; yawLeft + turning left; only this car is moved, their browser moves theirs.
+  // (the car fields catch up at the next step's sync)
+  const touch = other => { const k = other.raw ? resolveSimPair(sim, other.raw) : -1; if (k >= 0) { for (const c of [car, other.car]) { c.hit = Math.max(c.hit, Math.min(1, k / 10)); c.bumped = (c.bumped || 0) + 1; } } return k; }; // bumped: for the tests, as contact.js counts
+  function touchRemote(x, z, heading, vx, vz, yawLeft, dt) {
+    if (!resolveSimVsRemote(sim, x, sim.worldPosition.y, z, heading, vx, vz, -yawLeft, dt)) return false;
+    car.hit = Math.max(car.hit, 0.5); car.bumped = (car.bumped || 0) + 1; return true;
+  }
+
+  // Their own driver, at this share of its pace: Auto drive, the slow-down lap, and the AI cars. A race decides each AI
+  // car's lane (r.off, metres left of the racing line) and the speed it follows another car at (r.cap): their driver
+  // takes both through its traffic hooks. Its own object: the game passes its shared input object in, and a flag left
+  // on that would keep their driver on.
+  const AUTO = { auto: 1, bias: 0, cap: Infinity };
+  const autoInput = (prof, out, pace = 1, P, r) => { AUTO.auto = clamp(pace, 0.3, 1); AUTO.bias = r ? -(r.off || 0) : 0; AUTO.cap = r && r.cap > 0 ? r.cap : Infinity; return AUTO; };
+
+  return { H: DT, car, place, step, autoInput, touch, touchRemote, setSens() {}, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, get raw() { return sim; } };
 }

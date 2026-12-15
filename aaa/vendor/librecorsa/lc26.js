@@ -3311,6 +3311,60 @@ var CLEAN_AIR_WAKE_STATE = Object.freeze({
   sprayIntensity: 0
 });
 var DEFAULT_AERO_WAKE = CLEAN_AIR_WAKE_STATE;
+function evaluateAeroWakeDeficit(myS, myLatOffsetM, mySpeedMs, emitters, trackLengthM, _localCurvature = 0, skipIndex = -1, roadWetness = 0) {
+  if (emitters.length === 0 || mySpeedMs < 8 || !(trackLengthM > 0)) {
+    return CLEAN_AIR_WAKE_STATE;
+  }
+  let totalDragLoss = 0;
+  let totalFrontDfLoss = 0;
+  let totalRearDfLoss = 0;
+  let peakIntensity = 0;
+  let totalSpraySq = 0;
+  for (let i = 0; i < emitters.length; i++) {
+    if (i === skipIndex) continue;
+    const lead = emitters[i];
+    if (!(lead.speedMs >= 10)) continue;
+    let ds = (lead.sMeters - myS) % trackLengthM;
+    if (ds < 0) ds += trackLengthM;
+    if (ds < 2.2 || ds > 130) continue;
+    const dLat = myLatOffsetM - lead.lateralOffsetM;
+    const wakeHalfWidthM = 1.05 + 0.026 * ds;
+    const latGaussian = Math.exp(-(dLat * dLat) / (2 * wakeHalfWidthM * wakeHalfWidthM));
+    if (latGaussian < 0.02) continue;
+    const speedScale = Math.min(1.15, Math.max(0, (lead.speedMs - 10) / 50));
+    const nearEnvelope = Math.min(1, (ds - 1.5) / 4.5);
+    const dragDecay = Math.exp(-Math.max(0, ds - 8) / 46);
+    const dfDecay = Math.exp(-Math.max(0, ds - 8) / 56);
+    const sprayDecay = Math.exp(-Math.max(0, ds - 6) / 68);
+    const dragIntensity = nearEnvelope * dragDecay * latGaussian * speedScale;
+    const dfIntensity = nearEnvelope * dfDecay * latGaussian * speedScale;
+    const sprayPlume = nearEnvelope * sprayDecay * latGaussian * Math.min(1.2, Math.max(0, (lead.speedMs - 12) / 42));
+    totalDragLoss += (0.22 * dragIntensity) ** 2;
+    totalFrontDfLoss += (0.28 * dfIntensity) ** 2;
+    totalRearDfLoss += (0.16 * dfIntensity) ** 2;
+    totalSpraySq += sprayPlume * sprayPlume;
+    if (dfIntensity > peakIntensity) peakIntensity = dfIntensity;
+  }
+  const dragDeficit = Math.min(0.26, Math.sqrt(totalDragLoss));
+  const frontDfDeficit = Math.min(0.32, Math.sqrt(totalFrontDfLoss));
+  const rearDfDeficit = Math.min(0.2, Math.sqrt(totalRearDfLoss));
+  const wet = Math.min(1, Math.max(0, Number.isFinite(roadWetness) ? roadWetness : 0));
+  const sprayIntensity = wet > 0 ? Math.min(1, Math.sqrt(totalSpraySq) * wet) : 0;
+  const dragMultiplier = 1 - dragDeficit;
+  const frontDownforceMultiplier = 1 - frontDfDeficit;
+  const rearDownforceMultiplier = 1 - rearDfDeficit;
+  const totalDownforceMultiplier = 0.46 * frontDownforceMultiplier + 0.54 * rearDownforceMultiplier;
+  const copFrontShiftPct = -100 * (frontDfDeficit - rearDfDeficit) * 0.25;
+  return {
+    dragMultiplier,
+    frontDownforceMultiplier,
+    rearDownforceMultiplier,
+    totalDownforceMultiplier,
+    copFrontShiftPct,
+    wakeIntensity: Math.min(1, peakIntensity),
+    sprayIntensity
+  };
+}
 
 // ../../../../../../../../../private/tmp/claude-501/s/004496284795/scratchpad/libre/mit/src/lib/sim/car-damage.ts
 var NO_DAMAGE_EFFECTS = Object.freeze({
@@ -6132,6 +6186,142 @@ var DEFAULT_TRACK_EVOLUTION_SAMPLE = {
   trackSurfaceTempC: TRACK_EVOLUTION_BASE_C,
   grooveWetPenalty: 0
 };
+var OBB_MAX_SEPARATION_M = 0.25;
+var NO_COLLISION = {
+  collided: false,
+  penetrationM: 0,
+  nx: 0,
+  nz: 0,
+  impactSpeedMs: 0,
+  contactX: 0,
+  contactZ: 0,
+  posDeltaA: [0, 0],
+  posDeltaB: [0, 0],
+  velDeltaA: [0, 0],
+  velDeltaB: [0, 0],
+  yawDeltaA: 0,
+  yawDeltaB: 0
+};
+function resolveCarToCarObbCollision(A, B2, restitution = 0.22, friction = 0.28) {
+  if (!(Math.abs(A.y - B2.y) <= 1.4)) return NO_COLLISION;
+  const dx = B2.x - A.x;
+  const dz = B2.z - A.z;
+  const maxRad = A.halfLengthM + B2.halfLengthM + 0.5;
+  if (!(dx * dx + dz * dz <= maxRad * maxRad)) return NO_COLLISION;
+  const aFx = A.fwdX;
+  const aFz = A.fwdZ;
+  const aLx = A.fwdZ;
+  const aLz = -A.fwdX;
+  const bFx = B2.fwdX;
+  const bFz = B2.fwdZ;
+  const bLx = B2.fwdZ;
+  const bLz = -B2.fwdX;
+  let minOverlap = Infinity;
+  let bestNx = 0;
+  let bestNz = 0;
+  for (let i = 0; i < 4; i++) {
+    let ux = i === 0 ? aFx : i === 1 ? aLx : i === 2 ? bFx : bLx;
+    let uz = i === 0 ? aFz : i === 1 ? aLz : i === 2 ? bFz : bLz;
+    const len = Math.hypot(ux, uz);
+    if (len < 1e-6) continue;
+    ux /= len;
+    uz /= len;
+    const projA = A.halfLengthM * Math.abs(ux * aFx + uz * aFz) + A.halfWidthM * Math.abs(ux * aLx + uz * aLz);
+    const projB = B2.halfLengthM * Math.abs(ux * bFx + uz * bFz) + B2.halfWidthM * Math.abs(ux * bLx + uz * bLz);
+    const centerDist = dx * ux + dz * uz;
+    const overlap = projA + projB - Math.abs(centerDist);
+    if (overlap <= 0) {
+      return NO_COLLISION;
+    }
+    if (overlap < minOverlap) {
+      minOverlap = overlap;
+      const sign = centerDist >= 0 ? 1 : -1;
+      bestNx = ux * sign;
+      bestNz = uz * sign;
+    }
+  }
+  const contactDistA = A.halfLengthM * Math.abs(bestNx * aFx + bestNz * aFz) + A.halfWidthM * Math.abs(bestNx * aLx + bestNz * aLz) - 0.5 * minOverlap;
+  const perpX = -bestNz;
+  const perpZ = bestNx;
+  const extAt = A.halfLengthM * Math.abs(perpX * aFx + perpZ * aFz) + A.halfWidthM * Math.abs(perpX * aLx + perpZ * aLz);
+  const extBt = B2.halfLengthM * Math.abs(perpX * bFx + perpZ * bFz) + B2.halfWidthM * Math.abs(perpX * bLx + perpZ * bLz);
+  const dtCenter = dx * perpX + dz * perpZ;
+  const tMin = Math.max(-extAt, dtCenter - extBt);
+  const tMax = Math.min(extAt, dtCenter + extBt);
+  const contactTangentA = 0.5 * (tMin + tMax);
+  const cx = A.x + bestNx * contactDistA + perpX * contactTangentA;
+  const cz = A.z + bestNz * contactDistA + perpZ * contactTangentA;
+  const rAx = cx - A.x;
+  const rAz = cz - A.z;
+  const rBx = cx - B2.x;
+  const rBz = cz - B2.z;
+  const vpAx = A.vx + A.yawRateRadS * rAz;
+  const vpAz = A.vz - A.yawRateRadS * rAx;
+  const vpBx = B2.vx + B2.yawRateRadS * rBz;
+  const vpBz = B2.vz - B2.yawRateRadS * rBx;
+  const rvx = vpBx - vpAx;
+  const rvz = vpBz - vpAz;
+  const vn = rvx * bestNx + rvz * bestNz;
+  const sep = Math.min(OBB_MAX_SEPARATION_M, 0.5 * minOverlap + 0.012);
+  const posDeltaA = [-bestNx * sep, -bestNz * sep];
+  const posDeltaB = [bestNx * sep, bestNz * sep];
+  if (vn >= 0) {
+    return {
+      collided: true,
+      penetrationM: minOverlap,
+      nx: bestNx,
+      nz: bestNz,
+      impactSpeedMs: 0,
+      contactX: cx,
+      contactZ: cz,
+      posDeltaA,
+      posDeltaB,
+      velDeltaA: [0, 0],
+      velDeltaB: [0, 0],
+      yawDeltaA: 0,
+      yawDeltaB: 0
+    };
+  }
+  const rnA = rAz * bestNx - rAx * bestNz;
+  const rnB = rBz * bestNx - rBx * bestNz;
+  const invMassA = 1 / Math.max(100, A.massKg);
+  const invMassB = 1 / Math.max(100, B2.massKg);
+  const invIa = 1 / Math.max(100, A.yawInertiaKgM2);
+  const invIb = 1 / Math.max(100, B2.yawInertiaKgM2);
+  const invEffMassN = invMassA + invMassB + rnA * rnA * invIa + rnB * rnB * invIb;
+  const jn = -(1 + restitution) * vn / invEffMassN;
+  let tx = rvx - vn * bestNx;
+  let tz = rvz - vn * bestNz;
+  const vt = Math.hypot(tx, tz);
+  let jt = 0;
+  if (vt > 1e-4) {
+    tx /= vt;
+    tz /= vt;
+    const rtA = rAz * tx - rAx * tz;
+    const rtB = rBz * tx - rBx * tz;
+    const invEffMassT = invMassA + invMassB + rtA * rtA * invIa + rtB * rtB * invIb;
+    jt = Math.max(-friction * jn, Math.min(friction * jn, -vt / invEffMassT));
+  }
+  const jx = jn * bestNx + jt * tx;
+  const jz = jn * bestNz + jt * tz;
+  const torqueYa = -(rAz * jx - rAx * jz);
+  const torqueYb = rBz * jx - rBx * jz;
+  return {
+    collided: true,
+    penetrationM: minOverlap,
+    nx: bestNx,
+    nz: bestNz,
+    impactSpeedMs: -vn,
+    contactX: cx,
+    contactZ: cz,
+    posDeltaA,
+    posDeltaB,
+    velDeltaA: [-jx * invMassA, -jz * invMassA],
+    velDeltaB: [jx * invMassB, jz * invMassB],
+    yawDeltaA: torqueYa * invIa,
+    yawDeltaB: torqueYb * invIb
+  };
+}
 
 // ../../../../../../../../../private/tmp/claude-501/s/004496284795/scratchpad/libre/mit/src/lib/sim/f12026-car/ContactPatch.ts
 var _xs = new Float64Array(5);
@@ -12310,11 +12500,117 @@ var LC26_DATA_SIM_PROFILE = { ...LC26_SIM_PROFILE, config: LC26_CAR_CONFIG, spee
 function createLc26Sim(track, root, profile = LC26_SIM_PROFILE) {
   return new F12026CarSim(track, root, profile);
 }
+
+// tools/physics/libre/glue.ts
+import * as THREE7 from "three";
+var CAR_LEN_M = 5;
+var CAR_WID_M = 1.95;
+var CONTACT_MASS_KG = 778;
+var CONTACT_YAW_INERTIA_KGM2 = 1120;
+var CONTACT_MAX_POS_M = 0.25;
+var CONTACT_MAX_DV_MS = 6;
+var CONTACT_MAX_DYAW_RADS = 0.25;
+var fieldContactYawCap = (impactMs) => THREE7.MathUtils.clamp(0.25 + 0.09 * impactMs, CONTACT_MAX_DYAW_RADS, 2.5);
+var fieldContactDvCap = (impactMs) => Math.max(CONTACT_MAX_DV_MS, 2 + 1.3 * impactMs);
+var CONTACT_BROAD_M2 = CAR_LEN_M * CAR_LEN_M + CAR_WID_M * CAR_WID_M;
+var REMOTE_SEP_RATE_MS = 1.5;
+var REMOTE_SLOP_M = 0.02;
+var REMOTE_CONTACT_SLOP_M = 0.03;
+var REMOTE_RESTITUTION = 0.1;
+var _obbA = {
+  x: 0,
+  y: 0,
+  z: 0,
+  fwdX: 0,
+  fwdZ: 1,
+  vx: 0,
+  vz: 0,
+  yawRateRadS: 0,
+  massKg: CONTACT_MASS_KG,
+  yawInertiaKgM2: CONTACT_YAW_INERTIA_KGM2,
+  halfLengthM: 0,
+  halfWidthM: 0
+};
+var _obbB = { ..._obbA };
+var _sep = [0, 0];
+function fillObb(sim, out) {
+  const q = sim.worldQuaternion;
+  let fx = 2 * (q.x * q.z + q.w * q.y);
+  let fz = 1 - 2 * (q.x * q.x + q.y * q.y);
+  const fl = Math.hypot(fx, fz) || 1;
+  fx /= fl;
+  fz /= fl;
+  out.x = sim.worldPosition.x;
+  out.y = sim.worldPosition.y;
+  out.z = sim.worldPosition.z;
+  out.fwdX = fx;
+  out.fwdZ = fz;
+  out.vx = sim.vxMs * fx + sim.vyMs * fz;
+  out.vz = sim.vxMs * fz - sim.vyMs * fx;
+  out.yawRateRadS = -sim.yawRateRadS;
+  out.halfLengthM = CAR_LEN_M * 0.5;
+  out.halfWidthM = CAR_WID_M * 0.5;
+  out.massKg = sim.contactMassKg ?? CONTACT_MASS_KG;
+  out.yawInertiaKgM2 = sim.contactYawInertiaKgM2 ?? CONTACT_YAW_INERTIA_KGM2;
+}
+function applyObbDeltas(sim, pos, vel, yaw, maxDv = CONTACT_MAX_DV_MS, maxYaw = CONTACT_MAX_DYAW_RADS) {
+  if (!sim.applyRigidBodyCollision) return;
+  const pl = Math.hypot(pos[0], pos[1]);
+  const ps = pl > CONTACT_MAX_POS_M ? CONTACT_MAX_POS_M / pl : 1;
+  const vl = Math.hypot(vel[0], vel[1]);
+  const vs = vl > maxDv ? maxDv / vl : 1;
+  const y = THREE7.MathUtils.clamp(yaw, -maxYaw, maxYaw);
+  sim.applyRigidBodyCollision(pos[0] * ps, pos[1] * ps, vel[0] * vs, vel[1] * vs, y);
+}
+function resolveSimPair(A, B2) {
+  if (!A.applyRigidBodyCollision || !B2.applyRigidBodyCollision) return -1;
+  const dx = B2.worldPosition.x - A.worldPosition.x;
+  const dz = B2.worldPosition.z - A.worldPosition.z;
+  if (dx * dx + dz * dz > CONTACT_BROAD_M2 || Math.abs(B2.worldPosition.y - A.worldPosition.y) > 2) return -1;
+  fillObb(A, _obbA);
+  fillObb(B2, _obbB);
+  const hit = resolveCarToCarObbCollision(_obbA, _obbB);
+  if (!hit.collided) return -1;
+  const yawCap = fieldContactYawCap(hit.impactSpeedMs);
+  const dvCap = fieldContactDvCap(hit.impactSpeedMs);
+  applyObbDeltas(A, hit.posDeltaA, hit.velDeltaA, hit.yawDeltaA, dvCap, yawCap);
+  applyObbDeltas(B2, hit.posDeltaB, hit.velDeltaB, hit.yawDeltaB, dvCap, yawCap);
+  return hit.impactSpeedMs;
+}
+function resolveSimVsRemote(player, x, y, z, heading, vx, vz, yawRateRadS, dt) {
+  if (!player.applyRigidBodyCollision) return false;
+  const dx = x - player.worldPosition.x;
+  const dz = z - player.worldPosition.z;
+  if (dx * dx + dz * dz > CONTACT_BROAD_M2 || Math.abs(y - player.worldPosition.y) > 2) return false;
+  fillObb(player, _obbA);
+  _obbB.x = x;
+  _obbB.y = y;
+  _obbB.z = z;
+  _obbB.fwdX = Math.sin(heading);
+  _obbB.fwdZ = Math.cos(heading);
+  _obbB.vx = vx;
+  _obbB.vz = vz;
+  _obbB.yawRateRadS = -yawRateRadS;
+  _obbB.halfLengthM = CAR_LEN_M * 0.5;
+  _obbB.halfWidthM = CAR_WID_M * 0.5;
+  _obbB.massKg = F12026_CAR_CONFIG.chassis.totalMassKg;
+  _obbB.yawInertiaKgM2 = F12026_CAR_CONFIG.chassis.inertia.yaw;
+  const hit = resolveCarToCarObbCollision(_obbA, _obbB, REMOTE_RESTITUTION);
+  if (!hit.collided || hit.penetrationM <= REMOTE_CONTACT_SLOP_M) return false;
+  const sep = Math.min(Math.max(0, 0.5 * hit.penetrationM - REMOTE_SLOP_M), REMOTE_SEP_RATE_MS * Math.max(0, dt));
+  _sep[0] = -hit.nx * sep;
+  _sep[1] = -hit.nz * sep;
+  applyObbDeltas(player, _sep, hit.velDeltaA, hit.yawDeltaA);
+  return true;
+}
 export {
   LAT_PROFILE_OFFSETS,
   LC26_SIM_PROFILE,
   TrackWallQuery,
   createLc26Sim,
+  evaluateAeroWakeDeficit,
   getActiveTrackData,
+  resolveSimPair,
+  resolveSimVsRemote,
   setActiveTrack
 };
