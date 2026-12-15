@@ -3,16 +3,16 @@
 // a summary of their last 30 s of driving. The full message (every driving sample) is saved beside the state files.
 // It also keeps a record of every set of numbers each tester drove with, in STATE/tuning-record.md (that needs no
 // message: the panel sends the numbers a moment after a slider stops). Only messages are printed.
-//   BASE=https://apex-gp-staging.herculeswarrior-in.workers.dev KEYFILE=<admin key file> STATE=<dir> node tune-watch.mjs CODE [CODE …]
+//   BASE=https://apex-gp-staging.herculeswarrior-in.workers.dev KEYFILE=<admin key file> STATE=<dir> node tune-watch.mjs CODE[=name] [CODE[=name] …]
 // The last message and numbers seen are kept in STATE/<code>.last, so a restart does not repeat old messages.
 //   ONCE=1: print what is new and stop.  ALL=1: start from the first message.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const codes = process.argv.slice(2), base = (process.env.BASE || 'http://localhost:8791').replace(/\/$/, '');
+const args = process.argv.slice(2), codes = args.map(a => a.split('=')[0]), named = Object.fromEntries(args.filter(a => a.includes('=')).map(a => a.split('='))), base = (process.env.BASE || 'http://localhost:8791').replace(/\/$/, '');
 const key = process.env.KEYFILE ? readFileSync(process.env.KEYFILE, 'utf8').trim() : process.env.KEY || 'local-test-key';
 const dir = process.env.STATE || '.'; mkdirSync(dir, { recursive: true });
-if (!codes.length || !codes.every(c => /^[a-z0-9]{8}$/.test(c))) { console.error('usage: node tune-watch.mjs CODE [CODE …]'); process.exit(2); }
+if (!codes.length || !codes.every(c => /^[a-z0-9]{8}$/.test(c))) { console.error('usage: node tune-watch.mjs CODE[=name] [CODE[=name] …]'); process.exit(2); }
 const get = async path => { const r = await fetch(base + '/admin/api/' + path, { headers: { Authorization: 'Bearer ' + key } }); if (!r.ok) throw Object.assign(Error(`${r.status} ${(await r.text()).slice(0, 120)}`), { status: r.status }); return r.json(); };
 
 // stock numbers of the car (src/libreCar.js KNOBS; brake balance, ABS and TC as the car reads them when made)
@@ -27,7 +27,7 @@ const labels = await get('tune').then(j => Object.fromEntries(j.rows.map(r => [r
 for (const c of codes) {
   const f = join(dir, c + '.last'); let last = { msg: 0, num: 0 };
   if (!process.env.ALL && existsSync(f)) { try { last = { ...last, ...JSON.parse(readFileSync(f, 'utf8')) }; } catch { /* an old plain number */ last.msg = +readFileSync(f, 'utf8') || 0; } }
-  S[c] = { label: labels[c] || c, last, file: f, nums: [], msgs: [] };
+  S[c] = { label: named[c] || labels[c] || c, last, file: f, nums: [], msgs: [] };
   const hist = join(dir, c + '.history.json'); if (existsSync(hist) && !process.env.ALL) { try { Object.assign(S[c], JSON.parse(readFileSync(hist, 'utf8'))); } catch { /* starts afresh */ } }
 }
 const keepLast = c => writeFileSync(S[c].file, JSON.stringify(S[c].last));
