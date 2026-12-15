@@ -478,7 +478,7 @@ for (const b of document.querySelectorAll('#worldCards button')) b.onmouseenter 
 };
 // one description, for the item that has the keyboard; the mouse moves the keyboard to the item under it, so only one is ever lit
 for (const b of document.querySelectorAll('#menuList button, #menuHub, #menuMe, #menuAgain, #menuDaily, #menuNews, #menuOpen')) b.onmouseenter = () => b.focus(), b.onfocus = () => { $('menuHelp').textContent = b.dataset.go === 'account' ? (account.me ? `Signed in as ${account.me.handle}. Your profile, best laps and sign-in code.` : 'Sign in with Google or a code, or choose a handle so your laps go on the leaderboards.') : b.dataset.go === 'hub' ? (account.me ? `Every player in the game by level. Signed in as ${account.me.handle}.` : 'Every player in the game by level. Choose a handle to join them.') : b.dataset.help || ''; };
-for (const b of document.querySelectorAll('[data-go="board"]')) { b.addEventListener('focus', () => warmBoard()); b.addEventListener('pointerenter', () => warmBoard()); }
+for (const b of document.querySelectorAll('[data-go="board"]')) { b.addEventListener('focus', () => { clearTimeout(warmWait); warmWait = setTimeout(warmBoard, 250); }); b.addEventListener('blur', () => clearTimeout(warmWait)); b.addEventListener('pointerdown', warmBoard); }
 // The card bottom left: straight back to the grid on the circuit that is loaded (the last one driven), with the team
 // and race settings as they stand. Shown once the player has started a race or set a lap.
 $('menuAgain').onclick = () => { if (!mp) $('startRace').click(); };
@@ -2200,28 +2200,30 @@ function mpTouch(dt) {
 // Leaderboards. Down the left the circuits (outline, name, how many drivers are on each board); beside them the chosen
 // circuit's board (boardview.js): the shared one if it can be reached, else the laps set in this browser.
 // Enter on a circuit goes to Race here; Race here opens the circuit screen with that circuit chosen.
-let boardFor = null, boardSeq = 0, boardHover = 0, boardMoved = false;
+let boardFor = null, boardSeq = 0, boardHover = 0;
 // Every circuit's outline for the list, in one small file made by the build (vite.config.js), asked for once.
 let outlinesAsk = null;
 const outlines = () => outlinesAsk || (outlinesAsk = fetch('/circuits/outlines.json').then(r => r.ok ? r.json() : {}).catch(() => ({})));
 // The last board seen on each circuit, kept in this browser: the screen shows it at once and the server's answer
 // replaces it when it comes. A few circuits are kept; the oldest goes first.
 const SEEN = 'apex.boardSeen', SEEN_MAX = 8;
-const boardSeen = id => { try { return (JSON.parse(localStorage.getItem(SEEN)) || {})[id] || null; } catch { return null; } };
+const seenKey = id => id + '|' + (account.me ? account.me.handle : ''); // the answer holds the player's own place, so one copy per name
+const boardSeen = id => { try { return (JSON.parse(localStorage.getItem(SEEN)) || {})[seenKey(id)] || null; } catch { return null; } };
 function keepBoard(id, data) {
-  try { const all = JSON.parse(localStorage.getItem(SEEN)) || {}; delete all[id]; all[id] = data; const ids = Object.keys(all); for (const k of ids.slice(0, Math.max(0, ids.length - SEEN_MAX))) delete all[k]; localStorage.setItem(SEEN, JSON.stringify(all)); } catch { /* storage full or blocked: nothing kept */ }
+  try { const all = JSON.parse(localStorage.getItem(SEEN)) || {}, k = seenKey(id); delete all[k]; all[k] = data; const ids = Object.keys(all); for (const k of ids.slice(0, Math.max(0, ids.length - SEEN_MAX))) delete all[k]; localStorage.setItem(SEEN, JSON.stringify(all)); } catch { /* storage full or blocked: nothing kept */ }
 }
-// Asked for as the pointer or keys reach Leaderboards in the menu, so the answer is often here by the time it opens.
+// Asked for once the pointer or keys rest on Leaderboards in the menu (passing over it on the way to another item asks
+// for nothing), so the answer is often here by the time it opens.
+let warmWait = 0;
 function warmBoard() { account.board(S.c.id).catch(() => {}); account.boards().catch(() => {}); outlines(); }
 function openBoard(c, back) {
   pick = c || S.c; $('s-board').dataset.back = back || 'menu'; const nav = $('boardCircuits'), seq = ++boardSeq; nav.innerHTML = '';
-  boardMoved = false; nav.addEventListener('pointermove', () => { boardMoved = true; }, { once: true });
   for (const c of circuits) {
     const b = document.createElement('button'); b.dataset.c = c.id; b.innerHTML = `<svg viewBox="0 0 46 30" aria-hidden="true"><path/></svg><div><b>${c.name || c.id}</b><span>${c.countryCode ? c.country : 'Test circuit'}</span></div><em></em>`;
     const look = () => { if (pick === c && boardFor === c) return; pick = c; for (const q of nav.children) q.classList.toggle('sel', q === b); drawBoard(c); };
     // a pointer has to rest on a row for a moment: passing over rows on its way does not load each one's board. Nor does
     // the screen opening under a pointer that has not moved (the menu's Leaderboards button sits where a row appears).
-    b.onfocus = look; b.onmouseenter = () => { if (!boardMoved) return; clearTimeout(boardHover); boardHover = setTimeout(look, 140); }; b.onmouseleave = () => clearTimeout(boardHover);
+    b.onfocus = look; b.onpointermove = () => { clearTimeout(boardHover); boardHover = setTimeout(look, 140); }; b.onpointerleave = () => clearTimeout(boardHover);
     b.onclick = () => { clearTimeout(boardHover); look(); $('boardRace').focus(); };
     c === pick && b.classList.add('sel'); nav.append(b);
     if (c.def) b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3)); else outlines().then(o => { if (o[c.id]) b.querySelector('path').setAttribute('d', o[c.id]); else return circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3))); }).catch(() => { /* the row keeps its name without an outline */ });
