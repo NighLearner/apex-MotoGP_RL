@@ -134,6 +134,11 @@ export class Board extends DurableObject {
     if (from != null) { const i = below(a, from); if (a[i] === from) a.splice(i, 1); }
     a.splice(below(a, to), 0, to);
   }
+  // the ?phys=libre tuning chat (worker/tune.js)
+  tuneNew(note) { return tuneStore.tuneNew(this.sql, note); }
+  tuneList() { return tuneStore.tuneList(this.sql); }
+  tuneRead(code, after, full) { return tuneStore.tuneRead(this.sql, code, after, full); }
+  tuneSay(code, who, text, data) { return tuneStore.tuneSay(this.sql, code, who, text, data); }
   setLap(circuit, id, time) { this.tm = null; this.sql.exec('UPDATE laps SET time = ? WHERE circuit = ? AND id = ?', time, circuit, id); return { laps: this.sql.exec('SELECT circuit, handle, time FROM laps WHERE circuit = ? AND id = ?', circuit, id).toArray() }; }
   // Made-up drivers that fill out the boards (tools/board/seed.mjs; only the admin page's key reaches these: worker/stats.js).
   // rows = [{ circuit, handle, team, time, at }]. A made-up lap never replaces a lap that is there and never takes a real
@@ -416,6 +421,7 @@ async function boardsAsk(req, env, ctx, url) {
 // allowance for the day. x-bgp-v = the version of the game's files this server went out with: a page that is older
 // asks its player to reload.
 import { paddockFeed } from './paddock.js';
+import { tune, tuneStore } from './tune.js';
 export default {
   async fetch(req, env, ctx) {
     let res;
@@ -466,6 +472,7 @@ async function route(req, env, ctx) {
     }
     if (url.pathname === '/api/replay' || url.pathname.startsWith('/api/replay/')) return replay(req, env, url);
     if (url.pathname === '/api/poll') return poll(req, env, ctx);
+    if (url.pathname === '/api/tune') return tune(req, env, url);
     if (url.pathname.startsWith('/api/paddock/')) return paddockFeed(req, ctx);
     if (url.pathname === '/api/feed') return feed(req, env, ctx);
     if (url.pathname.startsWith('/api/')) return boards(req, env, ctx, url);
