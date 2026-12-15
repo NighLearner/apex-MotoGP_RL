@@ -63,7 +63,7 @@ async function start() {
   const nav = $('circuits');
   for (const c of circuits) {
     const a = document.createElement('a'); a.href = '?c=' + c.id; a.dataset.c = c.id;
-    a.innerHTML = `<svg viewBox="0 0 46 30" aria-hidden="true"><path/></svg><div><b>${c.name}</b><span>${c.country || ''}</span></div><em></em>`;
+    a.innerHTML = `<svg viewBox="0 0 46 30" aria-hidden="true"><path/></svg><div><b>${{ cota: 'COTA', catalunya: 'Barcelona' }[c.id] || c.name}</b><span>${c.country || ''}</span></div><em></em>`;
     a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); open(c, true); };
     nav.append(a);
     if (c.id === 'week') a.querySelector('path').setAttribute('d', 'M9 24V14h7v10zM19.5 24V6h7v18zM30 24V10h7v14z'); // three steps of a podium
