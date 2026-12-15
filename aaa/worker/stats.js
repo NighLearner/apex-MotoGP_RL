@@ -14,7 +14,7 @@ const MAX_BODY = 1024, HB_BODY = 16384, HB_EVENTS = 40, AGO_MAX = 900000; // a c
 const EVENTS = ['visit', 'loaded', 'drive', 'lap', 'finish', 'room_create', 'room_join', 'handle', 'perf', 'leave', 'replay', 'drive_pick', 'app', 'paddock', 'donate'];
 // installing the game as an app (src/install.js): Install pressed, the browser's box answered yes or no, the browser says it
 // installed it, the iPhone steps shown, and the first time the game runs as the installed app on a device (by system)
-const DONATE_WHY = ['seen', 'open', 'open_full', 'upi_app', 'upi_copy', 'kofi', 'strip', 'strip_go', 'strip_x'];
+const DONATE_WHY = ['seen', 'open', 'open_full', 'upi_app', 'upi_copy', 'kofi', 'strip', 'strip_go', 'strip_x', 'amt_49', 'amt_99', 'amt_199', 'amt_other'];
 const APP_WHY = ['tap', 'yes', 'no', 'installed', 'steps', 'open_ios', 'open_android', 'open_other'];
 const SCREENS = ['boot', 'title', 'menu', 'today', 'multi', 'account', 'single', 'setup', 'team', 'board', 'settings', 'intro', 'grid', 'drive', 'pause', 'results', 'replay'];
 const DEVICES = ['phone', 'tablet', 'desktop'], MODES = ['solo', 'ai', 'room'], CTLS = ['keys', 'pad', 'touch'];
@@ -340,7 +340,7 @@ export class Stats extends DurableObject {
         COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'tap' THEN vid END) app_taps, COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'yes' THEN vid END) app_yes, COUNT(DISTINCT CASE WHEN type = 'app' AND why = 'steps' THEN vid END) app_steps,
         COUNT(DISTINCT CASE WHEN type = 'donate' AND why = 'seen' THEN vid END) don_seen, COUNT(DISTINCT CASE WHEN type = 'donate' AND why LIKE 'open%' THEN vid END) don_open,
         COUNT(DISTINCT CASE WHEN type = 'donate' AND why = 'open_full' THEN vid END) don_full, COUNT(DISTINCT CASE WHEN type = 'donate' AND why LIKE 'upi%' THEN vid END) don_upi,
-        COUNT(DISTINCT CASE WHEN type = 'donate' AND why = 'kofi' THEN vid END) don_kofi,
+        COUNT(DISTINCT CASE WHEN type = 'donate' AND why = 'kofi' THEN vid END) don_kofi, COUNT(DISTINCT CASE WHEN type = 'donate' AND why LIKE 'amt%' THEN vid END) don_amt,
         AVG(CASE WHEN type = 'leave' THEN time END) avg_stay, AVG(CASE WHEN type = 'loaded' THEN time END) avg_load FROM events WHERE ts >= ?`, since),
       circuits: this.all(`SELECT circuit k, COUNT(DISTINCT CASE WHEN type = 'drive' THEN vid END) drivers, SUM(type = 'drive') drives, SUM(type = 'lap') laps, SUM(type = 'lap' AND n = 1) clean,
         MIN(CASE WHEN type = 'lap' AND n = 1 THEN time END) best, AVG(CASE WHEN type = 'lap' AND n = 1 THEN time END) avg, SUM(type = 'finish') finishes
