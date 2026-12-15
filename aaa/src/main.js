@@ -3414,7 +3414,7 @@ let rpTape = null, rpFail = '';
 if (RP_CODE) { try { await loadCircuitList(); rpTape = await fetchReplay(RP_CODE); } catch (e) { rpFail = e.message || 'This replay could not be opened.'; gameReady = true; } }
 await loader.download([...(rpTape ? replayCars(rpTape) : GAME_FILES()), '/cars/' + carId + '.glb', ...WORLD_FILES.map(f => LIGHT && LIGHT.skyFile && /\/sky\/sky_[12]k\.hdr$/.test(f) ? '/assets/sky/' + LIGHT.skyFile : f)]); // the newer look's own sky in place of today's
 studio = makeStudio();
-await Promise.all([loadCars(carId), loadCircuitList(), loadTeams(), STILL || rpTape ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
+await Promise.all([loadCars(carId), loadCircuitList().then(() => { const dc = dailyCircuit(); return dc && !dc.def && !STILL && !rpTape ? circuitDef(dc).catch(() => {}) : null; }), loadTeams(), STILL || rpTape ? null : studio.prepare()]); // the menu's garage picture is here before the title, or the plain room shows for a moment after Enter
 dailyCircuit(); // today's track joins the circuits when it is not one of them already
 await openSession((rpTape && rpTape.circuitOf) || circuits.find(c => c.id === (Q.get('circuit') || settings.get('circuit', 'monza'))) || circuits.find(c => c.id === 'monza') || circuits[0]); // a circuit kept from another day's track may not be listed today
 await loader.settle(); loader.release();
