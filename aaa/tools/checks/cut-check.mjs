@@ -16,7 +16,7 @@ const rooms = ['room', ...(PHONE ? ['drivers','chat'] : []), 'queue'];
 const SCREENS = process.argv[3] ? process.argv[3].split(',') : [
   'title','menu','today','world','news','settings','assists','more','keys','controls',
   'single','setup','team','board','multi',...(local ? rooms : []),'hub','profile','account',
-  'ready','drive','pause','results','replay','leaderboard'
+  'story','ready','drive','pause','results','replay','leaderboard'
 ];
 const SIZES = (process.argv[4] || (PHONE ? '844x344,667x320,740x360,915x412,932x430' : '1024x640,1280x720,1366x768,1440x900,1536x864,1920x1080,2560x1440,1100x1000')).split(',').map(s => s.split('x').map(Number));
 if (OUT) mkdirSync(OUT, { recursive: true });
