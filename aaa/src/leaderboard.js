@@ -58,7 +58,7 @@ async function start() {
   let list = []; try { const r = await get('/circuits/index.json'); list = r.circuits || r; } catch { /* the board still shows, under the circuit's id */ }
   every = list;
   try { teams = await get('/teams.json'); } catch { teams = []; }
-  const want = (Q.get('c') || '').toLowerCase(), ids = FEATURED.includes(want) || !list.some(c => c.id === want) ? FEATURED : [...FEATURED, want];
+  const want = (Q.get('c') || '').toLowerCase(), ids = [...FEATURED, ...list.map(c => c.id).filter(id => !FEATURED.includes(id))]; // every circuit, the best-known first
   circuits = [...SPECIAL, ...ids.map(id => list.find(c => c.id === id) || { id, name: id[0].toUpperCase() + id.slice(1) })];
   const nav = $('circuits');
   for (const c of circuits) {

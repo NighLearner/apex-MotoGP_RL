@@ -28,7 +28,7 @@ import { collideCars, makeStandIn } from './contact.js';
 import { account } from './account.js';
 import { record } from './record.js';
 import { makeTow } from './tow.js';
-import { FEATURED, outline, trackPic, placeName, boardHtml, boardSub, nextLine, fitText } from './boardview.js';
+import { FEATURED, GROUPS, groupOf, outline, trackPic, placeName, boardHtml, boardSub, nextLine, fitText } from './boardview.js';
 import { daily, dailyCard } from './daily.js';
 import { stat, presence, device, onlineNow, onTrackChanged } from './stats.js';
 import { pollShow, pollHide, pollRaceDone } from './poll.js';
@@ -250,8 +250,8 @@ async function loadCircuitList1() {
   try {
     const list = await (await fetch('/circuits/index.json')).json();
     const all = (list.circuits || list).map(c => typeof c === 'string' ? { id: c } : c);
-    // the six most famous first; ?all in the address shows every circuit that has been built
-    const pickOf = Q.has('all') ? all : FEATURED.map(id => all.find(c => c.id === id)).filter(Boolean);
+    // every circuit that has been built: the best-known first (FEATURED), then the rest in the index's order
+    const pickOf = [...FEATURED.map(id => all.find(c => c.id === id)).filter(Boolean), ...all.filter(c => !FEATURED.includes(c.id))];
     everyCircuit = all; circuits.unshift(...pickOf); for (const c of circuits) if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id];
   } catch { /* no real circuits installed yet: the test circuit is still there */ }
 }
@@ -1152,19 +1152,54 @@ function stripEdges(h) {
 // The single-player circuit screen: a strip of circuit cards along the bottom (country, name, outline), the chosen
 // circuit's facts top left, its country in huge outlined letters, and the car side-on (cams.side).
 // onLook(c, b): the card has the keyboard or the pointer; onPress(c, b): it was pressed. The room's strip only has onPress.
+// Tabs above the strip (GROUPS) show one group of circuits at a time, or All (the strip then scrolls); it opens on the
+// chosen circuit's group.
+const CARD_LAND = { GB: 'UK', US: 'USA', AE: 'UAE' }, CARD_NAME = { cota: 'COTA', catalunya: 'Barcelona', spa: 'Spa' };
 function circuitCards(holder, chosen, onLook, onPress) {
   holder.innerHTML = ''; stripEdges(holder);
-  for (const c of circuits) {
-    const b = document.createElement('button'); b.innerHTML = `<b>${c.countryCode ? c.country : 'Test'}</b><span>${c.name || c.id}</span><svg viewBox="0 0 120 50" aria-hidden="true"><path/></svg>`;
+  const list = [...circuits].sort((a, b) => groupOf(a) - groupOf(b) || GROUPS[groupOf(a)].ids.indexOf(a.id) - GROUPS[groupOf(b)].ids.indexOf(b.id));
+  for (const c of list) {
+    const b = document.createElement('button'); b.dataset.g = groupOf(c);
+    b.innerHTML = `<b>${c.countryCode ? CARD_LAND[c.countryCode] || c.country : 'Test'}</b><span>${CARD_NAME[c.id] || c.name || c.id}</span><svg viewBox="0 0 120 50" aria-hidden="true"><path/></svg>`;
     b.onfocus = () => { if (onLook) onLook(c, b); cardInView(b); }; if (onLook && !PHONE) b.onmouseenter = () => onLook(c, b); b.onclick = () => onPress(c, b);
     c.id === chosen && b.classList.add('sel'); holder.append(b);
     circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 120, 50, 5))).catch(() => { /* the card keeps its name without an outline */ });
   }
-  fitScreen();
+  let bar = $(holder.id + 'Tabs');
+  if (!bar) { bar = document.createElement('div'); bar.id = holder.id + 'Tabs'; bar.className = 'ctabs'; bar.setAttribute('role', 'tablist'); holder.before(bar); }
+  bar.innerHTML = `<button role="tab" data-g="-1">All<i>${list.length}</i></button>` + GROUPS.map((g, i) => `<button role="tab" data-g="${i}">${g.name}<i>${list.filter(c => groupOf(c) === i).length}</i></button>`).join('');
+  for (const t of bar.children) t.onclick = () => cardGroup(holder, +t.dataset.g);
+  const on = list.find(c => c.id === chosen);
+  cardGroup(holder, on ? groupOf(on) : 0);
 }
+function cardGroup(holder, g) { // g: an index into GROUPS, or -1 for All
+  for (const b of holder.children) b.hidden = g >= 0 && +b.dataset.g !== g;
+  for (const t of $(holder.id + 'Tabs').children) { const on = +t.dataset.g === g; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); }
+  tabRow($(holder.id + 'Tabs'));
+  holder.scrollLeft = 0; holder.dispatchEvent(new Event('scroll')); fitScreen();
+}
+// The tabs share a row with the circuit screen's buttons: same height and line; in a narrow window they drop their
+// counts, and if they still reach the buttons or the circuit's facts (a short window) they move up to a row of their own
+// above the buttons. In a room they sit just above the cards.
+function tabRow(bar) {
+  const go = $('pickGo'); bar.classList.remove('tight', 'stack'); bar.style.bottom = '';
+  if (PHONE && bar.id === 'mpCircuitsTabs') return;
+  if (!go || !go.offsetParent || bar.parentElement !== go.parentElement) {
+    const card = [...bar.nextElementSibling.children].find(b => !b.hidden); // the room: just above the cards
+    if (card && card.offsetParent) bar.style.bottom = innerHeight - card.getBoundingClientRect().top + 8 + 'px';
+    return;
+  }
+  bar.style.setProperty('--tabh', go.firstElementChild.getBoundingClientRect().height + 'px');
+  const card = $('circuitCard').getBoundingClientRect(), box = () => bar.getBoundingClientRect();
+  const hits = () => box().right > go.getBoundingClientRect().left - 16 || box().top < card.bottom + 8;
+  if (hits()) bar.classList.add('tight'); if (!hits()) return;
+  bar.classList.remove('tight'); bar.classList.add('stack'); // up a row, at the right, above the buttons
+  if (box().left < card.right + 16) bar.classList.add('tight');
+}
+addEventListener('resize', () => { for (const id of ['circuitListTabs', 'mpCircuitsTabs']) if ($(id)) tabRow($(id)); });
 function openSingle(keep) {
   pick = keep || S.c; circuitCards($('circuitList'), pick.id, pickCircuit, (c, b) => { pickCircuit(c, b); $('toSetup').focus(); });
-  showCircuit(pick); show('single');
+  showCircuit(pick); show('single'); tabRow($('circuitListTabs'));
 }
 async function showCircuit(c) {
   await circuitDef(c);
@@ -1875,7 +1910,7 @@ $('mpSeats').onclick = e => { const st = e.target.closest('[data-step]'); mpSet(
 $('mpSpec').onclick = () => mpSet({ spectators: !mp.spectators });
 $('mpLock').onclick = () => { const f = $('mpPwSet'); f.classList.toggle('hidden'); if (!f.classList.contains('hidden')) $('mpPwNew').focus(); };
 $('mpPwSet').onsubmit = e => { e.preventDefault(); const v = $('mpPwNew').value.trim().slice(0, 20); mpSet({ password: v }); $('mpPwNew').value = ''; $('mpPwSet').classList.add('hidden'); chatNote(v ? 'Password set. Share it with the people you invite.' : 'Password removed.'); };
-$('mpPick').onclick = () => { const on = $('mpIn').classList.toggle('picking'); $('mpPick').textContent = on ? 'Done' : 'Change circuit'; const b = $('mpCircuits').querySelector('.sel') || $('mpCircuits').firstElementChild; if (on && b) requestAnimationFrame(() => { cardInView(b); b.focus(); }); };
+$('mpPick').onclick = () => { const on = $('mpIn').classList.toggle('picking'); if (on) requestAnimationFrame(() => tabRow($('mpCircuitsTabs'))); $('mpPick').textContent = on ? 'Done' : 'Change circuit'; const b = $('mpCircuits').querySelector('.sel') || $('mpCircuits').firstElementChild; if (on && b) requestAnimationFrame(() => { cardInView(b); b.focus(); }); };
 const mpReadyNow = on => { if (mp && mp.lobby && mp.host !== mp.id && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'ready', on })); };
 $('mpReady').onclick = () => { const me = mp && mp.players.find(p => p.id === mp.id); mpReadyNow(!(me && me.ready)); };
 // the ⋯ beside a driver: mute for anyone; make host and remove for the host. The host also has Remove on each row:
@@ -2699,7 +2734,7 @@ function key(code, e) {
   // nearest card below them is another circuit, and a card that has the keyboard is the chosen one)
   const at = document.activeElement;
   if (state === 'single' && code === 'ArrowUp' && at && at.closest('#circuitList')) $('toSetup').focus();
-  else if (state === 'single' && code === 'ArrowDown' && at && at.closest('#pickGo')) { const b = document.querySelector('#circuitList button.sel'); if (b) b.focus(); }
+  else if (state === 'single' && code === 'ArrowDown' && at && at.closest('#pickGo')) { const b = document.querySelector('#circuitList button.sel:not([hidden])') || document.querySelector('#circuitList button:not([hidden])'); if (b) b.focus(); }
   else if (state === 'team' && /^Arrow/.test(code) && at && at.closest('#paintBox')) paintKeys(code, at);
   else if (state === 'news' && (code === 'ArrowLeft' || code === 'ArrowRight')) wnGo(wn.i + (code === 'ArrowLeft' ? -1 : 1));
   else if (state === 'menu' && (code === 'ArrowLeft' || code === 'ArrowRight') && at && at.id === 'menuNews') newsGo(news.i + (code === 'ArrowLeft' ? -1 : 1));

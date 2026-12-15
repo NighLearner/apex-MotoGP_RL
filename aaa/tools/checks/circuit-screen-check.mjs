@@ -27,8 +27,16 @@ await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to 
 await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleGo').click(); 1`); await sleep(300);
 await ev(`document.querySelector('#menuList [data-go=single]').click(); 1`); await until(`__apx.state === 'single'`, 10, 'the circuit screen');
 await until(`[...document.querySelectorAll('#circuitList button path')].every(p => (p.getAttribute('d') || '').length > 20)`, 15, 'the outlines');
-const cards = await ev(`[...document.querySelectorAll('#circuitList button')].map(b => b.innerText.replace(/\\s+/g, ' '))`);
-check('eleven cards (six real circuits, four made-up shapes, the test circuit), each with a country, a name and an outline', (cards || []).length === 11 && /ITALY Monza/i.test(cards[0]) && /SPEEDWAY Speed Oval/i.test(cards[6]) && /Figure Eight/.test(cards[9]) && /Harbor Ring/.test(cards[10]), cards);
+const cards = await ev(`[...document.querySelectorAll('#circuitList button')].map(b => b.textContent)`), tabs = () => ev(`[...document.querySelectorAll('#circuitListTabs button')].map(t => t.textContent + (t.classList.contains('on') ? '*' : ''))`);
+check('a card for every circuit (27 and the test circuit), each with a country, a name and an outline', (cards || []).length === 28 && /^ItalyMonza/.test(cards[0]) && cards.some(c => c === 'SpeedwaySpeed Oval') && cards.some(c => c === 'TestHarbor Ring') && cards.some(c => c === 'BahrainBahrain'), cards);
+check('five tabs, opened on Famous (Monza\'s group): All 28, Famous 10, Europe & Americas 7, Asia & Middle East 6, Speedways 5', JSON.stringify(await tabs()) === JSON.stringify(['All28', 'Famous10*', 'Europe & Americas7', 'Asia & Middle East6', 'Speedways5']), await tabs());
+const showing = () => ev(`(() => { const s = document.getElementById('circuitList'), r = s.getBoundingClientRect(), v = [...s.children].filter(b => !b.hidden); return { n: v.length, whole: v.filter(b => { const q = b.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; }).length, first: v[0] && v[0].textContent }; })()`);
+let sh = await showing(); check('Famous shows its 10 cards, all whole', sh.n === 10 && sh.whole === 10, sh);
+await ev(`document.querySelectorAll('#circuitListTabs button')[3].click(); 1`); await sleep(300); sh = await showing();
+check('Asia & Middle East shows Bahrain first, 6 cards, all whole', sh.n === 6 && sh.whole === 6 && sh.first === 'BahrainBahrain', sh);
+await ev(`document.querySelectorAll('#circuitListTabs button')[0].click(); 1`); await sleep(300); sh = await showing();
+check('All shows all 28 cards', sh.n === 28, sh);
+await ev(`document.querySelectorAll('#circuitListTabs button')[1].click(); document.querySelector('#circuitList button.sel').focus(); 1`); await sleep(300);
 check('the keyboard starts on the current circuit\'s card', /Monza/.test(await on() || ''), await on());
 check('its facts and country are shown', await text('cName') === 'Autodromo Nazionale Monza' && await text('pickCountry') === 'Italy' && /Turns11/.test(await text('cFacts') || '') && /5\.793 km \/ 3\.600 mi/.test(await text('cFacts') || ''), await text('cFacts'));
 await until(`document.getElementById('cTop').textContent !== '…'`, 8, 'the leaderboard best');
