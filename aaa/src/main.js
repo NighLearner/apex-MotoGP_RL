@@ -1,6 +1,6 @@
 import { todayPage } from './today.js';
 import { trackMap } from './trackmap.js';
-import { TRIAL, CAR_FILE, awdXml } from './phys.js';
+import { LIBRE, TRIAL, CAR_FILE, awdXml } from './phys.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -71,7 +71,7 @@ if (PHONE) {
   for (const t of ['touchstart', 'touchend']) document.addEventListener(t, e => { if (racing() && !e.target.closest('input')) e.preventDefault(); }, { passive: false });
   document.addEventListener('dblclick', e => e.preventDefault());
 }
-if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
+if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = LIBRE ? 'Trial: LibreCorsa\'s F1 2026 physics · solo · their own driver aids · laps stay off the leaderboards' : 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
 if (PHONE) { document.documentElement.classList.add('phone'); document.querySelector('meta[name=viewport]').content = 'width=1040, user-scalable=no, viewport-fit=cover'; }
 // The player's own paint for each car they have painted: one short string per team (server/open.mjs), kept in this
 // browser and with the handle. A car with no entry is never touched. wear() puts a car in the player's paint for it,
@@ -272,9 +272,11 @@ const SEC_STORE = { get: k => localStorage.getItem(k), set: (k, v) => localStora
 // the player's car file: rear-wheel drive as it comes, or all-wheel drive when the Drive setting asks for it
 let carText = null;
 async function carXml() { carText = carText || await (await fetch(CAR_FILE)).text(); return opts.awd ? awdXml(carText) : carText; }
+// the player's car: TORCS, or with ?phys=libre LibreCorsa's physics (its file is fetched only then)
+async function playerCar(T, line) { return LIBRE ? (await import('./libreCar.js')).loadLibre(T, line) : loadTorcs(T, CAR.runoff, await carXml()); }
 // a new Drive setting rebuilds the player's car on the spot (never in the middle of a race: the row is shut there)
 async function reloadCar() {
-  if (!S || busy) return; busy = true;
+  if (!S || busy || LIBRE) return; busy = true;
   try { const tc = await loadTorcs(S.T, CAR.runoff, await carXml()); S.tc = tc; S.car = tc.car; if (S.everyone) S.everyone[0] = tc; applySens(); applyDrive(); applyStep(); toGrid(); } finally { busy = false; }
 }
 // The drive choice: every player who has not chosen yet is asked once, over the main menu, which car they want.
@@ -282,7 +284,7 @@ async function reloadCar() {
 $('driveAsk').onclick = e => { const b = e.target.closest('[data-awd]'); if (b) pickDrive(+b.dataset.awd); };
 const driveAsk = () => !$('driveAsk').classList.contains('hidden');
 function askDrive() {
-  if (settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
+  if (LIBRE || settings.get('awd', null) !== null || driveAsk() || mp || Q.has('notutor')) return; // ?notutor: the tools' address, never a player's
   $('driveAsk').classList.remove('hidden'); $('driveAsk').querySelector('[data-awd="1"]').focus(); // all-wheel drive is the one picked unless the player moves
 }
 function pickDrive(v) { opts.awd = v; settings.set('awd', v); $('driveAsk').classList.add('hidden'); if (v) reloadCar(); stat('drive_pick', { awd: v, n: v }); /* n: which one, counted on the admin page */ const b = $('s-menu').querySelector('button:not(.hidden)'); if (b) b.focus(); }
@@ -295,7 +297,7 @@ async function openSession(c) {
   sharpNow();
   const def = await circuitDef(c), T = fitRunoff(buildTrack(def), c.runoff || CAR.runoff); T.id = c.id;
   const line = raceLine(T); if (LOOK2) { planSides(T, line, !Q.has('oldgrip')); T.side.light = LIGHT; T.side.full = true; } else if (!Q.has('nogravel')) gravelTraps(T, line); // gravel traps outside the corners on every circuit (the plan's paved run-offs become gravel too); the rest of the newer look stays behind ?look2 // a trial of a newer look for the road and what lies beside it: ?look2 (and &oldgrip to keep every surface beside the road gripping as grass)
-  const [world, tc] = await Promise.all([buildWorld(renderer, T, line), loadTorcs(T, CAR.runoff, await carXml())]);
+  const [world, tc] = await Promise.all([buildWorld(renderer, T, line), playerCar(T, line)]);
   cams.ground = world.groundAt; // the chase cameras never go under the land beside the road
   if (S) { dropRivals(); S.world.scene.remove(view.root, ghostView.root); S.world.dispose(); }
   const lineView = makeLineView(T, line);
@@ -415,6 +417,7 @@ const fitScreen = () => requestAnimationFrame(() => { const on = document.queryS
 addEventListener('resize', fitScreen);
 let dayGhost = null, dayTape = null;
 function show(name) {
+  if (LIBRE) $('trialTag').hidden = !['menu', 'single', 'setup', 'title'].includes(name); // the trial's label stays off the race screen
   if (['menu','multi','single','today','setup','title'].includes(name)) dayGhost = null;
   fitScreen();
   if (name === 'menu') { newsGo(0); setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
@@ -471,7 +474,7 @@ function goTo(b, say) {
   const go = b.dataset.go;
   if (go === 'team') return openTeam('menu');
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
-  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
+  else if (go === 'single') { opts.rivals = (LIBRE ? 0 : settings.get('rivals', PHONE ? 5 : 10)); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
 $('menuHub').onclick = () => goTo($('menuHub'), $('menuHelp'));
@@ -513,7 +516,7 @@ const paddock = initPaddock({
       if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id];
       circuits.push(c);
     }
-    opts.rivals = settings.get('rivals', PHONE ? 5 : 10);
+    opts.rivals = (LIBRE ? 0 : settings.get('rivals', PHONE ? 5 : 10));
     optText(); openSingle(c);
   }
 });
@@ -587,7 +590,7 @@ $('wnGo').onclick = () => {
   const go = NEWS[wn.i].go;
   if (go === 'settings') openSettings(); else if (go === 'multi') openMulti(); else if (go === 'open') { show('menu'); $('menuOpen').onclick(); }
   else if (go === 'daily') { show('menu'); $('menuDaily').click(); } else if (go === 'team') { openSingle(); openSetup(); openTeam('setup'); }
-  else if (go === 'single' || go === 'monza') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(go === 'monza' ? circuits.find(c => c.id === 'monza') : undefined); }
+  else if (go === 'single' || go === 'monza') { opts.rivals = (LIBRE ? 0 : settings.get('rivals', PHONE ? 5 : 10)); optText(); openSingle(go === 'monza' ? circuits.find(c => c.id === 'monza') : undefined); }
 };
 menuNews();
 // the scoreboard over the What's new card: players with the game open and players on track, as the last check-in said
@@ -906,7 +909,7 @@ const BRAKE_AST = [['Off', 0], ['Low', 1], ['Medium', 0.9], ['High', 0.82]];
 const cleanAst = a => { const d = AST_PRESET.beginner, o = {}; for (const k in d) o[k] = a && Number.isInteger(a[k]) && a[k] >= 0 && a[k] <= (k === 'brake' ? 3 : 1) ? a[k] : d[k]; return o; };
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1], pro: ['Pro', 1] }; // an AI level's name, and its share of the rivals' full pace. Pro: the rivals have practised the circuit and the whole field is quick (pro.js, rivals.js)
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
-const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
+const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: (LIBRE ? 0 : settings.get('rivals', PHONE ? 5 : 10)), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
   awd: settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
@@ -1318,7 +1321,7 @@ async function applyLevel() {
   const lv = aiLevel(); rv.level = rv.mixed ? 1 : AI_LEVELS[lv][1]; rv.setPro(lv === 'pro' && !rv.human ? s.pro || null : null);
 }
 async function setupRivals() {
-  const ids = opts.rivals ? TEAMS.filter(t => t !== carId).slice(0, opts.rivals) : [];
+  const ids = opts.rivals && !LIBRE ? TEAMS.filter(t => t !== carId).slice(0, opts.rivals) : [];
   if (S.rivals && S.rivals.key === ids.join()) { await applyLevel(); return; } // the same cars are already here
   dropRivals(); if (!ids.length) { toGrid(); return; }
   busy = true; loader.open('Race', `Bringing ${ids.length} cars to the grid`);
@@ -1637,7 +1640,9 @@ function mpLinks(m) {
   for (const p of m.players) if (p.id > m.id && !m.links.has(p.id)) mpCall(m, p.id);
 }
 let quickPending = null;
-function mpConnect(code, how = 'code', o = {}) { // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
+function mpConnect(code, how = 'code', o = {}) {
+  if (LIBRE) { $('mpMsg').textContent = 'The LibreCorsa physics trial is for solo driving only.'; return; }
+  // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return;
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
   if (outdated()) { $('mpMsg').textContent = reloadFirst(); return; }
