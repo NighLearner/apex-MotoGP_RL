@@ -1,8 +1,11 @@
 // ?phys=friend: the trial car made from a friend's physics numbers (tools/physics/friend-car.py). Laps set in it are a
 // different car's, so they are kept apart in this browser and never sent to the leaderboards or today's track.
-export const TRIAL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('phys') === 'friend';
-export const CAR_FILE = TRIAL ? '/torcs/apex-f1-friend.xml' : '/torcs/apex-f1.xml';
-export const keep = k => TRIAL ? k.replace(/^apex\./, 'apex.trial.') : k; // a browser-storage name for this car's own laps
+// ?phys=libre: the player's car on LibreCorsa's F1 2026 physics (libreCar.js); a solo trial, kept apart the same way.
+const variant = typeof location !== 'undefined' && new URLSearchParams(location.search).get('phys');
+export const LIBRE = variant === 'libre';
+export const TRIAL = variant === 'friend' || LIBRE;
+export const CAR_FILE = variant === 'friend' ? '/torcs/apex-f1-friend.xml' : '/torcs/apex-f1.xml';
+export const keep = k => TRIAL ? k.replace(/^apex\./, LIBRE ? 'apex.libre.' : 'apex.trial.') : k; // a browser-storage name for this car's own laps
 // All-wheel drive (the Drive setting): the car's own final drive moves to a centre differential that splits the torque
 // between a front and a rear one, each limited slip, as TORCS's own four-wheel-drive cars are set up. Real F1 cars drive
 // the rear wheels only; all-wheel drive is easier to control and a little slower.
