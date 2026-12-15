@@ -6,7 +6,7 @@
 // (a local Worker: npm run build && npx wrangler@4 dev --port 8791 --var ADMIN_KEY:local-test-key --var TEST_COPY:1)
 import { spawn } from 'node:child_process';
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-const PORT = 9673, PROF = '/tmp/browser-gp-tune-chrome', BASE = process.env.BASE || 'http://localhost:8791/', OUT = process.argv[2];
+const LIVE = process.env.PHYS === 'live', PORT = 9673, PROF = '/tmp/browser-gp-tune-chrome', BASE = process.env.BASE || 'http://localhost:8791/', OUT = process.argv[2];
 const KEY = process.env.KEYFILE ? readFileSync(process.env.KEYFILE, 'utf8').trim() : process.env.KEY || 'local-test-key';
 if (/browsergp\.com|honkpop\.com/.test(BASE)) { console.error('not against the live site'); process.exit(2); }
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -32,7 +32,7 @@ const shot = async name => { if (!OUT) return; const r = await cmd('Page.capture
 await cmd('Runtime.enable'); await cmd('Page.enable');
 await cmd('Page.addScriptToEvaluateOnNewDocument', { source: 'navigator.getGamepads = () => [];' });
 await cmd('Emulation.setDeviceMetricsOverride', { width: 1440, height: 810, deviceScaleFactor: 1, mobile: false });
-await cmd('Page.navigate', { url: `${BASE}?phys=libre&tune=${code}&circuit=monza&mute&nostats&notutor&nonews&nopodium` });
+await cmd('Page.navigate', { url: `${BASE}?${LIVE ? '' : 'phys=libre&'}tune=${code}&circuit=monza&mute&nostats&notutor&nonews&nopodium` });
 await until(`window.__apx && window.__apx.state === 'title'`, 180, 'the game to load');
 await until(`!!document.getElementById('tunePanel')`, 20, 'the panel');
 check('the panel opens with the tuning link', true);
@@ -43,13 +43,15 @@ await ev(`document.getElementById('startRace').click(); 1`);
 await until(`__apx.state === 'intro' || __apx.state === 'grid'`, 180, 'the grid');
 await ev(`__apx.renderer.setAnimationLoop(null); __apx.startGrid(); 1`);
 for (let k = 0; k < 80 && await ev(`__apx.state`) !== 'drive'; k++) await ev('__apx.frames(30); 1');
-await until(`document.querySelectorAll('#tuneKnobs input[type=range]').length === 17`, 10, 'the sliders');
-check('17 sliders, all at stock', await ev(`[...document.querySelectorAll('#tuneKnobs em')].every(e => /stock/.test(e.textContent))`));
+await until(`document.querySelectorAll('#tuneKnobs input[type=range]').length === ${LIVE ? 15 : 17}`, 10, 'the sliders');
+check((LIVE ? 15 : 17) + ' sliders, all at stock', await ev(`[...document.querySelectorAll('#tuneKnobs em')].every(e => /stock/.test(e.textContent))`));
 const yaw0 = await ev(`(() => { const c = __apx.S.car, T = __apx.S.T, a = c.h - T.th[c.idx]; return { yaw: Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 57.3), idx: c.idx, h: c.h, th: T.th && T.th[c.idx] }; })()`);
 check('the car points along the road at the start (the driving data\'s angle is measured from the road)', yaw0 && Math.abs(yaw0.yaw) < 5, yaw0);
 
 await ev(`(() => { const s = document.querySelector('#tuneKnobs input[data-k=grip]'); s.value = 92; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); })(); 1`);
-check('a slider changes the car at once', await ev(`__apx.S.tc.raw.vehicle.trackEvolution.gripMultiplier`) === 0.92, await ev(`__apx.S.tc.raw.vehicle.trackEvolution.gripMultiplier`));
+if (LIVE) await ev('__apx.frames(30); 1');
+const gripNow = await ev(LIVE ? `__apx.S.tc.tune.live.mu[0]` : `__apx.S.tc.raw.vehicle.trackEvolution.gripMultiplier`);
+check('a slider changes the car at once', LIVE ? Math.abs(gripNow - 1.6 * 0.92) < 0.005 : gripNow === 0.92, gripNow);
 check('the slider gives the keyboard back to the car', await ev(`document.activeElement === document.body || !document.activeElement || document.activeElement.type !== 'range'`));
 await key('ArrowUp', true); for (let k = 0; k < 15; k++) { await ev('__apx.frames(12); 1'); await sleep(100); } await key('ArrowUp', false);
 const kmh = await ev('Math.round(__apx.car.vx * 3.6)');
@@ -71,6 +73,16 @@ const nums = await admin('tune?code=' + code + '&numbers=1');
 check('every set of numbers is kept on Claude\'s side without a message', nums.rows && nums.rows.some(r => r.numbers.grip === 92), nums.rows && nums.rows.map(r => r.numbers.grip));
 const rec = readFileSync('/tmp/browser-gp-tune-watch/tuning-record.md', 'utf8');
 check('the record file lists the tester\'s change', /tyre grip % 100 → 92/.test(rec) && /Numbers now: tyre grip % 92/.test(rec), rec.split('\n').slice(3, 8));
+if (LIVE) {
+  await admin('tune?code=' + code, { text: 'Try more front brake and more rear wing.', numbers: { bias: 52, wingR: 14, nonsense: 3 } });
+  await until(`!!document.querySelector('#tuneChat .m:not(.me) button')`, 10, 'Claude\'s answer with its Apply button');
+  check('the Apply button names only real numbers', await ev(`document.querySelector('#tuneChat .m:not(.me) button').textContent`) === 'Apply: Brake balance (front) 52, Rear wing 14', await ev(`document.querySelector('#tuneChat .m:not(.me) button').textContent`));
+  const kmh0 = await ev('__apx.car.vx'); await ev(`document.querySelector('#tuneChat .m:not(.me) button').click(); __apx.frames(30); 1`);
+  check('Apply makes the car again from the changed file, where it was', await ev(`__apx.S.tc.tune.live.file && __apx.S.tc.tune.values.wingR === 14 && __apx.S.tc.tune.values.bias === 52`), await ev(`({ live: __apx.S.tc.tune.live, v: __apx.S.tc.tune.values })`));
+  check('the numbers are kept for the next car', await ev(`JSON.parse(localStorage.getItem('apex.libre.tune.${code}')).wingR`) === 14);
+  check('no script errors', errs.length === 0, errs.slice(0, 3));
+  console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+}
 await admin('tune?code=' + code, { text: 'Try more front brake and less power.', numbers: { bias: 60, power: 80, nonsense: 3 } });
 await until(`!!document.querySelector('#tuneChat .m:not(.me) button')`, 10, 'Claude\'s answer with its Apply button');
 check('the Apply button names only real numbers', await ev(`document.querySelector('#tuneChat .m:not(.me) button').textContent`) === 'Apply: Brake balance (front) 60, Engine power 80', await ev(`document.querySelector('#tuneChat .m:not(.me) button').textContent`));

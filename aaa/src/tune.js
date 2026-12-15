@@ -1,5 +1,5 @@
-// The tuning panel of the ?phys=libre trial, on the test copy only (?phys=libre&tune=CODE): sliders for the car's
-// numbers (KNOBS in libreCar.js) and a chat with Claude (worker/tune.js). Each message carries the numbers as they are
+// The tuning panel, on the test copy only (&tune=CODE): sliders for the car's numbers (the game's own car: TORCS_KNOBS in
+// torcsTune.js; ?phys=libre: KNOBS in libreCar.js) and a chat with Claude (worker/tune.js). Each message carries the numbers as they are
 // and the last 30 s of driving, so the answer can be about what the car did. Numbers in Claude's answers come with an
 // Apply button. Loaded only with that link, so it adds nothing to anyone else's download.
 import { wrapPi } from './track.js';
@@ -134,9 +134,12 @@ export function openTune({ code, tc: getTc, T: getT, driving, where }) {
 
   // the last 30 s of driving, ten samples a second
   setInterval(() => {
-    if (!car || !driving() || !car.raw) return;
+    if (!car || !driving()) return;
     const c = car.car, sim = car.raw, T = getT(); let sF = 0, sR = 0;
-    for (let i = 0; i < 4; i++) { const w = sim.wheels[i], v = w.combinedSlipNorm || 0; if (w.isFront ?? i < 2) sF = Math.max(sF, v); else sR = Math.max(sR, v); }
+    // how hard each axle slides: their tyres' own slip (1 = the grip's peak) or, on the game's own car, its skid
+    // (0 to 1, the tyre sound) times 2, so 1 means sliding about as hard as theirs at the peak
+    if (sim && sim.wheels) for (let i = 0; i < 4; i++) { const w = sim.wheels[i], v = w.combinedSlipNorm || 0; if (w.isFront ?? i < 2) sF = Math.max(sF, v); else sR = Math.max(sR, v); }
+    else { sF = c.slipF - 0.8; sR = c.slipR - 0.8; }
     const road = T && c.idx >= 0 ? T.th[c.idx] : c.h;
     const still = Math.abs(c.vx) < 0.5; if (still && rows.length > 2 * HZ && rows.slice(-2 * HZ).every(r => r[2] === 0)) return; // a long stop (typing a message) does not push the driving out
     rows.push([r2((performance.now() - t0) / 1000), Math.round(c.s), Math.round(c.vx * 3.6), r2(c.thr), r2(c.brk), r2(c.delta * 57.3), r2(sF), r2(sR), Math.round(wrapPi(c.h - road) * 57.3), c.grassWheels >= 3 ? 1 : 0, c.hit > 0.3 ? 1 : 0, c.gear]);
