@@ -1,3 +1,4 @@
+import { reviewContact, adjusted } from './stewards.mjs';
 // Multiplayer rooms. Runs inside the game's own server (see vite.config.js) on the address /mp, over WebSocket.
 // A room is up to 8 players and a four-letter code. The first player in is the host: the host picks the circuit and
 // the number of laps and starts the race. The server does not run any physics: every player's own browser drives their
@@ -77,7 +78,7 @@ export function makeRooms(opts = {}) {
   // with wait 'auto' it ends as soon as every player still connected is ready: a dropped connection is not waited for
   const goIfReady = R => { if (!R.warm || R.wait !== 'auto') return; const here = [...R.players.values()].filter(p => !p.away); if (here.length && here.every(p => p.ready)) go(R); };
   const start = R => {
-    R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer); clearTimeout(R.warmer);
+    R.review = null; R.state = 'race'; for (const p of R.players.values()) { p.done = 0; p.out = false; p.ready = false; p.lobbyReady = false; } R.botDone.clear(); R.endAt = 0; R.over = false; clearTimeout(R.timer); clearTimeout(R.warmer);
     const grid = makeGrid(R.grid, [...R.players.values()], R.bots); // AI cars are numbers above 100
     // the warm-up begins: no time for the lights yet ('go' brings it). by = when it ends by itself; 0 = only when the host says go
     R.warm = true; R.last = { t: 'start', warm: true, by: R.wait === 'auto' ? Date.now() + warmMs : 0, grid, circuit: R.circuit, laps: R.laps, level: R.open ? undefined : R.level, driver: R.host, drive: R.drive, reset: R.reset, contact: R.contact !== 'off', contactMode: R.contact, line: R.line, wait: R.wait }; all(R, R.last); // driver: whose browser runs the AI cars; kept for a player who comes back after a dropped connection
@@ -148,6 +149,11 @@ export function makeRooms(opts = {}) {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!QUIET.has(m.t)) queueMicrotask(rest);
       const driver = R.host === id, host = driver && !R.sched;
+      if (m.t === 'contact') {
+        const verdict = reviewContact(R, id, m);
+        if (verdict) all(R, verdict);
+        return;
+      }
       if (m.t === 'raceNow' && R.players.size === 1) schedStart(R);
       if (m.t === 'ping') { // answered with the server's clock and everyone's ping (each player reports their own)
         if (!Number.isFinite(m.c)) return; if (Number.isFinite(m.ms)) me.ping = Math.max(-1, Math.min(9999, Math.round(m.ms)));
@@ -171,14 +177,14 @@ export function makeRooms(opts = {}) {
       }
       else if (m.t === 'host' && host && (R.state === 'lobby' || !R.bots) && Number.isInteger(m.id) && m.id !== id && R.players.has(m.id) && !R.players.get(m.id).away) { R.host = m.id; all(R, { t: 'room', ...info(R) }); } // the host hands the room to another player (not during a race with AI cars: the host's browser drives them)
       else if (m.t === 'go' && host && R.warm) go(R);
-      else if (m.t === 'finish' && Number.isInteger(m.b)) { if (driver && R.state === 'race' && !R.warm && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all(R, { t: 'finish', id: m.b, time: +m.time }, id); } } // an AI car has finished
+      else if (m.t === 'finish' && Number.isInteger(m.b)) { if (driver && R.state === 'race' && !R.warm && !R.over && m.b > 100 && m.b <= 100 + R.bots && !R.botDone.has(m.b) && m.time > 0 && m.time < 36000) { R.botDone.add(m.b); all(R, { t: 'finish', id: m.b, time: adjusted(R, m.b, m.time) }, id); } } // an AI car has finished
       else if (m.t === 'bots') { // the AI cars, from the host whose browser drives them: passed on like its own car's reports
         if (!driver || R.state !== 'race' || !Array.isArray(m.l) || m.l.length > 10 || !m.l.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 100 && e[0] <= 100 + R.bots && Array.isArray(e[1]) && e[1].length <= 16 && e[1].every(Number.isFinite))) return;
         if (!Array.isArray(m.to)) return all(R, { t: 'bots', id, l: m.l }, id);
         const s = JSON.stringify({ t: 'bots', id, l: m.l }); for (const to of m.to.slice(0, MAX)) { const p = R.players.get(to); if (p && p.id !== id && p.ws.readyState === 1) p.ws.send(s); } toWatchers(R, s);
       }
       else if (m.t === 'finish' && R.state === 'race' && !R.warm && !R.over && !me.done && !me.out && m.time > 0 && m.time < 36000) {
-        me.done = +m.time; all(R, { t: 'finish', id, time: me.done });
+        me.done = adjusted(R, id, m.time); all(R, { t: 'finish', id, time: me.done });
         if (!R.endAt && [...R.players.values()].some(p => !p.done && !p.out)) { R.endAt = Date.now() + CLOCK; all(R, { t: 'clock', at: R.endAt }); R.timer = setTimeout(settle, CLOCK + 30); }
         settle();
       }
