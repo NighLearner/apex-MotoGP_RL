@@ -28,7 +28,7 @@ export function openTune({ code, tc: getTc, T: getT, driving, where }) {
 #tuneKnobs{overflow:auto;padding:6px 10px;border-bottom:1px solid #2c2e3a;max-height:46%}
 #tuneKnobs label{display:block;margin:5px 0 0}#tuneKnobs label b{font-weight:500}
 #tuneKnobs label em{float:right;font-style:normal;color:#ffd400}#tuneKnobs label em.stock{color:#8b8d99}
-#tuneKnobs label small{color:#8b8d99;margin-left:4px}
+#tuneKnobs label small{color:#8b8d99;margin-left:4px}#tuneKnobs label i{display:block;font-style:normal;font-size:11px;line-height:1.35;color:#8b8d99;margin:1px 0 4px}
 #tuneKnobs input{width:100%;margin:2px 0 0;accent-color:#ffd400}
 #tuneKnobs .row{display:flex;gap:6px;align-items:center;margin:8px 0 4px}#tuneKnobs .row p{flex:1;margin:0;color:#ffb14a;font-size:12px}
 #tuneChat{flex:1;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
@@ -61,7 +61,7 @@ export function openTune({ code, tc: getTc, T: getT, driving, where }) {
     const t = car && car.tune; if (!t || !t.stock) { knobsEl.innerHTML = '<p class="note">The sliders appear once the car is on the track.</p>'; return; }
     const v = t.values;
     knobsEl.innerHTML = t.knobs.map(k => `<label><b>${esc(k.label)}</b>${k.when === 'reset' ? '<small>after a reset (R)</small>' : ''}<em class="${v[k.key] === t.stock[k.key] ? 'stock' : ''}">${v[k.key]}${esc(k.unit)}${v[k.key] === t.stock[k.key] ? ' stock' : ''}</em>
-<input type="range" data-k="${k.key}" min="${k.min}" max="${k.max}" step="${k.step}" value="${v[k.key]}"></label>`).join('')
+<input type="range" data-k="${k.key}" min="${k.min}" max="${k.max}" step="${k.step}" value="${v[k.key]}">${k.help ? `<i>${esc(k.help)}</i>` : ''}</label>`).join('')
       + `<div class="row"><p>${t.pending ? 'Engine power changes when you press R.' : ''}</p><button class="plain" id="tuneStock">All back to stock</button></div>`;
     knobsEl.querySelector('#tuneStock').onclick = () => { saved = {}; save(); t.reset(); drawKnobs(); };
   }
