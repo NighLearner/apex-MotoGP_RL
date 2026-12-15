@@ -614,7 +614,18 @@ function menuDaily() {
   const draw = () => {
     if (dailyFor !== c.id) return;
     const html = dailyCard(c, c.def ? outline(c.def.pts, 150, 96, 5) : '', daily.board, { joined: daily.board && daily.board.joined, go: 'Explore today\'s track', note: 'The ten fastest score points for the week.' + (!account.me && daily.best ? ' Choose a name under Player to put your lap on the board.' : '') });
-    if (html.replace(/dClock">[^<]*/, '') !== dailyDrawn) { dailyDrawn = html.replace(/dClock">[^<]*/, ''); el.innerHTML = html; if (!PHONE && c.def) { const cv = document.createElement('canvas'), svg = el.querySelector('svg'); cv.className = 'dModel'; svg.after(cv); trackMap(cv, c.id, c.def.pts).then(ok => { if (ok) el.classList.add('model'); else cv.remove(); }); } } // the circuit's 3D map, like the F1 game's before a race; the outline until it is ready
+    if (html.replace(/dClock">[^<]*/, '') !== dailyDrawn) {
+      dailyDrawn = html.replace(/dClock">[^<]*/, '');
+      // the circuit's 3D map, like the F1 game's before a race; the outline until it is ready. A map already made for this
+      // circuit is kept when only the text changes: making it again showed an empty box until the new one was drawn.
+      const had = el.querySelector('canvas.dModel'), keep = had && had.dataset.c === c.id ? had : null;
+      el.innerHTML = html; if (!keep) el.classList.remove('model');
+      if (!PHONE && c.def) {
+        const svg = el.querySelector('svg');
+        if (keep) svg.after(keep);
+        else { const cv = document.createElement('canvas'); cv.className = 'dModel'; cv.dataset.c = c.id; svg.after(cv); trackMap(cv, c.id, c.def.pts).then(ok => { if (ok && cv.isConnected) el.classList.add('model'); else cv.remove(); }); }
+      }
+    }
   };
   draw(); circuitDef(c).then(draw).catch(() => { /* the card keeps its name without an outline */ }); daily.load().then(draw);
 }
