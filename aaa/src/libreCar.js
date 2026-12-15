@@ -67,7 +67,9 @@ export const KNOBS = [
   { key: 'bias', label: 'Brake balance (front)', unit: '%', min: 45, max: 78, step: 0.5, stock: null, when: 'live' },
   { key: 'abs', label: 'ABS (0 = off)', unit: '', min: 0, max: 12, step: 1, stock: null, when: 'live' },
   { key: 'tc', label: 'Traction control (0 = off)', unit: '', min: 0, max: 12, step: 1, stock: null, when: 'live' },
-  { key: 'keys', label: 'Key steering speed', unit: '%', min: 40, max: 250, step: 5, stock: 100, when: 'live' },
+  { key: 'keysLow', label: 'Key steering speed, slow corners', unit: '%', min: 40, max: 250, step: 5, stock: 100, when: 'live' },
+  { key: 'keysHigh', label: 'Key steering speed, fast corners', unit: '%', min: 40, max: 250, step: 5, stock: 100, when: 'live' },
+  { key: 'keysBack', label: 'Key steering straightens', unit: '%', min: 40, max: 300, step: 5, stock: 100, when: 'live' },
   { key: 'steer', label: 'Steering ratio (lower = quicker)', unit: '', min: -2.6, max: 3.4, step: 0.1, stock: 0, when: 'live' },
   { key: 'wingF', label: 'Front wing', unit: ' clicks', min: -25, max: 25, step: 1, stock: 0, when: 'live' },
   { key: 'wingR', label: 'Rear wing', unit: ' clicks', min: -25, max: 25, step: 1, stock: 0, when: 'live' },
@@ -79,8 +81,9 @@ export const KNOBS = [
 ];
 const KNOB = Object.fromEntries(KNOBS.map(k => [k.key, k]));
 const snap = (k, v) => { const K = KNOB[k]; if (!K || typeof v !== 'number' || !Number.isFinite(v)) return null; return +clamp(Math.round(v / K.step) * K.step, K.min, K.max).toFixed(2); };
-// their keyboard steering for open-wheel cars (keyboard-steer.ts), scaled by the 'keys' number
-const KEYS_LOW = 1.3, KEYS_HIGH = 0.8;
+// their keyboard steering for open-wheel cars (keyboard-steer.ts): how fast a held key turns the wheel in slow and in
+// fast corners (eased between about 60 and 160 km/h) and how fast it straightens, each scaled by its own number
+const KEYS_LOW = 1.3, KEYS_HIGH = 0.8, KEYS_BACK = 1;
 
 export async function loadLibre(T, line) {
   const { track, walls: wallQuery } = trackFor(T, line);
@@ -96,7 +99,7 @@ export async function loadLibre(T, line) {
     sim.config.brakes.maxTorqueNm *= val('brakes') / 100; // applyChassisSetup has just set it from the stock torque
     sim.setLiveTuner({ tcLevel: val('tc'), absLevel: val('abs'), brakeBiasPct: val('bias') });
     sim.vehicle.trackEvolution.gripMultiplier = val('grip') / 100;
-    profile.keyboardSteer.lowSpeedRate = KEYS_LOW * val('keys') / 100; profile.keyboardSteer.highSpeedRate = KEYS_HIGH * val('keys') / 100;
+    const ks = profile.keyboardSteer; ks.lowSpeedRate = KEYS_LOW * val('keysLow') / 100; ks.highSpeedRate = KEYS_HIGH * val('keysHigh') / 100; ks.returnRate = KEYS_BACK * val('keysBack') / 100;
   }
   // the tuning panel's calls: knobs (the list), stock and values (now), set({ key: number }) → what was taken, after clamping
   const tune = {
@@ -108,7 +111,7 @@ export async function loadLibre(T, line) {
       touched = true; applyTune(); return took;
     },
     reset() { tuned = {}; applyTune(); },
-    get live() { return sim && { grip: sim.vehicle.trackEvolution.gripMultiplier, brakeNm: sim.config.brakes.maxTorqueNm, bias: sim.vehicle.brakeBias, abs: sim.absLevel, tc: sim.tcLevel, keys: profile.keyboardSteer.lowSpeedRate }; },
+    get live() { return sim && { grip: sim.vehicle.trackEvolution.gripMultiplier, brakeNm: sim.config.brakes.maxTorqueNm, bias: sim.vehicle.brakeBias, abs: sim.absLevel, tc: sim.tcLevel, keys: { ...profile.keyboardSteer } }; },
   };
   const car = { x: 0, z: 0, y: 0, h: 0, roll: 0, pitch: 0, vx: 0, vy: 0, r: 0, delta: 0, thr: 0, brk: 0, ax: 0, ay: 0, gear: 1, rpm: 4000, rpmReal: 0,
     shiftT: 0, slipF: 0, slipR: 0, off: false, kerb: 0, hit: 0, idx: 0, s: 0, d: 0, prevS: 0, wheelRot: 0,
@@ -118,7 +121,7 @@ export async function loadLibre(T, line) {
   // in main.js puts the other cars' records in simu.wake; another of these cars carries its engine in simu.lc.
   const simu = { towK: 1, lc: null, DynGCg: { pos: { x: 0, y: 0, z: 0, az: 0 }, vel: { x: 0, y: 0, az: 0 } }, DynGC: { vel: { x: 0 } }, aero: { Cd: 0 } };
   const fwd = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
-  let zRest = 0, rest = false;
+  let zRest = 0, rest = false, walled = false, stillT = 0;
   // TORCS's wheel order (front right, front left, rear right, rear left), from their wheels by corner
   let order = null;
 
@@ -145,7 +148,8 @@ export async function loadLibre(T, line) {
     }
     car.slipF = 0.8 + 2 * sF; car.slipR = 0.8 + 2 * sR;
     car.grassWheels = grass; car.off = dirt >= 3; car.kerb = kerb > 0 && Math.abs(car.vx) > 5 ? 1 : 0; car.wheelRot = car.wrot[2];
-    car.hit = Math.max(0, car.hit - DT * 3); if (t.wallContact) car.hit = Math.max(car.hit, Math.min(1, Math.abs(car.vx) / 40));
+    // a knock on the wall when the car meets it, not all the time it scrapes along it (the camera shakes with car.hit)
+    car.hit = Math.max(0, car.hit - DT * 3); if (t.wallContact && !walled) car.hit = Math.max(car.hit, Math.min(1, Math.abs(car.vx) / 40)); walled = !!t.wallContact;
     simu.DynGCg.pos.x = car.z; simu.DynGCg.pos.y = car.x; simu.DynGCg.pos.z = P.y; simu.DynGCg.pos.az = car.h;
     const v = sim.worldVelocity; if (v) { simu.DynGCg.vel.x = v.z; simu.DynGCg.vel.y = v.x; } simu.DynGCg.vel.az = car.r; simu.DynGC.vel.x = car.vx;
   }
@@ -180,6 +184,16 @@ export async function loadLibre(T, line) {
     else ctl.kbSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     // 2026 straight mode: their car opens its flaps on a press, where a straight allows it. Pressed here for the player
     // whenever the car allows it and the foot is down, so no new key is needed; a lift or the brake closes them.
+    // Reverse as the game's own car does it: the brake held at a standstill puts the car in reverse, where the brake
+    // drives it backwards and the throttle stops it; the throttle at a standstill takes it back to first. Their
+    // gearbox goes to reverse from first by a paddle (near standstill only), pressed here. In reverse the brake gives
+    // a third of the throttle: for backing out of a wall, not for racing backwards.
+    ctl.shiftUp = ctl.shiftDown = false;
+    if (!input.auto && !hold) {
+      const g = sim.telemetry.gear, slow = Math.abs(sim.vxMs) < 0.6;
+      if (g >= 1) { stillT = ctl.brake > 0.5 && ctl.throttle < 0.05 && slow ? stillT + DT : 0; if (stillT > 0.3) ctl.shiftDown = !(tick & 1); }
+      else if (g < 0) { if (ctl.throttle > 0.5 && slow) ctl.shiftUp = !(tick & 1); else { const b = ctl.brake; ctl.brake = ctl.throttle; ctl.throttle = 0.3 * b; } stillT = 0; }
+    }
     const vt = sim.vehicle.telemetry; ctl.toggleXMode = !!vt.drsAvailable && !sim.vehicle.drsOpen && ctl.throttle > 0.95 && ctl.brake < 0.05 && !(tick & 1);
     if (tick % WAKE_EVERY === 0) wake();
     sim.step(DT, ctl); tick++;
