@@ -1733,15 +1733,11 @@ html.phone #coffeeStrip .go{height:44px;padding:0 12px;font-size:13px}html.phone
 
 /* Follow row on the main menu: just above Today's track on a computer (the help text then sits on the row and grows
    upward, so the long Today's track help never runs into it), bottom left on a phone */
-html:not(.phone) #menuHelp{top:auto;bottom:calc(24.8vh + 2.36vw)}
-#menuSocial{position:absolute;left:5.16vw;bottom:24vh;display:flex;align-items:center;gap:.7vw;z-index:2}
-#menuSocial>span{font-size:.76vw;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.55);margin-right:.2vw}
-#menuSocial a{display:flex;align-items:center;gap:.48vw;height:2.36vw;padding:0 .76vw 0 .62vw;border:1px solid rgba(255,255,255,.18);border-radius:1.2vw;background:rgba(10,11,18,.72);color:#fff;font-size:.84vw;font-weight:700;text-decoration:none;white-space:nowrap}
-#menuSocial a:hover,#menuSocial a:focus-visible{border-color:#fff;background:rgba(14,16,19,.95)}
-#menuSocial a svg{width:1.18vw;height:1.18vw;flex:none}
-#menuSocial a b{font-weight:700}
+#menuSocial{align-self:stretch;display:flex;margin:0 .2vw 0 -.4vw;border-right:1px solid rgba(255,255,255,.28)} /* icon-only in the top bar (Gourav picked this over a labelled row, 17 Dec 2026); the help line says what each is */
+#menuSocial a{display:flex;align-items:center;justify-content:center;padding:0 .62vw;color:#fff;opacity:.82;text-decoration:none}
+#menuSocial a:hover,#menuSocial a:focus-visible{opacity:1;background:rgba(255,255,255,.08);outline:0}
+#menuSocial a svg{width:1.15vw;height:1.15vw;min-width:14px;min-height:14px}
 #menuSocial .sDc svg{color:#8b95ff}#menuSocial .sIg svg{color:#ff6fa8}
-html.phone #menuSocial{bottom:2.5vh;left:5.2vw;gap:10px}
-html.phone #menuSocial>span,html.phone #menuSocial a b{display:none}
-html.phone #menuSocial a{width:48px;height:48px;padding:0;justify-content:center;border-radius:24px}
-html.phone #menuSocial a svg{width:22px;height:22px}
+html.phone #menuSocial{margin:0;align-self:center}
+html.phone #menuSocial a{width:48px;height:48px;padding:0}
+html.phone #menuSocial a svg{width:20px;height:20px}
