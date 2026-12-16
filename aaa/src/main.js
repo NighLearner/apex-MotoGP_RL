@@ -1,3 +1,4 @@
+import { monzaSetup, engineSetup } from './monzaEngine.js';
 import { activeSetup, editSetup, editing, editorKey, boardCount, toggleSetup } from './setupMenu.js';
 import { preset, balanced } from './setups.js';
 import { todayPage } from './today.js';
@@ -74,7 +75,7 @@ if (PHONE) {
   for (const t of ['touchstart', 'touchend']) document.addEventListener(t, e => { if (racing() && !e.target.closest('input')) e.preventDefault(); }, { passive: false });
   document.addEventListener('dblclick', e => e.preventDefault());
 }
-if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = LIBRE ? 'Trial: LibreCorsa\'s F1 2026 physics for every car · invite-only rooms, everyone on the same link · their own driver aids · laps stay off the leaderboards' : 'Trial car: friend\'s physics · laps stay off the leaderboards'; document.body.append(t); }
+if (TRIAL) { const t = document.createElement('div'); t.id = 'trialTag'; t.textContent = 'Test session · Local laps only'; document.body.append(t); }
 // &tune=CODE on the test copy: sliders for the car's numbers and a chat with Claude about how it drives (src/tune.js), on the
 // trial car (?phys=libre, the default for a tuning link) or, with ?phys=live, on the game's own car
 if (/^[a-z0-9]{8}$/.test(Q.get('tune') || '') && !/browsergp\.com$|honkpop\.com$/.test(location.hostname)) import('./tune.js').then(m => { window.__tune = m.openTune({ code: Q.get('tune'), tc: () => S && S.tc, T: () => S && S.T, driving: () => state === 'drive', where: () => ({ circuit: S && S.T && S.T.id, lap: race ? race.crossings : 0, s: S && S.car ? Math.round(S.car.s) : 0, cars: S && S.rivals ? S.rivals.list.length : 0, room: !!(mp && mp.racing), input: pad.used ? 'controller' : PHONE ? 'touch' : 'keyboard', phys: LIBRE ? 'libre' : 'live game' }) }); });
@@ -280,7 +281,11 @@ let carText = null;
 async function carXml() { carText = carText || await (await fetch(CAR_FILE)).text(); return opts.awd ? awdXml(carText) : carText; }
 // the player's car: TORCS, or with ?phys=libre LibreCorsa's physics (its file is fetched only then)
 async function playerCar(T, line) { return LIBRE ? (await import('./libreCar.js')).loadLibre(T, line) : loadTorcs(T, CAR.runoff, await carXml()); }
-const aiCar = () => LIBRE ? async () => (await import('./libreCar.js')).loadLibre(S.T, S.line) : undefined; // the AI cars' physics: the same as the player's
+const aiCar = () => LIBRE ? async () => {
+  const tc = await (await import('./libreCar.js')).loadLibre(S.T, S.line);
+  if (setupEnabled) tc.tune.set(engineSetup(monzaSetup));
+  return tc;
+} : undefined; // the AI cars' physics: the same as the player's
 // a new Drive setting rebuilds the player's car on the spot (never in the middle of a race: the row is shut there)
 async function reloadCar() {
   if (!S || busy || LIBRE) return; busy = true;
@@ -394,7 +399,8 @@ function drawMap(car) {
 function toGrid(trialSetup = false) {
   endAfter();
   const rv = S.rivals, g = gridSlot(S.T, mp && mp.racing ? mp.slot : rv ? rv.list.length : 0); // in a room the server draws the grid
-  S.lapSetup = !setupEnabled ? undefined : trialSetup && !mp && !rv && !tut ? activeSetup(S.c.id) : balanced;
+  S.lapSetup = !setupEnabled ? undefined : trialSetup && !mp && !rv && !tut ? activeSetup(S.c.id) : (LIBRE ? monzaSetup : balanced);
+  if (LIBRE && S.lapSetup) S.tc.tune.set(engineSetup(S.lapSetup));
   if (!LIBRE) S.tc.setSetup(S.lapSetup);
   S.tc.place(g.s, g.d); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0);
   if (rv) { rv.grid(rv.list.map((r, k) => mp && mp.racing ? r.mpSlot : k)); for (const r of rv.list) r.view.update(r.car, S.T, 0); }
@@ -426,7 +432,7 @@ const fitScreen = () => requestAnimationFrame(() => { const on = document.queryS
 addEventListener('resize', fitScreen);
 let dayGhost = null, dayTape = null;
 function show(name) {
-  if (LIBRE) $('trialTag').hidden = !['menu', 'single', 'setup', 'title'].includes(name); // the trial's label stays off the race screen
+  if (TRIAL) $('trialTag').hidden = !['menu', 'single', 'setup', 'title'].includes(name); // the trial's label stays off the race screen
   if (['menu','multi','single','today','setup','title'].includes(name)) dayGhost = null;
   fitScreen();
   if (name === 'menu') { newsGo(0); setTimeout(askDrive, 400); requestAnimationFrame(drawOnline); } else { $('menuOnline').classList.add('hidden'); if (driveAsk()) $('driveAsk').classList.add('hidden'); }
@@ -924,7 +930,7 @@ const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard',
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
-  awd: settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
+  awd: LIBRE || settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 cams.apex = opts.apex;
@@ -957,7 +963,7 @@ function stepAst(k, d) {
   if (roomAst()) return; const r = AST_ROWS.find(x => x.k === k), n = r.vals.length;
   if (k === 'prof') { const i = r.vals.indexOf(profNow()), j = d ? clamp((i < 0 ? (d > 0 ? -1 : n) : i) + d, 0, n - 1) : (i + 1) % n, [key, , line] = PROFICIENCY[j]; opts.ast = { ...AST_PRESET[key] }; opts.line = !!line; settings.set('line', opts.line); }
   else if (k === 'line') { opts.line = d ? d > 0 : !opts.line; settings.set('line', opts.line); }
-  else if (k === 'awd') { const v = d ? clamp(opts.awd + d, 0, 1) : 1 - opts.awd; if (v !== opts.awd) { opts.awd = v; settings.set('awd', v); reloadCar(); } drawAst(); return; }
+  else if (k === 'awd') { if (LIBRE) return; const v = d ? clamp(opts.awd + d, 0, 1) : 1 - opts.awd; if (v !== opts.awd) { opts.awd = v; settings.set('awd', v); reloadCar(); } drawAst(); return; }
   else { const v = opts.ast[k]; opts.ast[k] = d ? clamp(v + d, 0, n - 1) : (v + 1) % n; }
   settings.set('ast', opts.ast); applyDrive(); drawAst();
 }
@@ -970,7 +976,7 @@ function drawAst() {
   }
   if (!$('assistHelpText').textContent) $('assistHelpText').textContent = AST_ROWS[0].help;
   const room = !!roomAst();
-  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = b.dataset.a === 'awd' ? !!(mp || settingsBack === 'pause') : room && b.dataset.a !== 'line'; }
+  for (const b of list.querySelectorAll('.arow')) { b.querySelector('em').textContent = astVal(b.dataset.a); b.disabled = b.dataset.a === 'awd' ? !!(LIBRE || mp || settingsBack === 'pause') : room && b.dataset.a !== 'line'; }
   $('assistNote').textContent = room ? 'The host of this room has set the assists for everybody.' : '';
   optText();
 }
@@ -1666,7 +1672,7 @@ function mpLinks(m) {
 }
 let quickPending = null;
 function mpConnect(code, how = 'code', o = {}) {
-  if (LIBRE && (o.quick || o.open || how === 'list')) { $('mpMsg').textContent = 'The LibreCorsa physics trial races in invite-only rooms: make a room, then send the invite link.'; return; }
+  if (TRIAL && (o.quick || o.open || how === 'list')) { $('mpMsg').textContent = 'Test sessions use invite-only rooms. Make a room and send the invite link.'; return; }
   // o: { open, circuit } for a new room; fail() = what to do if this room cannot be joined
   if (mp) return;
   if (serverFull()) { $('mpMsg').textContent = roomsOff(); return; }
@@ -1794,7 +1800,7 @@ function mpLeave() { const m = mp; if (!m) return; m.left = true; if (m.ws.ready
 addEventListener('pagehide', () => { if (mp && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'leave' })); });
 function mpToRoom() { const m = mp; if (!m) return void show('menu'); m.racing = false; m.warm = false; applyDrive(); mpClear(); dropRivals(); race = null; $('hud').classList.remove('race'); $('tower').classList.add('hidden'); if (m.host === m.id) m.ws.send(JSON.stringify({ t: 'lobby' })); toGrid(); drawLobby(); show('multi'); }
 // A link that opens the game straight into this room: copied, or handed to the phone's share sheet.
-const inviteLink = () => location.origin + '/?room=' + mp.room + (LIBRE ? '&phys=libre' : TRIAL ? '&phys=friend' : ''); // a trial-car invite keeps the trial car
+const inviteLink = () => location.origin + '/?room=' + mp.room + (Q.get('phys') === 'friend' ? '&phys=friend' : Q.get('phys') === 'live' ? '&phys=live' : ''); // a trial-car invite keeps the trial car
 $('mpInvite').onclick = async () => {
   const url = inviteLink(), say = t => { $('mpInviteMsg').textContent = t; setTimeout(() => { if ($('mpInviteMsg').textContent === t) $('mpInviteMsg').textContent = ''; }, 4000); };
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Browser GP', text: 'Race me in Browser GP', url }); return; } catch { /* closed the sheet: copy instead */ } }
@@ -1998,7 +2004,7 @@ $('mpLaps').onclick = e => { const st = e.target.closest('[data-step]'); mpSet({
 const stepTo = (list, v, e) => { const st = e.target.closest('[data-d]'), n = list.length; return list[(list.indexOf(v) + (st ? +st.dataset.d : 1) + n) % n]; };
 $('mpBots').onclick = e => mpSet({ bots: stepTo(MP_BOTS, mp.bots, e) });
 $('mpLevel').onclick = e => mpSet({ level: stepTo(Object.keys(AI_LEVELS), mp.level, e) });
-$('mpOpen').onclick = () => { if (LIBRE) { $('mpMsg').textContent = 'Invite-only in the LibreCorsa physics trial.'; return; } mpSet({ open: !mp.open, bots: 0 }); };
+$('mpOpen').onclick = () => { if (TRIAL) { $('mpMsg').textContent = 'Invite-only in test sessions.'; return; } mpSet({ open: !mp.open, bots: 0 }); };
 // The room's rules, as one choice for the host: which driving level everyone uses, and whether a car may be put back on
 // the road. (The room servers keep these as separate settings, with contact and how the race starts: server/open.mjs.)
 const MP_RULES = [

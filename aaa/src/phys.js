@@ -1,14 +1,12 @@
-// ?phys=friend: the trial car made from a friend's physics numbers (tools/physics/friend-car.py). Laps set in it are a
-// different car's, so they are kept apart in this browser and never sent to the leaderboards or today's track.
-// ?phys=libre: the player's car on LibreCorsa's F1 2026 physics (libreCar.js); a solo trial, kept apart the same way.
-// A tuning link (&tune=CODE, test copy) with no ?phys is the trial car: Gourav's testers have those links; ?phys=live
-// gives the tuning panel on the live game's car.
+// Staging and local previews use the 2026 car. Keep earlier tester URLs
+// working and keep experimental/tuning laps off shared boards.
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-const variant = Q && (Q.get('phys') || (Q.has('tune') && !/browsergp\.com$|honkpop\.com$/.test(location.hostname) ? 'libre' : null));
-export const LIBRE = variant === 'libre';
-export const TRIAL = variant === 'friend' || LIBRE;
+const preview = Q && ['127.0.0.1','localhost','[::1]','apex-gp-staging.herculeswarrior-in.workers.dev'].includes(location.hostname);
+const variant = Q?.get('phys') || (preview ? 'gp' : 'live');
+export const LIBRE = variant === 'gp' || variant === 'libre';
+export const TRIAL = variant === 'friend' || !!Q?.has('tune') || (LIBRE && !preview);
 export const CAR_FILE = variant === 'friend' ? '/torcs/apex-f1-friend.xml' : '/torcs/apex-f1.xml';
-export const keep = k => TRIAL ? k.replace(/^apex\./, LIBRE ? 'apex.libre.' : 'apex.trial.') : k; // a browser-storage name for this car's own laps
+export const keep = k => TRIAL ? k.replace(/^apex\./, 'apex.trial.'+variant+'.') : LIBRE ? k.replace(/^apex\./,'apex.gp26.') : k;
 // All-wheel drive (the Drive setting): the car's own final drive moves to a centre differential that splits the torque
 // between a front and a rear one, each limited slip, as TORCS's own four-wheel-drive cars are set up. Real F1 cars drive
 // the rear wheels only; all-wheel drive is easier to control and a little slower.

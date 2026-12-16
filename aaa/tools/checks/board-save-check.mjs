@@ -29,7 +29,7 @@ await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleG
 
 let text = await board();
 check('no lap and no handle: a note, no field, no unsaved row', /Set a clean lap here, then put a name on it/.test(text || '') && await ev(`!document.getElementById('boardGo') && !document.querySelector('#boardTable .unsaved')`), text);
-await menu(); await ev(`localStorage.setItem('apex.laps.monza', JSON.stringify([{ t: 99.123, at: '2026-11-25', info: { setup: [11,7,65,9,7,56,95] } }])); 1`);
+await menu(); await ev(`localStorage.setItem('apex.gp26.laps.monza', JSON.stringify([{ t: 99.123, at: '2026-11-25', info: { setup: [11,7,65,9,7,56,95] } }])); 1`);
 text = await board();
 const row = await ev(`(() => { const r = document.querySelector('#boardTable .unsaved'); return r && r.innerText.replace(/\\s+/g, ' '); })()`);
 check('with a lap: it stands on the board, marked as not saved', /You \(not saved\)/.test(row || '') && /1:39\.123/.test(row || ''), row);

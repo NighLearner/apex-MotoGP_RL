@@ -43,7 +43,7 @@ const loaded = "window.__apx && __apx.state === 'title' && __apx.S && document.g
 
 // ── the game's screen, as the driver in last place of the rows the server sends ──
 await cmd('Page.navigate', { url: BASE + '?mute&nostats&notutor&pr=0.5&circuit=' + C }); await until(loaded, 180, 'the game to load');
-await ev(`localStorage.setItem('apex.account', ${JSON.stringify(JSON.stringify({ handle: last.handle, key: 'check-only' }))}); localStorage.removeItem('apex.laps.${C}'); 1`);
+await ev(`localStorage.setItem('apex.account', ${JSON.stringify(JSON.stringify({ handle: last.handle, key: 'check-only' }))}); localStorage.removeItem('apex.gp26.laps.${C}'); 1`);
 await cmd('Page.reload'); await sleep(1500); await until(loaded, 180, 'the game to load again');
 await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleGo').click(); 1`); await sleep(300);
 await ev(`document.querySelector('[data-go=board]').click(); 1`);

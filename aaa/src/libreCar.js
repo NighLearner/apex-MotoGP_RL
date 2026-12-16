@@ -158,7 +158,7 @@ export async function loadLibre(T, line) {
   function place(s, d = 0, turned = 0, speed = 0) {
     if (sim && stock && val('power') !== powerMade) sim = null; // engine power is built into the car: a new one
     if (!sim) {
-      const power = stock ? val('power') : 100; powerMade = power;
+      const power = tuned.power ?? 100; powerMade = power;
       profile.config = power === 100 ? LC26_SIM_PROFILE.config : buildLc26Config({ ...LC26_TUNE, icePowerScale: LC26_TUNE.icePowerScale * power / 100 });
       sim = createLc26Sim(track, null, profile); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; applyTune();
     } // 2026 rules: the flaps open on every straight (their aids open them for the player)
