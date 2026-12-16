@@ -48,6 +48,12 @@ export function editSetup(c,drive,refresh) {
     <div class="garageCards"><div class="setupStrip"></div><button data-add>＋ Save as new</button></div><nav>${sections.map(([name],i)=>`<button data-tab="${i}">${name}</button>`).join('')}</nav>
     <main><div class="tuning"><div></div><b>✓ &nbsp; Within setup limits</b></div>
     <aside><h3>What this setup does <small>Est. vs Balanced</small></h3><img src="${car}" alt="Side view of the car"><div></div><p></p></aside></main>
+    <div class="savePanel" hidden><h3>Save as new setup</h3>
+      <p>Name the setup you have now, or paste a setup code a friend copied for you.</p>
+      <label>Name<input type="text" data-name maxlength="24" placeholder="Monza low wing" autocomplete="off"></label>
+      <label>Setup code<input type="text" data-paste placeholder="BGP1-5-5-40-10-8-62-100" autocomplete="off" spellcheck="false"></label>
+      <em data-preview></em>
+      <div><button data-cancel>Cancel</button><button data-save>Save setup</button></div></div>
     <footer><span role="status"></span><button data-code>Copy setup code</button><button data-reset>Reset to ${defaultName}</button><button data-drive>Save &amp; drive →</button></footer>`;
   get('strong').textContent='All circuits · every race';
   const status=get('[role=status]');
@@ -74,7 +80,7 @@ export function editSetup(c,drive,refresh) {
     const all=[...dialog.querySelectorAll('[data-value]')];
     if(all[selected]?.dataset.value!==code)selected=all.findIndex(b=>b.dataset.value===code);
     all.forEach((b,i)=>b.setAttribute('aria-pressed',i===selected));
-    for(const input of dialog.querySelectorAll('input')){
+    for(const input of dialog.querySelectorAll('input[type=range]')){
       const i=+input.dataset.i;
       input.closest('label').querySelector('output').textContent=label(i,v[i]);
       input.style.setProperty('--pct',100*(v[i]-input.min)/(input.max-input.min)+'%');
@@ -90,14 +96,34 @@ export function editSetup(c,drive,refresh) {
     }).join('');
     get('aside p').textContent=LIBRE&&same(v,defaultSetup)?'Verstappen: the default car, tuned to his 2025 Monza pole lap.':same(v,balanced)?'Balanced: both wings in the middle, neutral settings.':aero<0?'Less drag on straights, less grip in fast corners.':aero>0?'More grip in fast corners, more drag on straights.':'Wing load is similar to Balanced. Check stability under braking and acceleration.';
   }
-  dialog.oninput=e=>{v[+e.target.dataset.i]=+e.target.value;hint();update();};
+  const panel=get('.savePanel'), nameIn=get('[data-name]'), pasteIn=get('[data-paste]'), preview=get('[data-preview]');
+  const pasted=()=>decodeSetup(pasteIn.value.trim().toUpperCase());
+  function showPreview() {
+    const text=pasteIn.value.trim(), code=pasted();
+    preview.className=text&&!code?'bad':'';
+    preview.textContent=!text?'':code?sections.map(([,...ids])=>ids.map(i=>fields[i][0]+' '+label(i,code[i])).join(', ')).join(' · '):'This is not a setup code. A code starts with BGP1- and has seven numbers.';
+  }
+  function openPanel() { nameIn.value=pasteIn.value='';showPreview();panel.hidden=false;nameIn.focus(); }
+  function closePanel() { panel.hidden=true;get('[data-add]').focus(); }
+  function savePanel() {
+    const name=nameIn.value.trim().slice(0,24), text=pasteIn.value.trim(), code=pasted();
+    if(text&&!code){pasteIn.focus();return;}
+    if(!name&&!code){preview.className='bad';preview.textContent='Type a name, or paste a setup code.';nameIn.focus();return;}
+    if(code)v=code;
+    add(data,name||'Imported setup',v);
+    try{store(data);}catch{data.saved.shift();preview.className='bad';preview.textContent='Storage full. Setup not saved.';return;}
+    panel.hidden=true;selected=0;cards();sliders();get('[data-value]').focus();refresh();
+  }
+  dialog.oninput=e=>{if(e.target===pasteIn)return showPreview();if(!('i' in e.target.dataset))return;v[+e.target.dataset.i]=+e.target.value;hint();update();};
   dialog.onkeydown=e=>{
     e.stopPropagation();
-    if(e.code==='Escape'){e.preventDefault();dialog.close();return;}
-    if(e.code==='Tab' && e.target.matches('input') && !e.shiftKey && e.target===Array.from(dialog.querySelectorAll('input')).at(-1) && tab<3){
+    if(e.code==='Escape'){e.preventDefault();if(!panel.hidden)closePanel();else dialog.close();return;}
+    if(e.code==='Enter'&&e.target.matches('[data-name],[data-paste]')){e.preventDefault();savePanel();return;}
+    if(e.code==='Tab' && e.target.matches('input') && !e.shiftKey && e.target===Array.from(dialog.querySelectorAll('input[type=range]')).at(-1) && tab<3){
       e.preventDefault();tab++;sliders();get('input').focus();return;
     }
     if(!e.code.startsWith('Arrow'))return;
+    if(e.target.matches('[type=text]')&&['ArrowLeft','ArrowRight'].includes(e.code))return;
     const horizontal=['ArrowLeft','ArrowRight'].includes(e.code);
     if(horizontal && e.target.matches('input') && e.isTrusted)return;
     e.preventDefault();
@@ -105,7 +131,7 @@ export function editSetup(c,drive,refresh) {
     if(horizontal && e.target.matches('input')){
       e.target.stepUp(step);e.target.dispatchEvent(new Event('input',{bubbles:true}));return;
     }
-    const items=[...dialog.querySelectorAll('button,input')];
+    const items=panel.hidden?[...dialog.querySelectorAll('button,input[type=range]')].filter(x=>!x.closest('.savePanel')):[...panel.querySelectorAll('button,input')];
     items[(items.indexOf(e.target)+step+items.length)%items.length].focus();
   };
   dialog.onclick=async e=>{
@@ -117,19 +143,12 @@ export function editSetup(c,drive,refresh) {
     if(d.value || 'reset' in d){selected=d.value?[...dialog.querySelectorAll('[data-value]')].indexOf(b):data.saved.length+1;v=d.value?decodeSetup(d.value):[...defaultSetup];sliders();return;}
     if('code' in d){
       try{await navigator.clipboard.writeText(encodeSetup(v));status.textContent='Setup code copied';}
-      catch{window.prompt('Copy setup code',encodeSetup(v));}
+      catch{status.textContent='Setup code: '+encodeSetup(v);}
       return;
     }
-    if('add' in d){
-      const name=window.prompt('Name this setup or paste a BGP1 code');
-      if(!name?.trim())return;
-      const code=decodeSetup(name.trim());
-      if(!code && name.trim().startsWith('BGP1-')){status.textContent='Invalid setup code';return;}
-      if(code)v=code;
-      add(data,code?'Imported setup':name.trim().slice(0,24),v);
-      try{store(data);}catch{data.saved.shift();status.textContent='Storage full. Setup not saved.';return;}
-      selected=0;cards();sliders();get('[data-value]').focus();refresh();return;
-    }
+    if('add' in d)return openPanel();
+    if('cancel' in d)return closePanel();
+    if('save' in d)return savePanel();
     if('drive' in d){
       if(!data.saved.some(x=>same(x.v,v)) && preset(v)==='Custom')add(data,'My setup',v);
       try{store({...data,active:v});}catch{status.textContent='Storage full. Setup not saved.';return;}
