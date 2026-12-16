@@ -1,5 +1,6 @@
 // The game's car on the ported TORCS physics, driven through TORCS's own human-driver controls
 // (key steering ramp, anti-lock brakes, traction control, automatic gearbox).
+import { setupXml } from './setups.js';
 import { locate, wrapPi } from './track.js';
 import { createSim, GfParmGetStr, SEM_COLLISION_XYSCENE } from './torcs/index.js';
 import { createHuman } from './torcs/human.js';
@@ -12,6 +13,7 @@ export const PRO_GRIP = { mu: 1.75, kDown: 0.005, push: 660 }; // push: the engi
 
 export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
   const baseXml = carXml || await (await fetch(CAR_FILE)).text(); // TORCS's car1-ow1 with the size of the car model (see the note at the top of that file)
+  let setup;
   let xml = baseXml; // the tuning panel (src/tune.js, test copy) may swap in an edited copy: tune below
   const ground = makeGround(T, runoff);
   // the fields the camera, car model, sound and HUD read (same names as the old car.js state), plus per-wheel values
@@ -73,7 +75,7 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     // fuelFactor 0 (TORCS's own race rule for fuel use): the tank never empties. Every car drives every lap at the weight of a
     // full tank (100 l), so no car runs dry (a tank lasted 15 to 49 laps), and a lap late in a session is driven at the same
     // weight as an early one (on 10 l the car was up to 2.7 s a lap quicker at Monza).
-    sim = createSim(xml, ground, { skillLevel: 0, fuelFactor: 0, ...simOptions, x: T.z[i] + T.nz[i] * d, y: T.x[i] + T.nx[i] * d, yaw: T.th[i] + turned, speed });
+    sim = createSim(setupXml(xml, setup), ground, { skillLevel: 0, fuelFactor: 0, ...simOptions, x: T.z[i] + T.nz[i] * d, y: T.x[i] + T.nx[i] * d, yaw: T.th[i] + turned, speed });
     plain = { fuel: sim.simu.fuel, scx: sim.simu.aero.SCx2, mu: sim.simu.wheel.map(w => w.mu) }; fit();
     human = createHuman(humanPrefs);
     if (sens) human.setSteerSens(sens.keys * handsK, sens.stick); else if (handsK !== 1) human.setSteerSens(handsK, 1);
@@ -310,5 +312,5 @@ export async function loadTorcs(T, runoff, carXml, simOptions, humanPrefs) {
     reset() { tuned = {}; handsK = 1; if (sens) setSens(sens.keys, sens.stick); rebuildAt = time + 0.25; },
     get live() { return sim && { mu: sim.simu.wheel.map(w => +w.mu.toFixed(3)), handsK, file: xml !== baseXml }; },
   };
-  return { H: DT, car, place, step, autoInput, setSens, works: setWorks, tune, easyGrass: on => ground.easyGrass(on), get sim() { return sim; }, get human() { return human; } };
+  return { H: DT, car, setSetup(v) { setup = v; }, place, step, autoInput, setSens, works: setWorks, tune, easyGrass: on => ground.easyGrass(on), get sim() { return sim; }, get human() { return human; } };
 }

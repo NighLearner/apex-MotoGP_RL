@@ -1,3 +1,5 @@
+import { activeSetup, editSetup, editing, editorKey, boardCount, toggleSetup } from './setupMenu.js';
+import { preset, balanced } from './setups.js';
 import { todayPage } from './today.js';
 import { trackMap } from './trackmap.js';
 import { LIBRE, TRIAL, CAR_FILE, awdXml } from './phys.js';
@@ -59,6 +61,7 @@ const RP_CODE = (c => /^[a-z0-9]{10}$/.test(c) ? c : '')((Q.get('replay') || '')
 // ?nophone gives a phone the old screen that says the game is made for a laptop. The page is laid out 1040 wide
 // whatever the phone's own width, and the browser scales it to fit: every screen is then fitted to one size (about
 // 1040 by 440 to 480 on a phone).
+const setupEnabled = !TRIAL && !Q.has('tune');
 const PHONE = !Q.has('nophone') && (Q.has('phone') || device !== 'desktop');
 if (PHONE) { const f = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function () { f.call(this, { preventScroll: true }); }; } // a screen that scrolls is not moved by the button the game marks
 if (PHONE) {
@@ -388,9 +391,11 @@ function drawMap(car) {
   if (mapZoom !== 1) $('miniWorld').setAttribute('transform', `translate(100 ${mapKind === 'mini' ? 104 : 84})${mapKind === 'mini' ? ` rotate(${(deg - 180).toFixed(1)})` : ''} scale(${mapZoom.toFixed(3)}) translate(${(-m[0]).toFixed(2)} ${(-m[1]).toFixed(2)})`);
 }
 // Everyone to the grid. Alone, the player has pole; in a race the rivals take the front and the player starts last.
-function toGrid() {
+function toGrid(trialSetup = false) {
   endAfter();
   const rv = S.rivals, g = gridSlot(S.T, mp && mp.racing ? mp.slot : rv ? rv.list.length : 0); // in a room the server draws the grid
+  S.lapSetup = !setupEnabled ? undefined : trialSetup && !mp && !rv && !tut ? activeSetup(S.c.id) : balanced;
+  if (!LIBRE) S.tc.setSetup(S.lapSetup);
   S.tc.place(g.s, g.d); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0);
   if (rv) { rv.grid(rv.list.map((r, k) => mp && mp.racing ? r.mpSlot : k)); for (const r of rv.list) r.view.update(r.car, S.T, 0); }
 }
@@ -888,7 +893,11 @@ async function onGoogle(credential) {
 }
 // laps set before the handle was claimed go on the board too
 let lapsSent = null; // the laps this browser held before it had a handle, on their way to the leaderboards
-const sendOldLaps = () => { if (DAILY) daily.send(); return (lapsSent = Promise.all(circuits.map(c => { const t = bestLap(c.id); return t ? account.lap(c.id, carId, t) : null; }))); }; // with today's lap on today's track, if this browser has set one
+function sendBest(id, time) {
+  const lap = topLaps(id).find(l => l.t === time);
+  return account.lap(id, lap?.team || carId, time, lap?.info);
+}
+const sendOldLaps = () => { if (DAILY) daily.send(); return (lapsSent = Promise.all(circuits.map(c => { const t = bestLap(c.id); return t ? sendBest(c.id, t) : null; }))); }; // with today's lap on today's track, if this browser has set one
 $('handleGo').onclick = async () => {
   const name = $('handleIn').value.trim();
   try { const r = gCred ? await account.google(gCred, name) : await account.claim(name); stat('handle', { why: gCred ? 'google' : 'code' }); sendOldLaps(); prefsSync(); openAccount(r.code); }
@@ -1144,7 +1153,8 @@ function closeTeam() {
 }
 // The options, shown as tiles (race settings before a session, and Settings on the main menu). Enter on a tile changes it.
 const next = (list, v) => list[(list.indexOf(v) + 1) % list.length], flip = k => { opts[k] = !opts[k]; settings.set(k, opts[k]); };
-const ICON = { // drawn on a 24 x 24 grid
+const ICON = {
+  tune: '<path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h4m4 0h12"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>', // drawn on a 24 x 24 grid
   team: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.500"/><path d="M12 14.500V21M9.700 11 3.500 9M14.300 11l6.200-2"/>',
   rivals: '<rect x="3" y="3" width="7" height="11" rx="2"/><rect x="14" y="6" width="7" height="11" rx="2"/><rect x="6" y="16" width="7" height="6" rx="2"/>',
   laps: '<path d="M5 3v18M5 4h13l-3 4.500 3 4.500H5"/>',
@@ -1174,7 +1184,18 @@ const ICON = { // drawn on a 24 x 24 grid
   keys: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6 10h3M11 10h2M15 10h3M6 14h3M11 14h7"/>',
   stickSens: '<circle cx="12" cy="6" r="3"/><path d="M12 9v7M5 20a7 4 0 0 1 14 0z"/>'
 };
+function openCarSetup(c) {
+  if (busy || !c) return;
+  clearTimeout(boardHover);
+  editSetup(c, async () => {
+    if (c !== S.c) await swapCircuit(c);
+    opts.rivals = 0;
+    optText();
+    $('startRace').click();
+  }, () => { boardCount(c.id); optText(); });
+}
 const TILES = {
+  tune: { name: 'Car setup', value: () => S ? preset(activeSetup(S.c.id)) : 'Balanced', help: 'Tune your car and drive a Time Trial without opponents.', go: () => openCarSetup(S.c) },
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
   rivals: { name: 'Opponents', value: () => opts.rivals === 1 ? 'One on one' : opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, one on one against the quickest of them, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard. Pro: every car knows the circuit by heart and races you for every corner. On Harbor Ring it drives the quickest lap a search of tens of thousands of tries could find, in the same car as yours; on some other circuits its car is lighter than yours, with more grip.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); applyLevel(); } }, // takes effect at once, also in the middle of a race
@@ -1212,7 +1233,7 @@ const optText = () => {
   keyList();
   $('startSub').textContent = opts.rivals ? `Race · ${lapsText(opts.laps)} · ${opts.rivals === 1 ? 'one on one' : opts.rivals + ' opponents'} · ${AI_LEVELS[opts.level][0]}` : 'Alone against the clock';
 };
-drawTiles($('setupTiles'), ['assists', 'team', 'rivals', 'level', 'laps']);
+drawTiles($('setupTiles'), ['assists', 'team', 'rivals', 'level', 'laps', ...(setupEnabled ? ['tune'] : [])]);
 drawTiles($('settingsTiles'), ['assists', 'camera', 'map', 'dash', 'gfx', 'sound', 'more']);
 drawTiles($('moreTiles'), PHONE ? ['apex', 'contact', 'ghost', 'tags'] : ['keySens', 'stickSens', 'mirrors', 'apex', 'contact', 'ghost', 'tags', 'padView', 'keys']); // a phone has no keys, stick or mirrors
 function openSetup() { $('setupWhere').textContent = [S.c.fullName || S.c.name, teamName(carId)].join(' · '); optText(); show('setup'); }
@@ -1438,7 +1459,7 @@ $('saveGo').onclick = async () => {
   const c = S.c, t = bestLap(c.id); $('saveMsg').textContent = '';
   try {
     const r = await account.claim($('saveName').value.trim()); stat('handle', { why: 'results' });
-    const at = await account.lap(c.id, carId, t), cfg = await account.config(); sendOldLaps(); prefsSync(); menuPlayer();
+    const at = await sendBest(c.id, t), cfg = await account.config(); sendOldLaps(); prefsSync(); menuPlayer();
     saved = { handle: r.handle, code: r.code, google: !!cfg.google, line: at ? ` You are ${placeName(at.place - 1)} of ${at.of} at ${c.name || c.id}.` : '' };
     askSave(); resultFocus();
   } catch (e) { $('saveMsg').textContent = e.message; }
@@ -2367,22 +2388,22 @@ function openBoard(c, back) {
     if (c.def) b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3)); else outlines().then(o => { if (o[c.id]) b.querySelector('path').setAttribute('d', o[c.id]); else return circuitDef(c).then(() => b.querySelector('path').setAttribute('d', outline(c.def.pts, 46, 30, 3))); }).catch(() => { /* the row keeps its name without an outline */ });
   }
   account.boards().then(r => { if (seq === boardSeq) for (const b of nav.children) { const n = (r.boards[b.dataset.c] || {}).of || 0; b.querySelector('em').textContent = n ? n + (n === 1 ? ' driver' : ' drivers') : ''; } }).catch(() => { /* no counts without the shared leaderboard */ });
+  const select = $('boardPick');
+  select.replaceChildren(...circuits.map(c => new Option(c.name || c.id, c.id)));
+  select.onchange = () => nav.children[select.selectedIndex].click();
+  $('boardMine').hidden = !setupEnabled;
   boardFor = null; $('s-board').classList.toggle('inroom', inRoom() && !PHONE); drawBoard(pick); show('board');
 }
-// The leader's car in the garage behind the board, as the official game's Time Trial leaderboard, with a banner: place,
-// name, lap time, team. Their own copy of the car (the shared ones may be racing); the player's car comes back on the menu.
-const boardCars = new Map();
-async function boardLeader(c, top) {
+// Compact fastest-lap summary. The board now covers the garage.
+function boardLeader(top) {
   const el = $('boardLeader'); el.classList.toggle('hidden', !top); if (!top) return;
   const t = teamOf(top.team) || teamOf(carId);
   $('blName').textContent = top.handle; $('blTime').textContent = fmtLap(top.time); $('blTeam').textContent = t.name; $('blLogo').src = '/teams/' + t.id + '.png'; el.style.setProperty('--team', t.colour);
-  if (!inRoom() || PHONE) return;
-  let v = boardCars.get(t.id); if (!v) { v = t.id === carId ? view : await loadCar(t.id); boardCars.set(t.id, v); }
-  if (state !== 'board' || boardFor !== c || !inRoom() || teamView === v) return;
-  if (teamView && teamView !== view && teamView !== v) teamView.root.removeFromParent();
-  studio.show(v, t, S.world.scene.environment, true); teamView = v;
 }
 async function drawBoard(c) {
+  boardLeader(null);
+  boardCount(c.id);
+  $('boardPick').value = c.id;
   boardFor = c; const me = account.me, box = $('boardTable'), own = bestLap(c.id);
   $('boardTitle').textContent = c.fullName || c.name || c.id; $('boardSub').textContent = 'Loading the leaderboard'; $('boardFoot').innerHTML = ''; $('boardLink').classList.toggle('hidden', !c.countryCode); $('boardLink').textContent = 'Copy link';
   const seen = boardSeen(c.id); if (seen) paintBoard(c, seen); else box.innerHTML = waitHtml('Loading the leaderboard');
@@ -2391,7 +2412,7 @@ async function drawBoard(c) {
   if (!data && seen) { $('boardSub').textContent = 'The last board seen here. The shared leaderboard cannot be reached right now.'; return; }
   if (!data) { // the shared leaderboard cannot be reached: this browser's own laps, in the same form
     const laps = topLaps(c.id); $('boardSub').textContent = 'Your own laps in this browser. The shared leaderboard cannot be reached right now.';
-    box.innerHTML = laps.length ? boardHtml({ rows: laps.map(l => ({ handle: 'You', team: carId, time: l.t, at: l.at })), teams }) : '<p class="none">No lap set here yet. Drive a clean lap and it will show up.</p>'; return;
+    box.innerHTML = laps.length ? boardHtml({ setups: setupEnabled, rows: laps.map(l => ({ handle: 'You', info: l.info, team: l.team || carId, time: l.t, at: l.at })), teams }) : '<p class="none">No lap set here yet. Drive a clean lap and it will show up.</p>'; return;
   }
   keepBoard(c.id, data);
   if (seen && JSON.stringify(seen) === JSON.stringify(data)) return; // what is on screen already
@@ -2402,12 +2423,12 @@ function paintBoard(c, data) {
   const me = account.me, box = $('boardTable'), own = bestLap(c.id);
   const ask = !me && own > MIN_LAP, rows = data.laps.map(l => ({ ...l, mark: !!me && l.handle === me.handle, you: !!me && l.handle === me.handle }));
   // a player with a lap here and no handle sees that lap where it would stand, marked as not saved, and a field to save it
-  let shown = false; if (ask) { const k = rows.filter(l => l.time < own).length; if (k < rows.length || data.of <= rows.length) { rows.splice(k, 0, { handle: 'You (not saved)', team: carId, time: own, unsaved: true, mark: true }); shown = true; } }
+  let shown = false; if (ask) { const k = rows.filter(l => l.time < own).length; if (k < rows.length || data.of <= rows.length) { rows.splice(k, 0, { handle: 'You (not saved)', info: topLaps(c.id)[0]?.info, team: topLaps(c.id)[0]?.team || carId, time: own, unsaved: true, mark: true }); shown = true; } }
   const at = rows.findIndex(l => l.mark), extra = at < 0 && data.me ? { ...data.me, you: true } : null;
   const room = cleanName(settings.get('name', '')).replace(/ /g, '_');
   const save = ask ? `<div class="save"><p class="note">Your best lap here, ${fmtLap(own)}, is not saved. Put a name on it and it goes on this board.</p><div class="field"><input id="boardName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your name, 3 to 16 letters, digits or _" aria-label="Your name on the leaderboard" value="${room.length >= 3 ? room : ''}"><button id="boardGo" class="primary">Save lap</button></div><p id="boardMsg" class="note" role="status"></p></div>` : '';
-  $('boardSub').textContent = boardSub(data.of); box.innerHTML = save + boardHtml({ rows, extra, teams, click: true }); fitScreen();
-  boardLeader(c, data.laps[0]);
+  $('boardSub').textContent = boardSub(data.of); box.innerHTML = save + boardHtml({ setups: setupEnabled, rows, extra, teams, click: true }); fitScreen();
+  boardLeader(data.laps[0]);
   // under the board: what the player needs for the next place, or how to get on it
   $('boardFoot').innerHTML = at >= 0 ? (shown ? 'Not saved yet. ' : `You are ${placeName(at)} of ${data.of}. `) + nextLine(at + 1, rows[at].time, rows[at - 1])
     : extra ? `You are ${placeName(extra.place - 1)} of ${data.of}. ` + nextLine(extra.place, extra.time, data.ahead)
@@ -2415,11 +2436,14 @@ function paintBoard(c, data) {
     : ask ? '' : 'Set a clean lap here, then put a name on it to get on this board.';
 }
 // Save lap on the board: the name is claimed, the lap sent, and the Player screen shows the name's code (it is shown once)
+$('boardMine').onclick = () => openCarSetup(boardFor);
 $('boardTable').onclick = async e => {
+  const button = e.target.closest('[data-lap-setup]');
+  if (button) return toggleSetup(button, boardFor);
   const who = e.target.closest('button.who'); if (who) return openProfile(who.dataset.h, 'board');
   if (!e.target.closest('#boardGo')) return;
   const c = boardFor, t = bestLap(c.id); $('boardMsg').textContent = '';
-  try { const r = await account.claim($('boardName').value.trim()); stat('handle', { why: 'board' }); await account.lap(c.id, carId, t); sendOldLaps(); prefsSync(); menuPlayer(); openAccount(r.code); }
+  try { const r = await account.claim($('boardName').value.trim()); stat('handle', { why: 'board' }); await sendBest(c.id, t); sendOldLaps(); prefsSync(); menuPlayer(); openAccount(r.code); }
   catch (err) { $('boardMsg').textContent = err.message; }
 };
 $('boardRace').onclick = () => openSingle(pick);
@@ -2444,7 +2468,7 @@ const SHOT_T = 4.2;
 let seqT = 0, lightsOn = 0, lightsOutAt = 0;
 function startIntro() {
   if (!mp) settings.set('raced', true); // the menu then offers Race again
-  toGrid(); audio.start(); audio.setOn(soundOn);
+  toGrid(true); audio.start(); audio.setOn(soundOn);
   const c = S.c; $('introPlace').textContent = [c.city, c.country].filter(Boolean).join(', '); $('introName').textContent = c.fullName || c.name;
   $('introFacts').textContent = [c.lengthKm.toFixed(3) + ' km', c.turns && c.turns + ' turns'].filter(Boolean).join('   ');
   lineupFor = null;
@@ -2542,7 +2566,7 @@ function input() {
 // how the lap just finished was driven, for the leaderboard (server/open.mjs cleanLapInfo): input, driving level, drive, sectors
 function lapInfo() {
   const p = PROFICIENCY.find(([, name]) => name === profNow()), last = S.sectors.view().last;
-  return { ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', lvl: p ? p[0] : 'custom', drv: opts.awd ? 'awd' : 'rwd', s: last && last.counted ? last.sectors : undefined };
+  return { setup: S.lapSetup, ctl: PHONE ? 'touch' : pad.used ? 'pad' : 'keys', lvl: p ? p[0] : 'custom', drv: opts.awd ? 'awd' : 'rwd', s: last && last.counted ? last.sectors : undefined };
 }
 // Align samples to the lap clock, even when a physics tick falls between tape frames.
 function daySample(car,t) {
@@ -2563,8 +2587,9 @@ function lapDone(time) {
   // what the servers answer is added to the note under the lap time, while that lap's note is still up
   const lapNo = ++toastNo, bits = { board: '', today: '' }, c = S.c, tell = () => { if (lapNo === toastNo && toastT && S.c === c) $('lapToast').lastElementChild.textContent = (pb ? 'New best lap' : '+' + (time - best).toFixed(3) + ' to your best') + bits.board + bits.today; };
   if (lapValid) {
-    addLap(c.id, time);
-    if (pb) { best = time; account.lap(c.id, carId, time, lapInfo()).then(r => { if (r) { bits.board = ` · ${r.place} of ${r.of} on the leaderboard`; tell(); } }); }
+    const info = lapInfo();
+    addLap(c.id, time, info, carId);
+    if (pb) { best = time; account.lap(c.id, carId, time, info).then(r => { if (r) { bits.board = ` · ${r.place} of ${r.of} on the leaderboard`; tell(); } }); }
     if (DAILY && time > MIN_LAP) daily.lap(c.id, carId, time, dayTape).then(r => { if (r) { bits.today = ` · today's track: ${placeName(r.place - 1)} of ${r.of}`; tell(); } }); // today's track: the best clean lap of the day
   }
   S.ghost.finish(time, lapValid);
@@ -2827,6 +2852,7 @@ readLayout(() => { optText(); if (state === 'keys') drawKeys(); if (tut) coachTe
 // One place for every key, whether it came from the keyboard or from a controller button standing in for it.
 // e = the keyboard event (absent for a controller).
 function key(code, e) {
+  if (editing()) return editorKey(code);
   if (paddock.dialog.open) { if (code === 'Escape') paddock.dialog.close(); return; }
   inputAt = performance.now(); if (mp && mp.idle) mpHere();
   if (capture) { if (code === 'Escape') endCapture(''); return; } // a controller's B while the Keys screen waits for a key
@@ -2885,6 +2911,7 @@ function key(code, e) {
   else if (code === 'Escape') { if (state === 'pause') resume(); else if (state === 'team') {if($('s-team').classList.contains('painting')) $('paintDone').click();else closeTeam();} else { const back = state === 'settings' ? settingsBack : $('s-' + state).dataset.back; if (state === 'board' && back === 'single') openSingle(pick); else if (back) show(back); } }
 }
 addEventListener('keydown', e => {
+  if (editing() || e.target === $('boardPick')) return;
   if (capture) { e.preventDefault(); if (!e.repeat) takeKey(e); return; }
   if (e.target.tagName === 'INPUT') { // typing: only Enter, Esc and up/down are the game's
     usePad(false);

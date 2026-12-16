@@ -1,0 +1,184 @@
+#carEditor,#s-board.on{
+ --gold:#ffd400;--edge:#343641;--muted:#b1b4c1;--card:linear-gradient(140deg,#1c1e28,#12131b);
+ background:radial-gradient(ellipse at 89% -22%,#543a20,transparent 41%),#0a0b12;
+ color:#f4f3ef;font-family:"Avenir Next Condensed","Arial Narrow",var(--wide);font-stretch:condensed;
+}
+#carEditor * ,#s-board *{box-sizing:border-box}
+#carEditor{box-sizing:border-box;border:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:3vh max(4vw,env(safe-area-inset-left));font-size:clamp(15px,min(1.4vw,2.55vh),28px);overflow:auto}
+#carEditor[open]{display:flex;flex-direction:column;gap:1.6vh}
+#carEditor :is(h1,p,h3){margin:0}
+#carEditor header,#carEditor footer,#carEditor nav,#carEditor label div,#carEditor h3{display:flex;align-items:center;gap:.65em}
+#carEditor header,#carEditor h3,#carEditor label div{justify-content:space-between}
+#carEditor strong,#carEditor button,#carEditor h1,#carEditor h3,#carEditor .tuning>b,#boardTable .setupDetail button{font-weight:850;text-transform:uppercase}
+#carEditor strong{font-size:.82em;letter-spacing:.13em;color:var(--gold)}
+#carEditor strong:before{content:"// ";font-style:italic}
+#carEditor h1{font-size:3em;font-style:italic;line-height:1.05}
+#carEditor p,#carEditor small,#carEditor footer span{color:var(--muted);font-weight:500}
+#carEditor button,#s-board #boardActs>*{border-radius:.45em;border:1px solid var(--edge);background:var(--card);text-align:center;padding:.65em .9em;white-space:nowrap;font-style:italic;font-size:.94em}
+#carEditor button:is(:focus-visible,:hover),#boardTable button:focus-visible,#s-board #boardActs>*:focus-visible{outline:2px solid white;outline-offset:-3px}
+#carEditor button[data-drive],#boardTable .setupDetail td button,#s-board #boardActs #boardRace,#boardTable .expanded .lapSetup button{background:var(--gold);color:#090a10;border-color:var(--gold)}
+.garageCards{display:flex;gap:.6em;flex:none;min-width:0}
+.setupStrip{display:flex;gap:1%;overflow-x:auto;min-width:0;scrollbar-width:thin;scroll-snap-type:x proximity}
+#carEditor .garageCards .setupStrip button{flex:0 0 19.2%;scroll-snap-align:start}
+#carEditor .garageCards .setupStrip{flex:1}
+#carEditor .garageCards .setupStrip button b{font-size:.94em}
+@media(max-width:900px){
+ #carEditor .garageCards .setupStrip button{flex-basis:24.25%}
+}
+#carEditor .garageCards button{flex:0 0 max(15.75%,10em);white-space:normal;font-size:.95em;padding:.55em .68em;text-align:left;overflow-wrap:anywhere}
+#carEditor .garageCards [aria-pressed=true]{border-color:var(--gold);background:linear-gradient(125deg,#39311b,#1d1b17);color:var(--gold)}
+#carEditor .garageCards [data-add]{background:none;text-align:center;border:1px dashed #777987;text-transform:none}
+.garageCards span,.garageCards small{display:block;color:#bebfc9;font:500 .77em/1.3 "Avenir Next Condensed",sans-serif;text-transform:none}
+.garageCards i{float:right;font-style:normal}
+.garageCards button div{height:4px;margin:.52em 4px;background:#464852;border-radius:4px;position:relative}
+.garageCards button div:before{content:'';position:absolute;top:50%;left:var(--at);transform:translate(-50%,-50%);background:currentColor;width:.55em;height:.55em;border-radius:50%}
+#carEditor nav{border-bottom:1px solid var(--edge);gap:2.5vw}
+#carEditor nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);border-radius:0;padding:.4em;font-style:normal}
+#carEditor nav [aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#carEditor main{display:grid;grid-template-columns:1.08fr 1fr;gap:1.5vw;flex:1}
+#carEditor label,#carEditor aside{display:block;border-radius:.6em;border:1px solid var(--edge);background:var(--card);padding:1.5vh 1.5vw}
+#carEditor label{margin-bottom:1.3vh}
+#carEditor label b{font-size:1.18em}
+#carEditor label p{font-size:.86em;min-height:1.5em}
+#carEditor output{float:right;color:var(--gold);font-style:italic;font-weight:900;font-size:1.8em}
+#carEditor label div{clear:both;margin-top:1vh}
+#carEditor input{width:78%;margin:0;height:max(36px,5vh);appearance:none;-webkit-appearance:none;cursor:pointer;touch-action:pan-y;background:linear-gradient(white,white) var(--base) center/2px 38% no-repeat,linear-gradient(to right,var(--gold) var(--pct),#494b59 var(--pct)) center/100% 5px no-repeat}
+#carEditor input::-webkit-slider-thumb{appearance:none;background:var(--gold);border-radius:50%;width:17px;height:17px;box-shadow:0 0 0 5px #ffd40029}
+#carEditor input:focus-visible{outline:1px dashed #ffd40077;outline-offset:2px}
+#carEditor .tuning>b{display:inline-block;color:#31d67b;background:#31d67b12;padding:.4em .9em;border:1px solid #31d67b33;border-radius:2em;font-size:.78em}
+#carEditor aside{display:flex;flex-direction:column;justify-content:space-between}
+#carEditor h3{font-style:italic;font-size:1.08em}
+#carEditor h3 small{font-size:.75em;font-style:normal;text-transform:none}
+#carEditor aside img{width:100%;height:13vh;object-fit:contain}
+#carEditor aside img:not(.part0){filter:grayscale(1)}
+#carEditor aside>div{border-block:1px solid var(--edge);padding:.3em 0}
+#carEditor aside p{font-size:.86em;margin-top:.3em}
+.effect{display:grid;grid-template-columns:28% 1fr 24%;align-items:center;font-size:.93em;line-height:1.6;font-weight:600}
+.effect i{height:.33em;background:#363844;position:relative}
+.effect i:after{content:'';position:absolute;left:50%;top:-50%;height:200%;width:1px;background:white}
+.effect b{position:absolute;background:var(--tone);height:100%}
+.effect em{text-align:right;color:var(--tone);font-weight:800;font-style:normal}
+#carEditor footer{border-top:1px solid var(--edge);padding-top:1.5vh;justify-content:end}
+#carEditor footer span{font-size:.85em;margin-right:auto}
+#boardPick{display:none}
+#s-board.on{padding:4vh 4vw 0}
+#s-board.on>h2{background:none;padding:0;margin:0 0 2vh;color:white;font:italic 900 clamp(32px,6vh,78px)/1.1 "Avenir Next Condensed",var(--wide);text-transform:uppercase}
+#s-board.on .cols{grid-template-columns:minmax(195px,18vw) minmax(0,1fr);gap:1.4vw}
+#s-board.on #boardCircuits,#s-board.on #boardMain{background:#12141cf7;border:1px solid var(--edge);border-radius:12px;padding:12px;max-height:77vh}
+#s-board.on #boardMain{grid-column:2;grid-row:1}
+#s-board.on #boardCircuits{grid-row:1}
+#s-board.on #boardCircuits .sel{border-color:var(--gold);background:#ffd40019;color:var(--gold)}
+#s-board.on #boardLeader{display:none}
+#s-board.on #boardMain header{align-items:center;gap:8px}
+#s-board.on #boardTitle{font-size:clamp(18px,1.8vw,36px);font-weight:850;font-style:italic}
+#s-board.on #boardFoot{margin:8px 0 0;padding:4px;background:none;border:none}
+#s-board #boardActs>*{font-size:clamp(13px,1.1vw,20px);color:white;font-weight:800;text-transform:uppercase}
+#boardTable table{border-spacing:0;--lb-bg:#141620}
+#boardTable td{background:transparent;border-bottom:1px solid #292b35;font-size:clamp(15px,1.12vw,24px)}
+#boardTable tr.me td{background:#281b24}
+#boardTable tr.expanded td,#boardTable .setupDetail td{background:#2b2618;color:var(--gold);position:static;border-block:1px solid var(--gold)}
+#boardTable tr.expanded td{border-bottom-color:#5a5030}
+#boardTable .setupDetail td{border-top:0;padding:.75em}
+#boardTable .lapSetup{width:16%;text-align:center}
+#boardTable .lapSetup button,#boardTable .setupDetail button{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;font-size:.93em;padding:0 .8em;min-height:40px;border-radius:6px;background:#20222c;border:1px solid #3b3e4c;font-weight:700}
+#boardTable .lapSetup button:after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+#boardTable .expanded button:after{transform:rotate(225deg)}
+#boardTable .setupDetail td>div{display:grid;align-items:center;grid-template-columns:1fr 1.25fr 1.1fr 1.3fr 1.1fr;gap:1vw;white-space:normal;color:var(--ink)}
+#boardTable .setupDetail b{color:var(--gold);text-transform:uppercase;font-size:.85em}
+#boardTable .setupDetail span{display:block}
+#boardTable .setupDetail button{justify-content:center;font-style:italic;padding:.4em}
+#boardTable td.fl{color:#31d67b;text-decoration:none}
+@media(max-width:1050px),(max-height:540px){
+ #s-board.on{padding:10px max(3.6vw,env(safe-area-inset-left)) 0}
+ #s-board.on #boardCircuits,#s-board.on #boardMain header>div:first-child,body:has(#s-board.on) #hints{display:none}
+ #s-board.on .cols{display:block}
+ #s-board.on #boardMain{padding:0 6px;max-height:calc(100dvh - 86px)}
+ #s-board.on>h2{font-size:clamp(16px,2.65vw,26px);margin:0 0 8px 60px;line-height:44px}
+ #s-board.on #boardActs{position:absolute;right:max(3.6vw,env(safe-area-inset-right));top:10px;gap:.8vw;max-width:64vw}
+ #s-board.on #boardActs>*{padding:0 1vw;min-height:44px;font-size:clamp(11px,1.6vw,15px);min-width:0}
+ #s-board.on #boardPick{display:block;width:16vw;color:var(--gold);border-color:#89772f}
+ #s-board.on #boardMain header{margin:0}
+ body:has(#s-board.on) #phoneBack{top:10px;left:max(3.6vw,env(safe-area-inset-left));height:44px;width:44px;padding:0;text-align:center;font-size:0}
+ body:has(#s-board.on) #phoneBack:before{margin:0}
+ #boardTable td,#boardTable th{padding:3px 5px;font-size:clamp(12px,1.82vw,16px)}
+ #boardTable th{font-size:11px;padding:6px 5px}
+ #boardTable td.pos{width:36px;padding:0}
+ #boardTable td.pos i{margin:0}
+ #boardTable td.t,#boardTable td.g,#boardTable td.s{width:8.5%}
+ #boardTable .lapSetup{width:20%}
+ #boardTable .lapSetup button,#boardTable .setupDetail button{min-height:42px}
+ #boardTable .l1 img,#boardTable .l2 :is(small,.lv,.awd){display:none}
+ #boardTable .l2{margin:0}
+ #boardTable .l2 em{border:0;padding:0}
+ #boardTable .who{font-size:15px}
+ #boardTable .setupDetail td{font-size:clamp(12px,1.7vw,16px);padding:.55em}
+ #s-board.on #boardFoot{font-size:12px;margin:0}
+ #carEditor{font-size:clamp(13px,1.75vw,17px);padding:2vh max(3vw,env(safe-area-inset-left));gap:1vh}
+ #carEditor h1{font-size:1.65em}
+ #carEditor header p,#carEditor footer span:empty,#carEditor aside img{display:none}
+ #carEditor header>div{display:flex;flex-direction:row-reverse;align-items:center;gap:1em}
+ #carEditor .garageCards button{padding:.25em .55em;flex-basis:max(16%,9em)}
+ .garageCards button div{margin:.4em 4px}
+ .garageCards small{display:none}
+ #carEditor nav button{padding:.42em .25em}
+ #carEditor main{flex:auto}
+ #carEditor label,#carEditor aside{padding:1vh 1vw}
+ #carEditor label{margin-bottom:.8vh}
+ #carEditor label div{margin:0}
+ #carEditor label p{font-size:.91em;min-height:0}
+ #carEditor output{font-size:1.3em}
+ #carEditor label b{font-size:1.05em}
+ #carEditor input{height:32px}
+ #carEditor .tuning>b{font-size:.8em;padding:.22em .8em}
+ #carEditor footer{padding:.7vh 0;position:sticky;bottom:0;background:#0a0b12}
+ #carEditor footer button,#carEditor header button{min-height:40px}
+ #carEditor footer span{font-size:0}
+ #carEditor footer span:not(:empty):not([data-hint]){font-size:.85em}
+}
+@media(min-width:1051px) and (min-height:541px){
+ #s-board.on #boardLeader:not(.hidden){position:absolute;right:5vw;top:4vh;display:flex;flex-direction:row;align-items:center;gap:12px;margin:0;height:6vh;container-type:normal;max-width:55vw}
+ #s-board.on #boardLeader img{width:32px;height:32px}
+ #s-board.on #boardLeader :is(b,span){font-size:clamp(17px,1.4vw,28px)}
+ #s-board.on #boardLeader i{display:none}
+ #boardTable td{padding-block:4px}
+ #boardTable .lapSetup button{min-height:36px}
+ #boardTable .l2{margin-top:1px}
+ #boardTable .l2 em{font-size:10px}
+ #boardTable .l1 img{height:17px}
+ #boardTable .t{width:12%}
+ #boardTable .s{width:9%}
+ #boardTable .g{width:10%}
+ #boardTable .setupDetail td>div{grid-template-columns:1fr 1.4fr 1.12fr 1.25fr 1.2fr}
+}
+#boardTable .setupDetail section{align-self:start}
+#boardTable .setupDetail button:disabled{opacity:1;background:#31d67b}
+#boardTable .rows{scroll-padding-top:32px}
+#carEditor .garageCards b{display:block;line-height:1.08}
+@media(max-height:540px){
+ #carEditor .garageCards button{flex-basis:max(17%,10em);font-size:.89em}
+ #carEditor .garageCards [data-value] span{font-size:.86em}
+ #carEditor label p{font-size:.87em}
+ #carEditor header button,#carEditor footer button,#carEditor nav button{min-height:44px}
+ #carEditor nav button{padding-block:0}
+ #carEditor footer{padding-bottom:4px}
+ #carEditor .tuning>b{margin-bottom:3px}
+}
+@media(max-height:455px){
+ #carEditor{font-size:15px;gap:3px;padding-block:4px}
+ #carEditor .garageCards [data-value] span{display:none}
+ #carEditor .garageCards button{min-height:48px}
+ #carEditor .tuning>b{margin:0}
+ #carEditor label p{font-size:.92em}
+ #carEditor label{padding-block:2px}
+}
+/* A backdrop filter would anchor the compact header inside the timing table. */
+#s-board.on #boardMain{backdrop-filter:none}
+@media(max-width:1050px) and (min-height:541px){
+ #carEditor aside img{display:block;height:14vh}
+}
+@media(max-width:1050px),(max-height:540px){
+ html:not(.phone) #s-board.on #boardActs{right:7vw}
+ html:not(.phone) #s-board.on>h2{margin-left:0}
+}
+/* Keep help outside the tile row so touch hover cannot move a button before click. */
+#setupGrid>.tileHelp{position:absolute;top:calc(100% + 10px);left:0;right:0;max-width:none;pointer-events:none}

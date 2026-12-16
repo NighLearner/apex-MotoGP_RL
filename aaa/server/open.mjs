@@ -125,9 +125,11 @@ export const listOrder = rows => rows.sort((a, b) => (a.state === 'lobby' ? 0 : 
 // How a board lap was driven, sent with the lap (POST /api/lap info) and shown on the leaderboard: input (keys, pad, touch),
 // the driving level's preset, rear- or all-wheel drive, and the three sector times. Anything not understood is left out;
 // sectors are kept only when they add up to the lap. Returns null when nothing is left.
+import { validSetup } from '../src/setups.js';
 export function cleanLapInfo(x, time) {
   if (!x || typeof x !== 'object') return null;
   const o = {};
+  if (validSetup(x.setup)) o.setup = x.setup.slice();
   if (['keys', 'pad', 'touch'].includes(x.ctl)) o.ctl = x.ctl;
   if (['beginner', 'standard', 'pro', 'custom'].includes(x.lvl)) o.lvl = x.lvl;
   if (x.drv === 'awd' || x.drv === 'rwd') o.drv = x.drv;

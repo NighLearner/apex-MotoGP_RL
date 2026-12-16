@@ -29,7 +29,7 @@ await ev(`__apx.renderer.setAnimationLoop(null); document.getElementById('titleG
 
 let text = await board();
 check('no lap and no handle: a note, no field, no unsaved row', /Set a clean lap here, then put a name on it/.test(text || '') && await ev(`!document.getElementById('boardGo') && !document.querySelector('#boardTable .unsaved')`), text);
-await menu(); await ev(`localStorage.setItem('apex.laps.monza', JSON.stringify([{ t: 99.123, at: '2026-11-25' }])); 1`);
+await menu(); await ev(`localStorage.setItem('apex.laps.monza', JSON.stringify([{ t: 99.123, at: '2026-11-25', info: { setup: [11,7,65,9,7,56,95] } }])); 1`);
 text = await board();
 const row = await ev(`(() => { const r = document.querySelector('#boardTable .unsaved'); return r && r.innerText.replace(/\\s+/g, ' '); })()`);
 check('with a lap: it stands on the board, marked as not saved', /You \(not saved\)/.test(row || '') && /1:39\.123/.test(row || ''), row);
@@ -46,7 +46,7 @@ const name = 't_' +Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, 
 await type(name); await until(`__apx.state === 'account'`, 8, 'the Player screen');
 check('a good name is claimed and the Player screen shows the name and its code', await ev(`document.getElementById('accName').textContent`) === name && /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(await ev(`document.getElementById('accCode').textContent`) || ''), await ev(`document.getElementById('accName').textContent`));
 const live = await ev(`fetch('/api/board?circuit=monza&fresh=1').then(r => r.json())`), mine = live && live.laps.find(l => l.handle === name);
-check('the lap is on the Monza leaderboard under the name', !!mine && mine.time === 99.123, mine);
+check('the lap and original setup are on the Monza leaderboard under the name', !!mine && mine.time === 99.123 && mine.info?.setup?.join() === '11,7,65,9,7,56,95', mine);
 await ev(`document.getElementById('accDone').click(); 1`); text = await board();
 check('back on the board: the row is marked as the player, nothing is unsaved, no field', await ev(`!document.querySelector('#boardTable .unsaved') && !document.getElementById('boardGo') && [...document.querySelectorAll('#boardTable .me')].some(r => r.textContent.includes(${JSON.stringify(name)}))`), text);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
