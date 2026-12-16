@@ -932,7 +932,8 @@ const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard',
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
 const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
-  awd: LIBRE || settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
+  awd: LIBRE || settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive
+  mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
   level: AI_LEVELS[settings.get('level', 'normal')] ? settings.get('level', 'normal') : 'normal',
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 cams.apex = opts.apex;
@@ -1212,7 +1213,7 @@ const TILES = {
   gfx: { name: 'Graphics', value: () => GFX[gfx], help: 'Auto: the game lowers the picture by itself when it runs slowly: first the sharpness, then edge smoothing, shadows and distant scenery. High: only the sharpness is lowered. Low: the plainest picture from the start, for slow computers.', go: () => { gfx = gfx === 'auto' ? 'low' : gfx === 'low' ? 'high' : 'auto'; settings.set('gfx', gfx); level = gfx === 'low' ? STEPS.length - 1 : Math.min(level, topStep()); perf.bad = []; perf.good = 0; applyStep(); } },
   more: { name: 'More settings', value: () => 'Steering feel, contact, ghost, names', help: 'Keyboard and stick sensitivity, contact between cars, ghost car, names over cars.', go: () => show('more') },
   line: { name: 'Racing line', value: () => opts.line ? 'On' : 'Off', help: 'A line on the road that turns red where you are too fast for the corner ahead.', go: () => flip('line') },
-  mirrors: { name: 'Mirrors', value: () => opts.mirrors ? 'On' : 'Off', help: 'The car\'s mirrors show the road behind you in the cockpit and TV pod views. Off on phones and on the lowest graphics steps.', go: () => flip('mirrors') },
+  mirrors: { name: 'Mirrors', value: () => opts.mirrors ? 'On' : 'Off', help: 'The car\'s mirrors show the road behind you in the cockpit, TV pod and nose views, and a mirror at the top of the screen in the cockpit, wing and nose views. Off on phones and on the lowest graphics steps.', go: () => flip('mirrors') },
   apex: { name: 'Look to apex', value: () => String(opts.apex), help: 'In the cockpit view, how far your eyes turn into the corner ahead: 0 = straight ahead, 15 = the most. The real game starts at 4.', go: () => { opts.apex = next([0, 2, 4, 6, 8, 10, 12, 15], opts.apex); settings.set('apex', opts.apex); cams.apex = opts.apex; } },
   tags: { name: 'Names over cars', value: () => opts.tags ? 'On' : 'Off', help: 'Each other car\'s driver and distance on a small tag over it, and an arrow for a car close behind or beside you.', go: () => flip('tags') },
   padView: { name: 'Controller on screen', value: () => opts.padView ? 'On' : 'Off', help: 'A small picture of your controller in the race that lights up as you press it. For recording a video.', go: () => flip('padView') },
@@ -2471,7 +2472,7 @@ let settingsBack = 'menu'; // where Settings was opened from: the main menu, or 
 function openSettings(from = 'menu') { settingsBack = from; optText(); show('settings'); }
 function toggleSound() { soundOn = !soundOn; settings.set('sound', soundOn); audio.setOn(soundOn); }
 let camToastT = 0, padBack = false;
-const mirrors = makeMirrors(renderer), MIRROR_CAMS = new Set(['cockpit', 'tvpod', 'tvpod-offset', 'nose-alt']);
+const mirrors = makeMirrors(renderer), MIRROR_CAMS = new Set(['cockpit', 'tvpod', 'tvpod-offset', 'nose-alt', 'wing', 'nose']), HUD_MIRROR = new Set(['cockpit', 'wing', 'nose']);
 function nextCamera() { camIdx = (camIdx + 1) % CAMS.length; settings.set('camera', CAMS[camIdx].id); $('camName').textContent = CAMS[camIdx].name; $('camName').classList.add('on'); camToastT = performance.now() + 1400; camSnap = true; }
 
 // ── before the start: fly over the circuit, then the grid and five lights ──
@@ -3155,7 +3156,7 @@ function frame(now) {
   const mirrorOn = opts.mirrors && !Q.has('nomirrors') && !PHONE && STEPS[level].shadow !== 0 && (state === 'drive' || state === 'grid') && !after && MIRROR_CAMS.has(CAMS[camIdx].id) && !(keys.KeyQ || padBack);
   if (mirrorOn) { if (mirrors.root !== view.root) mirrors.attach(view.root); mirrors.draw(S.world.scene, S.car); } else if (mirrors.root) mirrors.detach();
   composer.render(dt);
-  if (mirrorOn && CAMS[camIdx].id === 'cockpit') mirrors.hud(renderer.domElement.width, renderer.domElement.height); // the cockpit's own mirrors are out of sight: one on the screen
+  if (mirrorOn && HUD_MIRROR.has(CAMS[camIdx].id)) mirrors.hud(renderer.domElement.width, renderer.domElement.height); // views where the car's own mirrors are out of sight: one on the screen
 }
 // team radio: what the engineer says, and when (silent until the voice clips exist)
 let capT = 0, offT = -99, hitT = -99, wasOff = false;
