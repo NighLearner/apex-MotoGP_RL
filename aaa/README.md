@@ -27,5 +27,6 @@ TORCS is under the GPL v2 or later, so the game's code has to be published under
 - Team cars in `public/cars/`: light game versions made by the car-models project in `~/Documents/repos/f1-teams` from models by "Dave Love SketchFab" (Sketchfab, CC BY 4.0); see that project's `models/CREDITS.md`. The liveries and logos are trademarks.
 - Physics, driver controls and car data: TORCS (The Open Racing Car Simulator), torcs.sourceforge.net, GPL v2 or later. Car file `car1-ow1.xml` (C) SpeedyChonChon, Bernhard Wymann.
 - Car: "( FREE ) Formula One LP-830 SDC" by Lambo_SC04 (Sketchfab), CC BY 4.0. The livery carries real logos (Pirelli, Sketchfab, Blender); repaint before any public release.
+- What's new picture `public/news/verstappen.webp`: "Max Verstappen 2025 Italian Grand Prix FP3" by Eustace Bagge, Wikimedia Commons, CC BY 4.0 (https://commons.wikimedia.org/wiki/File:Max_Verstappen_2025_Italian_Grand_Prix_FP3.jpg), cropped and scaled. The livery carries real logos.
 - Engine sound: cut from "Red Bull-Cosworth RB1 (2005).ogg" by Edvvc, Wikimedia Commons, CC BY-SA 3.0 (`tools/make-engine-loop.py` makes the loop). Share-alike: the edited loop must stay under the same licence.
 - Textures and sky: Poly Haven, CC0 (asphalt_track, sparse_grass, metal_plate, kloofendal_48d_partly_cloudy_puresky).

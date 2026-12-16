@@ -459,7 +459,7 @@ function show(name) {
   if (name === 'menu' || name === 'world') $('s-' + name).append($('menuWho')); // the player strip top right, on both, like F1 25's
   fullShow(name);
   drawHints((pad.used ? PAD_HINTS : HINTS)[name] || ''); if (name==='menu'||name==='team') import('./garageButtons.js').then(m=>m.mount(name)).catch(console.warn);
-  if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); menuOpen(); $('menuDonate').classList.toggle('hidden', !canDonate()); donateSeen(); } landSync();
+  if (name === 'menu') { menuRoom(); menuPlayer(); menuDaily(); menuOpen(); menuTune(); $('menuDonate').classList.toggle('hidden', !canDonate()); donateSeen(); } landSync();
   const el = $('s-' + name), first = el && ((name === 'menu' && el.querySelector('[data-go=single]')) || el.querySelector('button.sel:not([disabled])') || [...el.querySelectorAll('button:not([disabled])')].find(b => !b.classList.contains('hidden'))); if (first) first.focus(); else if (document.activeElement) document.activeElement.blur();
 }
 // Bring a circuit card into view in its strip. On a phone only the strip moves, sideways: the screen itself may scroll there, and must not jump.
@@ -489,7 +489,7 @@ function goTo(b, say) {
   const go = b.dataset.go;
   if (go === 'team') return openTeam('menu');
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
-  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
+  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'tune') { if (S && S.c) openCarSetup(S.c); } else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
 $('menuHub').onclick = () => goTo($('menuHub'), $('menuHelp'));
@@ -605,6 +605,7 @@ $('wnGo').onclick = () => {
   const go = NEWS[wn.i].go;
   if (go === 'settings') openSettings(); else if (go === 'multi') openMulti(); else if (go === 'open') { show('menu'); $('menuOpen').onclick(); }
   else if (go === 'daily') { show('menu'); $('menuDaily').click(); } else if (go === 'team') { openSingle(); openSetup(); openTeam('setup'); }
+  else if (go === 'tune') { show('menu'); if (S && S.c) openCarSetup(S.c); }
   else if (go === 'single' || go === 'monza') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(go === 'monza' ? circuits.find(c => c.id === 'monza') : undefined); }
 };
 menuNews();
@@ -1198,7 +1199,7 @@ function openCarSetup(c) {
     opts.rivals = 0;
     optText();
     $('startRace').click();
-  }, () => { boardCount(c.id); optText(); });
+  }, () => { boardCount(c.id); optText(); menuTune(); });
 }
 const TILES = {
   tune: { name: 'Car setup', value: () => S ? preset(activeSetup(S.c.id)) : 'Balanced', help: 'Tune your car and drive a Time Trial without opponents.', go: () => openCarSetup(S.c) },
@@ -1861,6 +1862,10 @@ function mpQuickRace() {
   mpConnect('', 'quick', { quick: true });
 }
 $('menuOpen').onclick = mpQuickRace;
+// Car setup in the main menu list opens the setup screen for the circuit the menu has loaded (goTo, 'tune').
+function menuTune() {
+  $('menuTune').classList.toggle('hidden', !setupEnabled || !!mp || !S || !S.c);
+}
 $('qmLeave').onclick = () => { if (mp?.lobby) { mpLeave(); mpFocus(); } };
 $('qmNow').onclick = () => {
   if (mp?.sched && mp.lobby && mp.players.length === 1 && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'raceNow' }));
@@ -2664,7 +2669,7 @@ function simStep(dt) {
 }
 // A real driver's lap as the ghost on the test copy (a tuning link or &realghost), where one is saved for the circuit: it
 // drives in races too, so testers can see how far off the real car they are
-const REAL_GHOST = (Q.has('tune') || Q.has('realghost')) && !/browsergp\.com$|honkpop\.com$/.test(location.hostname) && !Q.has('noreal');
+const REAL_GHOST = !/browsergp\.com$|honkpop\.com$/.test(location.hostname) && !Q.has('noreal');
 const REAL_GHOSTS = { monza: '/ghosts/monza-verstappen-2025.json' }, realGhosts = {};
 if (REAL_GHOST) for (const [id, url] of Object.entries(REAL_GHOSTS)) fetch(url).then(r => r.ok ? r.json() : null).then(d => { if (!d) return; realGhosts[id] = d; if (S && S.c.id === id) S.ghost = fixedGhost(d); }).catch(() => {});
 function realGhost(id) { return realGhosts[id] ? fixedGhost(realGhosts[id]) : null; }
