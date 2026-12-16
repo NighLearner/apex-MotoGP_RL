@@ -56,6 +56,30 @@ function trackFor(T, line) {
   return b;
 }
 const WAKE_EVERY = 8, near = { s: 0, d: 0, idx: -1 };
+// The AI car's full-throttle acceleration (m/s²) at 0, 5, 10 … 85 m/s, measured from their driver on straights at Monza,
+// Spa and the oval (light AI car: one physics step per 2 ms). Used by the simple model of far AI cars below.
+const FAR_ACC = [4.6, 9.2, 10, 10.5, 12.2, 12.6, 11.9, 13.6, 13.2, 9.7, 7.6, 5.5, 4.2, 2, 1.2, 0.9, 0.55, 0.45, 0];
+const farAcc = v => { const f = Math.max(0, v) / 5, i = Math.min(FAR_ACC.length - 2, Math.floor(f)), t = Math.min(1, f - i); return FAR_ACC[i] + (FAR_ACC[i + 1] - FAR_ACC[i]) * t; };
+const farPlans = new WeakMap(), farData = new WeakMap();
+// How fast the AI car really goes round this circuit at a few paces (public/circuits/far/<id>.json, written by
+// tools/physics/libre/far-speeds.mjs): far AI cars follow these. Without them they drive by their driver's plan alone.
+export function setFarSpeeds(T, d) { farData.set(T, d && d.kmh2 ? { ...d, v: d.kmh2.map(a => Float32Array.from(a, x => x / 7.2)) } : null); }
+function farSpeedsFor(T) {
+  if (farData.has(T) || typeof location === 'undefined' || !T.id) return null;
+  const p = fetch('/circuits/far/' + T.id + '.json').then(r => r.ok ? r.json() : null).catch(() => null).then(d => setFarSpeeds(T, d));
+  farData.set(T, undefined); return p;
+}
+// the speed (m/s) the data gives at s for this pace, between its paces and between its points
+function farSpeed(D, s, pace, L) {
+  const P = D.paces, f = (((s / L) % 1 + 1) % 1 * D.v[0].length - 0.5 + D.v[0].length) % D.v[0].length, i = Math.floor(f) % D.v[0].length, j = (i + 1) % D.v[0].length, t = f - Math.floor(f);
+  const at = k => D.v[k][i] + (D.v[k][j] - D.v[k][i]) * t, m = P.length - 1;
+  if (pace <= P[0]) return at(0) * pace / P[0];
+  if (pace >= P[m]) return at(m) * pace / P[m];
+  // through the three nearest paces (speed does not grow in a straight line with pace)
+  let k = 1; while (k < m - 1 && pace > P[k]) k++;
+  const a = P[k - 1], b = P[k], c = P[k + 1];
+  return at(k - 1) * (pace - b) * (pace - c) / ((a - b) * (a - c)) + at(k) * (pace - a) * (pace - c) / ((b - a) * (b - c)) + at(k + 1) * (pace - a) * (pace - b) / ((c - a) * (c - b));
+}
 
 // The numbers the tuning panel (src/tune.js, test copy only) may change on the player's car: range, step, and when
 // each takes hold. Stock is their car as they ship it (null: read from the car once it is made). Most are their own
@@ -88,6 +112,7 @@ const KEYS_LOW = 1.3, KEYS_HIGH = 0.8, KEYS_BACK = 1;
 
 export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lighter (one physics step per 2 ms, its driver deciding every 8 ms): about a third of the computer time
   const assists = engineAssists(T);
+  if (ai) await farSpeedsFor(T);
   const { track, walls: wallQuery } = trackFor(T, line);
   let sim = null, tick = 0, tuned = {}, stock = null, powerMade = 100, touched = false; // touched: the panel has set something (the AI cars never are)
   const profile = { ...LC26_SIM_PROFILE, keyboardSteer: { lowSpeedRate: KEYS_LOW, highSpeedRate: KEYS_HIGH, returnRate: 1 } };
@@ -156,9 +181,61 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
     const v = sim.worldVelocity; if (v) { simu.DynGCg.vel.x = v.z; simu.DynGCg.vel.y = v.x; } simu.DynGCg.vel.az = car.r; simu.DynGC.vel.x = car.vx;
   }
 
+  // Far mode (rivals.js decides when): an AI car that no player is near drives a simple model in place of the physics, about
+  // 30 times cheaper. It goes round its line at the speed their driver would aim for (their own speed plan, the same pace,
+  // lane and speed cap, braking as their driver brakes), speeding up as fast as the real car does, and fills in every car
+  // field the game reads. It touches nothing by itself; a car on the physics bumps it as it bumps another player's car.
+  // Coming back, the physics car is put where the simple one was, at its speed.
+  let far = null, plan = null;
+  const pos = (s, d, o) => { const N = T.N, f = ((s % T.len) + T.len) % T.len / T.ds, i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f);
+    o.x = T.x[i] + (T.x[j] - T.x[i]) * t + (T.nx[i] + (T.nx[j] - T.nx[i]) * t) * d; o.z = T.z[i] + (T.z[j] - T.z[i]) * t + (T.nz[i] + (T.nz[j] - T.nz[i]) * t) * d;
+    o.y = T.y[i] + (T.y[j] - T.y[i]) * t; o.i = i; return o; };
+  const fa = { x: 0, z: 0, y: 0, i: 0 }, fb = { x: 0, z: 0, y: 0, i: 0 };
+  function farStep(input, hold) {
+    const pv = car.prev, P = plan, v0 = far.v, lim = P.lim;
+    pv.x = car.x; pv.y = car.y; pv.z = car.z; pv.h = car.h; pv.roll = car.roll; pv.pitch = car.pitch;
+    const D = farData.get(T);
+    if (D) { // the measured speeds: on them it goes as they say; held back by a car ahead, it catches up again as the car can
+      const pace = clamp(input.auto || 1, 0.3, 1), vP = farSpeed(D, car.s, pace, T.len) * far.g * (1 - 0.04 * Math.min(5, Math.max(0, Math.abs(input.bias || 0) - 1))); // the data is along the road's middle: × g = along this car's line
+      far.vT = hold ? 0 : Math.min(vP, input.cap > 0 ? input.cap : Infinity); far.on = Math.abs(v0 - far.vP) < 0.6; far.vP = vP;
+    } else if (far.n++ % 4 === 0) { // their driver's target speed: its plan just ahead at its pace, braking in time for what is further on
+      const pace = clamp(input.auto || 1, 0.3, 1), lead = Math.max(5, v0 * 0.2); let vT = hold ? 0 : input.cap > 0 ? input.cap : Infinity;
+      for (let dd = 0; dd <= 300 && !hold; dd += 5) {
+        const vC = lim[Math.floor(((car.s + lead + dd) % P.L) / P.ds) % P.n] * pace; if (vC >= vT) continue;
+        const dc = P.decel(vC), a = 0.5 * (dc + P.decel(Math.min(v0, Math.sqrt(vC * vC + 2 * dc * dd)))); vT = Math.min(vT, Math.sqrt(vC * vC + 2 * a * dd));
+      }
+      far.vT = vT * (1 - 0.04 * Math.min(5, Math.max(0, Math.abs(input.bias || 0) - 1)));
+    }
+    const vT = far.vT, v = vT > v0 ? (D && far.on ? vT : Math.min(vT, v0 + Math.max(farAcc(v0), D ? 6 : 0) * DT)) : Math.max(vT, v0 - P.decel(v0) * DT * (D ? 1.6 : 1.15));
+    const f = car.s / T.ds, i0 = Math.floor(f) % T.N, home = line.d[i0] + (line.d[(i0 + 1) % T.N] - line.d[i0]) * (f - Math.floor(f));
+    const want = clamp(home - (input.bias || 0), -T.halfW + 1, T.halfW - 1); far.dv += (clamp((want - far.d) * 2, -4, 4) - far.dv) * 0.02; const side = far.dv * DT; far.d += side; // across the road at up to 4 m/s, smoothly
+    // along the road at this distance from its middle (a metre of road there is longer or shorter than a metre of the
+    // middle), pointing along a 4 m chord of it, turned by any move across the road: no steps where the road's points join
+    pos(car.s - 2, far.d, fa); pos(car.s + 2, far.d, fb); const tx = (fb.x - fa.x) / 4, tz = (fb.z - fa.z) / 4, g = Math.max(0.3, Math.hypot(tx, tz)); far.g = g;
+    car.prevS = car.s; car.s = ((car.s + v * DT / g) % T.len + T.len) % T.len; pos(car.s, far.d, fa); const i = fa.i;
+    const h = v > 0.5 ? Math.atan2(tx / g * v + T.nx[i] * side / DT, tz / g * v + T.nz[i] * side / DT) : car.h;
+    car.r += ((v > 0.5 ? wrapPi(h - car.h) / DT : 0) - car.r) * 0.1; car.x = fa.x; car.z = fa.z; car.y = fa.y; car.h = h; car.idx = i; car.d = far.d;
+    car.pitch = 0.005 - Math.atan((fb.y - T.y[i]) / 2); car.roll = 0; car.ax = (v - v0) / DT; car.ay = v * car.r; car.vx = v; car.vy = 0; far.v = v;
+    car.thr = vT > v + 0.3 ? 1 : v > 1 ? 0.2 : 0; car.brk = vT < v - 0.5 ? 1 : 0; car.delta = v > 1 ? clamp(Math.atan(3.6 * car.r / v), -0.4, 0.4) : 0;
+    const gear = v > 1 ? sim.vehicle.gearForSpeed(v) : 1; car.shiftT = gear !== car.gear ? 0.05 : Math.max(0, car.shiftT - DT); car.gear = gear;
+    car.rpmReal = v > 1 ? sim.vehicle.roadRpm(gear, v) : 4000; car.rpm = clamp(car.rpmReal, 4000, 12500);
+    for (let i = 0; i < 4; i++) { car.wrot[i] += v / 0.36 * DT; car.wsteer[i] = i < 2 ? car.delta : 0; }
+    car.wheelRot = car.wrot[2]; car.slipF = car.slipR = 0.8; car.grassWheels = 0; car.off = false; car.kerb = 0; car.hit = Math.max(0, car.hit - DT * 3);
+    simu.far.s = car.s; simu.far.d = far.d; simu.far.v = v;
+    simu.DynGCg.pos.x = car.z; simu.DynGCg.pos.y = car.x; simu.DynGCg.pos.az = car.h; simu.DynGCg.vel.x = v * Math.cos(h); simu.DynGCg.vel.y = v * Math.sin(h); simu.DynGCg.vel.az = car.r; simu.DynGC.vel.x = v;
+  }
+  function setFar(on) {
+    if (!sim || !!far === !!on) return;
+    if (on) { if (!plan) { plan = farPlans.get(T); if (!plan) farPlans.set(T, plan = sim.farPlan()); } far = { v: Math.max(0, car.vx), vT: Math.max(0, car.vx), vP: -9, on: false, d: car.d, dv: 0, g: 1, n: 0 }; simu.far = { s: car.s, d: car.d, v: far.v }; return; }
+    const v = far.v; far = null; simu.far = null;
+    sim.vehicle.settleSubsteps = 80; sim.restorePose({ x: car.x, z: car.z, yawRad: car.h, speedMs: v, s: car.s }); sim.vehicle.settleSubsteps = 0;
+    sim.apHeld = null; sim.apSkip = 0; sim.telSkip = 0;
+    const keep = { prevS: car.prevS, r: car.r }; sync(); car.prevS = keep.prevS;
+  }
+
   // s, d: where on the lap and how far left of the road's middle; turned: radians to the left of the road's direction
   function place(s, d = 0, turned = 0, speed = 0) {
-    assists.reset();
+    assists.reset(); far = null; simu.far = null;
     if (sim && stock && val('power') !== powerMade) sim = null; // engine power is built into the car: a new one
     if (!sim) {
       const power = tuned.power ?? 100; powerMade = power;
@@ -177,6 +254,7 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
   // or { wheel } (+ left, the test driver). { auto: pace } hands the car to their own driver.
   const ctl = { throttle: 0, brake: 0, steerLeft: 0, steerRight: 0, manualOverride: false, toggleXMode: false, shiftUp: false, shiftDown: false };
   function step(input, hold) {
+    if (far) { farStep(input, hold); tick++; return; }
     sim.aiAutopilot = !!input.auto && !hold; if (input.auto) sim.aiPaceScale = input.auto;
     sim.aiLineBiasM = input.auto ? input.bias : 0; sim.aiSpeedCapMs = input.auto ? input.cap : Infinity;
     ctl.throttle = input.accelAxis !== undefined ? input.accelAxis : input.accel ? 1 : 0;
@@ -209,6 +287,7 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
   function wake() {
     const list = simu.wake; emit.length = 0;
     if (list) for (const w of list) {
+      if (w.far) { emit.push({ sMeters: w.far.s, lateralOffsetM: -w.far.d, speedMs: w.far.v }); continue; } // an AI car on the simple model
       if (w.lc) { emit.push({ sMeters: w.lc.sMeters, lateralOffsetM: w.lc.lateralOffsetM, speedMs: w.lc.vxMs }); continue; }
       const P = w.DynGCg.pos, v = w.DynGC.vel.x; if (!(v > 1)) continue; // another player's car: TORCS's x is the game's z
       locate(T, P.y, P.x, -1, near); emit.push({ sMeters: near.s, lateralOffsetM: -near.d, speedMs: v });
@@ -222,7 +301,10 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
   // Contact, their solver: with another car simulated here (an AI car), and with another player's car as the room
   // reports it (moved on to now). heading as car.h; yawLeft + turning left; only this car is moved, their browser moves theirs.
   // (the car fields catch up at the next step's sync)
-  const touch = other => { const k = other.raw ? resolveSimPair(sim, other.raw) : -1; if (k >= 0) { for (const c of [car, other.car]) { c.hit = Math.max(c.hit, Math.min(1, k / 10)); c.bumped = (c.bumped || 0) + 1; } } return k; }; // bumped: for the tests, as contact.js counts
+  // a car on the simple model is bumped by a car on the physics as another player's car is; two simple ones pass through
+  const touch = other => { if (far || other.isFar) { if (far && other.isFar) return -1; const [a, b] = far ? [other, self] : [self, other], o = b.car;
+      return a.touchRemote(o.x, o.z, o.h, o.vx * Math.sin(o.h), o.vx * Math.cos(o.h), o.r, DT) ? 1 : -1; }
+    const k = other.raw ? resolveSimPair(sim, other.raw) : -1; if (k >= 0) { for (const c of [car, other.car]) { c.hit = Math.max(c.hit, Math.min(1, k / 10)); c.bumped = (c.bumped || 0) + 1; } } return k; }; // bumped: for the tests, as contact.js counts
   function touchRemote(x, z, heading, vx, vz, yawLeft, dt) {
     if (!resolveSimVsRemote(sim, x, sim.worldPosition.y, z, heading, vx, vz, -yawLeft, dt)) return false;
     car.hit = Math.max(car.hit, 0.5); car.bumped = (car.bumped || 0) + 1; return true;
@@ -235,5 +317,6 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
   const AUTO = { auto: 1, bias: 0, cap: Infinity };
   const autoInput = (prof, out, pace = 1, P, r) => { AUTO.auto = clamp(pace, 0.3, 1); AUTO.bias = r ? -(r.off || 0) : 0; AUTO.cap = r && r.cap > 0 ? r.cap : Infinity; return AUTO; };
 
-  return { H: DT, car, place, step, autoInput, touch, touchRemote, setSens() {}, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, tune, get raw() { return sim; } };
+  const self = { H: DT, car, place, step, autoInput, touch, touchRemote, setFar, get isFar() { return !!far; }, setSens() {}, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, tune, get raw() { return sim; } };
+  return self;
 }

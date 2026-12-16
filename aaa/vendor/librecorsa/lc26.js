@@ -7810,7 +7810,8 @@ var VehiclePhysics = class _VehiclePhysics {
         onEvent?.(e);
       };
       try {
-        for (let k = 0; k < 300 * _VehiclePhysics.SUBSTEPS; k++) {
+        const settle = this.settleSubsteps || 300 * _VehiclePhysics.SUBSTEPS; // Browser GP: a far AI car coming back to the physics settles in fewer (src/libreCar.js)
+        for (let k = 0; k < settle; k++) {
           this.updateBasis();
           this.velocity.x = speedMs * _ez.x;
           this.velocity.z = speedMs * _ez.z;
@@ -10870,6 +10871,13 @@ var F12026CarSim = class _F12026CarSim {
     this.afterPlacement();
   }
   /** Back on the ground at a recorded pose, rolling at its speed, with the tyres as they are now */
+  /** Browser GP: what this car's driver aims for round the lap, for the simple model of far AI cars (src/libreCar.js) */
+  farPlan() {
+    const prof = autopilotProfile(this.track, this.profile, this.autopilotEdges()), L = this.track.totalLengthM, n = prof.length, ds = L / n, lim = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const smp = this.track.getSampleAtDistance(i * ds); lim[i] = Math.min((smp.brakeLimitKmh ?? smp.optimalSpeedKmh) / 3.6, (this.aiTargetSpeedMs ?? prof)[i]); }
+    const b = envelopeAt(this.profile.braking, this.circuitAirDensity());
+    return { n, ds, L, lim, decel: (v) => autopilotDecel(b, v) };
+  }
   restorePose(pose) {
     if (!this.lineCrossingStartsLap) this.invalidateLap();
     const p = this.track.projectWorldToTrack(pose.x, pose.z, pose.s ?? this.s);

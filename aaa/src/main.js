@@ -1367,12 +1367,15 @@ async function setupRivals() {
     const need = [...ids.filter(id => !carViews.has(id)).map(id => '/cars/' + id + '.glb'), ...(mp ? [] : figureFiles([...ids, carId]))]; if (need.length) await loader.download(need);
     if (!mp) preloadLineup([...ids, carId]).catch(() => {});
     const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, ids, undefined, aiCar()), Promise.all(ids.map(getCar))]);
-    $('miniRivals').innerHTML = ''; dressRivals(rv, views);
+    $('miniRivals').innerHTML = ''; dressRivals(rv, views); nearFar(rv);
     rv.key = ids.join(); rv.laps = opts.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; await applyLevel(); toGrid();
     await loader.settle(); loader.release();
   } finally { busy = false; loader.close(); }
 }
 // give each rival its car in the scene and its dot on the map
+// On the 2026 car only the AI cars nearest a person run the full physics: 2 on a phone, 5 elsewhere; the rest drive a simple
+// model that follows the real car's measured speeds (rivals.js, libreCar.js). ?nearall keeps every AI car on the physics.
+function nearFar(rv) { if (LIBRE && !Q.has('nearall')) { rv.farMax = PHONE ? 2 : 5; rv.eye = camera.position; } }
 function dressRivals(rv, views) {
   rv.list.forEach((r, k) => {
     r.view = views[k]; r.team = teamOf(r.id); r.R = Object.create(r.car); S.world.scene.add(r.view.root);
@@ -2105,7 +2108,7 @@ async function mpStart(d) {
     $('miniRivals').innerHTML = '';
     if (mine) {
       const [rv, views] = await Promise.all([makeRivals(S.T, CAR.runoff, S.line, botTeams, undefined, aiCar()), Promise.all(botTeams.map(getCar))]);
-      dressRivals(rv, views); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
+      dressRivals(rv, views); nearFar(rv); rv.list.forEach((r, k) => { r.bot = botIds[k]; r.mpSlot = Math.max(0, d.grid.indexOf(r.bot)); r.told = false; });
       rv.mixed = rv.human = !!m.sched;
       rv.key = 'room'; rv.laps = d.laps; S.rivals = rv; S.everyone = [S.tc, ...rv.list.map(r => r.tc)]; await applyLevel();
     }
