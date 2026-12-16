@@ -594,13 +594,14 @@ function wnGo(k) {
   wn.i = clamp(k, 0, NEWS.length - 1); const n = NEWS[wn.i], imgs = [$('wnImgA'), $('wnImgB')], src = `/news/${n.img}.webp`;
   if (!imgs[wn.img].src.endsWith(src)) { const nx = imgs[wn.img ^= 1]; nx.onload = () => { if (imgs[wn.img] === nx) imgs.forEach(m => m.classList.toggle('on', m === nx)); }; nx.src = src; if (nx.complete && nx.naturalWidth) nx.onload(); }
   if (NEWS[wn.i + 1]) new Image().src = `/news/${NEWS[wn.i + 1].img}.webp`; // the next one ready before Next is pressed
-  $('wnDate').textContent = `${n.date} · ${wn.i + 1} of ${NEWS.length}`; $('wnTitle').textContent = n.title; $('wnText').textContent = n.text; $('wnGo').textContent = n.goText;
+  $('wnDate').textContent = `${n.date} · ${wn.i + 1} of ${NEWS.length}`; $('wnTitle').textContent = n.title; $('wnText').textContent = n.text; $('wnGo').textContent = n.goText; $('wnDiscord').hidden = !n.discord;
   $('wnNext').textContent = wn.i === NEWS.length - 1 ? 'Done' : 'Next ›';
   for (const b of $('wnCards').children) { const on = +b.dataset.k === wn.i; b.classList.toggle('on', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 }
 const closeNews = () => show($('s-news').dataset.back || 'menu');
 $('wnNext').onclick = () => wn.i >= NEWS.length - 1 ? closeNews() : wnGo(wn.i + 1);
 $('wnSkip').onclick = closeNews;
+$('wnDiscord').onclick = () => openDiscord($('wnText'));
 $('wnCards').onclick = e => { const b = e.target.closest('button'); if (b) wnGo(+b.dataset.k); };
 $('wnGo').onclick = () => {
   const go = NEWS[wn.i].go;
