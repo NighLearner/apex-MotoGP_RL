@@ -4,16 +4,28 @@ import { balanced, fields, sections, presets, preset, same, validSetup, encodeSe
 import { fmtLap, topLaps } from './laps.js';
 import car from './setupCar.svg';
 
-const key = id=>(LIBRE?'apex.setups.gp26.':'apex.setups.v1.')+id;
-const esc = s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-function read(id) {
-  let data;
-  try { data=JSON.parse(localStorage.getItem(key(id))); } catch {}
-  const saved=Array.isArray(data?.saved)?data.saved.filter(x=>validSetup(x?.v) && typeof x.name==='string' && typeof x.date==='string'):[];
-  return {saved,active:validSetup(data?.active)?data.active:(LIBRE?monzaSetup:balanced)};
+// One setup for every circuit and every mode. Setups saved per circuit before 16 Dec 2026 are gathered into it once.
+const KEY = LIBRE ? 'apex.setups.gp26' : 'apex.setups.v1';
+export const defaultSetup = LIBRE ? monzaSetup : balanced;
+const defaultName = LIBRE ? 'Verstappen' : 'Balanced';
+function gather() {
+  const saved=[];
+  for(let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);
+    if(!k?.startsWith(KEY+'.'))continue;
+    try{for(const x of JSON.parse(localStorage.getItem(k))?.saved||[])if(validSetup(x?.v)&&!saved.some(y=>same(y.v,x.v)))saved.push(x);}catch{}
+  }
+  return {saved};
 }
-export const activeSetup = id=>read(id).active;
-const store=(id,data)=>localStorage.setItem(key(id),JSON.stringify(data));
+const esc = s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+function read() {
+  let data;
+  try { data=JSON.parse(localStorage.getItem(KEY)) || gather(); } catch {}
+  const saved=Array.isArray(data?.saved)?data.saved.filter(x=>validSetup(x?.v) && typeof x.name==='string' && typeof x.date==='string'):[];
+  return {saved,active:validSetup(data?.active)?data.active:defaultSetup};
+}
+export const activeSetup = ()=>read().active;
+const store=data=>localStorage.setItem(KEY,JSON.stringify(data));
 function add(data,name,v) {
   const date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short'});
   data.saved.unshift({name,date,v:[...v]});
@@ -29,15 +41,15 @@ export function editorKey(code) {
   else document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
 }
 export function editSetup(c,drive,refresh) {
-  const data=read(c.id), laps=topLaps(c.id);
+  const data=read(), laps=topLaps(c.id);
   let v=[...data.active], tab=0, selected=-1;
   const get=s=>dialog.querySelector(s);
   dialog.innerHTML=`<header><div><strong></strong><h1>Car setup</h1><p>Adjust your car within Browser GP’s tuning limits.</p></div><button data-back>‹ Back</button></header>
     <div class="garageCards"><div class="setupStrip"></div><button data-add>＋ Save as new</button></div><nav>${sections.map(([name],i)=>`<button data-tab="${i}">${name}</button>`).join('')}</nav>
     <main><div class="tuning"><div></div><b>✓ &nbsp; Within setup limits</b></div>
     <aside><h3>What this setup does <small>Est. vs Balanced</small></h3><img src="${car}" alt="Side view of the car"><div></div><p></p></aside></main>
-    <footer><span role="status"></span><button data-code>Copy setup code</button><button data-reset>Reset to Balanced</button><button data-drive>Save &amp; drive →</button></footer>`;
-  get('strong').textContent=(c.name||c.id)+' · Time Trial';
+    <footer><span role="status"></span><button data-code>Copy setup code</button><button data-reset>Reset to ${defaultName}</button><button data-drive>Save &amp; drive →</button></footer>`;
+  get('strong').textContent='All circuits · every race';
   const status=get('[role=status]');
   const hint=()=>status.textContent=matchMedia("(pointer:coarse), (max-height:540px)").matches?"":'← → change  ·  ↑ ↓ choose  ·  Tab next section';
   hint();
@@ -76,7 +88,7 @@ export function editSetup(c,drive,refresh) {
       const gain=i===3?-n:n;
       return `<div class="effect" style="--tone:${!n?'#adb0bd':gain>0?'#31d67b':'#ff2a6d'}"><span>${name}</span><i><b style="width:${Math.min(50,50*Math.abs(n)/max)}%;${gain<0?'right':'left'}:50%"></b></i><em>${n?(n>0?'+':'')+n+u:'±0'}</em></div>`;
     }).join('');
-    get('aside p').textContent=same(v,balanced)?'Balanced is the standard car for this circuit.':aero<0?'Less drag on straights, less grip in fast corners.':aero>0?'More grip in fast corners, more drag on straights.':'Wing load is similar to Balanced. Check stability under braking and acceleration.';
+    get('aside p').textContent=LIBRE&&same(v,defaultSetup)?'Verstappen: the default car, tuned to his 2025 Monza pole lap.':same(v,balanced)?'Balanced: both wings in the middle, neutral settings.':aero<0?'Less drag on straights, less grip in fast corners.':aero>0?'More grip in fast corners, more drag on straights.':'Wing load is similar to Balanced. Check stability under braking and acceleration.';
   }
   dialog.oninput=e=>{v[+e.target.dataset.i]=+e.target.value;hint();update();};
   dialog.onkeydown=e=>{
@@ -102,7 +114,7 @@ export function editSetup(c,drive,refresh) {
     hint();
     if('back' in d)return dialog.close();
     if('tab' in d){tab=+d.tab;sliders();return;}
-    if(d.value || 'reset' in d){selected=d.value?[...dialog.querySelectorAll('[data-value]')].indexOf(b):data.saved.length+1;v=d.value?decodeSetup(d.value):[...balanced];sliders();return;}
+    if(d.value || 'reset' in d){selected=d.value?[...dialog.querySelectorAll('[data-value]')].indexOf(b):data.saved.length+1;v=d.value?decodeSetup(d.value):[...defaultSetup];sliders();return;}
     if('code' in d){
       try{await navigator.clipboard.writeText(encodeSetup(v));status.textContent='Setup code copied';}
       catch{window.prompt('Copy setup code',encodeSetup(v));}
@@ -115,12 +127,12 @@ export function editSetup(c,drive,refresh) {
       if(!code && name.trim().startsWith('BGP1-')){status.textContent='Invalid setup code';return;}
       if(code)v=code;
       add(data,code?'Imported setup':name.trim().slice(0,24),v);
-      try{store(c.id,data);}catch{data.saved.shift();status.textContent='Storage full. Setup not saved.';return;}
+      try{store(data);}catch{data.saved.shift();status.textContent='Storage full. Setup not saved.';return;}
       selected=0;cards();sliders();get('[data-value]').focus();refresh();return;
     }
     if('drive' in d){
-      if(!data.saved.some(x=>same(x.v,v)) && preset(v)==='Custom')add(data,'My '+(c.name||c.id),v);
-      try{store(c.id,{...data,active:v});}catch{status.textContent='Storage full. Setup not saved.';return;}
+      if(!data.saved.some(x=>same(x.v,v)) && preset(v)==='Custom')add(data,'My setup',v);
+      try{store({...data,active:v});}catch{status.textContent='Storage full. Setup not saved.';return;}
       dialog.close();refresh();drive();
     }
   };
@@ -129,8 +141,8 @@ export function editSetup(c,drive,refresh) {
   get('input').focus({preventScroll:true});
 }
 
-export function boardCount(id) {
-  document.getElementById('boardMine').textContent='My setups ('+read(id).saved.length+')';
+export function boardCount() {
+  document.getElementById('boardMine').textContent='My setups ('+read().saved.length+')';
 }
 export function toggleSetup(button,c) {
   const row=button.closest('tr'), body=row.parentElement, open=row.classList.contains('expanded');
@@ -147,12 +159,12 @@ export function toggleSetup(button,c) {
   row.after(detail);
   const copy=detail.querySelector('button');
   copy.onclick=()=>{
-    const data=read(c.id);
+    const data=read();
     if(!data.saved.some(x=>same(x.v,v))){
       add(data,row.querySelector('.who').textContent+' · '+row.querySelector('.t').textContent,v);
-      try{store(c.id,data);}catch{copy.textContent='Unable to save';return;}
+      try{store(data);}catch{copy.textContent='Unable to save';return;}
     }
-    boardCount(c.id);copy.textContent='✓ Saved';copy.disabled=true;
+    boardCount();copy.textContent='✓ Saved';copy.disabled=true;
   };
   detail.scrollIntoView({block:'nearest'});
 }

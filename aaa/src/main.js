@@ -1,6 +1,6 @@
 import { monzaSetup, engineSetup } from './monzaEngine.js';
-import { activeSetup, editSetup, editing, editorKey, boardCount, toggleSetup } from './setupMenu.js';
-import { preset, balanced } from './setups.js';
+import { activeSetup, defaultSetup, editSetup, editing, editorKey, boardCount, toggleSetup } from './setupMenu.js';
+import { preset } from './setups.js';
 import { todayPage } from './today.js';
 import { trackMap } from './trackmap.js';
 import { LIBRE, TRIAL, CAR_FILE, awdXml } from './phys.js';
@@ -396,10 +396,10 @@ function drawMap(car) {
   if (mapZoom !== 1) $('miniWorld').setAttribute('transform', `translate(100 ${mapKind === 'mini' ? 104 : 84})${mapKind === 'mini' ? ` rotate(${(deg - 180).toFixed(1)})` : ''} scale(${mapZoom.toFixed(3)}) translate(${(-m[0]).toFixed(2)} ${(-m[1]).toFixed(2)})`);
 }
 // Everyone to the grid. Alone, the player has pole; in a race the rivals take the front and the player starts last.
-function toGrid(trialSetup = false) {
+function toGrid() {
   endAfter();
   const rv = S.rivals, g = gridSlot(S.T, mp && mp.racing ? mp.slot : rv ? rv.list.length : 0); // in a room the server draws the grid
-  S.lapSetup = !setupEnabled ? undefined : trialSetup && !mp && !rv && !tut ? activeSetup(S.c.id) : (LIBRE ? monzaSetup : balanced);
+  S.lapSetup = !setupEnabled ? undefined : tut ? defaultSetup : activeSetup(); // the player's own setup in every mode and on every circuit; the lessons use the default car
   if (LIBRE && S.lapSetup) S.tc.tune.set(engineSetup(S.lapSetup));
   if (!LIBRE) S.tc.setSetup(S.lapSetup);
   S.tc.place(g.s, g.d); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0);
@@ -1199,10 +1199,10 @@ function openCarSetup(c) {
     opts.rivals = 0;
     optText();
     $('startRace').click();
-  }, () => { boardCount(c.id); optText(); menuTune(); });
+  }, () => { boardCount(); optText(); menuTune(); });
 }
 const TILES = {
-  tune: { name: 'Car setup', value: () => S ? preset(activeSetup(S.c.id)) : 'Balanced', help: 'Tune your car and drive a Time Trial without opponents.', go: () => openCarSetup(S.c) },
+  tune: { name: 'Car setup', value: () => preset(activeSetup()), help: 'One setup for every circuit and every race. Save & drive takes it to a Time Trial here.', go: () => openCarSetup(S.c) },
   team: { name: 'Team', value: () => teamName(carId), help: 'Choose the car you drive. Every car drives the same.', go: () => openTeam() },
   rivals: { name: 'Opponents', value: () => opts.rivals === 1 ? 'One on one' : opts.rivals ? opts.rivals + ' cars' : 'Off', help: 'Race other cars from the back of the grid, one on one against the quickest of them, or drive alone against the clock.', go: () => { opts.rivals = next(RIVAL_COUNTS, opts.rivals); settings.set('rivals', opts.rivals); } },
   level: { name: 'Opponents\' level', value: () => AI_LEVELS[opts.level][0], help: 'How fast the other cars drive. Easy is about a fifth slower than Hard. Pro: every car knows the circuit by heart and races you for every corner. On Harbor Ring it drives the quickest lap a search of tens of thousands of tries could find, in the same car as yours; on some other circuits its car is lighter than yours, with more grip.', go: () => { opts.level = next(Object.keys(AI_LEVELS), opts.level); settings.set('level', opts.level); applyLevel(); } }, // takes effect at once, also in the middle of a race
@@ -2413,7 +2413,7 @@ function boardLeader(top) {
 }
 async function drawBoard(c) {
   boardLeader(null);
-  boardCount(c.id);
+  boardCount();
   $('boardPick').value = c.id;
   boardFor = c; const me = account.me, box = $('boardTable'), own = bestLap(c.id);
   $('boardTitle').textContent = c.fullName || c.name || c.id; $('boardSub').textContent = 'Loading the leaderboard'; $('boardFoot').innerHTML = ''; $('boardLink').classList.toggle('hidden', !c.countryCode); $('boardLink').textContent = 'Copy link';
@@ -2479,7 +2479,7 @@ const SHOT_T = 4.2;
 let seqT = 0, lightsOn = 0, lightsOutAt = 0;
 function startIntro() {
   if (!mp) settings.set('raced', true); // the menu then offers Race again
-  toGrid(true); audio.start(); audio.setOn(soundOn);
+  toGrid(); audio.start(); audio.setOn(soundOn);
   const c = S.c; $('introPlace').textContent = [c.city, c.country].filter(Boolean).join(', '); $('introName').textContent = c.fullName || c.name;
   $('introFacts').textContent = [c.lengthKm.toFixed(3) + ' km', c.turns && c.turns + ' turns'].filter(Boolean).join('   ');
   lineupFor = null;

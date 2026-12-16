@@ -12,7 +12,7 @@ export const fields = [
 ];
 export const sections = [['Aerodynamics',0,1],['Transmission',2],['Suspension',3,4],['Brakes',5,6]];
 export const balanced = Object.freeze(LIBRE?[25,25,50,10,10,56,100]:[25,25,50,0,0,47,100]);
-export const presets = {'Max Downforce':[45,47,55,3,2,50,100],Balanced:balanced,'Max Top Speed':LIBRE?monzaSetup:[6,3,65,9,7,56,95]};
+export const presets = LIBRE ? {Verstappen:monzaSetup,'Max Downforce':[45,47,55,3,2,50,100],Balanced:balanced} : {'Max Downforce':[45,47,55,3,2,50,100],Balanced:balanced,'Max Top Speed':[6,3,65,9,7,56,95]};
 export function validSetup(v) {
   return Array.isArray(v) && v.length === fields.length && fields.every(([,lo,hi],i)=>Number.isInteger(v[i]) && v[i]>=lo && v[i]<=hi);
 }
