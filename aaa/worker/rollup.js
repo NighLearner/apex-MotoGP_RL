@@ -28,13 +28,13 @@ const FLAGS = [
   ["type = 'donate' AND why LIKE 'upi%'", 'don_upi'], ["type = 'donate' AND why = 'kofi'", 'don_kofi'],
   // Append only. Existing visitor records store the earlier flags at fixed bit positions.
   ["type = 'paddock'", 'pd_users'], ["why = 'day_watch'", 'daily_viewers'], ["why = 'day_ghost'", 'daily_ghosts'],
-  ["type = 'donate' AND why LIKE 'amt%'", 'don_amt'],
+  ["type = 'donate' AND why LIKE 'amt%'", 'don_amt'], ["type = 'social'", 'so_people'],
 ];
 const FBITS = FLAGS.map(([c], i) => `(MAX(CASE WHEN ${c} THEN 1 ELSE 0 END) << ${i})`).join(' | ');
 
 // sums: [key expression, value expression, condition]
 const SUMS = [
-  ["'engage:' || why", 'COUNT(*)', "(type = 'paddock' OR type = 'replay') AND why IS NOT NULL"],
+  ["'engage:' || why", 'COUNT(*)', "(type = 'paddock' OR type = 'replay') AND why IS NOT NULL"], ["'social:' || why", 'COUNT(*)', "type = 'social' AND why IS NOT NULL"],
   ["'drives'", 'COUNT(*)', "type = 'drive'"], ["'laps'", 'COUNT(*)', "type = 'lap'"], ["'clean_laps'", 'COUNT(*)', "type = 'lap' AND n = 1"],
   ["'finishes'", 'COUNT(*)', "type = 'finish'"], ["'wins'", 'COUNT(*)', "type = 'finish' AND n = 1"], ["'creates'", 'COUNT(*)', "type = 'room_create'"],
   ["'link_joins'", 'COUNT(*)', "type = 'room_join' AND why = 'link'"], ["'picked_awd'", 'COUNT(*)', "type = 'drive_pick' AND n = 1"], ["'picked_rwd'", 'COUNT(*)', "type = 'drive_pick' AND n = 0"],
@@ -132,6 +132,7 @@ export function rolledSummary(all, since, tz, step, top, now) {
     daily_views: s('engage:day_watch'), daily_finishes: s('engage:day_finish'), daily_runs: s('engage:day_race'),
     pd_articles: s('engage:article'), pd_race: s('engage:race'), pd_calendar: s('engage:calendar'),
     pd_watch: s('engage:broadcast') + s('engage:video'), pd_tables: s('engage:drivers') + s('engage:teams'),
+    so_discord: s('social:discord'), so_instagram: s('social:instagram'), so_x: s('social:x'),
     picked_awd: s('picked_awd'), picked_rwd: s('picked_rwd'), handles: s('handles'), google_handles: s('google_handles'),
     country_count: one("SELECT COUNT(DISTINCT k) n FROM picks WHERE g = ? AND k >= 'cty:' AND k < 'cty:￿' AND b >= ?", g, b0).n || 0,
     avg_stay: avg('stay_s', 'stay_n'), avg_load: avg('load_s', 'load_n'),
