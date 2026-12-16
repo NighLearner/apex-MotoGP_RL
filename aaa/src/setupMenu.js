@@ -1,14 +1,16 @@
+import { LIBRE } from './phys.js';
+import { monzaSetup } from './monzaEngine.js';
 import { balanced, fields, sections, presets, preset, same, validSetup, encodeSetup, decodeSetup } from './setups.js';
 import { fmtLap, topLaps } from './laps.js';
 import car from './setupCar.svg';
 
-const key = id=>'apex.setups.v1.'+id;
+const key = id=>(LIBRE?'apex.setups.gp26.':'apex.setups.v1.')+id;
 const esc = s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 function read(id) {
   let data;
   try { data=JSON.parse(localStorage.getItem(key(id))); } catch {}
   const saved=Array.isArray(data?.saved)?data.saved.filter(x=>validSetup(x?.v) && typeof x.name==='string' && typeof x.date==='string'):[];
-  return {saved,active:validSetup(data?.active)?data.active:balanced};
+  return {saved,active:validSetup(data?.active)?data.active:(LIBRE?monzaSetup:balanced)};
 }
 export const activeSetup = id=>read(id).active;
 const store=(id,data)=>localStorage.setItem(key(id),JSON.stringify(data));
@@ -69,7 +71,7 @@ export function editSetup(c,drive,refresh) {
     const aero=(v[0]+v[1]-50)/50, imbalance=Math.abs(v[0]-v[1])/50;
     const metrics=[['Top speed',Math.round(-10*aero),' km/h',14],['Fast corners',+(aero*.43-imbalance*.1).toFixed(1),' g',.5],
       ['Slow corners',+((v[4]-v[3])*.008+(50-v[2])*.001).toFixed(2),' g',.22],
-      ['Braking',Math.round(-3*aero+(100/v[6]-1)*70+Math.abs(47-v[5])*.15),' m',10]];
+      ['Braking',Math.round(-3*aero+(100/v[6]-1)*70+Math.abs(balanced[5]-v[5])*.15),' m',10]];
     get('aside div').innerHTML=metrics.map(([name,n,u,max],i)=>{
       const gain=i===3?-n:n;
       return `<div class="effect" style="--tone:${!n?'#adb0bd':gain>0?'#31d67b':'#ff2a6d'}"><span>${name}</span><i><b style="width:${Math.min(50,50*Math.abs(n)/max)}%;${gain<0?'right':'left'}:50%"></b></i><em>${n?(n>0?'+':'')+n+u:'±0'}</em></div>`;

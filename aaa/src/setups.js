@@ -1,16 +1,18 @@
+import { LIBRE } from './phys.js';
+import { monzaSetup } from './monzaEngine.js';
 // Wire format v1. Never send player-supplied setup names or raw car parameters.
 export const fields = [
   ['Front wing',0,50,'More angle gives the front tyres more grip when turning.'],
   ['Rear wing',0,50,'More angle keeps the rear stable but reduces top speed.'],
   ['Differential on throttle',10,100,'Higher locking keeps the driven wheels closer in speed under power.','%'],
-  ['Front anti-roll bar',0,21,'Stiffen the front to reduce roll and calm turn-in.'],
-  ['Rear anti-roll bar',0,21,'Stiffen the rear to help the car rotate in corners.'],
+  ['Front anti-roll bar',0,LIBRE?20:21,'Stiffen the front to reduce roll and calm turn-in.'],
+  ['Rear anti-roll bar',0,LIBRE?20:21,'Stiffen the rear to help the car rotate in corners.'],
   ['Brake balance',45,65,'Move braking forward for stability at the risk of front lock-ups.','% front'],
   ['Brake pressure',70,100,'More pressure increases stopping force and the risk of lock-ups.','%']
 ];
 export const sections = [['Aerodynamics',0,1],['Transmission',2],['Suspension',3,4],['Brakes',5,6]];
-export const balanced = Object.freeze([25,25,50,0,0,47,100]);
-export const presets = {'Max Downforce':[45,47,55,3,2,50,100],Balanced:balanced,'Max Top Speed':[6,3,65,9,7,56,95]};
+export const balanced = Object.freeze(LIBRE?[25,25,50,10,10,56,100]:[25,25,50,0,0,47,100]);
+export const presets = {'Max Downforce':[45,47,55,3,2,50,100],Balanced:balanced,'Max Top Speed':LIBRE?monzaSetup:[6,3,65,9,7,56,95]};
 export function validSetup(v) {
   return Array.isArray(v) && v.length === fields.length && fields.every(([,lo,hi],i)=>Number.isInteger(v[i]) && v[i]>=lo && v[i]<=hi);
 }

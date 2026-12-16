@@ -18,8 +18,9 @@ let bad = 0; const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAI
 await cmd('Runtime.enable'); await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
 const load = async q => { await cmd('Page.navigate', { url: BASE + q }); return until(`window.__apx && __apx.state === 'title'`, 240); };
 if (!await load('?mute&nostats&notutor')) { console.log('FAIL the game did not load'); process.exit(1); }
+check('2026 car launches on the saved Monza tune', await ev(`__apx.S.tc.libre && __apx.opts.awd===0 && __apx.S.tc.tune.values.power===120 && !__apx.S.tc.tune.pending && __apx.S.tc.tune.live.grip===1.15 && __apx.S.tc.tune.live.brakeNm===8060 && __apx.S.tc.tune.values.wingF===-20 && __apx.S.tc.tune.values.wingR===-20`));
 await ev(`localStorage.clear(); localStorage.setItem('apex.set.tutored', 'true'); 1`);
-if (!await load('?mute&nostats&nonews')) { console.log('FAIL the game did not load'); process.exit(1); }
+if (!await load('?phys=live&mute&nostats&nonews')) { console.log('FAIL the game did not load'); process.exit(1); }
 check('a new player gets all-wheel drive', await ev(`__apx.opts.awd === 1`), await ev(`__apx.opts.awd`));
 await ev(`__apx.press('Enter'); 1`);
 const asked = await until(`!document.getElementById('driveAsk').classList.contains('hidden')`, 20);
@@ -31,7 +32,7 @@ check('all-wheel drive is marked Recommended', box.tag === 'Recommended', box);
 await ev(`__apx.press('Enter'); 1`); await sleep(600);
 check('Enter takes all-wheel drive and keeps it', await ev(`localStorage.getItem('apex.set.awd') === '1' && __apx.opts.awd === 1 && document.getElementById('driveAsk').classList.contains('hidden')`), await ev(`[localStorage.getItem('apex.set.awd'), __apx.opts.awd]`));
 await ev(`localStorage.setItem('apex.set.awd', '0'); 1`);
-await load('?mute&nostats&nonews'); await ev(`__apx.press('Enter'); 1`); await until(`__apx.state === 'menu'`, 20); await sleep(1200);
+await load('?phys=live&mute&nostats&nonews'); await ev(`__apx.press('Enter'); 1`); await until(`__apx.state === 'menu'`, 20); await sleep(1200);
 check('a player who chose rear-wheel drive keeps it, and is not asked again', await ev(`__apx.opts.awd === 0 && document.getElementById('driveAsk').classList.contains('hidden')`), await ev(`[__apx.opts.awd, __apx.state]`));
 check('no errors on the page', !errors.length, errors);
 console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
