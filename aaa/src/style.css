@@ -1730,3 +1730,18 @@ html.phone #coffeeStrip{gap:10px;padding:8px 8px 8px 10px;margin:2px 0 8px}html.
 html.phone #coffeeStrip .t{font-size:12px}html.phone #coffeeStrip .t b{font-size:14px}
 html.phone #coffeeStrip .go{height:44px;padding:0 12px;font-size:13px}html.phone #coffeeStrip .x{width:44px;height:44px}
 #menuDonate:not(.hidden)~#menuHub{margin-left:0}
+
+/* Follow row on the main menu: just above Today's track on a computer (the help text then sits on the row and grows
+   upward, so the long Today's track help never runs into it), bottom left on a phone */
+html:not(.phone) #menuHelp{top:auto;bottom:calc(24.8vh + 2.36vw)}
+#menuSocial{position:absolute;left:5.16vw;bottom:24vh;display:flex;align-items:center;gap:.7vw;z-index:2}
+#menuSocial>span{font-size:.76vw;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.55);margin-right:.2vw}
+#menuSocial a{display:flex;align-items:center;gap:.48vw;height:2.36vw;padding:0 .76vw 0 .62vw;border:1px solid rgba(255,255,255,.18);border-radius:1.2vw;background:rgba(10,11,18,.72);color:#fff;font-size:.84vw;font-weight:700;text-decoration:none;white-space:nowrap}
+#menuSocial a:hover,#menuSocial a:focus-visible{border-color:#fff;background:rgba(14,16,19,.95)}
+#menuSocial a svg{width:1.18vw;height:1.18vw;flex:none}
+#menuSocial a b{font-weight:700}
+#menuSocial .sDc svg{color:#8b95ff}#menuSocial .sIg svg{color:#ff6fa8}
+html.phone #menuSocial{bottom:2.5vh;left:5.2vw;gap:10px}
+html.phone #menuSocial>span,html.phone #menuSocial a b{display:none}
+html.phone #menuSocial a{width:40px;height:40px;padding:0;justify-content:center;border-radius:20px}
+html.phone #menuSocial a svg{width:20px;height:20px}

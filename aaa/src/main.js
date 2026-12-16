@@ -602,6 +602,7 @@ const closeNews = () => show($('s-news').dataset.back || 'menu');
 $('wnNext').onclick = () => wn.i >= NEWS.length - 1 ? closeNews() : wnGo(wn.i + 1);
 $('wnSkip').onclick = closeNews;
 $('wnDiscord').onclick = () => openDiscord($('wnText'));
+document.querySelectorAll('#menuSocial a').forEach(a => { a.onclick = () => stat('social', { why: a.dataset.social }); });
 $('wnCards').onclick = e => { const b = e.target.closest('button'); if (b) wnGo(+b.dataset.k); };
 $('wnGo').onclick = () => {
   const go = NEWS[wn.i].go;
