@@ -1,9 +1,8 @@
 // One instance per player. Leave bots, the live tuning panel and other cars alone.
 export function engineAssists(track) {
-  let sim, direct = 0, forgiving = false;
+  let sim, forgiving = false;
   function attach(next) {
     sim = next;
-    direct = 0;
     const ground = sim.vehicle.ground;
     sim.vehicle.setGround({
       smooth: ground.smooth,
@@ -23,14 +22,9 @@ export function engineAssists(track) {
     const absLevel = a.abs ? 5 : 0, tcLevel = a.tc ? 5 : 0;
     if (sim.absLevel !== absLevel || sim.tcLevel !== tcLevel) sim.setLiveTuner({absLevel, tcLevel});
     forgiving = !!a.grass;
+    // Steering help is the stick's alone: arrow keys always use the car's own key steering (speed-scaled rates from the
+    // key sliders, held at the tyres' grip), as on the tuning links the testers drove on 15-16 Dec.
     sim.gamepadAssistEnabled = !!a.steer;
-    if (!a.steer && ctl.kbSteer !== undefined) {
-      // Unassisted digital keys still need finite steering travel.
-      const rate = ctl.kbSteer ? .005 : .009;
-      direct += Math.max(-rate,Math.min(rate,ctl.kbSteer-direct));
-      ctl.analogSteer = direct;
-      ctl.kbSteer = undefined;
-    } else direct = 0;
     if (hold || !a.brake || !input.help?.line || car.vx < 7 || car.idx < 0 || car.gear < 1) return;
     const line = input.help.line.v, i = car.idx;
     // Only intervene on the falling part of the speed plan or in the bend.
@@ -44,5 +38,5 @@ export function engineAssists(track) {
       ctl.brake = Math.max(ctl.brake, Math.min(1, excess / 5));
     }
   }
-  return {attach,controls,reset(){direct=0;}};
+  return {attach,controls,reset(){}};
 }

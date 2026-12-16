@@ -6,7 +6,7 @@ import {raceLine} from '../../src/raceline.js';
 import {engineSetup,monzaSetup,monzaTune} from '../../src/monzaEngine.js';
 import {engineAssists} from '../../src/engineAssists.js';
 
-const preset=JSON.parse(fs.readFileSync('tools/physics/libre/presets/testers.json'))['real-f1-monza-2025'].numbers;
+const preset=JSON.parse(fs.readFileSync('tools/physics/libre/presets/testers.json'))['default-car-16-dec'].numbers;
 assert.deepEqual(monzaTune,preset);
 const T=fitRunoff(buildTrack(JSON.parse(fs.readFileSync('public/circuits/monza.json'))));
 const line=raceLine(T);

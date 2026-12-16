@@ -56,5 +56,6 @@
    "wingF": -20,
    "wingR": -20
   }
- }
+ },
+  "default-car-16-dec": {"saved": "16 Dec 2026, Browser GP default car: real-f1-monza-2025 on top of Shubam v2, as the testers drove it", "numbers": {"grip":115,"power":120,"brakes":130,"wingF":-20,"wingR":-20,"bias":61.5,"keysLow":115,"keysHigh":150,"keysBack":95,"steer":-0.5,"barR":-10,"diff":-20}}
 }
