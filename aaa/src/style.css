@@ -882,6 +882,7 @@ html:not(.phone) #mpTop{margin-top:-2.6vh}
 #wnTxt em{display:block;font-style:normal;font-weight:800;color:var(--yl);font-size:clamp(11px,1vw,16px);margin-bottom:1.4vh}
 #wnTxt h1{margin:0 0 2.4vh;font-size:clamp(28px,3.8vw,64px);line-height:1;padding-right:.15em;font-style:italic;font-weight:900;text-transform:uppercase;text-wrap:balance}
 #wnTxt p{margin:0 0 3.4vh;font-size:clamp(14px,1.35vw,21px);line-height:1.45;color:rgba(244,243,239,.88)}
+@media (max-height:820px){#wnTxt{top:13vh;width:min(48vw,640px)}#wnTxt h1{font-size:clamp(26px,3.2vw,52px);margin-bottom:1.8vh}#wnTxt p{margin-bottom:2.6vh}}
 #wnGo{font:inherit;font-weight:900;font-size:clamp(12px,1.15vw,17px);text-transform:uppercase;padding:1.8vh 1.8vw;border:2px solid var(--yl);border-radius:6px;background:var(--yl);color:#0a0b12;cursor:pointer}
 #wnGo:focus,#wnGo:hover{background:#fff;border-color:#fff}#wnGo:empty{display:none}
 #wnDiscord{font:inherit;font-weight:900;font-size:clamp(12px,1.15vw,17px);text-transform:uppercase;padding:1.8vh 1.8vw;margin-left:14px;border:2px solid rgba(255,255,255,.75);border-radius:6px;background:transparent;color:#fff;cursor:pointer}

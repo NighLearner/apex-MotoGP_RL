@@ -2673,7 +2673,7 @@ function simStep(dt) {
 }
 // A real driver's lap as the ghost on the test copy (a tuning link or &realghost), where one is saved for the circuit: it
 // drives in races too, so testers can see how far off the real car they are
-const REAL_GHOST = !/browsergp\.com$|honkpop\.com$/.test(location.hostname) && !Q.has('noreal');
+const REAL_GHOST = !Q.has('noreal');
 const REAL_GHOSTS = { monza: '/ghosts/monza-verstappen-2025.json' }, realGhosts = {};
 if (REAL_GHOST) for (const [id, url] of Object.entries(REAL_GHOSTS)) fetch(url).then(r => r.ok ? r.json() : null).then(d => { if (!d) return; realGhosts[id] = d; if (S && S.c.id === id) S.ghost = fixedGhost(d); }).catch(() => {});
 function realGhost(id) { return realGhosts[id] ? fixedGhost(realGhosts[id]) : null; }
