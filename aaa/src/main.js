@@ -3308,6 +3308,7 @@ function rpTags() {
   list.sort((a, b) => a.far - b.far); let n = 0;
   for (let i = 0; i < list.length; i++) {
     const t = list[i]; if (list.slice(0, i).some(o => o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 22)) continue; t.shown = true;
+    t.x = clamp(t.x, t.w / 2 + 4, innerWidth - t.w / 2 - 4); t.y = Math.max(t.y, 22); // a car at the side of the picture: its tag stays inside the window
     const el = box.children[n++] || box.appendChild(document.createElement('i')); if (el.textContent !== t.name) el.textContent = t.name;
     el.className = t.on ? 'on' : ''; el.style.cssText = `border-color:${t.colour};transform:translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;
   }
