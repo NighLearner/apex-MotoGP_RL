@@ -131,7 +131,7 @@ export function cleanLapInfo(x, time) {
   const o = {};
   if (validSetup(x.setup)) o.setup = x.setup.slice();
   if (['keys', 'pad', 'touch'].includes(x.ctl)) o.ctl = x.ctl;
-  if (['beginner', 'standard', 'pro', 'custom'].includes(x.lvl)) o.lvl = x.lvl;
+  if (['beginner', 'standard', 'pro', 'simulation', 'custom'].includes(x.lvl)) o.lvl = x.lvl;
   if (x.drv === 'awd' || x.drv === 'rwd') o.drv = x.drv;
   if (Array.isArray(x.s) && x.s.length === 3 && x.s.every(v => typeof v === 'number' && v > 1 && v < 3600)) {
     const s = x.s.map(v => Math.round(v * 1000) / 1000); if (Math.abs(s[0] + s[1] + s[2] - time) < 0.05) o.s = s;
