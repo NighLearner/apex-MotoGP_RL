@@ -86,7 +86,7 @@ const snap = (k, v) => { const K = KNOB[k]; if (!K || typeof v !== 'number' || !
 // fast corners (eased between about 60 and 160 km/h) and how fast it straightens, each scaled by its own number
 const KEYS_LOW = 1.3, KEYS_HIGH = 0.8, KEYS_BACK = 1;
 
-export async function loadLibre(T, line) {
+export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lighter (one physics step per 2 ms, its driver deciding every 8 ms): about a third of the computer time
   const assists = engineAssists(T);
   const { track, walls: wallQuery } = trackFor(T, line);
   let sim = null, tick = 0, tuned = {}, stock = null, powerMade = 100, touched = false; // touched: the panel has set something (the AI cars never are)
@@ -163,7 +163,7 @@ export async function loadLibre(T, line) {
     if (!sim) {
       const power = tuned.power ?? 100; powerMade = power;
       profile.config = power === 100 ? LC26_SIM_PROFILE.config : buildLc26Config({ ...LC26_TUNE, icePowerScale: LC26_TUNE.icePowerScale * power / 100 });
-      sim = createLc26Sim(track, null, profile); assists.attach(sim); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; applyTune();
+      sim = createLc26Sim(track, null, profile); assists.attach(sim); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; if (ai) { sim.vehicle.substeps = 1; sim.apEvery = 4; } applyTune();
     } // 2026 rules: the flaps open on every straight (their aids open them for the player)
     const i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N, x = T.x[i] + T.nx[i] * d, z = T.z[i] + T.nz[i] * d;
     sim.restorePose({ x, z, yawRad: T.th[i] + turned, speedMs: speed, s: i * T.ds });

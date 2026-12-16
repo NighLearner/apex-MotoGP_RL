@@ -282,7 +282,7 @@ async function carXml() { carText = carText || await (await fetch(CAR_FILE)).tex
 // the player's car: TORCS, or with ?phys=libre LibreCorsa's physics (its file is fetched only then)
 async function playerCar(T, line) { return LIBRE ? (await import('./libreCar.js')).loadLibre(T, line) : loadTorcs(T, CAR.runoff, await carXml()); }
 const aiCar = () => LIBRE ? async () => {
-  const tc = await (await import('./libreCar.js')).loadLibre(S.T, S.line);
+  const tc = await (await import('./libreCar.js')).loadLibre(S.T, S.line, true);
   if (setupEnabled) tc.tune.set(engineSetup(monzaSetup));
   return tc;
 } : undefined; // the AI cars' physics: the same as the player's
