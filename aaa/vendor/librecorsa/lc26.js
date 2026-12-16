@@ -10996,7 +10996,8 @@ var F12026CarSim = class _F12026CarSim {
     this.wheelRotationRad = (this.wheelRotationRad + 0.5 * (v.wheels[2].omega + v.wheels[3].omega) * steppedS) % (Math.PI * 2);
     this.syncPose();
     this.updateTiming(steppedS);
-    this.updateTelemetry(inputs);
+    // Browser GP: an AI car's telemetry (only its gauges, sound and lights read it) may refresh every telEvery-th step
+    if (!(this.aiAutopilot && this.telEvery > 1) || ++this.telSkip >= this.telEvery || !this.telSkip) { this.telSkip = 0; this.updateTelemetry(inputs); }
     return this.telemetry;
   }
   // ===========================================================================

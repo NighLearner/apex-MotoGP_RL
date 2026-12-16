@@ -163,7 +163,7 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
     if (!sim) {
       const power = tuned.power ?? 100; powerMade = power;
       profile.config = power === 100 ? LC26_SIM_PROFILE.config : buildLc26Config({ ...LC26_TUNE, icePowerScale: LC26_TUNE.icePowerScale * power / 100 });
-      sim = createLc26Sim(track, null, profile); assists.attach(sim); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; if (ai) { sim.vehicle.substeps = 1; sim.apEvery = 4; } applyTune();
+      sim = createLc26Sim(track, null, profile); assists.attach(sim); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; if (ai) { sim.vehicle.substeps = 1; sim.apEvery = 4; sim.telEvery = 4; } applyTune();
     } // 2026 rules: the flaps open on every straight (their aids open them for the player)
     const i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N, x = T.x[i] + T.nx[i] * d, z = T.z[i] + T.nz[i] * d;
     sim.restorePose({ x, z, yawRad: T.th[i] + turned, speedMs: speed, s: i * T.ds });
