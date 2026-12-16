@@ -65,7 +65,7 @@ export function dailyCard(c, path, board, o = {}) {
   else if (mine && !(board && board.me)) rows.push(['', me ? 'You' : 'You (not saved yet)', mine, true]);
   const of = board ? board.of : 0, count = !board ? '' : of ? `${of} ${of === 1 ? 'driver has' : 'drivers have'} set a lap today.` : 'Nobody has set a lap today yet.';
   return `<span class="dTop"><i>Today's track</i><em>New track in <b class="dClock">${daily.clock()}</b></em></span>`
-    + `<span class="dName"><span><b>${c.name || c.id}</b><em>${[c.country, c.lengthKm && c.lengthKm.toFixed(2) + ' km'].filter(Boolean).join(', ')}</em></span><svg viewBox="0 0 150 96" aria-hidden="true"><path d="${path || ''}"/></svg></span>`
+    + `<span class="dName"><span><b style="--n:${(c.name || c.id).length}">${c.name || c.id}</b><em>${[c.country, c.lengthKm && c.lengthKm.toFixed(2) + ' km'].filter(Boolean).join(', ')}</em></span><svg viewBox="0 0 150 96" aria-hidden="true"><path d="${path || ''}"/></svg></span>`
     + (rows.length ? `<span class="dRows">${rows.map(([n, who, t, mark]) => `<span class="${mark ? 'me' : ''}"><i>${n}</i><u>${who}</u><b>${fmtLap(t)}</b></span>`).join('')}</span>` : '')
     + (o.joined ? `<span class="dJoin"><b>+${o.joined}</b> new ${o.joined === 1 ? 'driver' : 'drivers'} joined today</span>` : '')
     + (o.go ? `<span class="dGo">${o.go}</span>` : '')
