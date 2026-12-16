@@ -2548,6 +2548,7 @@ addEventListener('pagehide', bankDrive);
 const AUTO_LAPS = Q.has('autolaps') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // for checks on this computer only: laps driven by auto drive count
 let auto = Q.has('auto'), raceT = 0, lapStart = -1, lapValid = true, lapQ = 0, best = 0, lastLap = 0, camSnap = true, toastT = 0, toastNo = 0;
 function input() {
+  tin.assists = null;
   if (after && after.why === 'watch') { tin.accelAxis = tin.brakeAxis = tin.wheel = 0; tin.help = null; return tin; } // a spectator's own car stays parked, out of sight
   if (after) { if (S.rivals) S.rivals.guest = null; tin.help = null; return S.tc.autoInput(S.line.v, tin, after.t < 2 ? 0.8 : 0.55, S.line, null); } // the slow-down lap drives itself
   if (auto) { // in a race the driver that takes over has the rivals' manners: it goes round cars or follows them, it does not ram them
@@ -2565,7 +2566,9 @@ function input() {
     if (b[7] && b[7].value > 0.03) tin.accelAxis = b[7].value;
     if (b[6] && b[6].value > 0.03) tin.brakeAxis = b[6].value;
   }
-  const D = astNow(); help.line = S.line; help.brake = D.brake > 0; help.steer = D.steer; help.pace = BRAKE_AST[D.brake][1] || 0.9; help.keys = D.steer === 1 && !OLDKEYS; tin.help = help.brake || D.steer ? help : null;
+  const D = astNow();
+  tin.assists = LIBRE && setupEnabled ? D : null;
+  help.line = S.line; help.brake = D.brake > 0; help.steer = D.steer; help.pace = BRAKE_AST[D.brake][1] || 0.9; help.keys = D.steer === 1 && !OLDKEYS; tin.help = help.brake || D.steer ? help : null;
   if (S.tc.human) { S.tc.human.HCtx.ParamAbs = D.abs; S.tc.human.HCtx.ParamAsr = D.tc; } // anti-lock brakes and traction control: TORCS's own, switched per assist // the driving level's help (torcsCar.js)
   return tin;
 }

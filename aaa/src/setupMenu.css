@@ -182,3 +182,17 @@
 }
 /* Keep help outside the tile row so touch hover cannot move a button before click. */
 #setupGrid>.tileHelp{position:absolute;top:calc(100% + 10px);left:0;right:0;max-width:none;pointer-events:none}
+/* The game lays phones out at 1040 CSS px before scaling to the screen. */
+html.phone #s-board.on #boardActs>*,html.phone body:has(#s-board.on) #phoneBack{min-height:58px}
+html.phone body:has(#s-board.on) #phoneBack{width:58px}
+html.phone #s-board.on>h2{line-height:58px;margin-left:72px}
+html.phone #s-board.on #boardMain{max-height:calc(100dvh - 101px)}
+html.phone #boardTable .lapSetup button,html.phone #boardTable .setupDetail button{min-height:58px}
+#boardTable button.who{padding:6px 8px;margin-left:-2px;border-radius:5px}
+#boardTable button.who:focus-visible{outline-offset:-1px}
+#boardCircuits b,#boardCircuits span{white-space:normal;overflow-wrap:anywhere;line-height:1.16;overflow:visible}
+#boardCircuits button{grid-template-columns:38px minmax(0,1fr);gap:3px 8px;padding-inline:5px}
+#boardCircuits button svg{grid-row:1 / span 2;width:38px}
+#boardCircuits button em{grid-column:2}
+#boardTable .l2{flex-wrap:wrap}
+@media(max-width:1350px){#boardTable .l2 small{display:none}}

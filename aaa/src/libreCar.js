@@ -4,6 +4,7 @@
 // theirs too (their contact solver and wake model, copied in tools/physics/libre/glue.ts). This file hands their engine our circuit and gives the game
 // back the same car fields torcsCar.js gives (camera, model, HUD, sound read those), with the same calls: place, step.
 // Their engine steps at 500 Hz, as ours does, so one call of step() here is one step of theirs.
+import { engineAssists } from './engineAssists.js';
 import * as THREE from 'three';
 import { locate, wrapPi } from './track.js';
 import { KERB_W } from './torcsGround.js';
@@ -86,6 +87,7 @@ const snap = (k, v) => { const K = KNOB[k]; if (!K || typeof v !== 'number' || !
 const KEYS_LOW = 1.3, KEYS_HIGH = 0.8, KEYS_BACK = 1;
 
 export async function loadLibre(T, line) {
+  const assists = engineAssists(T);
   const { track, walls: wallQuery } = trackFor(T, line);
   let sim = null, tick = 0, tuned = {}, stock = null, powerMade = 100, touched = false; // touched: the panel has set something (the AI cars never are)
   const profile = { ...LC26_SIM_PROFILE, keyboardSteer: { lowSpeedRate: KEYS_LOW, highSpeedRate: KEYS_HIGH, returnRate: 1 } };
@@ -156,11 +158,12 @@ export async function loadLibre(T, line) {
 
   // s, d: where on the lap and how far left of the road's middle; turned: radians to the left of the road's direction
   function place(s, d = 0, turned = 0, speed = 0) {
+    assists.reset();
     if (sim && stock && val('power') !== powerMade) sim = null; // engine power is built into the car: a new one
     if (!sim) {
       const power = tuned.power ?? 100; powerMade = power;
       profile.config = power === 100 ? LC26_SIM_PROFILE.config : buildLc26Config({ ...LC26_TUNE, icePowerScale: LC26_TUNE.icePowerScale * power / 100 });
-      sim = createLc26Sim(track, null, profile); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; applyTune();
+      sim = createLc26Sim(track, null, profile); assists.attach(sim); sim.vehicle.setWalls(wallQuery); sim.setOvertakingRules('straight-mode-2026'); simu.lc = sim; applyTune();
     } // 2026 rules: the flaps open on every straight (their aids open them for the player)
     const i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N, x = T.x[i] + T.nx[i] * d, z = T.z[i] + T.nz[i] * d;
     sim.restorePose({ x, z, yawRad: T.th[i] + turned, speedMs: speed, s: i * T.ds });
@@ -182,6 +185,7 @@ export async function loadLibre(T, line) {
     if (input.wheel !== undefined) ctl.analogSteer = clamp(-input.wheel, -1, 1);
     else if (input.steer !== undefined && input.steer !== 0) ctl.padSteer = clamp(input.steer, -1, 1);
     else ctl.kbSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    assists.controls(input,car,ctl,hold);
     // 2026 straight mode: their car opens its flaps on a press, where a straight allows it. Pressed here for the player
     // whenever the car allows it and the foot is down, so no new key is needed; a lift or the brake closes them.
     // Reverse as the game's own car does it: the brake held at a standstill puts the car in reverse, where the brake
