@@ -8311,8 +8311,8 @@ var VehiclePhysics = class _VehiclePhysics {
     }
     this.autoShiftFor(inp.throttle, inp.brake);
     this.prevVelocity.copy(this.velocity);
-    const h = dt / _VehiclePhysics.SUBSTEPS;
-    for (let k = 0; k < _VehiclePhysics.SUBSTEPS; k++) this.substep(h, inp);
+    const n = this.substeps || _VehiclePhysics.SUBSTEPS, h = dt / n; // Browser GP: AI cars may take fewer, longer steps (src/libreCar.js)
+    for (let k = 0; k < n; k++) this.substep(h, inp);
     this.shiftTimer = Math.max(0, this.shiftTimer - dt);
     this.manualShift.tick(dt);
     this.sinceUpshiftS += dt;
@@ -10951,7 +10951,8 @@ var F12026CarSim = class _F12026CarSim {
     const rimFrom = rim !== null && this.lastRimSteer !== null ? this.lastRimSteer : rim;
     for (let k = 0; k < ticks; k++) {
       if (rim !== null && rimFrom !== null) inputs.analogSteer = rimFrom + (rim - rimFrom) * (k + 1) / ticks;
-      const cmd = this.aiAutopilot ? this.autopilot(CONTROL_DT_S) : this.driverCommand(inputs, CONTROL_DT_S);
+      // Browser GP: an AI car's driver may decide every apEvery-th step and hold its command in between (src/libreCar.js)
+      const every = this.aiAutopilot && this.apEvery > 1 ? this.apEvery : 1, cmd = !this.aiAutopilot ? this.driverCommand(inputs, CONTROL_DT_S) : every > 1 && this.apHeld && ++this.apSkip < every ? this.apHeld : (this.apSkip = 0, this.apHeld = { ...this.autopilot(CONTROL_DT_S * every) });
       const vin = {
         throttle: cmd.throttle,
         // An empty tank (fuel is only burnt with fuel use on): the engine no longer fires. A race field's own car is

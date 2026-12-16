@@ -1,12 +1,12 @@
-// Staging and local previews use the 2026 car. Keep earlier tester URLs
-// working and keep experimental/tuning laps off shared boards.
+// Every copy of the game uses the 2026 car. Other cars (?phys=live, ?phys=friend, ?phys=libre) and tuning links are
+// test sessions on browsergp.com: their laps stay in the browser and never reach the shared boards.
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 const preview = Q && ['127.0.0.1','localhost','[::1]','apex-gp-staging.herculeswarrior-in.workers.dev'].includes(location.hostname);
-const variant = Q?.get('phys') || (preview ? 'gp' : 'live');
+const variant = Q?.get('phys') || 'gp';
 export const LIBRE = variant === 'gp' || variant === 'libre';
-export const TRIAL = variant === 'friend' || !!Q?.has('tune') || (LIBRE && !preview);
+export const TRIAL = variant === 'friend' || !!Q?.has('tune') || (variant !== 'gp' && !preview);
 export const CAR_FILE = variant === 'friend' ? '/torcs/apex-f1-friend.xml' : '/torcs/apex-f1.xml';
-export const keep = k => TRIAL ? k.replace(/^apex\./, 'apex.trial.'+variant+'.') : LIBRE ? k.replace(/^apex\./,'apex.gp26.') : k;
+export const keep = k => TRIAL ? k.replace(/^apex\./, 'apex.trial.'+variant+'.') : k; // the 2026 car keeps the player's own best laps, ghost and sectors under the same names as before
 // All-wheel drive (the Drive setting): the car's own final drive moves to a centre differential that splits the torque
 // between a front and a rear one, each limited slip, as TORCS's own four-wheel-drive cars are set up. Real F1 cars drive
 // the rear wheels only; all-wheel drive is easier to control and a little slower.
