@@ -13,7 +13,7 @@
 // where at the other levels it is a tenth off. Same physics as everyone; the car is the player's car, except where the
 // circuit's plan carries help for it (pro.js: lighter, more grip, less drag). Not for drivers who drive like people.
 import { loadTorcs } from './torcsCar.js';
-import { gridSlot } from './track.js';
+import { gridSlot, locate } from './track.js';
 export { gridSlot };
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -65,7 +65,7 @@ export async function makeRivals(T, runoff, line, ids, xml, load) { // load: ano
         r.h = person(r.profile);
       } else if (api.human) r.h = person();
     });
-    dress(); tick = 0;
+    dress(); tick = 0; for (const r of list) r.farT = undefined;
   }
   // One driver's habits. sk = how good, 0..1. slip = how untidy (0.6 the tidiest, 1.6 the least).
   function person(profile) {
@@ -169,9 +169,29 @@ export async function makeRivals(T, runoff, line, ids, xml, load) { // load: ano
     r.want = want - home;
   }
 
+  // Near and far (api.farMax, set by the game for the 2026 car; off in the tools): only the AI cars nearest a person get the
+  // full physics, at most farMax of them and only within NEAR_IN m along the road (let go past NEAR_OUT); the rest drive the
+  // simple model (libreCar.js). A person = this player's car, the other players' cars in a room (api.extra) and wherever
+  // the camera is (api.eye, { x, z }: watching another car, the finish). A car changes over at most every 1.5 s, and only
+  // one comes back to the physics in a tick (each costs a moment of settling).
+  const NEAR_IN = 150, NEAR_OUT = 230, eyeAt = { s: 0, d: 0, idx: -1 };
+  function sortNear(player) {
+    const at = []; if (player) at.push(player.s); for (const x of api.extra) at.push(x.s);
+    if (api.eye) { locate(T, api.eye.x, api.eye.z, eyeAt.idx, eyeAt); at.push(eyeAt.s); }
+    for (const r of list) { let best = Infinity; for (const s of at) { let g = Math.abs(r.car.s - s) % L; if (g > L / 2) g = L - g; best = Math.min(best, g); } r.gapNear = best; }
+    let back = false, q = 0;
+    for (const r of [...list].sort((a, b) => a.gapNear - b.gapNear)) {
+      const near = q++ < api.farMax && r.gapNear < (r.tc.isFar ? NEAR_IN : NEAR_OUT);
+      if (near !== r.tc.isFar || tick - (r.farT || -1e9) < 750) continue;
+      if (near) { if (back) continue; back = true; }
+      r.tc.setFar(!near); r.farT = tick;
+    }
+  }
+
   // One physics step for every rival. player = the player's car state. hold = waiting on the grid. raceT = time since the lights went out.
   function step(player, hold, raceT) {
     const g = api.guest;
+    if (api.farMax !== null && tick % THINK === 0 && list[0] && list[0].tc.setFar) sortNear(player);
     if (tick++ % THINK === 0 && !hold) {
       for (const r of list) {
         const others = list.filter(o => o !== r).map(o => o.car); if (player) others.push(player); for (const x of api.extra) others.push(x); think(r, others, player);
@@ -198,7 +218,7 @@ export async function makeRivals(T, runoff, line, ids, xml, load) { // load: ano
   // level = how hard the rivals drive: 1 is their full pace, less is slower everywhere
   // human = drive like people (see the top of this file); set before grid()
   // setPro(plan) = drive as the top level: plan = { line, v } from pro.js, or null for the usual driving. At any moment, also mid-race.
-  const api = { list, grid, step, laps: 3, level: 1, guest: null, extra: [], human: false, mixed: false, order: '', setPro: plan => { pro = plan || null; dress(); }, get pro() { return pro; } };
+  const api = { list, grid, step, farMax: null, eye: null, laps: 3, level: 1, guest: null, extra: [], human: false, mixed: false, order: '', setPro: plan => { pro = plan || null; dress(); }, get pro() { return pro; } };
   return api;
 }
 
