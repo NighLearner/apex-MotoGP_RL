@@ -1356,7 +1356,7 @@ async function applyLevel() {
   const lv = aiLevel(); rv.level = rv.mixed ? 1 : AI_LEVELS[lv][1]; rv.setPro(lv === 'pro' && !rv.human ? s.pro || null : null);
 }
 async function setupRivals() {
-  const ids = opts.rivals ? TEAMS.filter(t => t !== carId).slice(0, LIBRE ? Math.min(opts.rivals, 5) : opts.rivals) : []; // their physics costs about 5% of a processor core per car: 5 AI cars in the trial
+  const ids = opts.rivals ? TEAMS.filter(t => t !== carId).slice(0, opts.rivals) : []; // all of them: only the nearest few run the full physics (rivals.farMax), the rest the light far model
   if (S.rivals && S.rivals.key === ids.join()) { await applyLevel(); return; } // the same cars are already here
   dropRivals(); if (!ids.length) { toGrid(); return; }
   busy = true; loader.open('Race', `Bringing ${ids.length} cars to the grid`);
