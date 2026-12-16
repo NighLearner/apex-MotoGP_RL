@@ -16,6 +16,8 @@ if [ "$free" -lt 25 ]; then echo "gate: only $free% of memory free; close someth
 # code hidden after a // comment never runs (tools/checks/comment-check.mjs): checked first, it takes a moment
 echo "gate: comments"; node tools/checks/comment-check.mjs >"$LOG/comments.log" 2>&1 || { echo "gate: FAILED: code hidden after a // comment:"; grep -E "^FAIL" "$LOG/comments.log" | head -15; echo "gate: FAILED: nothing is deployed"; exit 1; }
 echo "      passed"
+# the far AI cars' speeds must exist for every circuit and match its length (tools/checks/far-data-check.mjs)
+echo "gate: far AI speeds"; node tools/checks/far-data-check.mjs >"$LOG/far-data.log" 2>&1 || { echo "gate: FAILED: far AI speeds:"; grep -E "^FAIL" "$LOG/far-data.log" | head -15; exit 1; }
 echo "gate: building"; npm run build >"$LOG/build.log" 2>&1 || { echo "gate: FAILED: build (see $LOG/build.log)"; exit 1; }
 node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$PORT" --strictPort >"$LOG/preview.log" 2>&1 & PREVIEW=$!
 trap 'kill "$PREVIEW" 2>/dev/null || true' EXIT
