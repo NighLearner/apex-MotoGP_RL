@@ -3,13 +3,16 @@
 // and the last 30 s of driving, so the answer can be about what the car did. Numbers in Claude's answers come with an
 // Apply button. Loaded only with that link, so it adds nothing to anyone else's download.
 import { wrapPi } from './track.js';
+import { engineSetup } from './monzaEngine.js';
+import { defaultSetup } from './setupMenu.js';
 
 const HZ = 10, KEEP = 30 * HZ, COLS = ['t', 's', 'kmh', 'thr', 'brk', 'steer', 'slipF', 'slipR', 'yaw', 'off', 'hit', 'gear'];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const r2 = v => Math.round(v * 100) / 100;
 
 export function openTune({ code, tc: getTc, T: getT, driving, where }) {
-  const keep = 'apex.libre.tune.' + code;
+  // v2 (16 Dec 2026): every link starts again from the default car; sliders saved before that are left behind
+  const keep = 'apex.libre.tune.v2.' + code;
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(keep) || '{}') || {}; } catch { saved = {}; }
   let car = null, after = 0, open = true, unread = 0, sending = false, t0 = performance.now();
   const rows = [], msgs = [];
@@ -62,8 +65,8 @@ export function openTune({ code, tc: getTc, T: getT, driving, where }) {
     const v = t.values;
     knobsEl.innerHTML = t.knobs.map(k => `<label><b>${esc(k.label)}</b>${k.when === 'reset' ? '<small>after a reset (R)</small>' : ''}<em class="${v[k.key] === t.stock[k.key] ? 'stock' : ''}">${v[k.key]}${esc(k.unit)}${v[k.key] === t.stock[k.key] ? ' stock' : ''}</em>
 <input type="range" data-k="${k.key}" min="${k.min}" max="${k.max}" step="${k.step}" value="${v[k.key]}">${k.help ? `<i>${esc(k.help)}</i>` : ''}</label>`).join('')
-      + `<div class="row"><p>${t.pending ? 'Engine power changes when you press R.' : ''}</p><button class="plain" id="tuneStock">All back to stock</button></div>`;
-    knobsEl.querySelector('#tuneStock').onclick = () => { saved = {}; save(); t.reset(); drawKnobs(); };
+      + `<div class="row"><p>${t.pending ? 'Engine power changes when you press R.' : ''}</p><button class="plain" id="tuneStock">All back to the default car</button></div>`;
+    knobsEl.querySelector('#tuneStock').onclick = () => { saved = {}; save(); t.reset(); if (car.libre) t.set(engineSetup(defaultSetup)); drawKnobs(); };
   }
   knobsEl.addEventListener('input', e => {
     const k = e.target.dataset && e.target.dataset.k; if (!k || !car) return;
@@ -146,5 +149,5 @@ export function openTune({ code, tc: getTc, T: getT, driving, where }) {
     if (rows.length > KEEP) rows.shift();
   }, 1000 / HZ);
 
-  return { el, get msgs() { return msgs; }, get rows() { return rows; } };
+  return { el, get msgs() { return msgs; }, get rows() { return rows; }, get saved() { return saved; } };
 }

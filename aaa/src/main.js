@@ -401,6 +401,7 @@ function toGrid() {
   const rv = S.rivals, g = gridSlot(S.T, mp && mp.racing ? mp.slot : rv ? rv.list.length : 0); // in a room the server draws the grid
   S.lapSetup = !setupEnabled ? undefined : tut ? defaultSetup : activeSetup(); // the player's own setup in every mode and on every circuit; the lessons use the default car
   if (LIBRE && S.lapSetup) S.tc.tune.set(engineSetup(S.lapSetup));
+  else if (LIBRE && Q.has('tune')) S.tc.tune.set({ ...engineSetup(defaultSetup), ...(window.__tune ? window.__tune.saved : {}) }); // a tuning link: the default car with the tester's own sliders on top, set before the car is placed so engine power counts at once
   if (!LIBRE) S.tc.setSetup(S.lapSetup);
   S.tc.place(g.s, g.d); cams.reset(S.car); view.update(S.car, S.T, 0); ghostView.root.visible = false; S.world.startLights(0);
   if (rv) { rv.grid(rv.list.map((r, k) => mp && mp.racing ? r.mpSlot : k)); for (const r of rv.list) r.view.update(r.car, S.T, 0); }
