@@ -18,6 +18,8 @@ echo "gate: comments"; node tools/checks/comment-check.mjs >"$LOG/comments.log" 
 echo "      passed"
 # the far AI cars' speeds must exist for every circuit and match its length (tools/checks/far-data-check.mjs)
 echo "gate: far AI speeds"; node tools/checks/far-data-check.mjs >"$LOG/far-data.log" 2>&1 || { echo "gate: FAILED: far AI speeds:"; grep -E "^FAIL" "$LOG/far-data.log" | head -15; exit 1; }
+# the Keyboard and Stick steering settings must change the 2026 car (player report, 16 Dec 2026)
+echo "gate: steering settings"; node tools/physics/steer-sens-check.mjs >"$LOG/steer-sens.log" 2>&1 || { echo "gate: FAILED: steering settings:"; tail -8 "$LOG/steer-sens.log"; exit 1; }
 echo "gate: building"; npm run build >"$LOG/build.log" 2>&1 || { echo "gate: FAILED: build (see $LOG/build.log)"; exit 1; }
 node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$PORT" --strictPort >"$LOG/preview.log" 2>&1 & PREVIEW=$!
 trap 'kill "$PREVIEW" 2>/dev/null || true' EXIT

@@ -114,19 +114,23 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
   const assists = engineAssists(T);
   if (ai) await farSpeedsFor(T);
   const { track, walls: wallQuery } = trackFor(T, line);
+  // Keyboard steering and Stick steering settings: keys scales how fast a held key turns the wheel (on top of the key
+  // sliders); stick is the power a stick push is raised to (Normal 1.25, as the old car). With the steering assist on,
+  // Normal leaves the stick as it was (the assist already holds it to the tyres' grip)
+  const sens = { keys: 1, stick: 1.25 };
   let sim = null, tick = 0, tuned = {}, stock = null, powerMade = 100, touched = false; // touched: the panel has set something (the AI cars never are)
   const profile = { ...LC26_SIM_PROFILE, keyboardSteer: { lowSpeedRate: KEYS_LOW, highSpeedRate: KEYS_HIGH, returnRate: 1 } };
   const val = k => tuned[k] ?? stock[k];
   function applyTune() {
     if (!sim) return;
     if (!stock) stock = { ...Object.fromEntries(KNOBS.map(k => [k.key, k.stock])), bias: +(sim.vehicle.brakeBias * 100).toFixed(1), abs: sim.absLevel, tc: sim.tcLevel };
+    const ks = profile.keyboardSteer; ks.lowSpeedRate = KEYS_LOW * val('keysLow') / 100 * sens.keys; ks.highSpeedRate = KEYS_HIGH * val('keysHigh') / 100 * sens.keys; ks.returnRate = KEYS_BACK * val('keysBack') / 100;
     if (!touched) return;
     sim.applyChassisSetup({ ...sim.getChassisSetup(), frontWingClicks: val('wingF'), rearWingClicks: val('wingR'), arbFrontPct: val('barF'), arbRearPct: val('barR'),
       steerRatioDelta: val('steer'), diffPreloadNm: val('diff'), engineBrakingPct: val('engBrake'), brakePowerPct: 0 });
     sim.config.brakes.maxTorqueNm *= val('brakes') / 100; // applyChassisSetup has just set it from the stock torque
     sim.setLiveTuner({ tcLevel: val('tc'), absLevel: val('abs'), brakeBiasPct: val('bias') });
     sim.vehicle.trackEvolution.gripMultiplier = val('grip') / 100;
-    const ks = profile.keyboardSteer; ks.lowSpeedRate = KEYS_LOW * val('keysLow') / 100; ks.highSpeedRate = KEYS_HIGH * val('keysHigh') / 100; ks.returnRate = KEYS_BACK * val('keysBack') / 100;
   }
   // the tuning panel's calls: knobs (the list), stock and values (now), set({ key: number }) → what was taken, after clamping
   const tune = {
@@ -264,6 +268,7 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
     else if (input.steer !== undefined && input.steer !== 0) ctl.padSteer = clamp(input.steer, -1, 1);
     else ctl.kbSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     assists.controls(input,car,ctl,hold);
+    if (ctl.padSteer !== undefined) { const p = sim.gamepadAssistEnabled ? sens.stick / 1.25 : sens.stick; ctl.padSteer = Math.sign(ctl.padSteer) * Math.abs(ctl.padSteer) ** p; }
     // 2026 straight mode: their car opens its flaps on a press, where a straight allows it. Pressed here for the player
     // whenever the car allows it and the foot is down, so no new key is needed; a lift or the brake closes them.
     // Reverse as the game's own car does it: the brake held at a standstill puts the car in reverse, where the brake
@@ -317,6 +322,6 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
   const AUTO = { auto: 1, bias: 0, cap: Infinity };
   const autoInput = (prof, out, pace = 1, P, r) => { AUTO.auto = clamp(pace, 0.3, 1); AUTO.bias = r ? -(r.off || 0) : 0; AUTO.cap = r && r.cap > 0 ? r.cap : Infinity; return AUTO; };
 
-  const self = { H: DT, car, place, step, autoInput, touch, touchRemote, setFar, get isFar() { return !!far; }, setSens() {}, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, tune, get raw() { return sim; } };
+  const self = { H: DT, car, place, step, autoInput, touch, touchRemote, setFar, get isFar() { return !!far; }, setSens(keys, stick) { if (keys > 0) sens.keys = keys; if (stick > 0) sens.stick = stick; applyTune(); }, works() {}, easyGrass() {}, get sim() { return { simu }; }, human: null, libre: true, tune, get raw() { return sim; } };
   return self;
 }

@@ -490,7 +490,7 @@ function goTo(b, say) {
   const go = b.dataset.go;
   if (go === 'team') return openTeam('menu');
   if (b.classList.contains('soon')) { say.textContent = b.dataset.help; b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); }
-  else if (go === 'single') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'tune') { if (S && S.c) openCarSetup(S.c); } else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
+  else if (go === 'single') { opts.rivals = savedRivals(); optText(); openSingle(); } else if (go === 'board') openBoard(null, b.closest('#s-menu') ? 'menu' : 'world'); else if (go === 'tune') { if (S && S.c) openCarSetup(S.c); } else if (go === 'settings') openSettings(); else if (go === 'account') openAccount(); else if (go === 'hub') openHub(); else if (go === 'multi') openMulti(); else if (go === 'lessons') startLessons(); else if (go === 'trial') { opts.rivals = 0; optText(); openSingle(); } else if (go === 'news') openNews('world'); else if (go === 'discord') openDiscord(say); else if (go === 'world') show('world');
 }
 $('menuList').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b, $('menuHelp')); };
 $('menuHub').onclick = () => goTo($('menuHub'), $('menuHelp'));
@@ -532,7 +532,7 @@ const paddock = initPaddock({
       if (RUNOFF[c.id]) c.runoff = RUNOFF[c.id];
       circuits.push(c);
     }
-    opts.rivals = settings.get('rivals', PHONE ? 5 : 10);
+    opts.rivals = savedRivals();
     optText(); openSingle(c);
   }
 });
@@ -608,7 +608,7 @@ $('wnGo').onclick = () => {
   if (go === 'settings') openSettings(); else if (go === 'multi') openMulti(); else if (go === 'open') { show('menu'); $('menuOpen').onclick(); }
   else if (go === 'daily') { show('menu'); $('menuDaily').click(); } else if (go === 'team') { openSingle(); openSetup(); openTeam('setup'); }
   else if (go === 'tune') { show('menu'); if (S && S.c) openCarSetup(S.c); }
-  else if (go === 'single' || go === 'monza') { opts.rivals = settings.get('rivals', PHONE ? 5 : 10); optText(); openSingle(go === 'monza' ? circuits.find(c => c.id === 'monza') : undefined); }
+  else if (go === 'single' || go === 'monza') { opts.rivals = savedRivals(); optText(); openSingle(go === 'monza' ? circuits.find(c => c.id === 'monza') : undefined); }
 };
 menuNews();
 // the scoreboard over the What's new card: players with the game open and players on track, as the last check-in said
@@ -931,7 +931,8 @@ const BRAKE_AST = [['Off', 0], ['Low', 1], ['Medium', 0.9], ['High', 0.82]];
 const cleanAst = a => { const d = AST_PRESET.beginner, o = {}; for (const k in d) o[k] = a && Number.isInteger(a[k]) && a[k] >= 0 && a[k] <= (k === 'brake' ? 3 : 1) ? a[k] : d[k]; return o; };
 const AI_LEVELS = { easy: ['Easy', 0.8], normal: ['Normal', 0.9], hard: ['Hard', 1], pro: ['Pro', 1] }; // an AI level's name, and its share of the rivals' full pace. Pro: the rivals have practised the circuit and the whole field is quick (pro.js, rivals.js)
 // drive: someone who had switched both of the old assist settings off stays without help; everyone else starts at Beginner
-const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: settings.get('rivals', PHONE ? 5 : 10), laps: settings.get('laps', 3), contact: settings.get('contact', true),
+function savedRivals() { const n = settings.get('rivals', PHONE ? 5 : 10); return PHONE ? Math.min(n, 5) : n; } // phones race at most 5 AI cars: 10 costs about a fifth of the frame rate, and phones are the slowest machines
+const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', true), padView: settings.get('padView', false), line: settings.get('line', true), rivals: savedRivals(), laps: settings.get('laps', 3), contact: settings.get('contact', true),
   ast: cleanAst(settings.get('ast', null) || AST_PRESET[settings.get('drive', '')] || (settings.get('brakeHelp', true) === false && settings.get('steer', 1) === 0 ? AST_PRESET.pro : AST_PRESET.beginner)),
   awd: LIBRE || settings.get('awd', 1) === 0 ? 0 : 1, // all-wheel drive unless the player chose rear-wheel drive
   mirrors: settings.get('mirrors', true), apex: [0,2,4,6,8,10,12,15].includes(settings.get('apex', 4)) ? settings.get('apex', 4) : 4,
@@ -939,7 +940,7 @@ const opts = { ghost: settings.get('ghost', true), tags: settings.get('tags', tr
   keySens: [0, 1, 2, 3, 4].includes(settings.get('keySens', 2)) ? settings.get('keySens', 2) : 2, stickSens: [0, 1, 2, 3, 4].includes(settings.get('stickSens', 2)) ? settings.get('stickSens', 2) : 2 };
 cams.apex = opts.apex;
 if (Q.has('duel')) { opts.rivals = 1; opts.level = 'pro'; } /* ?duel: this visit's race is one on one against the quickest Pro car, whatever is saved */
-const RIVAL_COUNTS = [0, 1, 5, 10], LAP_COUNTS = [3, 5, 10], LAP_MAX = 60; // Enter steps through the usual lengths; minus and plus set any length from 1 to LAP_MAX
+const RIVAL_COUNTS = PHONE ? [0, 1, 5] : [0, 1, 5, 10], LAP_COUNTS = [3, 5, 10], LAP_MAX = 60; // Enter steps through the usual lengths; minus and plus set any length from 1 to LAP_MAX
 const lapsText = n => n + (n === 1 ? ' lap' : ' laps');
 // Steering sensitivity, five steps each, the middle one being TORCS's own setting. Keys: how fast the wheel turns while a
 // key is held (times the stock rate: centre to full lock in 1.6, 1.15, 0.8, 0.57 and 0.4 s). Stick: the power its travel
@@ -1356,7 +1357,7 @@ async function applyLevel() {
   const lv = aiLevel(); rv.level = rv.mixed ? 1 : AI_LEVELS[lv][1]; rv.setPro(lv === 'pro' && !rv.human ? s.pro || null : null);
 }
 async function setupRivals() {
-  const ids = opts.rivals ? TEAMS.filter(t => t !== carId).slice(0, LIBRE ? Math.min(opts.rivals, 5) : opts.rivals) : []; // their physics costs about 5% of a processor core per car: 5 AI cars in the trial
+  const ids = opts.rivals ? TEAMS.filter(t => t !== carId).slice(0, opts.rivals) : []; // all of them: only the nearest few run the full physics (rivals.farMax), the rest the light far model
   if (S.rivals && S.rivals.key === ids.join()) { await applyLevel(); return; } // the same cars are already here
   dropRivals(); if (!ids.length) { toGrid(); return; }
   busy = true; loader.open('Race', `Bringing ${ids.length} cars to the grid`);
