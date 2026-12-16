@@ -920,9 +920,9 @@ $('accLeave').onclick = () => { account.signOut(); record.signedOut(); openAccou
 // abs, tc: TORCS's own anti-lock brakes and traction control (human.js); back: a stuck or lost car is put back on the road by
 // itself; grass: grass is easy to drive over. AST_PRESET: the room rules a host can set for everybody, and where a saved
 // driving level of the old settings (Beginner, Standard, Pro) is carried over to.
-const AST_PRESET = { beginner: { steer: 1, brake: 3, abs: 1, tc: 1, back: 1, grass: 1 }, standard: { steer: 1, brake: 1, abs: 1, tc: 1, back: 0, grass: 0 }, pro: { steer: 0, brake: 0, abs: 1, tc: 1, back: 0, grass: 0 } };
+const AST_PRESET = { beginner: { steer: 1, brake: 3, abs: 1, tc: 1, back: 1, grass: 1 }, standard: { steer: 1, brake: 1, abs: 1, tc: 1, back: 0, grass: 0 }, pro: { steer: 0, brake: 0, abs: 1, tc: 1, back: 0, grass: 0 }, simulation: { steer: 0, brake: 0, abs: 0, tc: 0, back: 0, grass: 0 } };
 // Driving proficiency, as the official game's: a shortcut that sets every assist at once (and the racing line); changing any one assist makes it Custom
-const PROFICIENCY = [['beginner', 'Beginner', 1], ['standard', 'Intermediate', 1], ['pro', 'Pro', 0]];
+const PROFICIENCY = [['beginner', 'Beginner', 1], ['standard', 'Intermediate', 1], ['pro', 'Pro', 0], ['simulation', 'Simulation', 0]];
 const DRIVE = AST_PRESET;
 const BRAKE_AST = [['Off', 0], ['Low', 1], ['Medium', 0.9], ['High', 0.82]];
 const cleanAst = a => { const d = AST_PRESET.beginner, o = {}; for (const k in d) o[k] = a && Number.isInteger(a[k]) && a[k] >= 0 && a[k] <= (k === 'brake' ? 3 : 1) ? a[k] : d[k]; return o; };
@@ -948,7 +948,7 @@ const astOn = a => ['steer', 'brake', 'abs', 'tc', 'back', 'grass'].filter(k => 
 const profNow = () => { const a = astNow(), p = PROFICIENCY.find(([k, , line]) => Object.keys(AST_PRESET[k]).every(x => AST_PRESET[k][x] === a[x]) && (roomAst() || +opts.line === line)); return p ? p[1] : 'Custom'; };
 // The rows of the Assists screen: the stored value (a number), its names in order, and what the row does
 const AST_ROWS = [
-  { k: 'prof', name: 'Driving proficiency', vals: ['Beginner', 'Intermediate', 'Pro'], help: 'Sets every assist below at once. Beginner: every assist on, and the car brakes early for corners. Intermediate: steadied steering, a late braking assist, anti-lock brakes and traction control. Pro: only anti-lock brakes and traction control. Change any one assist and it becomes Custom.' },
+  { k: 'prof', name: 'Driving proficiency', vals: PROFICIENCY.map(([, name]) => name), help: 'Beginner turns on all assists. Intermediate keeps steering help, light braking, ABS, traction control and the racing line. Pro keeps only ABS and traction control. Simulation turns off every assist.' },
   { k: 'steer', name: 'Steering assist', vals: ['Off', 'On'], help: 'Turns the wheels only as far as the tyres can grip at your speed, and catches the car when it starts to slide.' },
   { k: 'brake', name: 'Braking assist', vals: ['Off', 'Low', 'Medium', 'High'], help: 'The car brakes for corners by itself. Low: only where a clean lap brakes. Medium: a little earlier. High: early, well before every corner. You can always brake sooner or harder yourself.' },
   { k: 'abs', name: 'Anti-lock brakes', vals: ['Off', 'On'], help: 'Stops the wheels locking when you brake hard, so the car still turns.' },

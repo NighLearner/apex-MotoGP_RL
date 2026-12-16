@@ -51,7 +51,7 @@ export const boardSub = of => of ? `Fastest clean laps, one per driver. ${of} ${
 // One timing table, as a racing timing sheet: place, team colour and logo, the driver (a button that opens their profile
 // where the page can: click = true), how they drove it (input, driving level, drive), when, the lap, its three sectors and the
 // gap. The fastest lap and the fastest of each sector are shown in purple. Laps sent before the game kept these details show dashes.
-const LEVEL = { beginner: 'Beginner', standard: 'Intermediate', pro: 'Pro', custom: 'Custom' }, INPUT = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
+const LEVEL = { beginner: 'Beginner', standard: 'Intermediate', pro: 'Pro', simulation: 'Simulation', custom: 'Custom' }, INPUT = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
 import { validSetup, encodeSetup, preset } from './setups.js';
 function setupCell(v) {
   return '<td class="lapSetup">'+(validSetup(v) ? `<button data-lap-setup="${encodeSetup(v)}" aria-expanded="false">${preset(v)}</button>` : '–')+'</td>';
