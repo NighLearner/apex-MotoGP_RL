@@ -12,9 +12,9 @@ export const fmtLap = t => { const m = Math.floor(t / 60), s = t - m * 60; retur
 export const MIN_LAP = 20;
 // fastest laps on one circuit, quickest first
 export const topLaps = id => { const all = read(keep('apex.laps.' + id), []), ok = Array.isArray(all) ? all.filter(l => l && l.t > MIN_LAP) : []; if (ok.length !== all.length) write(keep('apex.laps.' + id), ok); return ok; };
-export function addLap(id, time) {
+export function addLap(id, time, info, team) {
   if (!(time > MIN_LAP)) return topLaps(id);
-  const laps = topLaps(id); laps.push({ t: Math.round(time * 1000) / 1000, at: new Date().toISOString().slice(0, 10) });
+  const laps = topLaps(id); laps.push({ info, team, t: Math.round(time * 1000) / 1000, at: new Date().toISOString().slice(0, 10) });
   laps.sort((a, b) => a.t - b.t); laps.length = Math.min(laps.length, KEEP); write(keep('apex.laps.' + id), laps);
   return laps;
 }

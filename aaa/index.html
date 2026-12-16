@@ -46,7 +46,8 @@
   @media(prefers-reduced-motion:reduce){#startup i::before{animation:none;width:100%}}
   #startup a {margin-top:24px;padding:12px;color:white;border:1px solid #ffffff66}
 </style>
-<link rel="stylesheet" href="/src/garage.css"></head>
+<link rel="stylesheet" href="/src/garage.css">
+<link rel="stylesheet" href="/src/setupMenu.css"></head>
 <body>
 <noscript><p>Browser GP is a free 3D racing game that runs in your browser. Turn on JavaScript to play. <a href="/f1-game-online/">F1 game online</a> · <a href="/multiplayer/">Multiplayer</a> · <a href="/how-to-play/">How to play</a> · <a href="/circuits/">Circuits</a> · <a href="/leaderboard">Leaderboards</a> · <a href="/news/">Updates</a> · <a href="/press/">Press kit</a></p></noscript>
 <div id="startup" role="status">
@@ -243,7 +244,7 @@
     <nav class="list tight" id="boardCircuits" data-enter="boardRace"></nav>
     <div id="boardLeader" class="hidden"><em>Fastest lap</em><div><img id="blLogo" alt=""><b id="blName"></b></div><span id="blTime"></span><i id="blTeam"></i></div>
     <div id="boardMain">
-      <header><div><h3 id="boardTitle"></h3><p id="boardSub"></p></div><div id="boardActs"><button id="boardLink">Copy link</button><button id="boardRace" class="primary">Race here</button></div></header>
+      <header><div><h3 id="boardTitle"></h3><p id="boardSub"></p></div><div id="boardActs"><select id="boardPick" aria-label="Circuit"></select><button id="boardMine">My setups</button><button id="boardLink">Copy link</button><button id="boardRace" class="primary">Race here</button></div></header>
       <div id="boardTable" class="lb"></div>
       <p id="boardFoot" role="status"></p>
     </div>

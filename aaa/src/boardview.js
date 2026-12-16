@@ -52,7 +52,11 @@ export const boardSub = of => of ? `Fastest clean laps, one per driver. ${of} ${
 // where the page can: click = true), how they drove it (input, driving level, drive), when, the lap, its three sectors and the
 // gap. The fastest lap and the fastest of each sector are shown in purple. Laps sent before the game kept these details show dashes.
 const LEVEL = { beginner: 'Beginner', standard: 'Intermediate', pro: 'Pro', custom: 'Custom' }, INPUT = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
-export function boardHtml({ rows, extra, teams, click = false }) {
+import { validSetup, encodeSetup, preset } from './setups.js';
+function setupCell(v) {
+  return '<td class="lapSetup">'+(validSetup(v) ? `<button data-lap-setup="${encodeSetup(v)}" aria-expanded="false">${preset(v)}</button>` : '–')+'</td>';
+}
+export function boardHtml({ rows, extra, teams, click = false, setups = false }) {
   if (!rows.length) return '<p class="none">The first clean lap here takes first place.</p>';
   const T = id => teams.find(t => t.id === id), first = rows[0].time, all = extra ? [...rows, extra] : rows;
   const fast = [0, 1, 2].map(k => Math.min(...all.map(l => l.info && l.info.s ? l.info.s[k] : Infinity)));
@@ -62,11 +66,11 @@ export function boardHtml({ rows, extra, teams, click = false }) {
     const tags = [t ? `<em style="--c:${t.colour}">${esc(t.short || t.name)}</em>` : l.team ? `<em>${esc(teamWord(l.team))}</em>` : '', i.lvl ? `<em class="lv ${i.lvl}">${LEVEL[i.lvl]}</em>` : '', i.drv === 'awd' ? '<em class="awd">AWD</em>' : '', l.unsaved ? '' : `<small>${ago(l.at)}</small>`].join('');
     const sec = k => `<td class="s${s && Math.abs(s[k] - fast[k]) < 0.0005 ? ' fl' : ''}">${s ? s[k].toFixed(3) : '–'}</td>`;
     return `<tr class="${cls}" style="--c:${t ? t.colour : '#8a8d99'}"><td class="pos"><i>P${place}</i></td><td class="n"><div class="l1">${t ? `<img src="/teams/${t.id}.png" alt="">` : '<img alt="">'}${who}${i.ctl ? `<u class="in ${i.ctl}" title="${INPUT[i.ctl]}"></u>` : ''}</div><div class="l2">${tags}</div></td>`
-      + `<td class="t${place === 1 ? ' fl' : ''}">${fmtLap(l.time)}</td>${sec(0)}${sec(1)}${sec(2)}<td class="g">${place === 1 ? 'Leader' : '+' + (l.time - first).toFixed(3)}</td></tr>`;
+      + `<td class="t${place === 1 ? ' fl' : ''}">${fmtLap(l.time)}</td>${sec(0)}${sec(1)}${sec(2)}<td class="g">${place === 1 ? 'Leader' : '+' + (l.time - first).toFixed(3)}</td>${setups ? setupCell(i.setup) : ""}</tr>`;
   };
   let body = rows.map((l, k) => row(l, k + 1)).join('');
-  if (extra) body += (extra.place > rows.length + 1 ? `<tr class="gapline"><td colspan="7">places ${rows.length + 1} to ${extra.place - 1}</td></tr>` : '') + row({ ...extra, mark: true }, extra.place);
-  return `<div class="rows"><table><thead><tr><th>Pos</th><th>Driver</th><th class="t">Lap</th><th class="s">S1</th><th class="s">S2</th><th class="s">S3</th><th class="g">Gap</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  if (extra) body += (extra.place > rows.length + 1 ? `<tr class="gapline"><td colspan="${setups?8:7}">places ${rows.length + 1} to ${extra.place - 1}</td></tr>` : '') + row({ ...extra, mark: true }, extra.place);
+  return `<div class="rows"><table><thead><tr><th>Pos</th><th>Driver</th><th class="t">Lap</th><th class="s">S1</th><th class="s">S2</th><th class="s">S3</th><th class="g">Gap</th>${setups?'<th class="lapSetup">Setup</th>':''}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
