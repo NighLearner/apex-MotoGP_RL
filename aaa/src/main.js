@@ -2315,6 +2315,7 @@ function nameTags() {
   camera.updateMatrixWorld();
   if (opts.tags && mp && mp.racing) for (const r of mp.remotes.values()) if (!r.out && r.view.root.visible) want(r.view.root, r.name || r.team.driver || r.team.name, r.team.colour);
   if (opts.tags && S.rivals) for (const r of S.rivals.list) want(r.view.root, r.name || r.team.driver || r.team.name, r.team.colour);
+  if (opts.tags && S.ghost && S.ghost.real && ghostView.root.visible) want(ghostView.root, 'Max Verstappen', '#3671c6'); // the real lap's ghost: whose lap it is
   tagList.sort((a, b) => a.far - b.far); // nearest first: a tag that would lie over a nearer car's tag is left out, so a pack far ahead is not a pile of names
   for (let i = 0; i < tagList.length; i++) {
     const t = tagList[i]; let clear = true; for (let k = 0; k < i && clear; k++) { const o = tagList[k]; if (o.shown && Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.y - t.y) < 22) clear = false; }
