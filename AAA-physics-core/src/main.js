@@ -821,10 +821,7 @@ function rlInfo(ds, maxHit, lapCompleted = false) {
 
 window.reset = (seed = 0, options = {}) => {
   if (renderer) renderer.setAnimationLoop(null);
-  if (S.rivals) dropRivals();
   auto = false;
-  after = null;
-  race = null;
   acc = 0;
   raceT = 0;
   lapStart = 0;

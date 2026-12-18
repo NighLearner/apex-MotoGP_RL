@@ -1,0 +1,208 @@
+env:
+  url: "https://apexgp.divyanshurai1221.workers.dev/?circuit=monza&headless"
+  # Each tick in AAA-physics-core is 8 x 2 ms = 16 ms (500 Hz physics -> 62.5 Hz frame).
+  # frame_skip: 1 runs the RL policy at 62.5 Hz (~50-60 Hz control over high-rate physics).
+  frame_skip: 1
+  obs_dim: 16
+  action_dim: 3              # what window.step() expects: [steer, throttle, brake]
+  # steer_accel: policy outputs [steer, accel] in [-1, 1]; accel > 0 -> throttle,
+  #              accel < -brake_deadzone -> brake. Pedals can never conflict.
+  action_mode: "steer_accel"
+  brake_deadzone: 0.25       # accel in [-0.25, 0] = coast
+  pedal_encoding: "signed"   # "signed": JS receives [-1,1] and maps (x+1)/2 -> [0,1]
+  n_envs: 3                  # parallel browsers (SubprocVecEnv); override with --n-envs
+  max_episode_steps: 7500    # 7500 x 16 ms = 120 s per episode (enough for full Monza laps)
+  page_timeout_ms: 30000
+  boot_timeout_ms: 30000
+  easy_grass: true
+  racing_line: true
+  terminate_on_off_track: false
+  use_js_reward: false
+  phase: 1                   # starting curriculum phase
+
+obs_bounds:
+  low: -1.0
+  high: 1.0
+
+action_bounds:
+  low: -1.0
+  high: 1.0
+
+# ---------------------------------------------------------------------------
+# 3-phase progressive curriculum over 250,000 total steps with linear boundary
+# interpolation:
+#   Phase 1 (0% -> 30%   |      0 ..  75,000): Exploration, button presses & survival
+#   Phase 2 (30% -> 65%  | 75,000 .. 162,500): Smoothness, anti-wobble & racing line
+#   Phase 3 (65% -> 100% | 162,500 .. 250,000): Lap time minimization
+# `blend_steps` creates a smooth linear ramp (+/- blend_steps/2) around 30% and 65%
+# so Q-values do not suffer abrupt reward-function shocks.
+# ---------------------------------------------------------------------------
+curriculum:
+  enabled: true
+  phases: 3
+  total_steps: 250000
+  phase_fractions: [0.30, 0.65, 1.00]
+  blend_steps: 15000
+
+# Initial random-key persistence during SAC learning_starts (holds random actions
+# across multiple 16 ms frames so the car actually accelerates instead of flickering).
+exploration:
+  sticky_random: true
+  hold_min: 10               # ~160 ms min hold at 62.5 Hz
+  hold_max: 24               # ~384 ms max hold at 62.5 Hz
+  throttle_prob: 0.65        # fraction of random warmup segments choosing forward accel
+
+# Shared constants across all phases.
+reward_weights:
+  ds_clip: 10.0
+  speed_norm: 80.0           # m/s considered full speed for reward scaling
+  idle_speed: 1.0            # m/s below which idle_penalty applies
+  target_lap_sec: 120.0      # reference lap time (s) for Phase 3 fast_lap_bonus
+
+# Per-phase reward weights. Missing keys default to 0.0.
+phase_weights:
+
+  # ---------------------------------------------------------------- PHASE 1 (0-30%)
+  # Exploration, button pressing, forward motion, and staying alive.
+  "1":
+    speed_weight: 0.70
+    forward_weight: 0.35
+    reverse_weight: 0.15
+    throttle_action_weight: 0.20
+    button_explore_weight: 0.05
+    progress_weight: 0.05
+    reverse_progress_weight: 0.02
+    survival_bonus: 0.08
+
+    centerline_bonus_weight: 0.05
+    centerline_penalty: 0.00
+    heading_align_weight: 0.05
+    off_track_penalty: 0.05
+    off_track_lateral_penalty: 0.02
+
+    wall_hit_penalty: 0.05
+    steer_smooth_penalty: 0.01
+    steer_oscillation_penalty: 0.01
+    idle_penalty: 0.50
+
+    lap_bonus: 10.0
+    fast_lap_bonus: 0.0
+    time_penalty: 0.00
+    terminal_penalty: 1.0
+
+  # ---------------------------------------------------------------- PHASE 2 (30-65%)
+  # Smooth steering (kills left-right wobble), racing line adherence, finish laps.
+  "2":
+    speed_weight: 0.20
+    forward_weight: 0.15
+    reverse_weight: 0.00
+    throttle_action_weight: 0.02
+    button_explore_weight: 0.00
+    progress_weight: 0.35
+    reverse_progress_weight: 0.00
+    survival_bonus: 0.02
+
+    centerline_bonus_weight: 0.40
+    centerline_penalty: 0.30
+    heading_align_weight: 0.15
+    off_track_penalty: 0.60
+    off_track_lateral_penalty: 0.20
+
+    wall_hit_penalty: 1.00
+    steer_smooth_penalty: 0.08
+    steer_oscillation_penalty: 0.15
+    idle_penalty: 0.20
+
+    lap_bonus: 25.0
+    fast_lap_bonus: 0.0
+    time_penalty: 0.00
+    terminal_penalty: 5.0
+
+  # ---------------------------------------------------------------- PHASE 3 (65-100%)
+  # Lap time minimization while maintaining smoothness & track limits.
+  "3":
+    speed_weight: 0.25
+    forward_weight: 0.10
+    reverse_weight: 0.00
+    throttle_action_weight: 0.00
+    button_explore_weight: 0.00
+    progress_weight: 0.25
+    reverse_progress_weight: 0.00
+    survival_bonus: 0.00
+
+    centerline_bonus_weight: 0.20
+    centerline_penalty: 0.25
+    heading_align_weight: 0.10
+    off_track_penalty: 1.00
+    off_track_lateral_penalty: 0.30
+
+    wall_hit_penalty: 1.50
+    steer_smooth_penalty: 0.05
+    steer_oscillation_penalty: 0.10
+    idle_penalty: 0.25
+
+    lap_bonus: 50.0
+    fast_lap_bonus: 0.50
+    time_penalty: 0.02
+    terminal_penalty: 10.0
+
+normalization:
+  sac:
+    norm_obs: false
+    norm_reward: false
+    clip_obs: 10.0
+    clip_reward: 10.0
+  ppo:
+    norm_obs: false
+    norm_reward: true
+    clip_obs: 10.0
+    clip_reward: 10.0
+
+sac:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      qf: [256, 256]
+  learning_rate: 0.0003
+  buffer_size: 500000
+  learning_starts: 2000        # starts gradient updates well inside Phase 1
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.995                 # 200-step horizon = ~3.2 s (~220-260 m braking anticipation at 62.5 Hz)
+  train_freq: [1, "step"]
+  gradient_steps: 1
+  ent_coef: "auto_0.3"
+  target_entropy: "auto"
+  use_sde: true                # smooth state-dependent exploration across 16 ms frames
+  sde_sample_freq: 4           # resample gSDE noise every 4 steps (~64 ms)
+  seed: 42
+
+ppo:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      vf: [256, 256]
+    log_std_init: -0.5
+  n_steps: 1024
+  batch_size: 256
+  n_epochs: 10
+  learning_rate: 0.0003
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.005
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  seed: 42
+
+checkpointing:
+  save_freq: 10000
+  keep_last: 3
+  save_path: "./checkpoints/"
+  name_prefix: "browsergp_rl"
+  save_replay_buffer: true
+  save_vecnormalize: true
+  tb_logs: "./tb_logs/"
+  monitor_dir: "./monitor_logs/"

@@ -1,0 +1,235 @@
+env:
+  url: "https://apexgp.divyanshurai1221.workers.dev/?circuit=monza&headless"
+  frame_skip: 4              # 4 ticks x 16 ms = 64 ms per RL action (~15.6 Hz)
+  obs_dim: 16
+  action_dim: 3              # what window.step() expects: [steer, throttle, brake]
+  # steer_accel: the policy outputs 2 numbers [steer, accel]; accel>0 = throttle,
+  #              accel<-brake_deadzone = brake. Pedals can never be pressed together.
+  # raw3:        the policy outputs [steer, throttle, brake] directly (old behaviour).
+  action_mode: "steer_accel"
+  brake_deadzone: 0.25       # accel in [-0.25, 0] = coast
+  pedal_encoding: "signed"   # "signed": JS gets pedals in [-1,1] and maps (x+1)/2 -> [0,1]
+                             # "unit":   JS gets pedals in [0,1]
+  n_envs: 3                  # parallel browsers (SubprocVecEnv). Kaggle has 4 vCPU; override with --n-envs
+  max_episode_steps: 2000
+  page_timeout_ms: 30000
+  boot_timeout_ms: 30000
+  easy_grass: true
+  racing_line: true
+  terminate_on_off_track: false
+  use_js_reward: false
+  phase: 1                   # starting phase; CurriculumCallback changes this at runtime
+
+obs_bounds:
+  low: -1.0
+  high: 1.0
+
+action_bounds:
+  low: -1.0
+  high: 1.0
+
+# ---------------------------------------------------------------------------
+# 5-phase curriculum. Each phase lasts `steps_per_phase` TOTAL env transitions
+# (across all parallel envs). The CurriculumCallback in train.py flips the phase
+# by calling env.set_phase(...) on every worker env.
+# ---------------------------------------------------------------------------
+curriculum:
+  enabled: true
+  phases: 5
+  steps_per_phase: 5000
+
+# Shared constants only. Phase-specific weights live in phase_weights below.
+reward_weights:
+  ds_clip: 10.0
+  speed_norm: 80.0           # m/s that counts as "full speed" for shaping
+  idle_speed: 1.0            # m/s below which idle_penalty fires
+
+# Per-phase reward weights. Missing keys default to 0.0 in browser_env._compute_reward.
+# Every term is logged separately to TensorBoard under racing_terms/* so you can see
+# which one dominates. Pedal-gated terms are zero at standstill on purpose.
+phase_weights:
+
+  # ---------------------------------------------------------------- PHASE 1
+  # Goal: break idle, make the car move at all. Forward > reverse, but reverse
+  # is also rewarded so the car can un-stick itself. Off-track penalty is tiny
+  # so leaving the track to get going is not punished. No lap / time terms yet.
+  "1":
+    speed_weight: 0.70
+    forward_weight: 0.30
+    reverse_weight: 0.20
+    throttle_action_weight: 0.20
+    progress_weight: 0.02
+    reverse_progress_weight: 0.02
+
+    centerline_bonus_weight: 0.05
+    centerline_penalty: 0.00
+    off_track_penalty: 0.05
+    off_track_lateral_penalty: 0.02
+
+    wall_hit_penalty: 0.05
+    steer_smooth_penalty: 0.00
+    idle_penalty: 0.50
+
+    lap_bonus: 0.0
+    time_penalty: 0.0
+    terminal_penalty: 0.0
+
+  # ---------------------------------------------------------------- PHASE 2
+  # Goal: move forward and stay on track. Reverse is nearly gone, off-track
+  # penalty rises, centerline bonus starts pulling back to the racing line.
+  "2":
+    speed_weight: 0.20
+    forward_weight: 0.20
+    reverse_weight: 0.05
+    throttle_action_weight: 0.05
+    progress_weight: 0.30
+    reverse_progress_weight: 0.00
+
+    centerline_bonus_weight: 0.30
+    centerline_penalty: 0.20
+    off_track_penalty: 0.30
+    off_track_lateral_penalty: 0.10
+
+    wall_hit_penalty: 0.30
+    steer_smooth_penalty: 0.01
+    idle_penalty: 0.20
+
+    lap_bonus: 0.0
+    time_penalty: 0.0
+    terminal_penalty: 0.0
+
+  # ---------------------------------------------------------------- PHASE 3
+  # Goal: lane keeping + hold a good speed. Strong centerline shaping and a
+  # real wall penalty. No reverse reward any more.
+  "3":
+    speed_weight: 0.20
+    forward_weight: 0.10
+    reverse_weight: 0.00
+    throttle_action_weight: 0.00
+    progress_weight: 0.35
+    reverse_progress_weight: 0.00
+
+    centerline_bonus_weight: 0.35
+    centerline_penalty: 0.35
+    off_track_penalty: 0.50
+    off_track_lateral_penalty: 0.20
+
+    wall_hit_penalty: 1.00
+    steer_smooth_penalty: 0.02
+    idle_penalty: 0.10
+
+    lap_bonus: 0.0
+    time_penalty: 0.0
+    terminal_penalty: 0.0
+
+  # ---------------------------------------------------------------- PHASE 4
+  # Goal: smoothness and consistency. Steering jitter penalty becomes
+  # meaningful. Wall/off-track penalties rise further.
+  "4":
+    speed_weight: 0.10
+    forward_weight: 0.05
+    reverse_weight: 0.00
+    throttle_action_weight: 0.00
+    progress_weight: 0.35
+    reverse_progress_weight: 0.00
+
+    centerline_bonus_weight: 0.25
+    centerline_penalty: 0.35
+    off_track_penalty: 0.60
+    off_track_lateral_penalty: 0.20
+
+    wall_hit_penalty: 1.00
+    steer_smooth_penalty: 0.05
+    idle_penalty: 0.10
+
+    lap_bonus: 0.0
+    time_penalty: 0.0
+    terminal_penalty: 0.0
+
+  # ---------------------------------------------------------------- PHASE 5
+  # Goal: race objective. Lap bonus dominates, per-step time penalty adds
+  # urgency, off-track/wall/terminal penalties are the strongest. Progress is
+  # kept small so the agent still has a gradient toward the finish line.
+  "5":
+    speed_weight: 0.05
+    forward_weight: 0.05
+    reverse_weight: 0.00
+    throttle_action_weight: 0.00
+    progress_weight: 0.10
+    reverse_progress_weight: 0.00
+
+    centerline_bonus_weight: 0.20
+    centerline_penalty: 0.30
+    off_track_penalty: 1.00
+    off_track_lateral_penalty: 0.30
+
+    wall_hit_penalty: 1.50
+    steer_smooth_penalty: 0.03
+    idle_penalty: 0.20
+
+    lap_bonus: 30.0
+    time_penalty: 0.01
+    terminal_penalty: 10.0
+
+# Per-algorithm. Observations are already bounded to [-1, 1] by the game, and SAC keeps
+# old transitions in a replay buffer, so running obs/reward statistics would make stored
+# data stale. Hence everything is OFF for SAC. PPO is on-policy, so reward scaling is safe.
+normalization:
+  sac:
+    norm_obs: false
+    norm_reward: false
+    clip_obs: 10.0
+    clip_reward: 10.0
+  ppo:
+    norm_obs: false
+    norm_reward: true
+    clip_obs: 10.0
+    clip_reward: 10.0
+
+sac:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      qf: [256, 256]
+  learning_rate: 0.0003
+  buffer_size: 500000
+  learning_starts: 5000        # more random exploration before the first update
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.995                 # ~12.8 s horizon at 15.6 Hz (needed for braking points)
+  train_freq: [1, "step"]
+  gradient_steps: -1           # = one update per collected transition, whatever n_envs is
+  ent_coef: "auto_0.5"         # start at 0.5 instead of 1.0, still learned automatically
+  target_entropy: "auto"
+  use_sde: false
+  seed: 42
+
+ppo:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      vf: [256, 256]
+    log_std_init: -0.5
+  n_steps: 512                 # per env; with 3-4 envs this is 1.5k-2k samples per update
+  batch_size: 256
+  n_epochs: 10
+  learning_rate: 0.0003
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.005
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  seed: 42
+
+checkpointing:
+  save_freq: 10000             # total env steps between checkpoints (was 500: far too frequent)
+  keep_last: 3                 # older checkpoints + sidecar files are deleted automatically
+  save_path: "./checkpoints/"
+  name_prefix: "browsergp_rl"
+  save_replay_buffer: true
+  save_vecnormalize: true
+  tb_logs: "./tb_logs/"
+  monitor_dir: "./monitor_logs/"
