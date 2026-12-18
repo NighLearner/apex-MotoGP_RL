@@ -1,8 +1,14 @@
 {
-  "name": "apex-gp",
-  "version": "1.0.0",
+  "name": "apex-gp-workspace",
   "private": true,
-  "description": "Original multiplayer open-wheel 3D racing game",
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "three": "^0.170.0", "ws": "^8.18.0" }
+  "type": "module",
+  "workspaces": [
+    "AAA-physics-core",
+    "aaa"
+  ],
+  "scripts": {
+    "dev": "npm --prefix AAA-physics-core run dev",
+    "build": "npm --prefix AAA-physics-core run build",
+    "preview": "npm --prefix AAA-physics-core run preview"
+  }
 }

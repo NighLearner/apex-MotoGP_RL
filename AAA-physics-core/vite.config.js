@@ -8,14 +8,14 @@ export default defineConfig({
     __BUILD__: JSON.stringify(building ? 'physics-core' : 'dev')
   },
   server: {
-    host: true,
-    port: 5391,
+    host: '0.0.0.0',
+    port: 3000,
     strictPort: true,
     allowedHosts: true
   },
   preview: {
-    host: true,
-    port: 5392,
+    host: '0.0.0.0',
+    port: 3000,
     strictPort: true,
     allowedHosts: true
   },

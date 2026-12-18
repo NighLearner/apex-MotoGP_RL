@@ -1,0 +1,5 @@
+{
+  "name": "Apex GP Physics Core",
+  "description": "Browser-based Formula racing physics simulation with 23+ real circuits, telemetry HUD, and RL environment hooks.",
+  "requestFramePermissions": []
+}
