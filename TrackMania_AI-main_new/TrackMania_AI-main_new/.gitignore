@@ -1,0 +1,15 @@
+*.zip
+*.pyc
+*.txt
+*.json
+*.7z
+*.mp4
+*.pdf
+*.svg
+*.png
+*.gif
+*.gv
+*.tflite
+
+.idea/*
+MapExtractor/*
