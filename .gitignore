@@ -5,3 +5,7 @@ aaa/tools/trees/cache/
 aaa/tools/trees/out/
 aaa/tools/flyover/out/
 aaa/tools/flyover/cache/
+
+.venv/
+__pycache__/
+*.pyc

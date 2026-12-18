@@ -1,0 +1,260 @@
+// Track line: a closed spline sampled every ~2 m, with direction, side vector, curvature and height.
+const TAU = Math.PI * 2;
+export const wrapPi = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
+
+// Harbor Ring layout in metres: [x, z, height]
+export const HARBOR = {
+  name: 'Harbor Ring', width: 13,
+  pts: [
+    [-100, -350, 0], [150, -350, 0], [350, -350, 0], [500, -335, 1], [575, -265, 3], [570, -150, 6],
+    [480, -50, 8], [440, 60, 10], [500, 170, 12], [520, 290, 12], [440, 380, 11], [300, 390, 9],
+    [180, 320, 7], [100, 200, 5], [0, 140, 4], [-120, 180, 5], [-200, 290, 7], [-320, 370, 9],
+    [-480, 350, 9], [-600, 250, 7], [-650, 80, 5], [-620, -60, 3], [-700, -170, 2], [-690, -290, 0.5],
+    [-610, -345, 0], [-400, -350, 0]
+  ]
+};
+
+// Two stretches of a lap that run side by side (the two carriageways at Baku) are sometimes drawn closer together in
+// the source than two roads of this width with a wall between them can be. Move them apart, each by half, until their
+// middles are `need` metres apart. Only stretches running the same or the opposite way are moved: where the lap
+// crosses over itself (Suzuka) the roads are meant to meet.
+function spread(T, need) {
+  const N = T.N, skip = Math.round(80 / T.ds), R = Math.round(30 / T.ds);
+  for (let pass = 0; pass < 60; pass++) {
+    const cells = new Map(), key = (x, z) => Math.floor(x / need) + ',' + Math.floor(z / need), mx = new Float32Array(N), mz = new Float32Array(N); let worst = 0;
+    for (let i = 0; i < N; i++) { const k = key(T.x[i], T.z[i]); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
+    for (let i = 0; i < N; i++) {
+      const cx = Math.floor(T.x[i] / need), cz = Math.floor(T.z[i] / need), a = (i - 1 + N) % N, b = (i + 1) % N, tx = T.x[b] - T.x[a], tz = T.z[b] - T.z[a], tl = Math.hypot(tx, tz);
+      let best = need, bx = 0, bz = 0;
+      for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) for (const j of cells.get((cx + u) + ',' + (cz + w)) || []) {
+        const gap = Math.abs(i - j); if (Math.min(gap, N - gap) < skip) continue;
+        const dx = T.x[i] - T.x[j], dz = T.z[i] - T.z[j], d = Math.hypot(dx, dz); if (d >= best || d < 0.5) continue;
+        const c = (j - 1 + N) % N, e = (j + 1) % N, ux = T.x[e] - T.x[c], uz = T.z[e] - T.z[c];
+        if (Math.abs(tx * ux + tz * uz) / (tl * Math.hypot(ux, uz)) < 0.8) continue; // crossing, not side by side
+        best = d; bx = dx / d; bz = dz / d;
+      }
+      if (best < need) { mx[i] = bx * (need - best) / 2; mz[i] = bz * (need - best) / 2; worst = Math.max(worst, need - best); }
+    }
+    if (worst < 0.15) break;
+    for (let i = 0; i < N; i++) { let sx = 0, sz = 0, sw = 0; for (let q = -R; q <= R; q++) { const w = 1 - Math.abs(q) / (R + 1), k = (i + q + N) % N; sx += mx[k] * w; sz += mz[k] * w; sw += w; } T.x[i] += sx / sw; T.z[i] += sz / sw; }
+  }
+}
+
+export function buildTrack(def) {
+  const P = def.pts, n = P.length, dense = [];
+  const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  for (let i = 0; i < n; i++) {
+    const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+    for (let j = 0; j < 32; j++) { const t = j / 32; dense.push([0, 1, 2].map(k => cr(p0[k], p1[k], p2[k], p3[k], t))); }
+  }
+  const m = dense.length, cum = [0];
+  for (let i = 1; i <= m; i++) { const a = dense[i - 1], b = dense[i % m]; cum[i] = cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  const len = cum[m], N = Math.round(len / 2), ds = len / N;
+  const T = { name: def.name, N, ds, len, halfW: def.width / 2 };
+  for (const k of ['x', 'z', 'y', 'tx', 'tz', 'nx', 'nz', 'th', 'k', 'slope']) T[k] = new Float32Array(N);
+  let j = 0;
+  for (let i = 0; i < N; i++) {
+    const s = i * ds; while (cum[j + 1] < s) j++;
+    const f = (s - cum[j]) / (cum[j + 1] - cum[j]), a = dense[j], b = dense[(j + 1) % m];
+    T.x[i] = a[0] + (b[0] - a[0]) * f; T.z[i] = a[1] + (b[1] - a[1]) * f; T.y[i] = a[2] + (b[2] - a[2]) * f;
+  }
+  const smooth = (src, r) => { const d = new Float32Array(N); for (let i = 0; i < N; i++) { let s = 0; for (let q = -r; q <= r; q++) s += src[(i + q + N) % N]; d[i] = s / (2 * r + 1); } return d; };
+  T.y = smooth(T.y, 12);
+  spread(T, def.width + 3.4);
+  for (let i = 0; i < N; i++) {
+    const a = (i - 1 + N) % N, b = (i + 1) % N, dx = T.x[b] - T.x[a], dz = T.z[b] - T.z[a], l = Math.hypot(dx, dz);
+    T.tx[i] = dx / l; T.tz[i] = dz / l; T.nx[i] = T.tz[i]; T.nz[i] = -T.tx[i]; // n points to the driver's left
+    T.th[i] = Math.atan2(dx, dz); T.slope[i] = (T.y[b] - T.y[a]) / (2 * ds);
+  }
+  const raw = new Float32Array(N);
+  for (let i = 0; i < N; i++) raw[i] = wrapPi(T.th[(i + 1) % N] - T.th[(i - 1 + N) % N]) / (2 * ds);
+  T.k = smooth(raw, 3); // + = turning left
+  return T;
+}
+
+// Nearest track sample to a point. hint < 0 searches the whole lap.
+export function locate(T, x, z, hint, out) {
+  const N = T.N; let best = 1e18, bi = 0;
+  const test = i => { const dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } };
+  if (hint < 0) for (let i = 0; i < N; i++) test(i);
+  else for (let q = -40; q <= 40; q++) test((hint + q + N) % N);
+  const dx = x - T.x[bi], dz = z - T.z[bi], along = dx * T.tx[bi] + dz * T.tz[bi];
+  out.idx = bi; out.s = (bi * T.ds + along + T.len) % T.len; out.d = dx * T.nx[bi] + dz * T.nz[bi];
+  const j = along >= 0 ? (bi + 1) % N : (bi - 1 + N) % N, f = Math.min(1, Math.abs(along) / T.ds);
+  out.y = T.y[bi] + (T.y[j] - T.y[bi]) * f;
+  return out;
+}
+
+// Fastest speed (m/s) a car with the given grip and downforce can carry at each sample. Used by the test driver.
+export function speedProfile(T, mu, kDown, vmax) {
+  const N = T.N, v = new Float32Array(N), g = 9.81;
+  for (let i = 0; i < N; i++) { const den = Math.abs(T.k[i]) - mu * kDown; v[i] = den <= 1e-5 ? vmax : Math.min(vmax, Math.sqrt(mu * g / den)); }
+  for (let q = 2 * N; q >= 0; q--) { const i = q % N, vj = v[(i + 1) % N]; v[i] = Math.min(v[i], Math.sqrt(vj * vj + 2 * 0.8 * mu * (g + kDown * vj * vj) * T.ds)); }
+  return v;
+}
+
+// Where car number k on the starting grid stands (0 = pole): two columns, each car 8 m behind the one ahead of it.
+// s = metres round the lap, d = metres to the left of the road's middle.
+export function gridSlot(T, k) { const side = Math.min(2.6, T.halfW - 1.9); return { s: T.len - 12 - 8 * k, d: k % 2 ? -side : side }; }
+
+// Where a lap crosses over itself (Suzuka), one road has to pass well above the other. The height data usually has them
+// almost level, so the higher one is lifted and the lower one sunk, smoothly over 150 m each way, until there is
+// CLEAR metres between them. T.bridge marks the samples of the upper road that are over the lower road's strip (the
+// bridge deck); T.under marks the lower road's samples near the crossing.
+const CLEAR = 6;
+export function bridges(T) {
+  const N = T.N, skip = Math.round(60 / T.ds), W = T.halfW;
+  T.bridge = new Uint8Array(N); T.under = new Uint8Array(N); T.crossings = [];
+  const hit = (i, j) => {
+    const ax = T.x[i], az = T.z[i], bx = T.x[(i + 1) % N], bz = T.z[(i + 1) % N], cx = T.x[j], cz = T.z[j], dx = T.x[(j + 1) % N], dz = T.z[(j + 1) % N];
+    const den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(den) < 1e-9) return false;
+    const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den;
+    return t >= 0 && t < 1 && u >= 0 && u < 1;
+  };
+  for (let i = 0; i < N; i++) for (let j = i + skip; j < N; j++) {
+    if (N - j + i < skip || Math.abs(T.x[i] - T.x[j]) > 3 || Math.abs(T.z[i] - T.z[j]) > 3 || !hit(i, j)) continue;
+    const up = T.y[j] >= T.y[i] ? j : i, lo = up === j ? i : j, need = CLEAR - (T.y[up] - T.y[lo]), K = Math.round(150 / T.ds);
+    if (need > 0) for (let k = -K; k <= K; k++) { const w = 0.5 * (1 + Math.cos(Math.PI * k / K)) * need / 2; T.y[(up + k + N) % N] += w; T.y[(lo + k + N) % N] -= w; }
+    const R = Math.round(40 / T.ds);
+    for (let k = -R; k <= R; k++) {
+      const q = (lo + k + N) % N; T.under[q] = 1;
+      const p = (up + k + N) % N; let near = 1e9; for (let m = -R; m <= R; m++) { const o = (lo + m + N) % N; near = Math.min(near, Math.hypot(T.x[p] - T.x[o], T.z[p] - T.z[o])); }
+      if (near < 2 * W + 5) T.bridge[p] = 1; // this part of the upper road is over the lower road and its verges
+    }
+    T.crossings.push({ lower: lo, upper: up });
+  }
+  if (T.crossings.length) for (let i = 0; i < N; i++) T.slope[i] = (T.y[(i + 1) % N] - T.y[(i - 1 + N) % N]) / (2 * T.ds);
+  return T;
+}
+
+// How wide the strip between the road's edge and the barrier can be at each sample, per side: T.runL (driver's left) and
+// T.runR, in metres, at most `base`. It is narrowed on the inside of tight corners (a strip wider than the corner's radius
+// would fold over itself) and where another part of the lap runs close by (the barrier goes midway between the two).
+// 0 means no barrier on that side: the other part of the lap is right there (a crossover).
+export function fitRunoff(T, base = 11) {
+  if (!T.bridge) bridges(T);
+  const N = T.N, W = T.halfW, L = new Float32Array(N).fill(base), R = new Float32Array(N).fill(base), skip = Math.round(50 / T.ds);
+  for (let i = 0; i < N; i++) {
+    const r = Math.abs(T.k[i]) > 1e-4 ? 1 / Math.abs(T.k[i]) : 1e9, inside = Math.max(0.6, r - W - 1.5);
+    if (T.k[i] > 0) L[i] = Math.min(L[i], inside); else R[i] = Math.min(R[i], inside); // k > 0 turns left, so the left is the inside
+    for (let j = 0; j < N; j += 2) {
+      const gap = Math.abs(i - j); if (Math.min(gap, N - gap) < skip) continue;
+      const dx = T.x[j] - T.x[i], dz = T.z[j] - T.z[i], dist = Math.hypot(dx, dz); if (dist > 2 * (W + base) + 2) continue;
+      if (Math.abs(dx * T.tx[i] + dz * T.tz[i]) > 12) continue; // only parts of the lap that are abeam of this point
+      if ((T.bridge[i] && T.under[j]) || (T.under[i] && T.bridge[j])) continue; // one passes over the other here: they do not get in each other's way
+      const room = dist < 2 * W + 3 ? 0 : Math.min(base, (dist - 2 * W) / 2 - 1);
+      if (dx * T.nx[i] + dz * T.nz[i] > 0) L[i] = Math.min(L[i], room); else R[i] = Math.min(R[i], room);
+    }
+  }
+  planPit(T, L, R, base);
+  // no sudden steps: each sample takes the tightest value within 8 m, then an average, never more than its own limit
+  const settle =a => { const m = new Float32Array(N), o = new Float32Array(N); for (let i = 0; i < N; i++) { let v = 1e9; for (let q = -4; q <= 4; q++) v = Math.min(v, a[(i + q + N) % N]); m[i] = v; } for (let i = 0; i < N; i++) { let s = 0; for (let q = -6; q <= 6; q++) s += m[(i + q + N) % N]; o[i] = Math.min(a[i], s / 13); if (m[i] === 0) o[i] = 0; } return o; };
+  // on a bridge the barrier is a parapet at the deck's edge; under it the lower road keeps a narrow verge
+  for (let i = 0; i < N; i++) { if (T.bridge[i]) { L[i] = Math.min(L[i], 1); R[i] = Math.min(R[i], 1); } else if (T.under[i]) { L[i] = Math.min(L[i], 2.5); R[i] = Math.min(R[i], 2.5); } }
+  T.runL = settle(L); T.runR = settle(R);
+  return T;
+}
+
+// The pit lane: a lane behind a wall along the start straight, with the garages behind it (drawn by pit.js). This
+// finds where it fits and brings that side's barrier in close to the road, as a pit wall is. T.pit = null where no
+// stretch of the straight has the room, else:
+//   side  1 = driver's left, -1 = right (the inside of the lap where there is room, as at most circuits)
+//   from, count  the lap samples it runs along      wall  metres from the road's edge to the pit wall
+//   depth  metres of room behind the wall, clear of every other part of the lap
+export const PIT_WALL = 3, PIT_EASE = 80;
+function planPit(T, L, R, base) {
+  const N = T.N, W = T.halfW, n = m => Math.round(m / T.ds), w = i => ((i % N) + N) % N;
+  T.pit = null;
+  // the straight the start line is on, as far back as 520 m and on as far as 260 m
+  let a = 0, b = 0; while (a > -n(520) && Math.abs(T.k[w(a - 1)]) < 0.004) a--; while (b < n(260) && Math.abs(T.k[w(b + 1)]) < 0.004) b++;
+  if ((b - a) * T.ds < 150) return;
+  const own = new Uint8Array(N); for (let i = a; i <= b; i++) own[w(i)] = 1;
+  // how deep the room is on side s abeam of sample i: out to the first point that is within reach of another part of the lap
+  const STEP = 4, MAX = 48, cols = Math.floor((b - a) / STEP) + 1;
+  const depth = s => { const out = new Float32Array(cols);
+    for (let c = 0; c < cols; c++) { const i = w(a + c * STEP); let D = 0;
+      scan: for (D = 0; D < MAX; D += 4) { const o = s * (W + PIT_WALL + D + 4), x = T.x[i] + T.nx[i] * o, z = T.z[i] + T.nz[i] * o;
+        for (let q = 0; q < N; q += 2) { if (own[q]) continue; const dx = x - T.x[q], dz = z - T.z[q], need = W + Math.max(L[q], R[q]) + 4; if (dx * dx + dz * dz < need * need) break scan; } }
+      out[c] = T.bridge[i] || T.under[i] ? 0 : D; }
+    return out; };
+  // the longest run of the straight with at least `min` metres of room; [first column, columns, room]
+  const longest = (dep, min) => { let best = [0, 0, 0], c0 = -1; for (let c = 0; c <= cols; c++) { const ok = c < cols && dep[c] >= min; if (ok && c0 < 0) c0 = c; if (!ok && c0 >= 0) { if (c - c0 > best[1]) best = [c0, c - c0, min]; c0 = -1; } } return best; };
+  let turn = 0; for (let i = 0; i < N; i++) turn += T.k[i];
+  const inside = turn > 0 ? 1 : -1; let pick = null;
+  for (const s of [inside, -inside]) { const dep = depth(s);
+    for (const [min, len] of [[44, 240], [34, 200], [24, 150]]) { const r = longest(dep, min); if (r[1] * STEP * T.ds >= len) { pick = { s, c0: r[0], cn: r[1], dep }; break; } }
+    if (pick) break; }
+  if (!pick) return;
+  // no longer than 420 m, and that much of it as lies nearest a point 40 m before the line
+  let from = a + pick.c0 * STEP, count = (pick.cn - 1) * STEP; const most = n(420);
+  if (count > most) { const mid = Math.max(from + most / 2, Math.min(from + count - most / 2, -n(40))); from = Math.round(mid - most / 2); count = most; }
+  let room = MAX; for (let c = 0; c < cols; c++) { const i = a + c * STEP; if (i >= from && i <= from + count) room = Math.min(room, pick.dep[c]); }
+  const run = pick.s > 0 ? L : R, ease = n(PIT_EASE);
+  T.pit = { side: pick.s, from: w(from), count, depth: room, wall: Math.min(PIT_WALL, base) };
+  // the wall comes in over 80 m before the lane, runs close to the road beside it, and goes back out after it
+  for (let q = -ease; q <= count + ease; q++) { const i = w(from + q), t = q < 0 ? -q / ease : q > count ? (q - count) / ease : 0, sm = t * t * (3 - 2 * t); run[i] = Math.min(run[i], PIT_WALL + Math.max(0, base - PIT_WALL) * sm); }
+}
+// Metres along the pit lane from where it begins, for lap sample j; -1 when j is not beside it.
+export function pitAlong(T, j) { if (!T.pit) return -1; const q = (j - T.pit.from + T.N) % T.N; return q <= T.pit.count ? q * T.ds : -1; }
+// Where a point is against the pit lane's ground: u = metres along it, e = metres behind the pit wall's line, and
+// out = how far outside that ground the point is (0 inside it). null where there is no pit lane.
+export function pitSpot(T, x, z, o = {}) {
+  const P = T.pit; if (!P) return null; let best = 1e18, bq = 0;
+  for (let q = 0; q <= P.count; q += 2) { const i = (P.from + q) % T.N, dx = x - T.x[i], dz = z - T.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bq = q; } }
+  const i = (P.from + bq) % T.N, dx = x - T.x[i], dz = z - T.z[i], al = dx * T.tx[i] + dz * T.tz[i];
+  o.u = bq * T.ds + al; o.e = P.side * (dx * T.nx[i] + dz * T.nz[i]) - T.halfW - P.wall; o.i = i;
+  const len = P.count * T.ds, ou = Math.max(0, -o.u, o.u - len), oe = Math.max(0, -o.e, o.e - P.depth - 4);
+  o.out = Math.hypot(ou, oe); return o;
+}
+
+// What lies beside the road, for the newer look (the game runs without this plan unless it is asked for): on each side a
+// strip of grass along the road's edge, and beyond it grass, a paved run-off or a gravel trap out to the barrier. Paved
+// and gravel go on the outside of corners, from before the corner to after it, where there is room; their ends taper.
+// The picture (world.js) and the grip (torcsGround.js) both read this, so what is seen is what is driven on.
+//   T.side.gL / gR  = metres from the road's edge to where the grass strip ends (at least the run-off's width = grass all the way)
+//   T.side.kindL / kindR = what is beyond the strip: 0 grass, 1 paved, 2 gravel
+//   T.side.paintL / paintR = 0..1, how much of a painted band lies along the inner edge of a paved run-off (behind a kerb)
+export const SIDE_GRASS = 0, SIDE_PAVED = 1, SIDE_GRAVEL = 2, SIDE_STRIP = 1.8, SIDE_MIN_ROOM = 6;
+// Gravel traps on every circuit: the plan of the sides with its paved run-offs made gravel too (the newer look, ?look2, keeps both)
+export function gravelTraps(T, line) { planSides(T, line, true); for (const k of [T.side.kindL, T.side.kindR]) for (let i = 0; i < k.length; i++) if (k[i]) k[i] = SIDE_GRAVEL; return T; }
+export function planSides(T, line, grip = true) {
+  const N = T.N, at = m => Math.round(m / T.ds), wrap = i => ((i % N) + N) % N;
+  const S = { grip, gL: new Float32Array(N), gR: new Float32Array(N), kindL: new Uint8Array(N), kindR: new Uint8Array(N), paintL: new Float32Array(N), paintR: new Float32Array(N) };
+  const corner = i => Math.abs(T.k[i]) > 0.0035;
+  // runs of corner, joined where less than 30 m of straight lies between two that turn the same way
+  const runs = []; let i0 = 0; while (i0 < N && corner(i0)) i0++; // start the scan on a straight
+  for (let q = 0; q < N; q++) {
+    const i = wrap(i0 + q); if (!corner(i)) continue;
+    let n = 1; while (n < N && corner(wrap(i + n))) n++;
+    const sign = Math.sign(T.k[wrap(i + (n >> 1))]), last = runs[runs.length - 1];
+    if (last && last.sign === sign && q - (last.q + last.n) < at(30)) last.n = q + n - last.q; else runs.push({ q, n, sign });
+    q += n;
+  }
+  const wL = new Float32Array(N), wR = new Float32Array(N);
+  for (const r of runs) {
+    if (r.n < at(14)) continue; // a kink, not a corner
+    let vmin = 1e9; for (let q = 0; q < r.n; q++) vmin = Math.min(vmin, line ? line.v[wrap(i0 + r.q + q)] : 40);
+    const out = r.sign > 0 ? -1 : 1, kind = vmin < 46 ? SIDE_PAVED : SIDE_GRAVEL; // k > 0 turns left, so the outside is the right; slow corners are paved, quick ones have gravel
+    const w = out > 0 ? wL : wR, k = out > 0 ? S.kindL : S.kindR, run = out > 0 ? T.runL : T.runR, lead = at(clamp01((vmin - 20) / 40) * 50 + 45), tail = at(40);
+    for (let q = -lead; q < r.n + tail; q++) { const j = wrap(i0 + r.q + q); if (run[j] < SIDE_MIN_ROOM || (T.bridge && T.bridge[j]) || (T.under && T.under[j])) continue; w[j] = 1; k[j] = kind; }
+  }
+  // ends that taper over about 24 m, and no zone shorter than that
+  const ease = (w, kind, run) => {
+    const R = at(12), o = new Float32Array(N);
+    for (let i = 0; i < N; i++) { let lo = 1; for (let q = -R; q <= R; q++) lo = Math.min(lo, w[wrap(i + q)]); o[i] = lo; }          // pull each end in by 12 m
+    const s = new Float32Array(N); for (let i = 0; i < N; i++) { let a = 0; for (let q = -R; q <= R; q++) a += o[wrap(i + q)]; s[i] = a / (2 * R + 1); } // then soften it
+    for (let i = 0; i < N; i++) { if (s[i] > 0 && !kind[i]) { for (let q = 1; q <= 2 * R; q++) { const a = kind[wrap(i - q)] || kind[wrap(i + q)]; if (a) { kind[i] = a; break; } } } if (s[i] <= 0.001) { s[i] = 0; kind[i] = SIDE_GRASS; } }
+    return s;
+  };
+  const eL = ease(wL, S.kindL, T.runL), eR = ease(wR, S.kindR, T.runR);
+  const kerb = (i, run) => (corner(i) || corner(wrap(i + 12)) || corner(wrap(i - 12))) && run[i] > 1.6; // the kerb rule of world.js and torcsGround.js
+  for (let i = 0; i < N; i++) for (const [e, g, run, paint, kind] of [[eL, S.gL, T.runL, S.paintL, S.kindL], [eR, S.gR, T.runR, S.paintR, S.kindR]]) {
+    const all = run[i] + 1, u = e[i] * e[i] * (3 - 2 * e[i]);
+    // behind a kerb the run-off starts at the kerb's outer edge; elsewhere a strip of grass comes first
+    let kb = 0; for (let q = -6; q <= 6; q++) kb += kerb(wrap(i + q), run) ? 1 : 0; kb /= 13;
+    const strip = SIDE_STRIP + (1.3 - SIDE_STRIP) * kb;
+    g[i] = all + (strip - all) * u; paint[i] = kind[i] === SIDE_PAVED ? kb * u : 0;
+  }
+  T.side = S; return T;
+}
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;

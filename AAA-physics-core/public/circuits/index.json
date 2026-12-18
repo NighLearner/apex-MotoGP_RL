@@ -1,0 +1,505 @@
+{
+ "circuits": [
+  {
+   "id": "monza",
+   "name": "Monza",
+   "fullName": "Autodromo Nazionale Monza",
+   "country": "Italy",
+   "countryCode": "IT",
+   "city": "Monza",
+   "lengthKm": 5.793,
+   "turns": 11,
+   "direction": "clockwise",
+   "firstGrandPrix": 1950,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    9.280787,
+    45.616316
+   ],
+   "file": "monza.json"
+  },
+  {
+   "id": "spa",
+   "name": "Spa-Francorchamps",
+   "fullName": "Circuit de Spa-Francorchamps",
+   "country": "Belgium",
+   "countryCode": "BE",
+   "city": "Stavelot",
+   "lengthKm": 7.004,
+   "turns": 19,
+   "direction": "clockwise",
+   "firstGrandPrix": 1950,
+   "elevationChangeM": 104.9,
+   "heights": "real",
+   "startLonLat": [
+    5.965983,
+    50.443148
+   ],
+   "file": "spa.json"
+  },
+  {
+   "id": "silverstone",
+   "name": "Silverstone",
+   "fullName": "Silverstone Circuit",
+   "country": "United Kingdom",
+   "countryCode": "GB",
+   "city": "Silverstone",
+   "lengthKm": 5.891,
+   "turns": 18,
+   "direction": "clockwise",
+   "firstGrandPrix": 1950,
+   "elevationChangeM": 12.5,
+   "heights": "real",
+   "startLonLat": [
+    -1.023323,
+    52.068393
+   ],
+   "file": "silverstone.json"
+  },
+  {
+   "id": "monaco",
+   "name": "Monaco",
+   "fullName": "Circuit de Monaco",
+   "country": "Monaco",
+   "countryCode": "MC",
+   "city": "Monte Carlo",
+   "lengthKm": 3.337,
+   "turns": 19,
+   "direction": "clockwise",
+   "firstGrandPrix": 1950,
+   "elevationChangeM": 41,
+   "heights": "real",
+   "startLonLat": [
+    7.421241,
+    43.735188
+   ],
+   "file": "monaco.json"
+  },
+  {
+   "id": "suzuka",
+   "name": "Suzuka",
+   "fullName": "Suzuka International Racing Course",
+   "country": "Japan",
+   "countryCode": "JP",
+   "city": "Suzuka",
+   "lengthKm": 5.807,
+   "turns": 18,
+   "direction": "clockwise",
+   "firstGrandPrix": 1987,
+   "elevationChangeM": 42.9,
+   "heights": "real",
+   "startLonLat": [
+    136.538802,
+    34.844826
+   ],
+   "file": "suzuka.json"
+  },
+  {
+   "id": "interlagos",
+   "name": "Interlagos",
+   "fullName": "Autódromo José Carlos Pace",
+   "country": "Brazil",
+   "countryCode": "BR",
+   "city": "São Paulo",
+   "lengthKm": 4.309,
+   "turns": 15,
+   "direction": "anticlockwise",
+   "firstGrandPrix": 1973,
+   "elevationChangeM": 42.7,
+   "heights": "real",
+   "startLonLat": [
+    -46.700022,
+    -23.703597
+   ],
+   "file": "interlagos.json"
+  },
+  {
+   "id": "cota",
+   "name": "Circuit of the Americas",
+   "fullName": "Circuit of the Americas",
+   "country": "United States",
+   "countryCode": "US",
+   "city": "Austin",
+   "lengthKm": 5.513,
+   "turns": 20,
+   "direction": "anticlockwise",
+   "firstGrandPrix": 2012,
+   "elevationChangeM": 29,
+   "heights": "real",
+   "startLonLat": [
+    -97.642159,
+    30.133475
+   ],
+   "file": "cota.json"
+  },
+  {
+   "id": "zandvoort",
+   "name": "Zandvoort",
+   "fullName": "Circuit Zandvoort",
+   "country": "Netherlands",
+   "countryCode": "NL",
+   "city": "Zandvoort",
+   "lengthKm": 4.259,
+   "turns": 14,
+   "direction": "clockwise",
+   "firstGrandPrix": 1952,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    4.540954,
+    52.389111
+   ],
+   "file": "zandvoort.json"
+  },
+  {
+   "id": "imola",
+   "name": "Imola",
+   "fullName": "Autodromo Internazionale Enzo e Dino Ferrari",
+   "country": "Italy",
+   "countryCode": "IT",
+   "city": "Imola",
+   "lengthKm": 4.909,
+   "turns": 19,
+   "direction": "anticlockwise",
+   "firstGrandPrix": 1980,
+   "elevationChangeM": 35.2,
+   "heights": "real",
+   "startLonLat": [
+    11.719304,
+    44.344023
+   ],
+   "file": "imola.json"
+  },
+  {
+   "id": "redbullring",
+   "name": "Red Bull Ring",
+   "fullName": "Red Bull Ring",
+   "country": "Austria",
+   "countryCode": "AT",
+   "city": "Spielberg",
+   "lengthKm": 4.318,
+   "turns": 10,
+   "direction": "clockwise",
+   "firstGrandPrix": 1970,
+   "elevationChangeM": 60.3,
+   "heights": "real",
+   "startLonLat": [
+    14.7664,
+    47.220236
+   ],
+   "file": "redbullring.json"
+  },
+  {
+   "id": "bahrain",
+   "name": "Bahrain",
+   "fullName": "Bahrain International Circuit",
+   "country": "Bahrain",
+   "countryCode": "BH",
+   "city": "Sakhir",
+   "lengthKm": 5.412,
+   "turns": 15,
+   "direction": "clockwise",
+   "firstGrandPrix": 2004,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    50.510407,
+    26.030515
+   ],
+   "file": "bahrain.json"
+  },
+  {
+   "id": "yasmarina",
+   "name": "Yas Marina",
+   "fullName": "Yas Marina Circuit",
+   "country": "United Arab Emirates",
+   "countryCode": "AE",
+   "city": "Abu Dhabi",
+   "lengthKm": 5.281,
+   "turns": 16,
+   "direction": "anticlockwise",
+   "firstGrandPrix": 2009,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    54.604239,
+    24.469808
+   ],
+   "file": "yasmarina.json"
+  },
+  {
+   "id": "hungaroring",
+   "name": "Hungaroring",
+   "fullName": "Hungaroring",
+   "country": "Hungary",
+   "countryCode": "HU",
+   "city": "Mogyoród",
+   "lengthKm": 4.381,
+   "turns": 14,
+   "direction": "clockwise",
+   "firstGrandPrix": 1986,
+   "elevationChangeM": 35.4,
+   "heights": "real",
+   "startLonLat": [
+    19.248711,
+    47.578712
+   ],
+   "file": "hungaroring.json"
+  },
+  {
+   "id": "catalunya",
+   "name": "Barcelona-Catalunya",
+   "fullName": "Circuit de Barcelona-Catalunya",
+   "country": "Spain",
+   "countryCode": "ES",
+   "city": "Montmeló",
+   "lengthKm": 4.657,
+   "turns": 14,
+   "direction": "clockwise",
+   "firstGrandPrix": 1991,
+   "elevationChangeM": 31.9,
+   "heights": "real",
+   "startLonLat": [
+    2.261848,
+    41.570776
+   ],
+   "file": "catalunya.json"
+  },
+  {
+   "id": "montreal",
+   "name": "Montréal",
+   "fullName": "Circuit Gilles Villeneuve",
+   "country": "Canada",
+   "countryCode": "CA",
+   "city": "Montréal",
+   "lengthKm": 4.361,
+   "turns": 14,
+   "direction": "clockwise",
+   "firstGrandPrix": 1978,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    -73.522668,
+    45.499938
+   ],
+   "file": "montreal.json"
+  },
+  {
+   "id": "mexico",
+   "name": "Mexico City",
+   "fullName": "Autódromo Hermanos Rodríguez",
+   "country": "Mexico",
+   "countryCode": "MX",
+   "city": "Mexico City",
+   "lengthKm": 4.304,
+   "turns": 17,
+   "direction": "clockwise",
+   "firstGrandPrix": 1963,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    -99.094784,
+    19.406269
+   ],
+   "file": "mexico.json"
+  },
+  {
+   "id": "shanghai",
+   "name": "Shanghai",
+   "fullName": "Shanghai International Circuit",
+   "country": "China",
+   "countryCode": "CN",
+   "city": "Shanghai",
+   "lengthKm": 5.451,
+   "turns": 16,
+   "direction": "clockwise",
+   "firstGrandPrix": 2004,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    121.222484,
+    31.337696
+   ],
+   "file": "shanghai.json"
+  },
+  {
+   "id": "baku",
+   "name": "Baku",
+   "fullName": "Baku City Circuit",
+   "country": "Azerbaijan",
+   "countryCode": "AZ",
+   "city": "Baku",
+   "lengthKm": 6.003,
+   "turns": 20,
+   "direction": "anticlockwise",
+   "firstGrandPrix": 2016,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    49.851964,
+    40.37228
+   ],
+   "file": "baku.json"
+  },
+  {
+   "id": "jeddah",
+   "name": "Jeddah",
+   "fullName": "Jeddah Corniche Circuit",
+   "country": "Saudi Arabia",
+   "countryCode": "SA",
+   "city": "Jeddah",
+   "lengthKm": 6.174,
+   "turns": 27,
+   "direction": "anticlockwise",
+   "firstGrandPrix": 2021,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    39.105231,
+    21.630639
+   ],
+   "file": "jeddah.json"
+  },
+  {
+   "id": "miami",
+   "name": "Miami",
+   "fullName": "Miami International Autodrome",
+   "country": "United States",
+   "countryCode": "US",
+   "city": "Miami Gardens",
+   "lengthKm": 5.412,
+   "turns": 19,
+   "direction": "anticlockwise",
+   "firstGrandPrix": 2022,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    -80.238563,
+    25.959729
+   ],
+   "file": "miami.json"
+  },
+  {
+   "id": "lusail",
+   "name": "Lusail",
+   "fullName": "Lusail International Circuit",
+   "country": "Qatar",
+   "countryCode": "QA",
+   "city": "Lusail",
+   "lengthKm": 5.419,
+   "turns": 16,
+   "direction": "clockwise",
+   "firstGrandPrix": 2021,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    51.450942,
+    25.487077
+   ],
+   "file": "lusail.json"
+  },
+  {
+   "id": "madrid",
+   "name": "Madrid",
+   "fullName": "Circuito de Madring",
+   "country": "Spain",
+   "countryCode": "ES",
+   "city": "Madrid",
+   "lengthKm": 5.416,
+   "turns": 22,
+   "direction": "clockwise",
+   "firstGrandPrix": 2026,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    -3.614169,
+    40.465542
+   ],
+   "file": "madrid.json"
+  },
+  {
+   "id": "sepang",
+   "name": "Sepang",
+   "fullName": "Sepang International Circuit",
+   "country": "Malaysia",
+   "countryCode": "MY",
+   "city": "Sepang",
+   "lengthKm": 5.543,
+   "turns": 15,
+   "direction": "clockwise",
+   "firstGrandPrix": 1999,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "startLonLat": [
+    101.73803,
+    2.760736
+   ],
+   "file": "sepang.json"
+  },
+  {
+   "id": "oval",
+   "name": "Speed Oval",
+   "fullName": "Browser GP Speed Oval",
+   "country": "Speedway",
+   "countryCode": "ZZ",
+   "city": "",
+   "lengthKm": 3.057,
+   "turns": 4,
+   "direction": "anticlockwise",
+   "firstGrandPrix": null,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "made": true,
+   "file": "oval.json"
+  },
+  {
+   "id": "trioval",
+   "name": "Tri-Oval",
+   "fullName": "Browser GP Tri-Oval",
+   "country": "Speedway",
+   "countryCode": "ZZ",
+   "city": "",
+   "lengthKm": 2.767,
+   "turns": 3,
+   "direction": "anticlockwise",
+   "firstGrandPrix": null,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "made": true,
+   "file": "trioval.json"
+  },
+  {
+   "id": "paperclip",
+   "name": "Paperclip",
+   "fullName": "Browser GP Paperclip",
+   "country": "Sprint",
+   "countryCode": "ZZ",
+   "city": "",
+   "lengthKm": 3.177,
+   "turns": 2,
+   "direction": "anticlockwise",
+   "firstGrandPrix": null,
+   "elevationChangeM": 0,
+   "heights": "flat",
+   "made": true,
+   "file": "paperclip.json"
+  },
+  {
+   "id": "eight",
+   "name": "Figure Eight",
+   "fullName": "Browser GP Figure Eight",
+   "country": "Crossover",
+   "countryCode": "ZZ",
+   "city": "",
+   "lengthKm": 2.494,
+   "turns": 2,
+   "direction": "both ways",
+   "firstGrandPrix": null,
+   "elevationChangeM": 6,
+   "heights": "flat but for the bridge the game builds where the lap crosses itself",
+   "made": true,
+   "file": "eight.json"
+  }
+ ]
+}

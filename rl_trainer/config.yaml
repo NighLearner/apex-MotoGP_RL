@@ -1,0 +1,79 @@
+env:
+  url: "https://apexgp.divyanshurai1221.workers.dev/?circuit=monza&headless"
+  frame_skip: 4
+  obs_dim: 16
+  action_dim: 3
+  max_episode_steps: 2000
+  page_timeout_ms: 30000
+  boot_timeout_ms: 30000
+  easy_grass: true
+  racing_line: true
+  terminate_on_off_track: false
+  use_js_reward: false
+
+obs_bounds:
+  low: -1.0
+  high: 1.0
+
+action_bounds:
+  low: -1.0
+  high: 1.0
+
+reward_weights:
+  progress_weight: 0.25
+  speed_weight: 0.10
+  centerline_penalty: 0.05
+  heading_align_weight: 0.05
+  off_track_penalty: 0.50
+  wall_hit_penalty: 2.00
+  steer_smooth_penalty: 0.02
+  lap_bonus: 25.0
+  terminal_penalty: 10.0
+
+normalization:
+  norm_obs: true
+  norm_reward: true
+  clip_obs: 10.0
+  clip_reward: 10.0
+
+sac:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      qf: [256, 256]
+  learning_rate: 0.0003
+  buffer_size: 100000
+  learning_starts: 1000
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.99
+  train_freq: [1, "step"]
+  gradient_steps: 1
+  ent_coef: "auto"
+  target_entropy: "auto"
+  use_sde: false
+  seed: 42
+
+ppo:
+  policy: "MlpPolicy"
+  n_steps: 1024
+  batch_size: 64
+  n_epochs: 10
+  learning_rate: 0.0003
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.01
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  seed: 42
+
+checkpointing:
+  save_freq: 500
+  save_path: "./checkpoints/"
+  name_prefix: "browsergp_rl"
+  save_replay_buffer: true
+  save_vecnormalize: true
+  tb_logs: "./tb_logs/"
+  monitor_dir: "./monitor_logs/"

@@ -1,0 +1,108 @@
+env:
+  url: "https://apexgp.divyanshurai1221.workers.dev/?circuit=monza&headless"
+  frame_skip: 4              # 4 ticks x 16 ms = 64 ms per RL action (~15.6 Hz)
+  obs_dim: 16
+  action_dim: 3              # what window.step() expects: [steer, throttle, brake]
+  # steer_accel: the policy outputs 2 numbers [steer, accel]; accel>0 = throttle,
+  #              accel<-brake_deadzone = brake. Pedals can never be pressed together.
+  # raw3:        the policy outputs [steer, throttle, brake] directly (old behaviour).
+  action_mode: "steer_accel"
+  brake_deadzone: 0.25       # accel in [-0.25, 0] = coast
+  pedal_encoding: "signed"   # "signed": JS gets pedals in [-1,1] and maps (x+1)/2 -> [0,1]
+                             # "unit":   JS gets pedals in [0,1]
+  n_envs: 3                  # parallel browsers (SubprocVecEnv). Kaggle has 4 vCPU; override with --n-envs
+  max_episode_steps: 2000
+  page_timeout_ms: 30000
+  boot_timeout_ms: 30000
+  easy_grass: true
+  racing_line: true
+  terminate_on_off_track: false
+  use_js_reward: false
+
+obs_bounds:
+  low: -1.0
+  high: 1.0
+
+action_bounds:
+  low: -1.0
+  high: 1.0
+
+# Every term is logged separately to TensorBoard under racing_terms/* so you can see
+# which one dominates. Pedal-gated terms are zero at standstill on purpose.
+reward_weights:
+  progress_weight: 0.30        # x clipped ds (metres of centreline progress per RL step)
+  ds_clip: 10.0                # guards against start/finish-line wrap-around spikes
+  speed_weight: 0.50           # x (vx / speed_norm) x max(cos(heading_err), 0)
+  speed_norm: 80.0             # m/s that counts as "full speed" for shaping
+  heading_align_weight: 0.10   # x (vx / speed_norm) x cos(heading_err)  -> 0 when stopped
+  centerline_penalty: 0.10
+  off_track_penalty: 0.30
+  wall_hit_penalty: 1.00
+  steer_smooth_penalty: 0.03
+  idle_penalty: 0.05           # applied every step while vx < idle_speed
+  idle_speed: 1.0              # m/s
+  lap_bonus: 25.0
+  terminal_penalty: 5.0        # not applied when the episode ended by completing a lap
+
+# Per-algorithm. Observations are already bounded to [-1, 1] by the game, and SAC keeps
+# old transitions in a replay buffer, so running obs/reward statistics would make stored
+# data stale. Hence everything is OFF for SAC. PPO is on-policy, so reward scaling is safe.
+normalization:
+  sac:
+    norm_obs: false
+    norm_reward: false
+    clip_obs: 10.0
+    clip_reward: 10.0
+  ppo:
+    norm_obs: false
+    norm_reward: true
+    clip_obs: 10.0
+    clip_reward: 10.0
+
+sac:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      qf: [256, 256]
+  learning_rate: 0.0003
+  buffer_size: 500000
+  learning_starts: 5000        # more random exploration before the first update
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.995                 # ~12.8 s horizon at 15.6 Hz (needed for braking points)
+  train_freq: [1, "step"]
+  gradient_steps: -1           # = one update per collected transition, whatever n_envs is
+  ent_coef: "auto_0.5"         # start at 0.5 instead of 1.0, still learned automatically
+  target_entropy: "auto"
+  use_sde: false
+  seed: 42
+
+ppo:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      vf: [256, 256]
+    log_std_init: -0.5
+  n_steps: 512                 # per env; with 3-4 envs this is 1.5k-2k samples per update
+  batch_size: 256
+  n_epochs: 10
+  learning_rate: 0.0003
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.005
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  seed: 42
+
+checkpointing:
+  save_freq: 10000             # total env steps between checkpoints (was 500: far too frequent)
+  keep_last: 3                 # older checkpoints + sidecar files are deleted automatically
+  save_path: "./checkpoints/"
+  name_prefix: "browsergp_rl"
+  save_replay_buffer: true
+  save_vecnormalize: true
+  tb_logs: "./tb_logs/"
+  monitor_dir: "./monitor_logs/"
