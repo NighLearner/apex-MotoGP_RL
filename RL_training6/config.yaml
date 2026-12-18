@@ -1,0 +1,152 @@
+# RL_training6 — Apex GP (AAA-physics-core) autonomous racing configuration
+# Designed to fix the "agent refuses to move forward" failure mode seen in RL_training5:
+#   1. Signed track progress + forward speed reward dominates idle/crash penalties.
+#   2. No terminal_speed_penalty (which punished moving fast more than sitting still).
+#   3. No reverse_progress_weight + allow_reverse: false (prevents the reverse-gear trap).
+#   4. Speed-sensitive steering damping prevents instant spinouts at high speed.
+#   5. Random rolling spawns around the entire circuit so corners are seen from step 1.
+#   6. ABS+TC enabled by default (Pro preset) for stable learning; override with --no-abs --no-tc.
+#   7. Sticky forward-biased warmup fills the SAC replay buffer with real driving data.
+
+env:
+  url: "https://apexgp.divyanshurai1221.workers.dev/?circuit=monza&headless"
+  frame_skip: 4              # 4 ticks x 16 ms = 64 ms per RL action (~15.6 Hz control)
+  obs_mode: "rich"           # "rich" = 24 floats (16 core + 8 racing-line/prev-action/gear/edge)
+                             # "base" = 16 floats (legacy AAA-physics-core format)
+  obs_dim: 24                # Must match obs_mode ("rich" -> 24, "base" -> 16)
+  action_dim: 3              # window.step() expects [steer, throttle, brake]
+  action_mode: "steer_accel" # Policy outputs [steer, accel] in [-1, 1]; pedals never fight each other
+  brake_deadzone: 0.20       # accel in [-0.20, 0] = coast; < -0.20 ramps brake 0..1
+  throttle_saturation: 0.75  # accel >= 0.75 => 100% throttle (tanh rarely hits exact 1.0)
+  pedal_encoding: "signed"   # "signed": JS receives pedals in [-1, 1] and maps (x+1)/2 -> [0, 1]
+  steer_speed_damp: 1.5      # Scales max steering by 1/(1 + damp * speed/speed_norm); 0 = raw lock
+  n_envs: 3                  # Parallel headless browsers (SubprocVecEnv); override with --n-envs
+  max_episode_steps: 2000    # 2000 x 64 ms = 128 s per episode (>1 full Monza lap)
+  page_timeout_ms: 30000
+  boot_timeout_ms: 30000
+
+  # Driving parameters (passed to AAA-physics-core v2 window.reset/step)
+  easy_grass: true
+  racing_line: true
+  abs: true                  # Pro preset ABS+TC prevents instant snap-spin during exploration
+  tc: true                   # Pass --no-abs --no-tc later to fine-tune pure zero-assist driving
+  steer_assist: false
+  allow_reverse: false       # Prevents holding brake 0.3s at launch from shifting into reverse gear
+  stuck_timeout_s: 3.5       # Sim seconds stopped (after grace_time_s) before terminating
+  grace_time_s: 3.0          # Sim seconds at start before stuck detector activates
+  terminate_on_off_track: false
+  terminate_lateral: 0.0     # 0 = off (let car recover from grass instead of dying at 8 m)
+  use_js_reward: false
+
+  # Rolling spawn randomization (requires updated AAA-physics-core v2; ignored safely on v1)
+  spawn:
+    enabled: true
+    prob: 0.70               # 70% rolling mid-lap spawns, 30% standing start at s=0
+    start_frac_range: [0.0, 1.0]
+    speed_range: [10.0, 55.0]
+    lat_frac: 0.35           # Spawn within +/- 35% of half track width
+
+obs_bounds:
+  low: -1.0
+  high: 1.0
+
+action_bounds:
+  low: -1.0
+  high: 1.0
+
+# Single stable dense reward (SAC keeps old transitions in its replay buffer forever,
+# so a consistent reward function learns much more reliably than switching phases mid-run).
+# Quick sanity check at frame_skip=4 (64 ms/step):
+#   Standing still (vx=0): -0.15/step, stuck at ~6.5s -> -20 total (undiscounted)
+#   Cruising straight (vx=55 m/s, ds=3.5 m/step): +1.22 prog +0.15 spd +0.06 hdg = +1.43/step
+#   Full-throttle cornering beats sitting still by a huge margin!
+reward_weights:
+  progress_weight: 0.35          # x signed clipped ds (backward movement is NEGATIVE)
+  ds_clip: 10.0                  # guards against start/finish wrap spikes
+  speed_weight: 0.25             # x (vx / speed_norm) x max(cos(heading_err), 0)
+  speed_norm: 90.0               # m/s considered full speed (~324 km/h)
+  heading_align_weight: 0.10     # x speed_frac x cos(heading_err)
+  line_follow_weight: 0.08       # x max(0, 1 - |d - line_d| / half_w) x speed_frac (v2 info)
+  centerline_penalty: 0.08       # x (|d| / half_w) x speed_frac
+  off_track_penalty: 0.15        # moderate so car can recover instead of freezing
+  off_track_lateral_penalty: 0.0 # extra per half-width beyond edge (0 = off)
+  wall_hit_penalty: 0.50         # x hit (0..1)
+  steer_smooth_penalty: 0.04     # x (d_steer)^2 x (0.25 + 0.75 * speed_frac)
+  steer_oscillation_penalty: 0.04 # x |d_steer| x speed_frac on left/right sign reversal
+  idle_penalty: 0.15             # applied every step while speed < idle_speed
+  idle_speed: 1.5                # m/s
+  reverse_penalty: 0.25          # applied every step while vx < -0.5 m/s
+  lap_bonus: 50.0
+  fast_lap_bonus: 0.25           # per second below target_lap_sec
+  target_lap_sec: 120.0
+  terminal_penalty: 5.0          # flat (NO speed-scaled crash penalty!)
+
+# Structured warmup during SAC learning_starts: holds random throttle-biased actions
+# for several steps so the replay buffer starts with real launches and corner entries.
+exploration:
+  sticky_random: true
+  hold_min: 6                    # ~0.38 s at 15.6 Hz
+  hold_max: 14                   # ~0.90 s at 15.6 Hz
+  throttle_prob: 0.78            # fraction of warmup segments pressing forward throttle
+  brake_prob: 0.08               # fraction braking (remaining 14% = coast)
+  steer_std: 0.28                # gentle Gaussian steering std centered on 0
+
+normalization:
+  sac:
+    norm_obs: false
+    norm_reward: false
+    clip_obs: 10.0
+    clip_reward: 10.0
+  ppo:
+    norm_obs: false
+    norm_reward: true
+    clip_obs: 10.0
+    clip_reward: 10.0
+
+sac:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      qf: [256, 256]
+  learning_rate: 0.0003
+  buffer_size: 300000
+  learning_starts: 5000          # pre-filled by sticky warmup before first gradient update
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.99                    # ~6.4 s horizon at 15.6 Hz (covers Monza braking zones)
+  train_freq: [1, "step"]
+  gradient_steps: -1             # 1 gradient update per env transition across all n_envs
+  ent_coef: "auto_0.2"
+  target_entropy: "auto"
+  use_sde: false
+  seed: 42
+
+ppo:
+  policy: "MlpPolicy"
+  policy_kwargs:
+    net_arch:
+      pi: [256, 256]
+      vf: [256, 256]
+    log_std_init: -0.5
+  n_steps: 512
+  batch_size: 256
+  n_epochs: 10
+  learning_rate: 0.0003
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.005
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  seed: 42
+
+checkpointing:
+  save_freq: 10000               # total env steps between checkpoints
+  keep_last: 3
+  save_path: "./checkpoints/"
+  name_prefix: "browsergp_v6"
+  save_replay_buffer: true
+  save_vecnormalize: true
+  tb_logs: "./tb_logs/"
+  monitor_dir: "./monitor_logs/"

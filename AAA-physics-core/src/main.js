@@ -745,25 +745,44 @@ if (Q.has('auto')) {
 }
 
 // ── RL synchronous Gymnasium bridge: window.reset(seed, options) & window.step(action, ticks) ──
+window.__apx_rl_version = 2;
 const RL_LOOKAHEAD_M = [10, 25, 45, 70, 100, 140, 190, 250];
 const RL_SUBSTEPS_PER_TICK = 8; // 8 * 0.002 s = 0.016 s (~62.5 Hz frame, 4 ticks = ~15.6 Hz control)
 let rlEasyGrass = !Q.has('easygrass') || Q.get('easygrass') !== '0';
 let rlRacingLine = !Q.has('line') || Q.get('line') !== '0';
+let rlAbs = 0;
+let rlTc = 0;
+let rlSteerAssist = 0;
+let rlAllowReverse = false;
+let rlObsMode = 'base'; // 'base' (16-dim, backwards compatible) or 'rich' (24-dim)
+let rlStuckTimeoutS = 3.5;
+let rlGraceTimeS = 3.0;
 let rlState = {
   steps: 0,
   offTrackCount: 0,
   wasOff: false,
-  stuckTicks: 0,
+  stuckTime: 0,
+  reverseTime: 0,
   laps: 0,
   totalDist: 0,
   speedSum: 0,
   lapStartT: 0,
   lastLapTime: 0,
   bestLapTime: 0,
-  prevSteer: 0
+  prevSteer: 0,
+  prevThrottle: 0,
+  prevBrake: 0,
+  quartersMask: 1,
+  spawnedMidLap: false
 };
 
-function rlObs() {
+function rlSampleLine(idx) {
+  const line = S.line;
+  if (!line || !line.v || !line.d) return { d: 0, v: 60 };
+  return { d: line.d[idx] || 0, v: line.v[idx] || 60 };
+}
+
+function rlBaseObs() {
   const car = S.car, T = S.T;
   const slip = Math.atan2(car.vy, Math.max(Math.abs(car.vx), 1.0)) / (Math.PI / 2);
   const headErr = wrapPi(car.h - T.th[car.idx]) / Math.PI;
@@ -785,25 +804,74 @@ function rlObs() {
   return raw.map(v => (Number.isFinite(v) ? clamp(v, -1.0, 1.0) : 0.0));
 }
 
-function rlInfo(ds, maxHit, lapCompleted = false) {
+function rlRichObs() {
+  const car = S.car, T = S.T;
+  const base = rlBaseObs();
+  const ln = rlSampleLine(car.idx);
+  const sp = Math.hypot(car.vx, car.vy);
+  const jAhead = (car.idx + Math.round(Math.max(25, sp * 1.2) / T.ds)) % T.N;
+  const lnAhead = rlSampleLine(jAhead);
+  const distNearestEdge = Math.min(T.halfW - car.d, T.halfW + car.d) / Math.max(T.halfW, 1.0);
+  const extra = [
+    rlState.prevSteer,
+    rlState.prevThrottle * 2.0 - 1.0,
+    (car.d - ln.d) / (T.halfW + 2.0),
+    (lnAhead.v / 95.0) * 2.0 - 1.0,
+    (lnAhead.v - car.vx) / 40.0,
+    clamp(car.gear / 8.0, -0.25, 1.0),
+    ((car.rpmReal || 0) / 12500.0) * 2.0 - 1.0,
+    distNearestEdge
+  ].map(v => (Number.isFinite(v) ? clamp(v, -1.0, 1.0) : 0.0));
+  return base.concat(extra);
+}
+
+function rlObs() {
+  return rlObsMode === 'rich' ? rlRichObs() : rlBaseObs();
+}
+
+function rlInfo(ds, maxHit, lapCompleted = false, wallContact = false, simDt = 0) {
   const car = S.car, T = S.T;
   const headingErr = wrapPi(car.h - T.th[car.idx]);
   const offTrack = car.grassWheels === 4 || Math.abs(car.d) > T.halfW + 1.3;
+  const ln = rlSampleLine(car.idx);
+  const kAhead = [];
+  const lineVAhead = [];
+  for (const dist of RL_LOOKAHEAD_M) {
+    const j = (car.idx + Math.round(dist / T.ds)) % T.N;
+    kAhead.push(T.k[j]);
+    lineVAhead.push(S.line && S.line.v ? S.line.v[j] : 60);
+  }
   return {
+    rl_version: 2,
     s: car.s,
     ds,
     d: car.d,
     half_w: T.halfW,
+    dist_left: T.halfW - car.d,
+    dist_right: T.halfW + car.d,
+    run_left: T.runL ? T.runL[car.idx] : 0,
+    run_right: T.runR ? T.runR[car.idx] : 0,
     vx: car.vx,
     vy: car.vy,
     speed: Math.hypot(car.vx, car.vy),
     heading_err: headingErr,
     steer_angle: car.delta,
     yaw_rate: car.r,
+    gear: car.gear,
+    rpm: car.rpmReal || 0,
+    rpm_norm: clamp((car.rpmReal || 0) / 12500.0, 0, 1),
+    thr_actual: clamp(car.thr || 0, 0, 1),
+    brk_actual: clamp(car.brk || 0, 0, 1),
+    line_d: ln.d,
+    line_v: ln.v,
+    line_v_ahead: lineVAhead,
+    k_ahead: kAhead,
     grass_wheels: car.grassWheels,
     off_track: offTrack,
     off_track_count: rlState.offTrackCount,
     hit: maxHit,
+    wall_contact: !!wallContact,
+    reversing: car.vx < -0.5,
     lap: rlState.laps,
     lap_completed: lapCompleted,
     last_lap_time: rlState.lastLapTime,
@@ -811,11 +879,19 @@ function rlInfo(ds, maxHit, lapCompleted = false) {
     avg_speed: rlState.steps > 0 ? rlState.speedSum / rlState.steps : 0,
     total_dist: rlState.totalDist,
     race_t: raceT,
+    sim_dt: simDt,
     track_len: T.len,
     circuit: S.c.id,
     easy_grass: rlEasyGrass,
     racing_line: rlRacingLine,
-    assists: 'none'
+    abs: !!rlAbs,
+    tc: !!rlTc,
+    steer_assist: !!rlSteerAssist,
+    allow_reverse: rlAllowReverse,
+    assists: (rlAbs || rlTc || rlSteerAssist) ? 'custom' : 'none',
+    prev_steer: rlState.prevSteer,
+    prev_throttle: rlState.prevThrottle,
+    prev_brake: rlState.prevBrake
   };
 }
 
@@ -829,22 +905,46 @@ window.reset = (seed = 0, options = {}) => {
   lapQ = 0;
   for (const k in keys) keys[k] = false;
 
+  let startS = 0;
+  let startD = 0;
+  let startSpeed = 0;
   if (options && typeof options === 'object') {
     if (options.easy_grass !== undefined) rlEasyGrass = Boolean(options.easy_grass);
     if (options.racing_line !== undefined) rlRacingLine = Boolean(options.racing_line);
+    if (options.abs !== undefined) rlAbs = options.abs ? 1 : 0;
+    if (options.tc !== undefined) rlTc = options.tc ? 1 : 0;
+    if (options.steer_assist !== undefined) rlSteerAssist = options.steer_assist ? 1 : 0;
+    if (options.allow_reverse !== undefined) rlAllowReverse = Boolean(options.allow_reverse);
+    if (options.obs_mode === 'rich' || options.obs_mode === 'base') rlObsMode = options.obs_mode;
+    if (Number.isFinite(Number(options.stuck_timeout_s))) rlStuckTimeoutS = Math.max(0.5, Number(options.stuck_timeout_s));
+    if (Number.isFinite(Number(options.grace_time_s))) rlGraceTimeS = Math.max(0, Number(options.grace_time_s));
+
+    if (Number.isFinite(Number(options.start_s))) {
+      startS = ((Number(options.start_s) % S.T.len) + S.T.len) % S.T.len;
+    } else if (Number.isFinite(Number(options.start_frac))) {
+      const frac = ((Number(options.start_frac) % 1) + 1) % 1;
+      startS = frac * S.T.len;
+    }
+    if (Number.isFinite(Number(options.start_d))) {
+      const lim = Math.max(0, S.T.halfW * 0.6);
+      startD = clamp(Number(options.start_d), -lim, lim);
+    }
+    if (Number.isFinite(Number(options.start_speed))) {
+      startSpeed = clamp(Number(options.start_speed), 0, 85);
+    }
   }
-  // Enforce zero driving assists for RL (no steer/brake/ABS/TC/auto-recovery); only easyGrass & racingLine are parameterized.
-  opts.ast = { steer: 0, brake: 0, abs: 0, tc: 0, back: 0, grass: rlEasyGrass ? 1 : 0 };
+
+  opts.ast = { steer: rlSteerAssist, brake: 0, abs: rlAbs, tc: rlTc, back: 0, grass: rlEasyGrass ? 1 : 0 };
   opts.line = rlRacingLine;
   applyDrive();
 
   S.lapSetup = !setupEnabled ? undefined : activeSetup();
   if (LIBRE && S.lapSetup) S.tc.tune.set(engineSetup(S.lapSetup));
   if (!LIBRE) S.tc.setSetup(S.lapSetup);
-  S.tc.place(0, 0);
+  S.tc.place(startS, startD, 0, startSpeed);
   if (S.tc.human) {
-    S.tc.human.HCtx.ParamAbs = 0;
-    S.tc.human.HCtx.ParamAsr = 0;
+    S.tc.human.HCtx.ParamAbs = rlAbs;
+    S.tc.human.HCtx.ParamAsr = rlTc;
   }
   cams.reset(S.car);
   S.sectors.reset();
@@ -852,11 +952,16 @@ window.reset = (seed = 0, options = {}) => {
   setLights(0);
   show('drive');
 
+  const initQ = Math.min(3, Math.floor(4 * S.car.s / S.T.len));
+  const nearStart = startS < S.T.len * 0.05 || S.car.s > S.T.len * 0.95;
+  const midLap = !nearStart && startS > S.T.len * 0.08;
+  lapQ = 0;
   rlState = {
     steps: 0,
     offTrackCount: 0,
     wasOff: false,
-    stuckTicks: 0,
+    stuckTime: 0,
+    reverseTime: 0,
     laps: 0,
     totalDist: 0,
     speedSum: 0,
@@ -864,6 +969,10 @@ window.reset = (seed = 0, options = {}) => {
     lastLapTime: 0,
     bestLapTime: 0,
     prevSteer: 0,
+    prevThrottle: 0,
+    prevBrake: 0,
+    quartersMask: nearStart ? 0 : (1 << initQ),
+    spawnedMidLap: midLap,
     seed: Number.isFinite(Number(seed)) ? Number(seed) : 0
   };
 
@@ -873,7 +982,7 @@ window.reset = (seed = 0, options = {}) => {
     cams.drive(CAMS[camIdx], S.car, S.T, view, 0, true);
     renderer.render(S.world.scene, camera);
   }
-  return { obs: rlObs(), info: rlInfo(0, 0) };
+  return { obs: rlObs(), info: rlInfo(0, 0, false, false, 0) };
 };
 
 window.step = (action = [0, -1, -1], ticks = 4) => {
@@ -886,42 +995,54 @@ window.step = (action = [0, -1, -1], ticks = 4) => {
   const brake = clamp((brkIn + 1) * 0.5, 0, 1);
 
   if (S.tc.human) {
-    S.tc.human.HCtx.ParamAbs = 0;
-    S.tc.human.HCtx.ParamAsr = 0;
+    S.tc.human.HCtx.ParamAbs = rlAbs;
+    S.tc.human.HCtx.ParamAsr = rlTc;
   }
 
   const rlInp = {
     wheel: -steer,
     accelAxis: throttle,
     brakeAxis: brake,
-    assists: LIBRE && setupEnabled ? { steer: 0, brake: 0, abs: 0, tc: 0, back: 0, grass: rlEasyGrass ? 1 : 0 } : null,
+    noReverse: !rlAllowReverse,
+    assists: LIBRE && setupEnabled ? { steer: rlSteerAssist, brake: 0, abs: rlAbs, tc: rlTc, back: 0, grass: rlEasyGrass ? 1 : 0 } : null,
     help: null
   };
 
   const sBefore = car.s;
   let maxHit = 0;
+  let wallContact = false;
   let lapCompleted = false;
   const substeps = nTicks * RL_SUBSTEPS_PER_TICK;
+  const simDt = substeps * H;
 
   for (let i = 0; i < substeps; i++) {
     raceT += H;
     S.tc.step(rlInp, false);
     if (car.hit > maxHit) maxHit = car.hit;
+    if (S.tc.raw && S.tc.raw.telemetry && S.tc.raw.telemetry.wallContact) wallContact = true;
     S.sectors.update(car.s, raceT, lapValid);
     const q = Math.min(3, Math.floor(4 * car.s / T.len));
+    rlState.quartersMask |= (1 << q);
     if (q === lapQ + 1) lapQ = q;
-    if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0 && lapQ === 3) {
-      const lapTime = raceT - rlState.lapStartT;
-      S.sectors.finish(raceT, lapValid);
-      rlState.laps++;
-      rlState.lastLapTime = lapTime;
-      if (!rlState.bestLapTime || lapTime < rlState.bestLapTime) rlState.bestLapTime = lapTime;
-      rlState.lapStartT = raceT;
-      lapStart = raceT;
-      lapValid = true;
-      lapQ = 0;
-      lapCompleted = true;
-      S.sectors.start(raceT);
+    if (car.prevS > T.len * 0.75 && car.s < T.len * 0.25 && car.vx > 0) {
+      const fullLapDone = rlState.spawnedMidLap
+        ? rlState.quartersMask === 0b1111
+        : lapQ === 3;
+      if (fullLapDone) {
+        const lapTime = raceT - rlState.lapStartT;
+        S.sectors.finish(raceT, lapValid);
+        rlState.laps++;
+        rlState.lastLapTime = lapTime;
+        if (!rlState.bestLapTime || lapTime < rlState.bestLapTime) rlState.bestLapTime = lapTime;
+        rlState.lapStartT = raceT;
+        lapStart = raceT;
+        lapValid = true;
+        lapQ = 0;
+        rlState.quartersMask = 1;
+        rlState.spawnedMidLap = false;
+        lapCompleted = true;
+        S.sectors.start(raceT);
+      }
     }
   }
 
@@ -938,26 +1059,32 @@ window.step = (action = [0, -1, -1], ticks = 4) => {
   rlState.totalDist += ds;
   const sp = Math.hypot(car.vx, car.vy);
   rlState.speedSum += sp;
-  rlState.stuckTicks = (rlState.steps > 45 && sp < 0.8) ? rlState.stuckTicks + 1 : 0;
+  rlState.stuckTime = (raceT > rlGraceTimeS && sp < 1.0) ? rlState.stuckTime + simDt : 0;
+  rlState.reverseTime = (!rlAllowReverse && car.vx < -2.5) ? rlState.reverseTime + simDt : 0;
 
   const headingErr = wrapPi(car.h - T.th[car.idx]);
-  const wrongWay = Math.abs(headingErr) > 2.4 && sp > 2.5;
-  const stuck = rlState.stuckTicks > 30;
+  const wrongWay = (Math.abs(headingErr) > 2.4 && sp > 2.5) || rlState.reverseTime > 2.0;
+  const stuck = rlState.stuckTime >= rlStuckTimeoutS;
   const terminated = Boolean(stuck || wrongWay);
 
   const steerDelta = Math.abs(steer - rlState.prevSteer);
   rlState.prevSteer = steer;
-  const reward = ds * 0.2 + (car.vx / 100.0) * 0.1 - (offTrack ? 0.5 : 0) - maxHit * 2.0 - steerDelta * 0.02 + (lapCompleted ? 25.0 : 0) - (terminated ? 10.0 : 0);
+  rlState.prevThrottle = throttle;
+  rlState.prevBrake = brake;
+
+  const cosH = Math.cos(headingErr);
+  const reward = ds * 0.35 + clamp(car.vx / 90.0, 0, 1) * Math.max(cosH, 0) * 0.25 - (offTrack ? 0.15 : 0) - maxHit * 0.5 - steerDelta * 0.03 - (sp < 1.5 ? 0.15 : 0) + (lapCompleted ? 50.0 : 0) - (terminated ? 5.0 : 0);
 
   if (renderer) {
-    view.update(car, T, substeps * H);
-    cams.drive(CAMS[camIdx], car, T, view, substeps * H, true);
+    view.update(car, T, simDt);
+    cams.drive(CAMS[camIdx], car, T, view, simDt, true);
     renderer.render(S.world.scene, camera);
   }
 
-  const info = rlInfo(ds, maxHit, lapCompleted);
+  const info = rlInfo(ds, maxHit, lapCompleted, wallContact, simDt);
   info.stuck = stuck;
   info.wrong_way = wrongWay;
   info.steer_delta = steerDelta;
   return { obs: rlObs(), reward, terminated, truncated: false, info };
 };
+

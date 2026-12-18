@@ -255,8 +255,9 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
     sim.restorePose({ x, z, yawRad: T.th[i] + turned, speedMs: speed, s: i * T.ds });
     sim.aiAutopilot = false;
     if (!speed) for (let k = 0; k < 250; k++) sim.step(DT, { throttle: 0, brake: 1, steerLeft: 0, steerRight: 0, manualOverride: false, toggleXMode: false, shiftUp: false, shiftDown: false });
-    rest = false; car.idx = -1; car.hit = 0; car.gear = 0; tick = 0;
+    rest = false; car.idx = -1; car.hit = 0; car.gear = 0; tick = 0; stillT = 0; walled = false;
     sync(); sync(); car.prevS = car.s;
+    if (speed > 0) { car.thr = 0; car.brk = 0; }
   }
 
   // input as torcsCar.js takes it: keys { left, right, accel, brake }, a stick { steer (+ right), accelAxis, brakeAxis },
@@ -281,10 +282,13 @@ export async function loadLibre(T, line, ai = false) { // ai: an AI car, run lig
     // gearbox goes to reverse from first by a paddle (near standstill only), pressed here. In reverse the brake gives
     // a third of the throttle: for backing out of a wall, not for racing backwards.
     ctl.shiftUp = ctl.shiftDown = false;
-    if (!input.auto && !hold) {
+    if (!input.auto && !hold && !input.noReverse) {
       const g = sim.telemetry.gear, slow = Math.abs(sim.vxMs) < 0.6;
       if (g >= 1) { stillT = ctl.brake > 0.5 && ctl.throttle < 0.05 && slow ? stillT + DT : 0; if (stillT > 0.3) ctl.shiftDown = !(tick & 1); }
       else if (g < 0) { if (ctl.throttle > 0.5 && slow) ctl.shiftUp = !(tick & 1); else { const b = ctl.brake; ctl.brake = ctl.throttle; ctl.throttle = 0.3 * b; } stillT = 0; }
+    } else if (!input.auto && !hold && input.noReverse) {
+      stillT = 0;
+      if (sim.telemetry.gear < 1) ctl.shiftUp = !(tick & 1);
     }
     const vt = sim.vehicle.telemetry; ctl.toggleXMode = !!vt.drsAvailable && !sim.vehicle.drsOpen && ctl.throttle > 0.95 && ctl.brake < 0.05 && !(tick & 1);
     if (tick % WAKE_EVERY === 0) wake();
