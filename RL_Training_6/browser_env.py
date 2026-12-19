@@ -37,7 +37,13 @@ import numpy as np
 import yaml
 from gymnasium import spaces
 
-from TrackVisualizer import TrackVisualizer
+from urllib.parse import parse_qs, urlparse
+
+from TrackVisualizer import (
+    TrackVisualizer,
+    build_track_from_circuit_json,
+    compute_lidar13_from_spline,
+)
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
 
@@ -162,6 +168,10 @@ class BrowserGPEnv(gym.Env):
         self._context = None
         self._page = None
         self._track_data: Optional[dict] = None
+        self._spline: Optional[dict] = None
+        self._legacy_mode: bool = False
+        self._legacy_race_t: float = 0.0
+        self._legacy_warned: bool = False
         self.visualizer: Optional[TrackVisualizer] = None
         self.tm_version: int = 0
 
@@ -208,21 +218,90 @@ class BrowserGPEnv(gym.Env):
             timeout=self.timeout_ms,
         )
 
-        # Verify AAA Physics Core 2 TrackMania bridge
+        # Detect AAA Physics Core 2 native TrackMania bridge vs legacy Cloudflare Worker
         versions = self._page.evaluate(
             "() => ({ rl: window.__apx_rl_version || 0, tm: window.__apx_tm_version || 0, hasTrack: typeof window.getTrackData === 'function' })"
         )
         self.tm_version = int(versions.get("tm", 0))
-        if self.tm_version < 1 or not versions.get("hasTrack"):
-            raise RuntimeError(
-                f"Connected URL ({self.url}) does not expose AAA Physics Core 2 TrackMania RL hooks "
-                f"(found rl_version={versions.get('rl')}, tm_version={self.tm_version}). "
-                "Deploy 'AAA Physics Core 2/' to your Cloudflare Worker or pass --url pointing to it."
-            )
+        rl_ver = int(versions.get("rl", 0))
 
-        self._track_data = self._page.evaluate("() => window.getTrackData(2)")
+        if self.tm_version >= 1 and versions.get("hasTrack"):
+            self._legacy_mode = False
+            self._track_data = self._page.evaluate("() => window.getTrackData(2)")
+            self._spline = None
+        else:
+            self._legacy_mode = True
+            if not self._legacy_warned:
+                self._legacy_warned = True
+                print(
+                    f"[RL_Training_6] Notice: {self.url} is running legacy physics core "
+                    f"(rl_version={rl_ver}, tm_version={self.tm_version}). "
+                    "Using Python-side 13-ray LiDAR + 3-dim pedal adapter automatically. "
+                    "Deploy 'AAA Physics Core 2/' later for native JS LiDAR & rolling spawns.",
+                    flush=True,
+                )
+            parsed = urlparse(self.url)
+            q = parse_qs(parsed.query)
+            circuit_id = (q.get("circuit") or [self.circuit])[0]
+            circuit_json = self._page.evaluate(
+                "async (cid) => { const r = await fetch(`/circuits/${cid}.json`); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json(); }",
+                circuit_id,
+            )
+            self._track_data = build_track_from_circuit_json(circuit_json, edge_margin=self.edge_margin)
+            self._spline = self._track_data.get("_spline")
+
         self.visualizer = TrackVisualizer(track_data=self._track_data)
         return self._page
+
+    def _augment_legacy_info(self, info: Dict[str, Any], reset_time: bool = False) -> Dict[str, Any]:
+        """Populate x, z, h, race_t, contact, and exact 13-ray LiDAR for legacy physics core."""
+        if not self._legacy_mode or self._spline is None:
+            return info
+        if reset_time:
+            self._legacy_race_t = 0.0
+        else:
+            sim_dt = float(info.get("sim_dt", self.frame_skip * 8 * 0.002))
+            self._legacy_race_t += sim_dt
+        if "race_t" not in info:
+            info["race_t"] = self._legacy_race_t
+
+        s_pos = float(info.get("s", 0.0))
+        d_lat = float(info.get("d", 0.0))
+        h_err = float(info.get("heading_err", 0.0))
+        half_w = float(info.get("half_w", self._spline["halfW"]))
+        lidar = compute_lidar13_from_spline(
+            self._spline,
+            s_pos=s_pos,
+            d_lat=d_lat,
+            heading_err=h_err,
+            max_dist=self.lidar_max_dist,
+            scale=self.lidar_scale,
+        )
+        info.update(lidar)
+        edge_contact = abs(d_lat) > half_w + self.edge_margin
+        info["edge_contact"] = edge_contact
+        info["contact"] = bool(edge_contact or float(info.get("hit", 0.0)) > 0.05 or info.get("wall_contact", False))
+        info.setdefault("circuit", self._track_data.get("circuit", self.circuit) if self._track_data else self.circuit)
+        info["legacy_adapter"] = True
+        return info
+
+    def _to_js_action(self, steer_env: float, gas_brake: float, info: Dict[str, Any]) -> List[float]:
+        """Native core takes 2-dim [steer, gas_brake]; legacy worker takes 3-dim signed [steer, thr, brk]."""
+        if not self._legacy_mode:
+            return [steer_env, gas_brake]
+        speed = float(info.get("speed", abs(float(info.get("vx", 0.0)))))
+        gear = int(info.get("gear", 1))
+        if gas_brake > 0.0:
+            thr = gas_brake
+            brk = 0.0
+        elif speed > 0.5 and gear >= 1:
+            thr = 0.0
+            brk = -gas_brake
+        else:
+            # Never engage reverse when stopped on legacy physics core
+            thr = 0.0
+            brk = 0.0
+        return [steer_env, 2.0 * thr - 1.0, 2.0 * brk - 1.0]
 
     def get_track_data(self) -> Dict[str, Any]:
         self._ensure_browser()
@@ -340,8 +419,11 @@ class BrowserGPEnv(gym.Env):
         if isinstance(options, dict):
             reset_opts.update(options)
 
-        res = page.evaluate("([s, o]) => window.reset(s, o)", [int(seed or 0), reset_opts])
-        info = dict(res.get("info", {}) or {})
+        if self._legacy_mode:
+            res = page.evaluate("([s]) => window.reset(s)", [int(seed or 0)])
+        else:
+            res = page.evaluate("([s, o]) => window.reset(s, o)", [int(seed or 0), reset_opts])
+        info = self._augment_legacy_info(dict(res.get("info", {}) or {}), reset_time=True)
 
         # Reset buffers cleanly (TrackMania fills buffer with initial observation)
         self.obs_buffer.fill(0.0)
@@ -382,8 +464,9 @@ class BrowserGPEnv(gym.Env):
             sp_norm = float(self.speed_buffer[-1])
             steer_env *= max(0.35, 1.0 - self.steer_speed_damp * sp_norm)
 
-        res = page.evaluate("([a, t]) => window.step(a, t)", [[steer_env, gas_brake], self.frame_skip])
-        info = dict(res.get("info", {}) or {})
+        js_action = self._to_js_action(steer_env, gas_brake, self._last_info)
+        res = page.evaluate("([a, t]) => window.step(a, t)", [js_action, self.frame_skip])
+        info = self._augment_legacy_info(dict(res.get("info", {}) or {}), reset_time=False)
 
         obs = self._push_obs(info)
         reward = self._calc_reward(info, steer_env)

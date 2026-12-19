@@ -290,3 +290,211 @@ class TrackVisualizer:
                 cv2.putText(frame, text, (22, 34 + idx * 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 1, cv2.LINE_AA)
 
         return frame
+
+
+def _wrap_pi(angle: float) -> float:
+    return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def build_track_from_circuit_json(circuit_json: dict, edge_margin: float = 0.6) -> dict:
+    """Build a TrackMania-compatible track_data dict from AAA-physics-core's /circuits/<name>.json.
+
+    Matches AAA Physics Core 2's src/track.js Catmull-Rom spline and ~2 m uniform resampling so
+    Python-side 13-ray analytical LiDAR matches native JS LiDAR when running against a legacy
+    Cloudflare Worker (rl_version=0, tm_version=0).
+    """
+    pts = circuit_json.get("pts") or []
+    n_pts = len(pts)
+    if n_pts < 4:
+        raise ValueError(f"Circuit JSON has too few points ({n_pts})")
+
+    def cr(a: float, b: float, c: float, d: float, t: float) -> float:
+        return 0.5 * (
+            2.0 * b
+            + (c - a) * t
+            + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t
+            + (3.0 * b - a - 3.0 * c + d) * t * t * t
+        )
+
+    dense_x: list[float] = []
+    dense_z: list[float] = []
+    for i in range(n_pts):
+        p0 = pts[(i - 1) % n_pts]
+        p1 = pts[i]
+        p2 = pts[(i + 1) % n_pts]
+        p3 = pts[(i + 2) % n_pts]
+        for j in range(32):
+            t = j / 32.0
+            dense_x.append(cr(p0[0], p1[0], p2[0], p3[0], t))
+            dense_z.append(cr(p0[1], p1[1], p2[1], p3[1], t))
+
+    m = len(dense_x)
+    cum = [0.0] * (m + 1)
+    for i in range(1, m + 1):
+        ax, az = dense_x[i - 1], dense_z[i - 1]
+        bx, bz = dense_x[i % m], dense_z[i % m]
+        cum[i] = cum[i - 1] + math.hypot(bx - ax, bz - az)
+
+    length = cum[m]
+    N = max(16, int(round(length / 2.0)))
+    ds = length / N
+    half_w = float(circuit_json.get("width", 10.0)) * 0.5
+    edge_w = half_w + float(edge_margin)
+
+    tx_arr = [0.0] * N
+    tz_arr = [0.0] * N
+    cx_arr = [0.0] * N
+    cz_arr = [0.0] * N
+    j = 0
+    for i in range(N):
+        s = i * ds
+        while j + 1 < m and cum[j + 1] < s:
+            j += 1
+        span = max(1e-9, cum[j + 1] - cum[j])
+        f = (s - cum[j]) / span
+        a = j
+        b = (j + 1) % m
+        cx_arr[i] = dense_x[a] + (dense_x[b] - dense_x[a]) * f
+        cz_arr[i] = dense_z[a] + (dense_z[b] - dense_z[a]) * f
+
+    nx_arr = [0.0] * N
+    nz_arr = [0.0] * N
+    th_arr = [0.0] * N
+    for i in range(N):
+        a = (i - 1) % N
+        b = (i + 1) % N
+        dx = cx_arr[b] - cx_arr[a]
+        dz = cz_arr[b] - cz_arr[a]
+        l = max(1e-9, math.hypot(dx, dz))
+        tx_arr[i] = dx / l
+        tz_arr[i] = dz / l
+        nx_arr[i] = tz_arr[i]   # driver's left
+        nz_arr[i] = -tx_arr[i]
+        th_arr[i] = math.atan2(dx, dz)
+
+    stride = 2
+    edges = []
+    walls = []
+    center = []
+    edge_l_pts = []
+    edge_r_pts = []
+    for i in range(N):
+        lx = cx_arr[i] + nx_arr[i] * edge_w
+        lz = cz_arr[i] + nz_arr[i] * edge_w
+        rx = cx_arr[i] - nx_arr[i] * edge_w
+        rz = cz_arr[i] - nz_arr[i] * edge_w
+        edge_l_pts.append([lx, lz])
+        edge_r_pts.append([rx, rz])
+        if i % stride == 0:
+            edges.append([rx, rz, lx, lz])
+            walls.append([rx, rz, lx, lz])
+            center.append([cx_arr[i], cz_arr[i]])
+
+    return {
+        "circuit": str(circuit_json.get("id", "track")),
+        "name": str(circuit_json.get("name", "Track")),
+        "length": float(length),
+        "halfW": float(half_w),
+        "edgeMargin": float(edge_margin),
+        "ds": float(ds * stride),
+        "N": len(edges),
+        "lidar_angles_deg": list(TrackVisualizer.RAY_ANGLES_DEG),
+        "edges": edges,
+        "walls": walls,
+        "center": center,
+        "_spline": {
+            "N": N,
+            "ds": float(ds),
+            "len": float(length),
+            "halfW": float(half_w),
+            "edgeW": float(edge_w),
+            "x": np.asarray(cx_arr, dtype=np.float32),
+            "z": np.asarray(cz_arr, dtype=np.float32),
+            "nx": np.asarray(nx_arr, dtype=np.float32),
+            "nz": np.asarray(nz_arr, dtype=np.float32),
+            "th": np.asarray(th_arr, dtype=np.float32),
+            "edgeL": np.asarray(edge_l_pts, dtype=np.float32),
+            "edgeR": np.asarray(edge_r_pts, dtype=np.float32),
+        },
+    }
+
+
+def compute_lidar13_from_spline(
+    spline: dict,
+    s_pos: float,
+    d_lat: float,
+    heading_err: float,
+    max_dist: float = 250.0,
+    scale: str = "sqrt",
+) -> dict:
+    """Compute exact 13-ray analytical LiDAR distances in Python using track_data['_spline'].
+
+    Returns dict with x, z, h, lidar_edge, lidar_edge_m, lidar_wall, lidar_wall_m.
+    """
+    N = int(spline["N"])
+    ds = float(spline["ds"])
+    length = float(spline["len"])
+    edge_w = float(spline["edgeW"])
+    s_mod = (float(s_pos) % length + length) % length
+    idx = int(round(s_mod / ds)) % N
+
+    nx = float(spline["nx"][idx])
+    nz = float(spline["nz"][idx])
+    px = float(spline["x"][idx]) + nx * float(d_lat)
+    pz = float(spline["z"][idx]) + nz * float(d_lat)
+    h = float(spline["th"][idx]) + _wrap_pi(float(heading_err))
+
+    # Window matching AAA Physics Core 2 (stride=2 for speed)
+    stride = 2
+    back_steps = max(20, int(round(60.0 / ds)))
+    fwd_steps = max(120, int(math.ceil(max_dist / ds)) + 30)
+    qs = np.arange(-back_steps, fwd_steps, stride, dtype=np.int32)
+    i0 = (idx + qs) % N
+    i1 = (i0 + stride) % N
+
+    edge_l = spline["edgeL"]
+    edge_r = spline["edgeR"]
+    seg_a = np.concatenate([edge_l[i0], edge_r[i0]], axis=0)
+    seg_b = np.concatenate([edge_l[i1], edge_r[i1]], axis=0)
+    seg_s = seg_b - seg_a  # (M, 2)
+
+    angles = h + np.asarray(TrackVisualizer.RAY_ANGLES_RAD, dtype=np.float32)
+    dirs = np.stack([np.sin(angles), np.cos(angles)], axis=1)  # (13, 2)
+
+    p = np.array([px, pz], dtype=np.float32)
+    qp = seg_a - p[None, :]  # (M, 2)
+    den = dirs[:, 0:1] * seg_s[None, :, 1] - dirs[:, 1:2] * seg_s[None, :, 0]
+    valid = np.abs(den) > 1e-7
+    safe_den = np.where(valid, den, 1.0)
+    num_t = qp[:, 0] * seg_s[:, 1] - qp[:, 1] * seg_s[:, 0]
+    num_u = qp[None, :, 0] * dirs[:, 1:2] - qp[None, :, 1] * dirs[:, 0:1]
+
+    t = np.where(valid, num_t[None, :] / safe_den, max_dist)
+    u = np.where(valid, num_u / safe_den, -1.0)
+    hit = valid & (t >= 0.0) & (t < max_dist) & (u >= 0.0) & (u <= 1.0)
+    dists = np.min(np.where(hit, t, max_dist), axis=1).astype(np.float32)
+
+    # Outward-ray zeroing when already beyond the road edge (matches AAA Physics Core 2)
+    out_left = d_lat > edge_w
+    out_right = d_lat < -edge_w
+    if out_left or out_right:
+        dot_n = dirs[:, 0] * nx + dirs[:, 1] * nz
+        if out_left:
+            dists = np.where(dot_n >= -1e-4, 0.0, dists)
+        if out_right:
+            dists = np.where(dot_n <= 1e-4, 0.0, dists)
+
+    ratio = np.clip(dists / max_dist, 0.0, 1.0)
+    normed = ratio if scale == "linear" else np.sqrt(ratio)
+    edge_m = [float(v) for v in dists]
+    edge_norm = [float(v) for v in normed]
+    return {
+        "x": px,
+        "z": pz,
+        "h": h,
+        "lidar_edge_m": edge_m,
+        "lidar_edge": edge_norm,
+        "lidar_wall_m": edge_m,
+        "lidar_wall": edge_norm,
+    }
+

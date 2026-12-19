@@ -27,8 +27,10 @@ def run_diagnostics(url: str | None = None, config_path: str | None = None, step
         print("=== RL_Training_6 / AAA Physics Core 2 Diagnostics ===")
         page = env._ensure_browser()
         td = env.get_track_data()
+        mode_label = "LEGACY ADAPTER (Python 13-ray LiDAR + 3-dim pedals)" if env._legacy_mode else "NATIVE AAA Physics Core 2"
         print(
-            f"[1] Bridge OK | url={env.url}\n"
+            f"[1] Bridge OK | mode={mode_label}\n"
+            f"    url={env.url}\n"
             f"    tm_version={env.tm_version} | circuit={td.get('circuit')} | "
             f"len={td.get('length', 0):.1f} m | halfW={td.get('halfW', 0):.2f} m | "
             f"edge_samples={td.get('N', 0)} | angles={td.get('lidar_angles_deg')}"
@@ -53,20 +55,36 @@ def run_diagnostics(url: str | None = None, config_path: str | None = None, step
             print("    PASS: Center ray looks down the straight, left/right rays hit edges.")
 
         # [3] Left/right offset sign check (spawn near left edge d > 0 -> left ray 0 should be < right ray 12)
-        _, info_left = env.reset(seed=0, options={"start_d": 2.5})
-        rm_l = np.asarray(info_left.get("lidar_edge_m", []), dtype=np.float32)
-        sign_ok = bool(rm_l[0] < rm_l[12])
-        print(
-            f"[3] LiDAR left/right sign check (d=+2.5 m left): "
-            f"ray[0](+90L)={rm_l[0]:.2f} m vs ray[12](-90R)={rm_l[12]:.2f} m -> "
-            f"{'PASS' if sign_ok else 'FAIL'}"
-        )
-        if not sign_ok:
-            ok = False
+        if env._legacy_mode:
+            from TrackVisualizer import compute_lidar13_from_spline
+            fake_l = compute_lidar13_from_spline(env._spline, s_pos=0.0, d_lat=2.5, heading_err=0.0, max_dist=env.lidar_max_dist, scale=env.lidar_scale)
+            rm_l = np.asarray(fake_l["lidar_edge_m"], dtype=np.float32)
+            sign_ok = bool(rm_l[0] < rm_l[12])
+            print(
+                f"[3] LiDAR left/right sign check (synthetic d=+2.5 m left): "
+                f"ray[0](+90L)={rm_l[0]:.2f} m vs ray[12](-90R)={rm_l[12]:.2f} m -> "
+                f"{'PASS' if sign_ok else 'FAIL'}"
+            )
+            if not sign_ok:
+                ok = False
+            _, info_a = env.reset(seed=0)
+            info_a = dict(info_a)
+            info_a["lidar_edge"] = fake_l["lidar_edge"]
+        else:
+            _, info_left = env.reset(seed=0, options={"start_d": 2.5})
+            rm_l = np.asarray(info_left.get("lidar_edge_m", []), dtype=np.float32)
+            sign_ok = bool(rm_l[0] < rm_l[12])
+            print(
+                f"[3] LiDAR left/right sign check (d=+2.5 m left): "
+                f"ray[0](+90L)={rm_l[0]:.2f} m vs ray[12](-90R)={rm_l[12]:.2f} m -> "
+                f"{'PASS' if sign_ok else 'FAIL'}"
+            )
+            if not sign_ok:
+                ok = False
+            _, info_a = env.reset(seed=0, options={"start_d": 2.5})
 
         # [4] Flip augmentation symmetry check
         env.flip_augmentation = True
-        obs_unflipped, info_a = env.reset(seed=0, options={"start_d": 2.5})
         env.flip = False
         obs_a = env._push_obs(info_a)
         env.flip = True
@@ -127,15 +145,18 @@ def run_diagnostics(url: str | None = None, config_path: str | None = None, step
             ok = False
 
         # [7] Rolling spawn check
-        res_sp = page.evaluate("([o]) => window.reset(0, o)", [{"start_frac": 0.5, "start_speed": 40.0}])
-        sp_info = res_sp.get("info", {})
-        sp_ok = float(sp_info.get("speed", 0.0)) > 30.0
-        print(
-            f"[7] Rolling spawn (frac=0.5, speed=40): s={sp_info.get('s', 0):.1f} m | "
-            f"speed={sp_info.get('speed', 0):.1f} m/s -> {'PASS' if sp_ok else 'FAIL'}"
-        )
-        if not sp_ok:
-            ok = False
+        if env._legacy_mode:
+            print("[7] Rolling spawn: SKIP (legacy physics core does not support start_frac/start_speed options)")
+        else:
+            res_sp = page.evaluate("([o]) => window.reset(0, o)", [{"start_frac": 0.5, "start_speed": 40.0}])
+            sp_info = res_sp.get("info", {})
+            sp_ok = float(sp_info.get("speed", 0.0)) > 30.0
+            print(
+                f"[7] Rolling spawn (frac=0.5, speed=40): s={sp_info.get('s', 0):.1f} m | "
+                f"speed={sp_info.get('speed', 0):.1f} m/s -> {'PASS' if sp_ok else 'FAIL'}"
+            )
+            if not sp_ok:
+                ok = False
 
         print(f"\nOverall status: {'ALL CHECKS PASSED' if ok else 'SOME CHECKS FAILED'}")
         return 0 if ok else 1
