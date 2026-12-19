@@ -1,0 +1,543 @@
+{
+  "about": "Driving cameras of EA Sports F1 25, in the order the game cycles through them. The game publishes no camera positions, so every position and field of view below is an estimate. Read cameras.md for how each number was obtained.",
+  "collected": "2026-11-22",
+  "units": {
+    "position": "metres. x = to the car's LEFT of its centre line, y = above the ground, z = forward of the car's centre (negative = behind)",
+    "angles": "degrees. pitchDeg negative = looking down, measured against the road surface",
+    "fovDeg": "VERTICAL field of view for a 16:9 picture (what three.js PerspectiveCamera takes). fovHorizontalDeg is the same lens measured across the width"
+  },
+  "carReference": {
+    "what": "2022-2025 generation Formula 1 car, as raced in F1 25",
+    "centre": "on the ground, on the car's centre line, halfway between the front and rear axles",
+    "wheelbaseM": 3.6,
+    "frontAxleZ": 1.8,
+    "rearAxleZ": -1.8,
+    "widthM": 2.0,
+    "lengthM": 5.6,
+    "lengthNote": "5.6 m is a commonly quoted typical length, not checked against a primary source. The regulations allow bodywork from 1.35 m ahead of the front axle to about 0.8 m behind the rear axle, so at most about 5.75 m",
+    "tyreDiameterM": 0.72,
+    "rollHoopTopAboveReferencePlaneM": 0.968,
+    "referencePlaneAboveGroundM": "about 0.02-0.05 at the front axle and 0.06-0.16 at the rear axle at legality ride height (derived from wheel-centre heights in Article 10.1.4 and the 725 mm maximum tyre diameter)",
+    "source": "FIA 2025 Formula 1 Technical Regulations, Issue 3: Articles 3.4.1 (width), 3.4.2 (wheelbase), 10.1.4, 10.8.1, 12.4.1 and Appendix sections 21 and 40. https://www.fia.com/sites/default/files/documents/fia_2025_formula_1_technical_regulations_-_issue_03_-_2025-04-07.pdf"
+  },
+  "frameSource": {
+    "video": "F1 25 - All Camera Views Showcase (Red Bull Japan Livery), YouTube id epMLE9pryvw, channel chunzprocessor. One Suzuka lap replayed once in each camera, no HUD, 720p",
+    "url": "https://www.youtube.com/watch?v=epMLE9pryvw",
+    "caveats": [
+      "It is a replay, not live driving. The replay offers the same eight camera names, but it is not proven that each sits exactly where the driving camera does",
+      "It is not known whether the uploader had changed any camera slider from its default",
+      "Measurements were read by eye from 1280x720 frames with a 40-80 px grid, so each pixel reading is good to about +/-5 px"
+    ]
+  },
+  "cycleOrder": [
+    "tv_pod",
+    "tv_pod_offset",
+    "near_chase",
+    "far_chase",
+    "wing",
+    "nose",
+    "nose_alt",
+    "cockpit"
+  ],
+  "cycleOrderSource": "Chapter order of the showcase video above, the Camera row of the F1 25 pause menu (seen stepping Wing > Nose > Nose (alt) > Cockpit > TV Pod in YouTube id YlHg5OQo0Wc) and the Camera row of Camera Customisation (TV Pod > TV Pod Offset > ... > Far Chase). The step from TV Pod Offset to Near Chase was not seen on screen in F1 25. EA's F1 22 settings page lists the names as: TV Pod, TV Pod offset, Near Chase, Far Chase, Cockpit, Nose (alt), Nose, Wing. https://www.ea.com/able/resources/f1-22/ps5/camera",
+  "cameras": [
+    {
+      "id": "tv_pod",
+      "name": "TV Pod",
+      "isDefault": true,
+      "shows": "From on top of the airbox, above and behind the driver's helmet: halo, top of the helmet and steering wheel at the bottom, both front tyres, both mirrors, the road ahead",
+      "position": {
+        "x": 0.0,
+        "y": 1.02,
+        "z": -0.15
+      },
+      "positionRange": {
+        "y": [
+          0.98,
+          1.06
+        ],
+        "z": [
+          -0.3,
+          -0.05
+        ]
+      },
+      "pitchDeg": -3,
+      "fovDeg": 52,
+      "fovHorizontalDeg": 82,
+      "fovRangeHorizontalDeg": [
+        78,
+        86
+      ],
+      "followsCarRoll": true,
+      "lagOrSpring": "Fixed to the car body: no trailing in corners. The game adds 'Camera Shake' (default 20 on a -20..20 slider) and 'Camera Movement' (default 20). 'Look to Apex Limit' is greyed out for this camera",
+      "confidence": "estimated from frames",
+      "source": "Height: the top of the front tyres (0.72 m) sits 110 px below the horizon and the front tyres span 729 px for 2.0 m, so height = 0.72 + 2.0 x 110/729 = 1.02 m. Distance behind the front axle (about 1.95 m) and field of view depend on each other; see cameras.md. Frame: frames/cameras/cam-1-tv-pod-straight.jpg",
+      "realWorld": {
+        "what": "FIA camera position 4, the T-camera on top of the roll hoop",
+        "numbers": "Forward-most point of the camera forward of XC=80 mm (XC=0 is the rear of the cockpit, plane C-C). The roll hoop must have structure at XC=55, Z=968 mm, so the lens is roughly 1.0-1.07 m above the reference plane. The exact height is in Drawing 2 of Appendix 2, which the text extraction of the PDF did not give",
+        "confidence": "from regulations",
+        "source": "FIA 2025 F1 Technical Regulations Art. 8.17.9 and 12.4.1. https://www.fia.com/sites/default/files/documents/fia_2025_formula_1_technical_regulations_-_issue_03_-_2025-04-07.pdf"
+      }
+    },
+    {
+      "id": "tv_pod_offset",
+      "name": "TV Pod Offset",
+      "shows": "The same airbox view moved a little to the car's left and tilted further down, so the halo's centre pillar sits right of screen centre and more of the cockpit is visible",
+      "position": {
+        "x": 0.09,
+        "y": 1.02,
+        "z": -0.25
+      },
+      "positionRange": {
+        "x": [
+          0.06,
+          0.12
+        ],
+        "y": [
+          0.97,
+          1.07
+        ],
+        "z": [
+          -0.4,
+          -0.1
+        ]
+      },
+      "pitchDeg": -9,
+      "fovDeg": 52,
+      "fovHorizontalDeg": 82,
+      "fovRangeHorizontalDeg": [
+        78,
+        86
+      ],
+      "followsCarRoll": true,
+      "lagOrSpring": "Fixed to the car body, same shake and movement sliders as TV Pod",
+      "confidence": "estimated from frames",
+      "source": "Compared with the TV Pod frame at the same point of the lap: the halo pillar base moves about 70 px right (about 0.09 m at 1.1 m range), the horizon moves from y=320 to y=240 (about 6 degrees more downward tilt), tyre-top height below the horizon is unchanged (same camera height). Frame: frames/cameras/cam-2-tv-pod-offset-straight.jpg",
+      "realWorld": {
+        "what": "FIA camera position 3, beside the roll hoop",
+        "numbers": "Forward-most point between XC=0 and XC=300 mm, between Z=865 and Z=900 mm, inner face between Y=120 and Y=150 mm from the centre line (2026 rules: Z=890-900, Y=120-170)",
+        "confidence": "from regulations",
+        "source": "FIA 2025 F1 Technical Regulations Art. 8.17.8. https://www.fia.com/sites/default/files/documents/fia_2025_formula_1_technical_regulations_-_issue_03_-_2025-04-07.pdf"
+      }
+    },
+    {
+      "id": "near_chase",
+      "name": "Near Chase",
+      "shows": "From behind and above the car: the whole rear of the car fills about a third of the screen width, front wheels visible over the rear wing, the horizon about 38% down the screen",
+      "position": {
+        "x": 0.0,
+        "y": 1.45,
+        "z": -5.4
+      },
+      "positionRange": {
+        "y": [
+          1.38,
+          1.52
+        ],
+        "z": [
+          -5.8,
+          -5.2
+        ]
+      },
+      "distanceBehindRearAxleM": 3.6,
+      "pitchDeg": -6,
+      "lookAt": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 8.4
+      },
+      "fovDeg": 46,
+      "fovHorizontalDeg": 74,
+      "fovRangeHorizontalDeg": [
+        70,
+        78
+      ],
+      "followsCarRoll": false,
+      "lagOrSpring": "The camera turns later than the car. At turn-in to a medium-speed left-hander the car's nose pointed about 8 degrees further into the corner than the camera, and the car's tail sat about 0.3 m toward the outside of the camera's centre line. So aim the camera along a smoothed heading (or the direction of travel), not the car's instant heading. Behaviour under braking and acceleration was not measured. The horizon stayed level in the corner frame; whether the camera ignores body roll is an assumption, because an F1 car rolls too little to tell",
+      "confidence": "estimated from frames",
+      "source": "Two frames. Replay frame (Suzuka straight, top speed): rear tyres span 438 px for 2.0 m and their contact patches sit 321 px below the road's vanishing point, so height = 2.0 x 321/438 = 1.47 m; the front tyres (3.6 m further away) span 222 px, so (d+3.6)/d = 438/222 and d = 3.7 m behind the rear axle. Live driving frame with HUD (Melbourne, 194 km/h): spans 486 and 237.5 px, contact 344 px below the vanishing point, giving 1.42 m and 3.45 m. A third route through the field of view gives up to 4.0 m. The value used is the middle: 1.45 m up, 3.6 m behind the rear axle. Frames: frames/cameras/cam-3-near-chase-straight.jpg, cam-3-near-chase-corner.jpg and frames/12-race-hud.jpg"
+    },
+    {
+      "id": "far_chase",
+      "name": "Far Chase",
+      "shows": "The same view from further back and higher: the car is about a quarter of the screen width and more of the road to both sides is visible",
+      "position": {
+        "x": 0.0,
+        "y": 1.66,
+        "z": -6.8
+      },
+      "positionRange": {
+        "y": [
+          1.58,
+          1.75
+        ],
+        "z": [
+          -7.1,
+          -6.5
+        ]
+      },
+      "distanceBehindRearAxleM": 5.0,
+      "pitchDeg": -4,
+      "lookAt": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 16.9
+      },
+      "fovDeg": 46,
+      "fovHorizontalDeg": 74,
+      "fovRangeHorizontalDeg": [
+        70,
+        78
+      ],
+      "followsCarRoll": false,
+      "lagOrSpring": "Same trailing behaviour as Near Chase (the corner frame shows the same kind of offset). Not measured separately",
+      "confidence": "estimated from frames",
+      "source": "Height: rear tyres span 340 px, contact patches 283 px below the vanishing point, so 2.0 x 283/340 = 1.66 m. Distance: front tyres span 195 px, so d = 3.6/(340/195 - 1) = 4.85 m behind the rear axle; up to 5.2 m through the field-of-view estimate. Frames: frames/cameras/cam-4-far-chase-straight.jpg and cam-4-far-chase-corner.jpg"
+    },
+    {
+      "id": "wing",
+      "name": "Wing",
+      "shows": "Very low, at the very front of the car, looking straight ahead: only road and scenery, no part of the car in view",
+      "position": {
+        "x": 0.0,
+        "y": 0.45,
+        "z": 3.1
+      },
+      "positionRange": {
+        "y": [
+          0.35,
+          0.55
+        ],
+        "z": [
+          2.9,
+          3.2
+        ]
+      },
+      "pitchDeg": 0,
+      "fovDeg": 52,
+      "fovHorizontalDeg": 82,
+      "fovRangeHorizontalDeg": [
+        78,
+        86
+      ],
+      "followsCarRoll": true,
+      "lagOrSpring": "Fixed to the car body",
+      "confidence": "estimated from frames",
+      "source": "Height from the slope of the track-edge lines on screen compared with the TV Pod frame (same lap, same place): rough, about +/-0.1 m. The forward position is only bounded: nothing of the car is visible, so the camera is at or ahead of the front wing (front wing leading edge is at most 1.35 m ahead of the front axle). Frame: frames/cameras/cam-5-wing-straight.jpg"
+    },
+    {
+      "id": "nose",
+      "name": "Nose",
+      "shows": "Low on the nose, on the centre line: the tip of the nose and the front-wing flaps along the bottom edge of the picture, the road ahead",
+      "position": {
+        "x": 0.0,
+        "y": 0.5,
+        "z": 2.4
+      },
+      "positionRange": {
+        "y": [
+          0.4,
+          0.6
+        ],
+        "z": [
+          2.1,
+          2.7
+        ]
+      },
+      "pitchDeg": -1.5,
+      "fovDeg": 52,
+      "fovHorizontalDeg": 82,
+      "fovRangeHorizontalDeg": [
+        78,
+        86
+      ],
+      "followsCarRoll": true,
+      "lagOrSpring": "Fixed to the car body",
+      "confidence": "estimated from frames",
+      "source": "Height from track-edge line slopes as for Wing (rough). Forward position judged from how much of the nose tip is in view. Frame: frames/cameras/cam-6-nose-straight.jpg",
+      "realWorld": {
+        "what": "FIA camera position 2, the nose cameras (one each side)",
+        "numbers": "The whole camera must sit inside a box 150-450 mm ahead of the front axle, 0-330 mm out from the centre line and 325-550 mm above the reference plane (then trimmed by two sloping planes). Real nose cameras are off to the side; the game's view is on the centre line",
+        "confidence": "from regulations",
+        "source": "FIA 2025 F1 Technical Regulations Art. 8.17.7 and Appendix section 40 (RV-CAMERA-2). https://www.fia.com/sites/default/files/documents/fia_2025_formula_1_technical_regulations_-_issue_03_-_2025-04-07.pdf"
+      }
+    },
+    {
+      "id": "nose_alt",
+      "name": "Nose (alt)",
+      "shows": "Higher and further back, on top of the chassis between the front wheels: the top of the nose with its aerial, the front suspension arms and both front tyres large at the screen edges",
+      "position": {
+        "x": 0.0,
+        "y": 0.82,
+        "z": 1.0
+      },
+      "positionRange": {
+        "y": [
+          0.72,
+          0.92
+        ],
+        "z": [
+          0.7,
+          1.3
+        ]
+      },
+      "pitchDeg": -1.5,
+      "fovDeg": 52,
+      "fovHorizontalDeg": 82,
+      "fovRangeHorizontalDeg": [
+        78,
+        86
+      ],
+      "followsCarRoll": true,
+      "lagOrSpring": "Fixed to the car body",
+      "confidence": "estimated from frames",
+      "source": "Height from track-edge line slopes (rough). Distance behind the front axle (about 0.8 m) from the tyre tops sitting 92 px below the horizon. Frame: frames/cameras/cam-7-nose-alt-straight.jpg",
+      "realWorld": {
+        "what": "Closest real mounting place is FIA position 1 (above the survival cell, ahead of the cockpit opening) and position 5 (the 360-degree camera on the centre line, lens centre more than 1.25 m ahead of the rear of the cockpit). In real life position 1 points back at the driver",
+        "confidence": "from regulations",
+        "source": "FIA 2025 F1 Technical Regulations Art. 8.17.6 and 8.17.10. https://www.fia.com/sites/default/files/documents/fia_2025_formula_1_technical_regulations_-_issue_03_-_2025-04-07.pdf"
+      }
+    },
+    {
+      "id": "cockpit",
+      "name": "Cockpit",
+      "shows": "The driver's eye view: steering wheel with its screen and gloved hands across the lower middle, halo arch across the top with its centre pillar straight ahead, mirrors at the far left and right edges, front tyre tops just visible",
+      "position": {
+        "x": 0.0,
+        "y": 0.72,
+        "z": 0.25
+      },
+      "positionRange": {
+        "y": [
+          0.66,
+          0.78
+        ],
+        "z": [
+          0.05,
+          0.45
+        ]
+      },
+      "pitchDeg": -1,
+      "fovDeg": 52,
+      "fovHorizontalDeg": 82,
+      "fovRangeHorizontalDeg": [
+        78,
+        86
+      ],
+      "followsCarRoll": true,
+      "lagOrSpring": "Moves with the car body. 'Camera Movement' (default 20) adds head movement and 'Look to Apex Limit' (0-15, default 4, unit not stated by EA) turns the view toward the corner. 'Halo Column' (default On) removes the halo's centre pillar from this view; the showcase video had the pillar visible",
+      "confidence": "estimated from frames",
+      "source": "Height: the tops of the front tyres (0.72 m) lie on the horizon line, so the eye is at about 0.72 m. Forward position: placed 0.4 m ahead of the TV Pod camera from the helmet position in the regulations, not measured. Frame: frames/cameras/cam-8-cockpit-straight.jpg",
+      "realWorld": {
+        "what": "Driver's eye / helmet camera",
+        "numbers": "No published eye height. Derived: the rear of the helmet must be 50-125 mm ahead of the rear of the cockpit (XC=0) and the helmet must stay below a line from the halo's front mount (XC=-975, Z=660) to a point 75 mm below the roll hoop top (Z about 893), which is about 835 mm at the helmet. Eyes are about 120-140 mm below the helmet top, so at most about 0.70 m above the reference plane, about 0.7-0.75 m above the ground",
+        "confidence": "from regulations",
+        "source": "FIA 2025 F1 Technical Regulations Art. 12.4.1, 12.4.2, 12.5.2 (derivation is ours). https://www.fia.com/sites/default/files/documents/fia_2025_formula_1_technical_regulations_-_issue_03_-_2025-04-07.pdf"
+      }
+    }
+  ],
+  "fieldOfViewMethod": {
+    "chase": "Focal length = rear-tyre span in px x distance / 2.0 m. With the distances from the front/rear tyre ratio this gives 810 px (Near, replay), 836 px (Near, live driving) and 825 px (Far, replay) on a 1280 px wide frame, i.e. about 75 degrees across. Upper bound 885 px (72 degrees).",
+    "onboard": "A distant Ferris wheel is 16-17% larger on screen in both chase cameras than in all six onboard cameras at the same point of the lap, so the onboard cameras are that much wider: focal length about 700-760 px, i.e. 80-85 degrees across. Cross-check: this puts the TV Pod camera 1.9-2.1 m behind the front axle, which fits the regulations (the rear of the cockpit is at least 1.73 m behind the front axle).",
+    "confidence": "estimated from frames"
+  },
+  "customisation": {
+    "where": "Pause menu or main menu > Settings > Camera Customisation",
+    "rows": [
+      {
+        "name": "Car-Specific Settings",
+        "options": "Disabled / Enabled",
+        "default": "Disabled",
+        "confidence": "seen in F1 25 frame; options from EA F1 22 page"
+      },
+      {
+        "name": "Edit Camera Settings",
+        "options": "Global / the current team",
+        "default": "Global",
+        "confidence": "seen in F1 25 frame; options from EA F1 22 page"
+      },
+      {
+        "name": "Camera",
+        "options": "TV Pod, TV Pod Offset, Near Chase, Far Chase, Wing, Nose, Nose (alt), Cockpit",
+        "default": "TV Pod",
+        "confidence": "seen in F1 25 frames"
+      },
+      {
+        "name": "Field of View",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 0,
+        "note": "Higher = wider. No source gives degrees per step",
+        "confidence": "range from EA F1 22 page, default seen in F1 25 frame"
+      },
+      {
+        "name": "Offset: Lateral",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 0,
+        "note": "left/right",
+        "confidence": "range from EA F1 22 page, default seen in F1 25 frame"
+      },
+      {
+        "name": "Offset: Horizontal",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 0,
+        "note": "forward/back",
+        "confidence": "range from EA F1 22 page, default seen in F1 25 frame"
+      },
+      {
+        "name": "Offset: Vertical",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 0,
+        "note": "up/down",
+        "confidence": "range from EA F1 22 page, default seen in F1 25 frame"
+      },
+      {
+        "name": "Angle",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 0,
+        "note": "tilt up/down",
+        "confidence": "range from EA F1 22 page, default seen in F1 25 frame"
+      },
+      {
+        "name": "Near Clip Plane",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 0,
+        "confidence": "range from EA F1 22 page, default seen in F1 25 frame"
+      },
+      {
+        "name": "Mirror Angle",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 0,
+        "note": "The F1 25 frame shows 0. EA's F1 22 page says default -20",
+        "confidence": "conflict between sources"
+      },
+      {
+        "name": "Camera Shake",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 20,
+        "note": "The slider is full at 20 in the F1 25 frame. EA's F1 22 pages disagree with each other on the range",
+        "confidence": "default seen in F1 25 frame; range uncertain"
+      },
+      {
+        "name": "Camera Movement",
+        "range": [
+          -20,
+          20
+        ],
+        "default": 20,
+        "confidence": "range from EA F1 22 page, default seen in F1 25 frame"
+      },
+      {
+        "name": "Look to Apex Limit",
+        "range": [
+          0,
+          15
+        ],
+        "default": 4,
+        "note": "Greyed out when TV Pod is the camera being edited",
+        "confidence": "range from EA F1 22 page, default seen in F1 25 frame"
+      },
+      {
+        "name": "Halo Column",
+        "options": "On / Off",
+        "default": "On",
+        "note": "On = the halo's centre pillar is not drawn (EA F1 22 wording)",
+        "confidence": "seen in F1 25 frame; meaning from EA F1 22 page"
+      }
+    ],
+    "sources": [
+      "F1 25 Camera Customisation screen, YouTube id YlHg5OQo0Wc at about 0:29 (frames/cameras/camera-customisation-menu.jpg). https://www.youtube.com/watch?v=YlHg5OQo0Wc",
+      "EA accessibility page for F1 22, Camera Customization. https://www.ea.com/able/resources/f1-22/ps5/camera"
+    ],
+    "sliderUnits": "Unknown. Nothing found that says how many degrees or centimetres one slider step is"
+  },
+  "communitySettings": [
+    {
+      "game": "F1 25",
+      "camera": "TV Pod Offset",
+      "values": {
+        "Field of View": -10,
+        "Offset: Lateral": -12,
+        "Offset: Horizontal": 14,
+        "Angle": -3,
+        "Camera Shake": "off",
+        "Camera Movement": "off"
+      },
+      "confidence": "community",
+      "source": "racinggames.gg 'F1 25: Best Camera Settings', as quoted in search results; the page itself returned 404 when opened. https://racinggames.gg/article/f1-25-best-camera-settings-dominate-the-track-with-optimal-views"
+    },
+    {
+      "game": "F1 25",
+      "camera": "Cockpit",
+      "values": {
+        "Field of View": -4
+      },
+      "confidence": "community",
+      "source": "Same racinggames.gg article, via search results. https://racinggames.gg/article/f1-25-best-camera-settings-dominate-the-track-with-optimal-views"
+    },
+    {
+      "game": "F1 25",
+      "camera": "Cockpit",
+      "values": {
+        "Field of View": "about -10 'for realism'"
+      },
+      "confidence": "community",
+      "source": "simracingsetup.com, via search results; the page showed a robot check when opened. https://simracingsetup.com/ea-sports/f1-25-cockpit-camera-settings"
+    },
+    {
+      "game": "F1 24",
+      "camera": "TV Pod",
+      "values": {
+        "Field of View": -10,
+        "Offset: Lateral": 0,
+        "Offset: Horizontal": 2,
+        "Offset: Vertical": 17,
+        "Angle": -20,
+        "Near Clip Plane": 20,
+        "Camera Shake": 0,
+        "Camera Movement": 0
+      },
+      "confidence": "community",
+      "source": "Destructoid 'Best F1 24 camera settings', via search results; the page returned 403 when opened. https://www.destructoid.com/best-f1-24-camera-settings/"
+    }
+  ],
+  "realCar2026": {
+    "wheelbaseMaxM": 3.4,
+    "widthM": 1.9,
+    "minimumMassKg": "768 in the FIA's announcement (724 kg plus nominal tyre mass in Issue 14 of the rules)",
+    "rollHoop": "Unchanged requirement: structure at XC=55, Z=968 mm",
+    "cameras": "Six positions instead of eight. Position 3: Z=890-900 mm, inner face Y=120-170 mm. Nose camera box: 150-450 mm ahead of the front axle, up to 330 mm from the centre line, 325-550 mm high",
+    "confidence": "from regulations",
+    "source": "FIA 2026 F1 Regulations Section C Issue 14 (C2.3.3, C8.16, C12.4.1): https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_c_technical_-_iss_14_-_2025-10-16.pdf ; width and mass from the FIA announcement: https://api.fia.com/news/new-era-competition-fia-showcases-future-focused-formula-1-regulations-2026-and-beyond"
+  },
+  "notVerified": [
+    "Field of view of any camera in degrees from an official or measured source: none found; all values are estimates from frames",
+    "Whether the frames show default slider values",
+    "Slider step sizes",
+    "Chase camera behaviour under braking and acceleration",
+    "The exact height of the real T-camera (it is on a drawing in the FIA appendix, not in the article text)"
+  ]
+}

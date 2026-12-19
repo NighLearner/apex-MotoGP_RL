@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apex GP · Physics Core 2</title>
+<meta name="description" content="Headless Formula racing physics core with 13-ray analytical LiDAR, track-edge export, and TrackMania-style RL hooks.">
+<meta property="og:title" content="Apex GP Physics Core 2">
+<meta property="og:description" content="Headless Formula racing physics core with 13-ray analytical LiDAR, track-edge export, and TrackMania-style RL hooks.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="lights" class="hidden"><i></i><i></i><i></i><i></i><i></i></div>
+
+<div id="hud" class="hidden">
+  <div id="lap">
+    <div id="lapTop">
+      <b id="posT">–</b>
+      <b id="lapT">0:00.000</b>
+      <i id="lapGap"></i>
+    </div>
+    <div id="lapRefs">
+      <span><em>Last</em><b id="lastT">–</b></span>
+      <span><em>Best</em><b id="bestT">–</b></span>
+      <span><em>Opt</em><b id="optT">–</b></span>
+      <span><em>Pred</em><b id="predT">–</b></span>
+    </div>
+    <div id="secs"><i>S1</i><i>S2</i><i>S3</i></div>
+  </div>
+
+  <div id="autoTag" class="hidden">AUTO DRIVE (P to toggle)</div>
+  <div id="towTag" class="hidden">SLIPSTREAM</div>
+  <div id="backTag" class="hidden"></div>
+
+  <div id="mini">
+    <svg viewBox="0 0 200 160" aria-hidden="true">
+      <g id="miniWorld">
+        <path id="miniEdge"/>
+        <path id="miniPath"/>
+        <line id="miniStartA"/>
+        <line id="miniStartB"/>
+        <circle id="miniGhost" r="4"/>
+        <path id="miniCar" d="M0-7.5 5.2 6 0 3.2-5.2 6Z"/>
+      </g>
+    </svg>
+  </div>
+
+  <div id="dial">
+    <div id="revs"><i></i></div>
+    <div id="dialRow">
+      <div id="speed"><b>0</b><span>km/h</span></div>
+      <div id="gearBox">
+        <div id="gear">N</div>
+        <div id="pedals"><i id="brkBar"></i><i id="thrBar"></i></div>
+      </div>
+      <div id="rpm"><b id="rpmT">0</b><span>rpm</span></div>
+    </div>
+    <div id="simCoords"></div>
+  </div>
+
+  <div id="camName"></div>
+  <div id="fps"></div>
+  <div id="lapToast"><b></b><span></span></div>
+</div>
+
+<section id="s-menu" class="screen on">
+  <div class="panel">
+    <header class="hdr">
+      <h1>Apex GP · Physics Core</h1>
+      <span id="physBadge"></span>
+    </header>
+    <p id="sessionInfo" class="sub"></p>
+    <div class="grid">
+      <label>Circuit
+        <select id="selCircuit"></select>
+      </label>
+      <label>Proficiency / Assists
+        <select id="selProf">
+          <option value="beginner">Beginner</option>
+          <option value="standard">Intermediate</option>
+          <option value="pro">Pro (ABS+TC)</option>
+          <option value="simulation">Simulation (None)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <label>Drive
+        <select id="selAwd" disabled>
+          <option value="1" selected>AWD</option>
+        </select>
+      </label>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="chkLine"> Racing Line</label>
+      <label><input type="checkbox" id="chkGhost"> Ghost</label>
+      <label><input type="checkbox" id="chkSteer"> Steer Assist</label>
+      <label><input type="checkbox" id="chkBrake"> Brake Assist</label>
+      <label><input type="checkbox" id="chkAbs"> ABS</label>
+      <label><input type="checkbox" id="chkTc"> TC</label>
+      <label><input type="checkbox" id="chkGrass"> Easy Grass</label>
+    </div>
+    <div class="actions">
+      <button id="startRace" class="primary">Start Simulation (Enter)</button>
+    </div>
+    <p class="hint">Drive: Arrow keys / WASD · Auto drive: P · Reset: R · Camera: C · Racing line: L · Pause: Esc · FPS: F</p>
+  </div>
+</section>
+
+<section id="s-pause" class="screen">
+  <div class="panel narrow">
+    <h2>Paused</h2>
+    <div class="stack" id="pauseList">
+      <button data-pause="resume" class="primary">Resume</button>
+      <button data-pause="restart">Restart Session</button>
+      <button data-pause="quit">Simulation Menu</button>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

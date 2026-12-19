@@ -1,0 +1,287 @@
+/***************************************************************************
+
+    file                 : transmission.cpp
+    created              : Sun Mar 19 00:07:19 CET 2000
+    copyright            : (C) 2000-2026 by Eric Espie, Bernhard Wymann
+    email                : berniw@bluewin.ch
+
+ ***************************************************************************/
+
+/***************************************************************************
+ *                                                                         *
+ *   This program is free software; you can redistribute it and/or modify  *
+ *   it under the terms of the GNU General Public License as published by  *
+ *   the Free Software Foundation; either version 2 of the License, or     *
+ *   (at your option) any later version.                                   *
+ *                                                                         *
+ ***************************************************************************/
+
+/* Ported to JavaScript from TORCS simuv2 (commit ff5c1aa). */
+
+import { MIN } from './tgf.js';
+import { Sim } from './sim.js';
+import {
+	MAX_GEARS, SECT_DRIVETRAIN, SECT_GEARBOX, SECT_REARDIFFERENTIAL, SECT_FRNTDIFFERENTIAL,
+	SECT_CENTRALDIFFERENTIAL, PRM_TYPE, PRM_SHIFTTIME, PRM_RATIO, PRM_EFFICIENCY, PRM_INERTIA,
+	ARR_GEARS, VAL_TRANS_RWD, VAL_TRANS_FWD, VAL_TRANS_4WD
+} from './interfaces.js';
+import {
+	TRANS_RWD, TRANS_FWD, TRANS_4WD, TRANS_FRONT_DIFF, TRANS_REAR_DIFF, TRANS_CENTRAL_DIFF,
+	CLUTCH_RELEASING, CLUTCH_RELEASED
+} from './carstruct.js';
+import { GfParmGetNum, GfParmGetStr } from './params.js';
+import { SimDifferentialConfig, SimDifferentialUpdate } from './differential.js';
+import { SimUpdateFreeWheels } from './wheel.js';
+
+const gearname = ["r", "n", "1", "2", "3", "4", "5", "6", "7", "8"];
+
+export function SimTransmissionConfig(car) {
+	const hdle = car.params;
+	const carElt = car.carElt;
+	const trans = car.transmission;
+	const clutch = trans.clutch;
+	let differential;
+	let i, j;
+	let gRatio, fRatio, gEff;
+	let gearI;
+	let path;
+
+	const transType = GfParmGetStr(hdle, SECT_DRIVETRAIN, PRM_TYPE, VAL_TRANS_RWD);
+	clutch.releaseTime	= GfParmGetNum(hdle, SECT_GEARBOX, PRM_SHIFTTIME, null, 0.2);
+
+	fRatio = 0;
+	gEff   = 0;
+
+	/* Link between the differentials */
+	for (j = 0; j < 2; j++) {
+		trans.differential[TRANS_FRONT_DIFF].inAxis[j]  = car.wheel[j].feedBack;
+		trans.differential[TRANS_FRONT_DIFF].outAxis[j] = car.wheel[j].in;
+	}
+
+	for (j = 0; j < 2; j++) {
+		trans.differential[TRANS_REAR_DIFF].inAxis[j]  = car.wheel[2 + j].feedBack;
+		trans.differential[TRANS_REAR_DIFF].outAxis[j] = car.wheel[2 + j].in;
+	}
+
+	trans.differential[TRANS_CENTRAL_DIFF].inAxis[0]  = trans.differential[TRANS_FRONT_DIFF].feedBack;
+	trans.differential[TRANS_CENTRAL_DIFF].outAxis[0] = trans.differential[TRANS_FRONT_DIFF].in;
+
+	trans.differential[TRANS_CENTRAL_DIFF].inAxis[1]  = trans.differential[TRANS_REAR_DIFF].feedBack;
+	trans.differential[TRANS_CENTRAL_DIFF].outAxis[1] = trans.differential[TRANS_REAR_DIFF].in;
+
+	if (VAL_TRANS_RWD === transType) {
+		SimDifferentialConfig(hdle, SECT_REARDIFFERENTIAL, trans.differential[TRANS_REAR_DIFF]);
+		trans.type = TRANS_RWD;
+		fRatio = trans.differential[TRANS_REAR_DIFF].ratio;
+	} else if (VAL_TRANS_FWD === transType) {
+		SimDifferentialConfig(hdle, SECT_FRNTDIFFERENTIAL, trans.differential[TRANS_FRONT_DIFF]);
+		trans.type = TRANS_FWD;
+		fRatio = trans.differential[TRANS_FRONT_DIFF].ratio;
+	} else if (VAL_TRANS_4WD === transType) {
+		SimDifferentialConfig(hdle, SECT_FRNTDIFFERENTIAL, trans.differential[TRANS_FRONT_DIFF]);
+		SimDifferentialConfig(hdle, SECT_REARDIFFERENTIAL, trans.differential[TRANS_REAR_DIFF]);
+		SimDifferentialConfig(hdle, SECT_CENTRALDIFFERENTIAL, trans.differential[TRANS_CENTRAL_DIFF]);
+		trans.type = TRANS_4WD;
+		fRatio = trans.differential[TRANS_CENTRAL_DIFF].ratio;
+	}
+
+	trans.gearbox.gearMax = 0;
+	for (i = MAX_GEARS - 1; i >= 0; i--) {
+		path = SECT_GEARBOX + "/" + ARR_GEARS + "/" + gearname[i];
+		gRatio = GfParmGetNum(hdle, path, PRM_RATIO, null, 0.0);
+		if ((trans.gearbox.gearMax === 0) && (gRatio !== 0.0)) {
+			trans.gearbox.gearMax = i - 1;
+		}
+		if (gRatio === 0.0) {
+			carElt.priv.gearRatio[i] = trans.overallRatio[i] = 0.0;
+			trans.freeI[i] = trans.driveI[i] = 0;
+			trans.gearEff[i] = 1.0;
+			continue;
+		}
+		carElt.priv.gearRatio[i] = trans.overallRatio[i] = gRatio * fRatio;
+		gEff = GfParmGetNum(hdle, path, PRM_EFFICIENCY, null, 1.0);
+		if (gEff > 1.0) gEff = 1.0;
+		if (gEff < 0.0) gEff = 0.0;
+		gearI = GfParmGetNum(hdle, path, PRM_INERTIA, null, 0.0);
+		trans.driveI[i] = (car.engine.I + gearI) * (gRatio * gRatio * fRatio * fRatio);
+		trans.freeI[i] = gearI * (gRatio * gRatio * fRatio * fRatio);
+		trans.gearEff[i] = gEff;
+	}
+
+	/* gRatio is now the ratio of the last gear read: reverse. */
+	if (gRatio === 0) {
+		/* no reverse */
+		trans.gearbox.gearMin = 0;
+		carElt.priv.gearOffset = 0;
+	} else {
+		trans.gearbox.gearMin = -1;
+		carElt.priv.gearOffset = 1;
+	}
+
+	carElt.priv.gearNb = trans.gearbox.gearMax + 1;
+
+	/* initial state */
+	clutch.state = CLUTCH_RELEASING;
+	clutch.timeToRelease = 0;
+	trans.gearbox.gear = 0; /* neutral */
+	trans.curI = trans.freeI[1];
+	switch (trans.type) {
+		case TRANS_RWD:
+			differential = trans.differential[TRANS_REAR_DIFF];
+			differential.outAxis[0].I = trans.curI / 2.0 + differential.inAxis[0].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[1].I = trans.curI / 2.0 + differential.inAxis[1].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[0].Tq = 0;
+			differential.outAxis[1].Tq = 0;
+			break;
+		case TRANS_FWD:
+			differential = trans.differential[TRANS_FRONT_DIFF];
+			differential.outAxis[0].I = trans.curI / 2.0 + differential.inAxis[0].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[1].I = trans.curI / 2.0 + differential.inAxis[1].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[0].Tq = 0;
+			differential.outAxis[1].Tq = 0;
+			break;
+		case TRANS_4WD:
+			differential = trans.differential[TRANS_FRONT_DIFF];
+			differential.outAxis[0].I = trans.curI / 4.0 + differential.inAxis[0].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[1].I = trans.curI / 4.0 + differential.inAxis[1].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[0].Tq = 0;
+			differential.outAxis[1].Tq = 0;
+			differential = trans.differential[TRANS_REAR_DIFF];
+			differential.outAxis[0].I = trans.curI / 4.0 + differential.inAxis[0].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[1].I = trans.curI / 4.0 + differential.inAxis[1].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[0].Tq = 0;
+			differential.outAxis[1].Tq = 0;
+			differential = trans.differential[TRANS_CENTRAL_DIFF];
+			differential.outAxis[0].I = trans.curI / 2.0 + differential.inAxis[0].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[1].I = trans.curI / 2.0 + differential.inAxis[1].I / trans.gearEff[trans.gearbox.gear + 1];
+			differential.outAxis[0].Tq = 0;
+			differential.outAxis[1].Tq = 0;
+			break;
+	}
+}
+
+export function SimGearboxUpdate(car) {
+	/* manages gear change */
+	const trans = car.transmission;
+	const clutch = trans.clutch;
+	const gearbox = trans.gearbox;
+	let differential = null;
+
+	switch (trans.type) {
+		case TRANS_RWD:
+			differential = trans.differential[TRANS_REAR_DIFF];
+			break;
+		case TRANS_FWD:
+			differential = trans.differential[TRANS_FRONT_DIFF];
+			break;
+		case TRANS_4WD:
+			differential = trans.differential[TRANS_CENTRAL_DIFF];
+			break;
+	}
+
+	trans.curI = trans.driveI[gearbox.gear + 1] * clutch.transferValue + trans.freeI[gearbox.gear + 1] * (1.0 - clutch.transferValue);
+	if (clutch.state === CLUTCH_RELEASING) {
+		clutch.timeToRelease -= Sim.SimDeltaTime;
+		if (clutch.timeToRelease <= 0.0) {
+			clutch.state = CLUTCH_RELEASED;
+		} else {
+			// If user does not engage clutch, we do it automatically.
+			if (clutch.transferValue > 0.99) {
+				clutch.transferValue = 0.0;
+				trans.curI = trans.freeI[gearbox.gear + 1];
+				if (car.ctrl.accelCmd > 0.1) {
+					car.ctrl.accelCmd = 0.1;
+				}
+			}
+		}
+	} else if ((car.ctrl.gear > gearbox.gear)) {
+		if (car.ctrl.gear <= gearbox.gearMax) {
+			gearbox.gear = car.ctrl.gear;
+			clutch.state = CLUTCH_RELEASING;
+			if (gearbox.gear !== 0) {
+				clutch.timeToRelease = clutch.releaseTime;
+			} else {
+				clutch.timeToRelease = 0;
+			}
+			trans.curOverallRatio = trans.overallRatio[gearbox.gear + 1];
+			trans.curI = trans.freeI[gearbox.gear + 1];
+			differential.in.I = trans.curI + differential.feedBack.I / trans.gearEff[gearbox.gear + 1];
+			differential.outAxis[0].I = trans.curI / 2.0 + differential.inAxis[0].I / trans.gearEff[gearbox.gear + 1];
+			differential.outAxis[1].I = trans.curI / 2.0 + differential.inAxis[1].I / trans.gearEff[gearbox.gear + 1];
+			if (trans.type === TRANS_4WD) {
+				differential = trans.differential[TRANS_FRONT_DIFF];
+				differential.outAxis[0].I = trans.curI / 4.0 + differential.inAxis[0].I / trans.gearEff[gearbox.gear + 1];
+				differential.outAxis[1].I = trans.curI / 4.0 + differential.inAxis[1].I / trans.gearEff[gearbox.gear + 1];
+				differential = trans.differential[TRANS_REAR_DIFF];
+				differential.outAxis[0].I = trans.curI / 4.0 + differential.inAxis[0].I / trans.gearEff[gearbox.gear + 1];
+				differential.outAxis[1].I = trans.curI / 4.0 + differential.inAxis[1].I / trans.gearEff[gearbox.gear + 1];
+			}
+		}
+	} else if ((car.ctrl.gear < gearbox.gear)) {
+		if (car.ctrl.gear >= gearbox.gearMin) {
+			gearbox.gear = car.ctrl.gear;
+			clutch.state = CLUTCH_RELEASING;
+			if (gearbox.gear !== 0) {
+				clutch.timeToRelease = clutch.releaseTime;
+			} else {
+				clutch.timeToRelease = 0;
+			}
+			trans.curOverallRatio = trans.overallRatio[gearbox.gear + 1];
+			trans.curI = trans.freeI[gearbox.gear + 1];
+			differential.in.I = trans.curI + differential.feedBack.I / trans.gearEff[gearbox.gear + 1];
+			differential.outAxis[0].I = trans.curI / 2.0 + differential.inAxis[0].I / trans.gearEff[gearbox.gear + 1];
+			differential.outAxis[1].I = trans.curI / 2.0 + differential.inAxis[1].I / trans.gearEff[gearbox.gear + 1];
+			if (trans.type === TRANS_4WD) {
+				differential = trans.differential[TRANS_FRONT_DIFF];
+				differential.outAxis[0].I = trans.curI / 4.0 + differential.inAxis[0].I / trans.gearEff[gearbox.gear + 1];
+				differential.outAxis[1].I = trans.curI / 4.0 + differential.inAxis[1].I / trans.gearEff[gearbox.gear + 1];
+				differential = trans.differential[TRANS_REAR_DIFF];
+				differential.outAxis[0].I = trans.curI / 4.0 + differential.inAxis[0].I / trans.gearEff[gearbox.gear + 1];
+				differential.outAxis[1].I = trans.curI / 4.0 + differential.inAxis[1].I / trans.gearEff[gearbox.gear + 1];
+			}
+		}
+	}
+}
+
+export function SimTransmissionUpdate(car) {
+	const trans = car.transmission;
+	const clutch = trans.clutch;
+	let differential, differential0, differential1;
+	const transfer = MIN(clutch.transferValue * 3.0, 1.0);
+
+	switch (trans.type) {
+		case TRANS_RWD:
+			differential = trans.differential[TRANS_REAR_DIFF];
+			differential.in.Tq = car.engine.Tq * trans.curOverallRatio * transfer;
+			SimDifferentialUpdate(car, differential, 1);
+			SimUpdateFreeWheels(car, 0);
+			break;
+		case TRANS_FWD:
+			differential = trans.differential[TRANS_FRONT_DIFF];
+			differential.in.Tq = car.engine.Tq * trans.curOverallRatio * transfer;
+			SimDifferentialUpdate(car, differential, 1);
+			SimUpdateFreeWheels(car, 1);
+			break;
+		case TRANS_4WD:
+			differential = trans.differential[TRANS_CENTRAL_DIFF];
+			differential0 = trans.differential[TRANS_FRONT_DIFF];
+			differential1 = trans.differential[TRANS_REAR_DIFF];
+
+			differential.in.Tq = car.engine.Tq * trans.curOverallRatio * transfer;
+			differential.inAxis[0].spinVel = (differential0.inAxis[0].spinVel + differential0.inAxis[1].spinVel) / 2.0;
+			differential.inAxis[1].spinVel = (differential1.inAxis[0].spinVel + differential1.inAxis[1].spinVel) / 2.0;
+			differential.inAxis[0].Tq = (differential0.inAxis[0].Tq + differential0.inAxis[1].Tq) / differential.ratio;
+			differential.inAxis[1].Tq = (differential1.inAxis[0].Tq + differential1.inAxis[1].Tq) / differential.ratio;
+			differential.inAxis[0].brkTq = (differential0.inAxis[0].brkTq + differential0.inAxis[1].brkTq) / differential.ratio;
+			differential.inAxis[1].brkTq = (differential1.inAxis[0].brkTq + differential1.inAxis[1].brkTq) / differential.ratio;
+
+			SimDifferentialUpdate(car, differential, 1);
+
+			differential = differential0;
+			SimDifferentialUpdate(car, differential, 0);
+
+			differential = differential1;
+			SimDifferentialUpdate(car, differential, 0);
+			break;
+	}
+}

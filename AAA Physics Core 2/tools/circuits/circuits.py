@@ -1,0 +1,106 @@
+"""The circuits this pipeline knows about, most famous first.
+
+Official figures (length, turns, direction, first world-championship Grand Prix) are the
+ones Formula 1 publishes for the current layout. `bac` is the id in bacinger/f1-circuits,
+`tum` the file name in TUMFTM/racetrack-database (None = not in it, or it holds an older
+layout), `mv` the Formula 1 circuit key used by the MultiViewer circuit API and by OpenF1 (`of` when MultiViewer
+has no lap for it). Both are used for checking only. `pubElev` is a published total elevation change in metres, where one is well known. `width` is an estimate of
+the typical track width for circuits the TUM database does not cover (it is overridden by the TUM figure when
+there is one).
+`dem` lists the height data sets to try (opentopodata.org names; 'ign_rge_alti' is the French IGN service).
+"""
+
+CIRCUITS = [
+    dict(id='monza', name='Monza', fullName='Autodromo Nazionale Monza', country='Italy', cc='IT', city='Monza',
+         lengthKm=5.793, turns=11, direction='clockwise', firstGP=1950, bac='it-1922', tum='Monza', mv=39,
+         pubElev=13, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='spa', name='Spa-Francorchamps', fullName='Circuit de Spa-Francorchamps', country='Belgium', cc='BE',
+         city='Stavelot', lengthKm=7.004, turns=19, direction='clockwise', firstGP=1950, bac='be-1925', tum='Spa',
+         mv=7, pubElev=102, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='silverstone', name='Silverstone', fullName='Silverstone Circuit', country='United Kingdom', cc='GB',
+         city='Silverstone', lengthKm=5.891, turns=18, direction='clockwise', firstGP=1950, bac='gb-1948',
+         tum='Silverstone', mv=2, pubElev=11, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='monaco', name='Monaco', fullName='Circuit de Monaco', country='Monaco', cc='MC', city='Monte Carlo',
+         lengthKm=3.337, turns=19, direction='clockwise', firstGP=1950, bac='mc-1929', tum=None, mv=22,
+         pubElev=42, width=9, dem=['ign_rge_alti', 'srtm30m', 'mapzen']),
+    dict(id='suzuka', name='Suzuka', fullName='Suzuka International Racing Course', country='Japan', cc='JP',
+         city='Suzuka', lengthKm=5.807, turns=18, direction='clockwise', firstGP=1987, bac='jp-1962', tum='Suzuka',
+         mv=46, pubElev=40, dem=['srtm30m', 'aster30m', 'mapzen'], figureEight=True),
+    dict(id='interlagos', name='Interlagos', fullName='Autódromo José Carlos Pace', country='Brazil', cc='BR',
+         city='São Paulo', lengthKm=4.309, turns=15, direction='anticlockwise', firstGP=1973, bac='br-1940',
+         tum='SaoPaulo', mv=14, pubElev=43, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='cota', name='Circuit of the Americas', fullName='Circuit of the Americas', country='United States',
+         cc='US', city='Austin', lengthKm=5.513, turns=20, direction='anticlockwise', firstGP=2012, bac='us-2012',
+         tum='Austin', mv=9, pubElev=41, dem=['ned10m', 'srtm30m', 'mapzen']),
+    dict(id='zandvoort', name='Zandvoort', fullName='Circuit Zandvoort', country='Netherlands', cc='NL',
+         city='Zandvoort', lengthKm=4.259, turns=14, direction='clockwise', firstGP=1952, bac='nl-1948',
+         tum='Zandvoort', mv=55, pubElev=None, width=10, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='imola', name='Imola', fullName='Autodromo Internazionale Enzo e Dino Ferrari', country='Italy', cc='IT',
+         city='Imola', lengthKm=4.909, turns=19, direction='anticlockwise', firstGP=1980, bac='it-1953', tum=None,
+         mv=6, pubElev=None, width=11, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='redbullring', name='Red Bull Ring', fullName='Red Bull Ring', country='Austria', cc='AT',
+         city='Spielberg', lengthKm=4.318, turns=10, direction='clockwise', firstGP=1970, bac='at-1969',
+         tum='Spielberg', mv=19, pubElev=65, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='bahrain', name='Bahrain', fullName='Bahrain International Circuit', country='Bahrain', cc='BH',
+         city='Sakhir', lengthKm=5.412, turns=15, direction='clockwise', firstGP=2004, bac='bh-2002', tum='Sakhir',
+         mv=63, pubElev=None, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='yasmarina', name='Yas Marina', fullName='Yas Marina Circuit', country='United Arab Emirates', cc='AE',
+         city='Abu Dhabi', lengthKm=5.281, turns=16, direction='anticlockwise', firstGP=2009, bac='ae-2009',
+         tum=None, mv=70, pubElev=None, width=13, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='melbourne', name='Albert Park', fullName='Albert Park Circuit', country='Australia', cc='AU',
+         city='Melbourne', lengthKm=5.278, turns=14, direction='clockwise', firstGP=1996, bac='au-1953', tum=None,
+         mv=10, pubElev=None, width=13, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='hungaroring', name='Hungaroring', fullName='Hungaroring', country='Hungary', cc='HU', city='Mogyoród',
+         lengthKm=4.381, turns=14, direction='clockwise', firstGP=1986, bac='hu-1986', tum='Budapest', mv=4,
+         pubElev=35, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='catalunya', name='Barcelona-Catalunya', fullName='Circuit de Barcelona-Catalunya', country='Spain',
+         cc='ES', city='Montmeló', lengthKm=4.657, turns=14, direction='clockwise', firstGP=1991, bac='es-1991',
+         tum=None, mv=15, pubElev=30, width=12, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='montreal', name='Montréal', fullName='Circuit Gilles Villeneuve', country='Canada', cc='CA',
+         city='Montréal', lengthKm=4.361, turns=14, direction='clockwise', firstGP=1978, bac='ca-1978',
+         tum='Montreal', mv=23, pubElev=None, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='mexico', name='Mexico City', fullName='Autódromo Hermanos Rodríguez', country='Mexico', cc='MX',
+         city='Mexico City', lengthKm=4.304, turns=17, direction='clockwise', firstGP=1963, bac='mx-1962',
+         tum='MexicoCity', mv=65, pubElev=None, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='shanghai', name='Shanghai', fullName='Shanghai International Circuit', country='China', cc='CN',
+         city='Shanghai', lengthKm=5.451, turns=16, direction='clockwise', firstGP=2004, bac='cn-2004',
+         tum='Shanghai', mv=49, pubElev=None, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='baku', name='Baku', fullName='Baku City Circuit', country='Azerbaijan', cc='AZ', city='Baku',
+         lengthKm=6.003, turns=20, direction='anticlockwise', firstGP=2016, bac='az-2016', tum=None, mv=144,
+         pubElev=27, width=10, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='singapore', name='Singapore', fullName='Marina Bay Street Circuit', country='Singapore', cc='SG',
+         city='Singapore', lengthKm=4.927, turns=19, direction='anticlockwise', firstGP=2008, bac='sg-2008',
+         tum=None, mv=61, pubElev=None, width=11, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='jeddah', name='Jeddah', fullName='Jeddah Corniche Circuit', country='Saudi Arabia', cc='SA',
+         city='Jeddah', lengthKm=6.174, turns=27, direction='anticlockwise', firstGP=2021, bac='sa-2021', tum=None,
+         mv=149, pubElev=None, width=11, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='miami', name='Miami', fullName='Miami International Autodrome', country='United States', cc='US',
+         city='Miami Gardens', lengthKm=5.412, turns=19, direction='anticlockwise', firstGP=2022, bac='us-2022',
+         tum=None, mv=151, pubElev=None, width=13, dem=['ned10m', 'srtm30m', 'mapzen']),
+    dict(id='lasvegas', name='Las Vegas', fullName='Las Vegas Strip Circuit', country='United States', cc='US',
+         city='Las Vegas', lengthKm=6.201, turns=17, direction='anticlockwise', firstGP=2023, bac='us-2023',
+         tum=None, mv=152, pubElev=None, width=13, dem=['ned10m', 'srtm30m', 'mapzen']),
+    dict(id='lusail', name='Lusail', fullName='Lusail International Circuit', country='Qatar', cc='QA',
+         city='Lusail', lengthKm=5.419, turns=16, direction='clockwise', firstGP=2021, bac='qa-2004', tum=None,
+         mv=150, pubElev=None, width=12, dem=['srtm30m', 'aster30m', 'mapzen']),
+    dict(id='madrid', name='Madrid', fullName='Circuito de Madring', country='Spain', cc='ES', city='Madrid',
+         lengthKm=5.416, turns=22, direction='clockwise', firstGP=2026, bac='es-2026', tum=None, mv=None, of=153,
+         pubElev=None, width=12, dem=['eudem25m', 'srtm30m', 'mapzen']),
+    dict(id='sepang', name='Sepang', fullName='Sepang International Circuit', country='Malaysia', cc='MY',
+         city='Sepang', lengthKm=5.543, turns=15, direction='clockwise', firstGP=1999, bac='my-1999', tum='Sepang',
+         mv=None, of=12, pubElev=22, dem=['srtm30m', 'aster30m', 'mapzen']),
+]
+
+BY_ID = {c['id']: c for c in CIRCUITS}
+
+# Road width in metres: the "reference width" column of the FIA's list of licensed circuits, and the date of the list
+# it was read from (fia.com/sites/default/files/circuits_fia<date>.pdf). Madrid is not in a list yet.
+FIA_WIDTH = {
+    'bahrain': (13, '2024-06-03'), 'baku': (9, '2025-05-06'), 'catalunya': (11, '2025-05-06'), 'cota': (13, '2025-05-06'),
+    'hungaroring': (10, '2025-05-06'), 'imola': (10, '2025-05-06'), 'interlagos': (10, '2024-06-03'), 'jeddah': (12, '2025-05-06'),
+    'lusail': (12, '2025-05-06'), 'mexico': (14, '2025-05-06'), 'miami': (12, '2024-06-03'), 'monaco': (10, '2025-05-06'),
+    'montreal': (10, '2025-05-06'), 'monza': (10, '2025-05-06'), 'redbullring': (12, '2025-05-06'), 'sepang': (15, '2025-05-06'),
+    'shanghai': (13, '2025-05-06'), 'silverstone': (12, '2025-05-06'), 'spa': (10, '2025-05-06'), 'suzuka': (10, '2025-05-06'),
+    'yasmarina': (12, '2025-05-06'), 'zandvoort': (10, '2025-05-06'), 'melbourne': (11, '2025-05-06'), 'lasvegas': (13, '2025-05-06'),
+    'singapore': (9, '2025-05-06'),
+}

@@ -1,0 +1,132 @@
+# Apex GP RL_Training_6 — TrackMania AI (AndrasGBX) Architecture
+# Reference: TrackMania_AI-main_new (TrackmaniaEnv.py, RL_Trainer.py, RL_Driver.py, TrackVisualizer.py)
+
+env:
+  # Point this to your deployed AAA Physics Core 2 URL (e.g., Cloudflare Worker or local preview).
+  url: "https://apexgp.divyanshurai1221.workers.dev/?circuit=monza&headless"
+  circuit: "monza"
+  frame_skip: 4                # 4 physics ticks (~0.064 s per RL step, matching TM's 0.05 s action_duration)
+  obs_mode: "tm"               # "tm" = [prev_actions, speed, contact, 13 LiDAR rays] (19 floats default)
+  obs_history: 0               # TrackMania default: 0
+  action_history: 2            # TrackMania default: 2  -> 2*(0+2) = 4 prev action floats
+  wall_lasers: 13              # TrackMania default: 13 rays (-90° to +90°, 15° steps, left -> center -> right)
+  lidar_max_dist: 250.0        # Lookahead range in metres for Monza straights
+  lidar_scale: "sqrt"          # "sqrt" gives 7x better lateral precision in a 10 m road; "linear" matches TM literally
+  edge_margin: 0.6             # Kerb allowance outside halfW before edge LiDAR boundary (metres)
+  flip_augmentation: true      # TrackMania AI left/right mirror flip every episode reset (doubles data!)
+  max_steps: 3750              # ~240 s sim time max per episode (Monza lap is ~80–110 s)
+  max_heading_err_deg: 90.0    # TrackMania AI termination: |heading_err| > pi/2
+  stop_grace_s: 5.0            # TrackMania AI grace time before terminating for standing still
+  stop_speed_ms: 1.0           # Terminated if race_t > stop_grace_s and speed < stop_speed_ms
+  terminate_on_lap: true       # TrackMania AI finishes episode on lap completion to log exact lap_time
+  terminate_on_off_track: false # Let contact penalty + LiDAR teach recovery without premature truncation
+  steer_speed_damp: 0.35       # Mild high-speed steering damping (0.0 = raw TrackMania direct steering)
+  headless: true
+  timeout_ms: 45000
+  use_gl_canvas: false         # Keep false on CPU Kaggle for max steps/s; TrackVisualizer renders 2D LiDAR video
+
+  # Physics assists (forwarded to window.reset)
+  abs: true
+  tc: true
+  steer_assist: false
+  easy_grass: true
+  racing_line: true
+  allow_reverse: false         # Prevents getting trapped in reverse when action[1] <= 0
+
+  # Optional TrackMania-style rolling spawn curriculum (disabled by default to match TM full-lap starts)
+  # Enable during early training if you want faster corner exposure on Monza.
+  spawn:
+    enabled: false
+    mid_lap_prob: 0.5
+    min_speed_ms: 25.0
+    max_speed_ms: 55.0
+    lateral_frac: 0.25
+
+# Simplified Fuchs et al. (GT Sport, RAL21) reward from TrackmaniaEnv.py:
+#   reward = centerline_distance - wall_penalty
+reward:
+  mode: "trackmania"
+  # In TrackMania, wall_penalty = (speed_norm ** 2) * 512.0 (where typical speed_norm is 0.3–0.5).
+  # In F1/Monza, top speed_norm reaches 0.85–0.95, so 128.0 gives comparable penalty magnitude without
+  # making the agent afraid to accelerate. Set to 512.0 to match TrackMania literally.
+  wall_penalty_scale: 128.0
+  # Which contact signal triggers wall_penalty: "edge" (road edge + wall + hit), "wall" (barriers/hit only), or "off_track"
+  contact_source: "edge"
+  # Optional tiny shaping (all 0.0 for pure TrackMania AI reward!)
+  off_track_penalty: 0.0
+  lap_bonus: 0.0
+  idle_penalty: 0.0
+  steer_smooth_penalty: 0.0
+  # Reward clip is disabled by default so exact metres travelled are preserved; set e.g. 200.0 if needed.
+  clip_penalty_max: 200.0
+
+# Sticky forward-biased warmup for off-policy algos (SAC / TD3) so replay buffer starts with real forward motion
+exploration:
+  warmup_forward_bias: true
+  warmup_steps: 4000
+  warmup_gas_prob: 0.85
+  warmup_steer_std: 0.35
+  warmup_hold_min: 4
+  warmup_hold_max: 12
+
+# Algorithm hyperparameters (TrackMania RL_Trainer.py uses gamma=0.999 across SAC/TD3/PPO/A2C)
+sac:
+  learning_rate: 0.0003
+  buffer_size: 200000
+  learning_starts: 4000
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.999
+  train_freq: 1
+  gradient_steps: 1
+  ent_coef: "auto"
+  net_arch: [256, 256]
+
+td3:
+  learning_rate: 0.0003
+  buffer_size: 200000
+  learning_starts: 4000
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.999
+  train_freq: 1
+  gradient_steps: 1
+  action_noise_sigma: 0.15
+  net_arch: [256, 256]
+
+ppo:
+  learning_rate: 0.0003
+  n_steps: 2048
+  batch_size: 64
+  n_epochs: 10
+  gamma: 0.999
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  net_arch: [256, 256]
+
+a2c:
+  learning_rate: 0.0007
+  n_steps: 16
+  gamma: 0.999
+  gae_lambda: 0.95
+  ent_coef: 0.0
+  net_arch: [256, 256]
+
+training:
+  total_steps: 250000
+  seed: 42
+  n_envs: 1
+  device: "auto"               # "auto", "cpu", or "cuda"
+  save_freq: 10000
+  eval_freq: 10000
+  eval_episodes: 3
+  save_replay_buffer: true
+  replay_buffer_freq: 10000
+  keep_last_checkpoints: 3
+  video_freq: 0                # 0 disables mid-training videos; eval.py always saves eval_final.mp4
+  video_mode: "lidar"          # "lidar" (fast 2D TrackVisualizer MP4) or "canvas" (WebGL screenshot)
+  checkpoint_dir: "./checkpoints"
+  video_dir: "./videos"
+  tb_log_dir: "./tb_logs"
+  monitor_dir: "./monitor_logs"

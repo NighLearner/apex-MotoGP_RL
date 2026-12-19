@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Browser GP admin</title>
+<link rel="icon" href="data:,">
+<style>
+/* A dark-only sidebar app in the style of the Vercel and Linear dashboards: near-black surfaces, one-pixel borders, soft radii, one accent (the game's red).
+   Chart colours follow a race timing screen: purple = the best there is, green = good, yellow = watch it, red = the game's own.
+   No web fonts and no scripts from outside: this page holds the admin key, so everything it needs is in this one file. */
+:root {
+  --bg: #09090b; --side: #0c0c0f; --card: #101013; --raise: #16161a; --muted: #1b1b20; --line: #222227; --line2: #2d2d34;
+  --ink: #fafafa; --soft: #a1a1aa; --faint: #71717a; --grid: #1e1e23;
+  --red: #ff3b52; --purple: #b57cff; --green: #34d399; --yellow: #fbbf24; --blue: #5aa9ff;
+  --shadow: 0 1px 0 rgba(255,255,255,.035) inset, 0 8px 24px -12px rgba(0,0,0,.6);
+  --font: "Inter", "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Geist Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.5 var(--font); -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss03"; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.num, .kpi .n, td.r, .bars .v, .hero .n { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+[hidden] { display: none !important; }
+
+/* ---------- shell ---------- */
+#app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+#side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; gap: 2px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 16px; font-weight: 700; letter-spacing: -0.01em; font-size: 15px; }
+.brand i { width: 26px; height: 26px; border-radius: 7px; background: var(--red); display: grid; place-items: center; font: 800 italic 12px/1 var(--font); color: #fff; letter-spacing: -0.04em; box-shadow: 0 0 0 1px rgba(255,255,255,.12) inset, 0 6px 16px -6px var(--red); }
+.brand span { white-space: nowrap; }
+.brand small { display: block; font-weight: 500; font-size: 11.5px; color: var(--faint); margin-top: -2px; }
+.nav { display: grid; gap: 2px; }
+.nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; color: var(--soft); padding: 8px 10px; border-radius: 8px; font-weight: 500; }
+.nav button svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.nav button:hover { background: var(--muted); color: var(--ink); }
+.nav button[aria-current="page"] { background: var(--muted); color: var(--ink); box-shadow: 0 0 0 1px var(--line) inset; }
+.nav button[aria-current="page"] svg { color: var(--red); opacity: 1; }
+.nav .badge { margin-left: auto; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); border-radius: 99px; padding: 0 7px; line-height: 18px; }
+.sidefoot { margin-top: auto; display: grid; gap: 8px; padding: 10px 6px 2px; border-top: 1px solid var(--line); }
+.status { font-size: 12px; color: var(--faint); display: flex; align-items: center; gap: 7px; padding: 0 4px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent); flex: none; }
+.dot.off { background: var(--yellow); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yellow) 22%, transparent); }
+.btn { border: 1px solid var(--line); background: var(--card); padding: 6px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 500; white-space: nowrap; color: var(--ink); }
+.btn:hover { background: var(--muted); border-color: var(--line2); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--soft); }
+.btn.ghost:hover { color: var(--ink); background: var(--muted); }
+.seg { display: inline-flex; background: var(--muted); border: 1px solid var(--line); border-radius: 9px; padding: 2px; gap: 1px; }
+.seg button { border: 0; background: transparent; padding: 4px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--soft); white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line2) inset, 0 1px 2px rgba(0,0,0,.25); }
+#main { min-width: 0; }
+#sumLoad { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; overflow: hidden; } #sumLoad[hidden] { display: none; } #sumLoad::after { content: ''; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--red); animation: sumLoad 1.1s ease-in-out infinite; } @keyframes sumLoad { from { left: -30%; } to { left: 100%; } } @media (prefers-reduced-motion: reduce) { #sumLoad::after { animation: none; left: 0; width: 100%; opacity: .6; } }
+#top { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 28px; background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); border-bottom: 1px solid var(--line); }
+#top h1 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.02em; }
+#top .sub { color: var(--faint); font-size: 12.5px; }
+.grow { flex: 1; }
+#view { max-width: 1320px; padding: 22px 28px 64px; margin: 0 auto; }
+.page { display: none; animation: rise .22s ease both; }
+.page.on { display: block; }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .page { animation: none; } }
+
+/* ---------- parts ---------- */
+h2 { font-size: 13px; font-weight: 600; margin: 30px 0 10px; color: var(--soft); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; letter-spacing: 0; }
+h2:first-child { margin-top: 0; }
+h2 small { font-weight: 400; color: var(--faint); font-size: 12.5px; }
+h3 { font-size: 13.5px; font-weight: 600; margin: 0; letter-spacing: -0.005em; }
+.desc { font-size: 12.5px; color: var(--faint); margin: 2px 0 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; min-width: 0; box-shadow: var(--shadow); }
+.grid { display: grid; gap: 12px; }
+.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.auto { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.gap { margin-top: 12px; }
+.kpi { position: relative; overflow: hidden; padding: 14px 16px 14px; }
+.kpi .l { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--soft); font-weight: 500; }
+.kpi .sw { width: 7px; height: 7px; border-radius: 2px; background: var(--faint); flex: none; }
+.kpi .n { font-size: 28px; font-weight: 650; letter-spacing: -0.035em; line-height: 1.15; margin-top: 8px; }
+.kpi .s { font-size: 12px; color: var(--faint); margin-top: 3px; max-width: 100%; }
+.spark { position: absolute; right: 12px; top: 14px; width: 86px; height: 34px; opacity: .95; }
+.spark path.a { fill: currentColor; opacity: .13; }
+.spark path.l { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.skel { background: linear-gradient(90deg, var(--muted) 0%, var(--raise) 50%, var(--muted) 100%); background-size: 200% 100%; animation: sh 1.3s linear infinite; border-radius: 6px; color: transparent !important; }
+@keyframes sh { to { background-position: -200% 0; } }
+.hero { display: grid; gap: 4px; color: var(--soft); }
+.hero .n { font-size: 52px; font-weight: 700; line-height: 1; color: var(--ink); letter-spacing: -0.045em; }
+.live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 2px; position: relative; top: -2px; box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 55%, transparent); animation: pulse 1.8s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .live { animation: none; } .skel { animation: none; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.chip { font-size: 12px; background: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 1px 9px; color: var(--soft); white-space: nowrap; }
+.chip b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+button.chip { cursor: pointer; }
+button.chip:hover { border-color: var(--line2); color: var(--ink); }
+button.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.bars { display: grid; gap: 9px; }
+.bars .row { display: grid; grid-template-columns: minmax(70px, 30%) minmax(64px, 1fr) auto; gap: 12px; align-items: center; font-size: 13px; }
+.bars .k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bars .t { display: block; height: 6px; background: var(--muted); border-radius: 99px; overflow: hidden; }
+.bars .f { display: block; height: 100%; background: var(--blue); border-radius: 99px; min-width: 2px; }
+.bars .v { color: var(--faint); white-space: nowrap; font-size: 12.5px; }
+.bars .v b { color: var(--ink); font-weight: 600; }
+button.more { margin-top: 12px; width: 100%; border: 1px dashed var(--line2); background: transparent; color: var(--soft); border-radius: 8px; padding: 5px 8px; font-size: 12.5px; }
+button.more:hover { color: var(--ink); background: var(--muted); }
+.none { color: var(--faint); font-size: 13px; padding: 6px 0; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: 210px; overflow: visible; }
+.chart text { fill: var(--faint); font-size: 11px; }
+.chart .hit:hover .bg { fill: var(--muted); }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--faint); margin: 4px 0 12px; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.funnel { display: grid; gap: 8px; }
+.funnel .row { display: grid; grid-template-columns: 140px 1fr 110px 150px; gap: 14px; align-items: center; font-size: 13px; }
+.funnel .t { display: block; height: 30px; background: var(--muted); border-radius: 8px; overflow: hidden; }
+.funnel .f { display: block; height: 100%; background: linear-gradient(90deg, color-mix(in srgb, var(--red) 70%, transparent), var(--red)); border-radius: 8px; min-width: 3px; }
+.funnel .v { text-align: right; color: var(--faint); white-space: nowrap; }
+.funnel .v b { color: var(--ink); font-size: 15px; font-weight: 650; }
+.funnel .w { color: var(--faint); font-size: 12px; white-space: nowrap; }
+
+/* ---------- tables ---------- */
+.tbl { padding: 0; overflow: hidden; }
+.tbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.tbar input { flex: 0 1 280px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 13px; min-width: 0; }
+.tbar input::placeholder { color: var(--faint); }
+.tbar .cnt { margin-left: auto; color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 500; color: var(--faint); padding: 8px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 12px; background: var(--raise); user-select: none; }
+th[data-c] { cursor: pointer; }
+th[data-c]:hover { color: var(--ink); }
+th .ar { margin-left: 4px; color: var(--ink); }
+td { padding: 9px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+tbody tr:hover td { background: var(--raise); }
+tbody tr:last-child td { border-bottom: 0; }
+th.r, td.r { text-align: right; }
+td.pos, th.pos { width: 44px; color: var(--faint); }
+.best { color: var(--purple); font-weight: 600; }
+.pc { color: var(--faint); margin-left: 5px; font-size: 12px; }
+.tag { font-size: 11.5px; font-weight: 600; border-radius: 99px; padding: 1px 8px; white-space: nowrap; }
+.tag.race { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
+.tag.lobby { background: color-mix(in srgb, var(--yellow) 16%, transparent); color: var(--yellow); }
+.foot { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+.foot:empty { display: none; }
+
+/* ---------- activity ---------- */
+.feed { list-style: none; margin: 0; padding: 0; }
+.feed li { display: grid; grid-template-columns: 70px 1fr; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 13px; align-items: baseline; }
+.feed li:last-child { border-bottom: 0; }
+.feed .when { color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.feed .who { color: var(--faint); font-family: var(--mono); font-size: 12px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+
+/* ---------- login ---------- */
+#login { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: radial-gradient(1100px 500px at 50% -10%, color-mix(in srgb, var(--red) 14%, transparent), transparent 65%), var(--bg); }
+.login { width: min(380px, 100%); padding: 26px 24px; }
+.login .brand { padding: 0 0 18px; }
+.login p { color: var(--soft); font-size: 13px; margin: 0 0 16px; }
+.login input { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line2); background: var(--raise); font-size: 14px; }
+.login .btn { width: 100%; margin-top: 12px; background: var(--ink); color: var(--bg); border-color: var(--ink); padding: 9px; font-weight: 600; }
+.login .or { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; color: var(--faint); font-size: 12px; }
+.login .or::before, .login .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+a.btn.google { display: block; text-align: center; text-decoration: none; padding: 9px; font-weight: 600; background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.who { font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px 6px; }
+.add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.add input[type=email] { flex: 1 1 240px; min-width: 0; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }
+.add select { background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--ink); }
+.add .btn.go { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; padding: 8px 14px; }
+.people { list-style: none; margin: 14px 0 0; padding: 0; }
+.people li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.people .em { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.people .em small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+.people .role { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--soft); }
+.people .role.owner { color: #ff8896; border-color: #5b2430; }
+.msg { font-size: 13px; min-height: 20px; margin-top: 6px; color: var(--soft); }
+.msg.bad { color: var(--red); }
+.err { color: var(--red); font-size: 13px; min-height: 20px; margin-top: 8px; }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12px; padding: 5px 9px; border-radius: 7px; z-index: 9; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+
+@media (max-width: 1100px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  #app { grid-template-columns: 1fr; }
+  #side { position: sticky; top: 0; z-index: 6; height: auto; flex-direction: row; align-items: center; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); gap: 6px; }
+  .brand { padding: 0 8px 0 4px; } .brand small { display: none; }
+  .nav { display: flex; gap: 2px; } .nav button { width: auto; white-space: nowrap; padding: 7px 10px; } .nav .badge { display: none; }
+  .sidefoot { margin: 0 0 0 auto; border: 0; display: flex; padding: 0; align-items: center; } .sidefoot .status { display: none; }
+  #top { position: static; padding: 12px 16px; } #view { padding: 16px 16px 48px; }
+  .g2 { grid-template-columns: 1fr; }
+  .funnel .row { grid-template-columns: 104px 1fr 84px; } .funnel .w { display: none; }
+  .kpi .n { font-size: 24px; } .spark { width: 64px; }
+}
+@media (max-width: 520px) { .g4 { grid-template-columns: 1fr 1fr; } .kpi .s { display: none; } .spark { display: none; } .feed li { grid-template-columns: 1fr; gap: 0; } }
+</style>
+</head>
+<body>
+<section id="login" hidden>
+  <div class="card login">
+    <div class="brand"><i>GP</i><span>Browser GP<small>Admin</small></span></div>
+    <p>Private. Sign in with Google, or type the admin key.</p>
+    <form id="loginForm" autocomplete="off">
+      <input id="key" type="password" placeholder="Admin key" aria-label="Admin key" autocomplete="current-password">
+      <div class="err" id="loginErr"></div>
+      <button class="btn" type="submit">Open the admin</button>
+    </form>
+    <div class="or">or</div>
+    <a class="btn google" href="/admin/signin">Sign in with Google</a>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <aside id="side">
+    <div class="brand"><i>GP</i><span>Browser GP<small>Admin</small></span></div>
+    <nav class="nav" id="nav" aria-label="Pages">
+      <button data-go="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</button>
+      <button data-go="live"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Live now<span class="badge" id="navLive">0</span></button>
+      <button data-go="players"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .6 3.2 2.2 3.5 5.2"/></svg>Players</button>
+      <button data-go="circuits"><svg viewBox="0 0 24 24"><path d="M5 20c-2-2-2-5 1-7l6-5c2-1.5 3-3 2-5M13 3.5c2 0 5 1 5.5 4s-2 4-4 5.5l-5 4c-2 1.5-1 3.5 1 4"/></svg>Circuits</button>
+      <button data-go="rooms"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Rooms</button>
+      <button data-go="performance"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Performance</button>
+      <button data-go="activity"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Activity</button>
+      <button data-go="feedback"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Feedback</button>
+      <button data-go="people" id="navPeople" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.7-4 3.4-6 7-6s6.3 2 7 6"/><path d="M19 3v4M17 5h4"/></svg>Access</button>
+    </nav>
+    <div class="sidefoot">
+      <div class="status"><span class="dot" id="dot"></span><span id="updated">Loading</span></div>
+      <div class="who" id="who"></div>
+      <button class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </aside>
+
+  <div id="main">
+    <header id="top">
+      <div><h1 id="pageTitle">Overview</h1><div class="sub" id="pageSub"></div></div>
+      <span class="grow"></span>
+      <span class="seg" role="group" aria-label="Time range" id="rangeSeg">
+        <button data-r="today" aria-pressed="true">Today</button><button data-r="24h" aria-pressed="false">24 hours</button><button data-r="week" aria-pressed="false">7 days</button><button data-r="month" aria-pressed="false">30 days</button><button data-r="all" aria-pressed="false">All time</button>
+      </span>
+      <span class="seg" role="group" aria-label="How often to refresh" id="refreshSeg" title="How often the live numbers refresh"><button data-f="15" aria-pressed="true">Live</button><button data-f="60" aria-pressed="false">1 min</button><button data-f="0" aria-pressed="false">Paused</button></span>
+      <button class="btn" id="refreshBtn" title="Reload everything now">Refresh</button>
+      <div id="sumLoad" hidden></div>
+    </header>
+
+    <div id="view">
+      <section class="page" data-page="overview">
+        <div class="grid g4" id="kpis"></div>
+        <h2>From opening the page to finishing a race <small>different people who got as far as each step</small></h2>
+        <div class="card"><div class="funnel" id="funnel"></div></div>
+        <div class="grid g2 gap">
+          <div class="card"><h3 id="visTitle">Visitors</h3><p class="desc">Different people who opened the game</p><div class="chart" id="visChart"></div></div>
+          <div class="card"><h3 id="playTitle">Sessions started and laps finished</h3><div class="legend"><span><i style="background:var(--red)"></i>Sessions started</span><span><i style="background:var(--purple)"></i>Laps finished</span></div><div class="chart" id="playChart"></div></div>
+        </div>
+        <h2>More numbers</h2>
+        <div class="grid g4" id="tiles"></div>
+      </section>
+
+      <section class="page" data-page="live">
+        <div class="grid g4">
+          <div class="card"><div class="hero"><span class="n" id="online">0</span><span><span class="live"></span> with the game open</span></div><div class="desc" id="onlineSub" style="margin:8px 0 0"></div><div class="chips" id="screens"></div></div>
+          <div class="card"><h3>Circuits being driven</h3><p class="desc">Players on track now</p><div class="bars" id="nowCircuits"></div></div>
+          <div class="card"><h3>Devices</h3><p class="desc">Open tabs</p><div class="bars" id="nowDevices"></div></div>
+          <div class="card"><h3>Countries</h3><p class="desc">Open tabs</p><div class="bars" id="nowCountries"></div></div>
+        </div>
+        <h2 id="liveTitle"><span>Live rooms</span></h2>
+        <div class="card tbl" id="liveRooms"></div>
+      </section>
+
+      <section class="page" data-page="players">
+        <h2>Who plays, and how <span class="grow"></span>
+          <span class="seg" role="group" aria-label="How long the lists are" id="topSeg" title="How many rows each ranked list asks the server for"><button data-n="12" aria-pressed="true">Top 12</button><button data-n="50" aria-pressed="false">Top 50</button><button data-n="100" aria-pressed="false">Top 100</button></span></h2>
+        <div class="grid auto">
+          <div class="card"><h3>Teams picked</h3><p class="desc">People who drove each car</p><div class="bars" id="teams"></div></div>
+          <div class="card"><h3>How they play</h3><p class="desc">Sessions started</p><div class="bars" id="modes"></div></div>
+          <div class="card"><h3>Devices</h3><p class="desc">Visitors on each kind of device</p><div class="bars" id="devices"></div></div>
+          <div class="card"><h3>Top countries</h3><p class="desc">Visitors per country</p><div class="bars" id="countries"></div></div>
+          <div class="card"><h3>Came from</h3><p class="desc">Visitors per site that linked here</p><div class="bars" id="refs"></div></div>
+          <div class="card"><h3>Controls</h3><p class="desc">People who drove with each</p><div class="bars" id="ctls"></div></div>
+          <div class="card"><h3>Camera</h3><p class="desc">The view people start a session with</p><div class="bars" id="cams"></div></div>
+          <div class="card"><h3>Where visits end</h3><p class="desc">The screen open when the tab was closed, and the average visit length</p><div class="bars" id="leaves"></div></div>
+          <div class="card"><h3>Time on the page</h3><p class="desc">How long each visit lasted</p><div class="bars" id="stays"></div></div>
+        </div>
+      </section>
+
+      <section class="page" data-page="circuits">
+        <h2>Circuits <small>ordered by sessions started; lap times are for clean laps. Click a heading to sort.</small></h2>
+        <div class="card tbl" id="circuits"></div>
+      </section>
+
+      <section class="page" data-page="rooms">
+        <div class="grid g4" id="roomTiles"></div>
+        <h2 id="liveTitle2"><span>Live rooms</span></h2>
+        <div class="card tbl" id="liveRooms2"></div>
+        <h2>Room history <small>newest first</small></h2>
+        <div class="card tbl" id="recentRooms"></div>
+      </section>
+
+      <section class="page" data-page="performance">
+        <div class="grid auto">
+          <div class="card"><h3>Frame rate while driving</h3><p class="desc">One reading per visit: the first 20 seconds on track</p><div class="bars" id="fps"></div></div>
+          <div class="card"><h3>Frame rate in room races, by cars on track</h3><p class="desc">Average frames a second over the first 20 s after the lights</p><div class="bars" id="fpsRoom"></div></div>
+          <div class="card"><h3>Frame rate by device</h3><p class="desc">Average frames a second</p><div class="bars" id="fpsBy"></div></div>
+          <div class="card"><h3>Picture quality level</h3><p class="desc">0 is full quality; the game steps down on slow machines</p><div class="bars" id="quality"></div></div>
+          <div class="card"><h3>Time to load</h3><p class="desc">From opening the page to the title screen</p><div class="bars" id="loads"></div></div>
+        </div>
+      </section>
+
+      <section class="page" data-page="activity">
+        <h2>Recent activity <small>anonymous: a short code per visitor, never a name</small></h2>
+        <div class="card tbl"><div class="filters" id="feedFilters"></div><ul class="feed" id="feed"></ul><div class="foot" id="feedFoot"></div></div>
+      </section>
+      <section class="page" data-page="feedback">
+        <div class="grid g4" id="pollTiles"></div>
+        <div class="grid g2">
+          <div class="card"><h3>What should we build next?</h3><p class="desc">One vote per player, asked after a finished race</p><div class="bars" id="pollBars"></div></div>
+          <div class="card"><h3>By device</h3><p class="desc">Each device's own top pick</p><div class="bars" id="pollDev"></div></div>
+        </div>
+        <h2>Their own ideas <small>newest first, from "Something else"</small></h2>
+        <div class="card tbl" id="pollText"></div>
+      </section>
+      <section class="page" data-page="people">
+        <h2>Who can open this page <small>they sign in with Google and can look, not change anything</small></h2>
+        <div class="card">
+          <form class="add" id="addForm"><input type="email" id="addEmail" placeholder="name@gmail.com" aria-label="Email to give access" autocomplete="off" required>
+            <select id="addRole" aria-label="Access"><option value="viewer">Can look</option><option value="owner">Owner (can also change things and add people)</option></select>
+            <button class="btn go" type="submit">Give access</button></form>
+          <div class="msg" id="peopleMsg" role="status"></div>
+          <ul class="people" id="peopleList"></ul>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const n0 = v => (v || 0).toLocaleString('en'), pct = (a, b) => b ? Math.round(100 * (a || 0) / b) + '%' : '0%';
+const words = s => String(s || '').split('-').map(w => w.length <= 2 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
+const lap = t => t == null ? '' : Math.floor(t / 60) + ':' + (t % 60).toFixed(3).padStart(6, '0');
+const dur = s => s == null ? '' : s < 60 ? Math.round(s) + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' s' : (s / 3600).toFixed(1) + ' h';
+const regions = new Intl.DisplayNames(['en'], { type: 'region' });
+const land = c => { if (!c || c === 'unknown') return 'Unknown'; let name = c; try { name = regions.of(c) || c; } catch {} return String.fromCodePoint(...[...c].map(ch => 127397 + ch.charCodeAt(0))) + ' ' + name; };
+const SCREEN = { boot: 'Loading', title: 'Title screen', menu: 'Main menu', multi: 'Multiplayer room', account: 'Player screen', single: 'Circuit list', setup: 'Race settings', team: 'Team select', board: 'Leaderboard', settings: 'Settings', intro: 'Circuit fly-over', grid: 'Start lights', drive: 'Driving', pause: 'Paused', results: 'Results' };
+const MODE = { solo: 'Alone, against the clock', ai: 'Race against AI cars', room: 'Multiplayer room' }, DEVICE = { desktop: 'Computer', phone: 'Phone', tablet: 'Tablet', unknown: 'Unknown' }, CTL = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
+const STAY = ['Under 30 s', '30 s to 2 min', '2 to 5 min', '5 to 15 min', 'Over 15 min'], LOAD = ['Under 5 s', '5 to 15 s', '15 to 30 s', '30 to 60 s', 'Over a minute'], FPS = ['Under 30', '30 to 50', '50 to 70', '70 to 110', 'Over 110'];
+const PAGES = { people: ['Access', 'Who can open this page'], overview: ['Overview', 'The numbers for the range you pick'], live: ['Live now', 'Who has the game open this second'], players: ['Players', 'Who plays, on what, and where they came from'], circuits: ['Circuits', 'Every circuit, side by side'],
+  rooms: ['Rooms', 'Multiplayer rooms, open now and before'], performance: ['Performance', 'How well the game runs on people’s machines'], activity: ['Activity', 'What visitors just did'], feedback: ['Feedback', 'What players asked us to build next'] };
+const RANGES = { today: 'Today', '24h': 'The last 24 hours', week: 'The last 7 days', month: 'The last 30 days', all: 'All time' };
+const RANGED = ['overview', 'players', 'circuits', 'rooms', 'performance'];
+
+let key = '', token = '', me = null; try { key = sessionStorage.getItem('apx.admin') || ''; token = localStorage.getItem('apx.admin.token') || ''; } catch {}
+if (!key) key = token;
+let sumSeq = 0, sumBusy = false;
+let range = 'today', page = 'overview', liveEvery = 15, topN = 12, liveT = 0, sumT = 0, lastSum = null;
+try { range = localStorage.getItem('apx.admin.range') || range; liveEvery = +(localStorage.getItem('apx.admin.every') ?? 15); page = (location.hash || '').slice(1) || localStorage.getItem('apx.admin.page') || 'overview'; } catch {}
+if (!RANGES[range]) range = 'today'; if (![0, 15, 60].includes(liveEvery)) liveEvery = 15; if (!PAGES[page]) page = 'overview';
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const api = async (path, tries = 3) => {
+  for (let i = 0; i < tries; i++) {
+    let r; try { r = await fetch('/admin/api/' + path, { headers: { Authorization: 'Bearer ' + key } }); } catch { r = null; }
+    if (r && r.status === 401) { signOut(token && key === token ? 'Your sign-in has ended. Sign in again.' : 'That key is not right.'); throw new Error('key'); }
+    if (r && r.ok) return r.json();
+    if (i < tries - 1) await wait(1200 * (i + 1)); // a cold server answers its first call with a 503
+  }
+  throw new Error('down');
+};
+function signOut(msg, bye) { if (bye && token && key === token) fetch('/admin/api/signout', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(() => {}); key = ''; token = ''; me = null; try { sessionStorage.removeItem('apx.admin'); localStorage.removeItem('apx.admin.token'); } catch {} clearInterval(liveT); clearInterval(sumT); $('app').hidden = true; $('login').hidden = false; $('loginErr').textContent = msg || ''; $('key').value = ''; $('key').focus(); }
+$('loginForm').onsubmit = e => { e.preventDefault(); key = $('key').value.trim(); if (!key) return; try { sessionStorage.setItem('apx.admin', key); } catch {} start(); };
+$('signOut').onclick = () => signOut('', true);
+const save = (k, v) => { try { localStorage.setItem('apx.admin.' + k, v); } catch {} };
+
+/* ---------- pieces ---------- */
+const spark = (vals, colour) => {
+  if (!vals || vals.length < 4) return '';
+  const max = Math.max(1, ...vals), W = 100, H = 32, p = vals.map((v, i) => [W * i / (vals.length - 1), H - 2 - (H - 6) * v / max]);
+  const line = p.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="color:var(--${colour})" aria-hidden="true"><path class="a" d="${line}L${W} ${H}L0 ${H}Z"/><path class="l" d="${line}"/></svg>`;
+};
+const tiles = (el, list) => { $(el).innerHTML = list.map(([l, n, s, c, sp]) => `<div class="card kpi"><div class="l"><i class="sw"${c ? ` style="background:var(--${c})"` : ''}></i>${esc(l)}</div><div class="n">${n}</div><div class="s">${esc(s || '')}</div>${sp ? spark(sp, c || 'blue') : ''}</div>`).join(''); };
+const skeleton = (el, n) => { $(el).innerHTML = Array.from({ length: n }, () => '<div class="card kpi"><div class="l skel" style="width:90px">.</div><div class="n skel" style="width:120px">0</div><div class="s skel" style="width:160px">.</div></div>').join(''); };
+
+// ranked lists. rows = [[label, number, extra text, text to show instead of the number]]; the longest bar is the biggest number. Eight rows show; the rest open with "Show all".
+const BARS = {};
+function bars(id, rows, colour, limit = 8) { BARS[id] = { rows, colour, limit, open: BARS[id] ? BARS[id].open : false }; drawBars(id); }
+function drawBars(id) {
+  const b = BARS[id], shown = b.open ? b.rows : b.rows.slice(0, b.limit), max = Math.max(1, ...b.rows.map(r => r[1] || 0)), sum = b.rows.reduce((a, r) => a + (r[1] || 0), 0);
+  $(id).innerHTML = b.rows.length ? shown.map(r => `<div class="row"><span class="k" title="${esc(r[0])}">${esc(r[0])}</span><span class="t"><span class="f" style="width:${100 * (r[1] || 0) / max}%${b.colour ? ';background:var(--' + b.colour + ')' : ''}"></span></span><span class="v"><b>${r[3] ?? n0(r[1])}</b>${r[2] != null ? ' · ' + esc(r[2]) : r[3] == null && sum ? ' · ' + pct(r[1], sum) : ''}</span></div>`).join('') +
+    (b.rows.length > b.limit ? `<button class="more" data-b="${id}">${b.open ? 'Show fewer' : 'Show all ' + b.rows.length}</button>` : '') : '<div class="none">Nothing yet</div>';
+}
+document.addEventListener('click', e => { const m = e.target.closest('button.more'); if (m && BARS[m.dataset.b]) { BARS[m.dataset.b].open = !BARS[m.dataset.b].open; drawBars(m.dataset.b); } });
+const fromCount = (o, name) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [name(k), v]);
+
+let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { for (const id in CH) if ($(id).clientWidth) columns(id, ...CH[id]); }, 120); });
+const tip = $('tip');
+function hover(svg) {
+  svg.onmousemove = e => { const t = e.target.closest('[data-tip]'); if (!t) return void (tip.hidden = true); tip.textContent = t.dataset.tip; tip.hidden = false; tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 12) + 'px'; tip.style.top = e.clientY - 36 + 'px'; };
+  svg.onmouseleave = () => { tip.hidden = true; };
+}
+// columns over time: pts = [{ label, tip, v: [a, b] }], colours = one per series
+const CH = {};
+function columns(id, pts, colours) {
+  CH[id] = [pts, colours]; const el = $(id); if (!pts.length) { el.innerHTML = '<div class="none">Nothing yet</div>'; return; }
+  const W = Math.max(320, Math.round(el.clientWidth) || 640), H = 210, L = 38, B = 24, T = 10, max = Math.max(1, ...pts.flatMap(p => p.v)), nice = max <= 5 ? 5 : Math.ceil(max / 5) * 5 <= max * 1.4 ? Math.ceil(max / 5) * 5 : Math.ceil(max / 10) * 10;
+  const w = (W - L) / pts.length, k = colours.length, bw = Math.max(1.5, Math.min(26, w * 0.72 / k)), y = v => T + (H - T - B) * (1 - v / nice), every = Math.ceil(pts.length / 12);
+  let s = ''; for (let g = 0; g <= 4; g++) { const v = nice * g / 4, yy = y(v); s += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${L - 8}" y="${yy + 4}" text-anchor="end">${Math.round(v)}</text>`; }
+  pts.forEach((p, i) => {
+    const cx = L + w * (i + 0.5);
+    s += `<g class="hit" data-tip="${esc(p.tip)}"><rect class="bg" x="${L + w * i}" y="${T}" width="${w}" height="${H - T - B}" fill="transparent" rx="4"/>` + p.v.map((v, j) => `<rect x="${cx - bw * k / 2 + bw * j}" y="${y(v)}" width="${Math.max(1, bw - 1)}" height="${Math.max(0, H - B - y(v))}" fill="var(--${colours[j]})" rx="2.5" opacity=".9"/>`).join('') + '</g>';
+    if (i % every === 0) s += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${esc(p.label)}</text>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${s}</svg>`; hover(el.firstChild);
+}
+
+// tables: cols = [{ h, v: the value to sort and search by, r: the cell's html, cls, text: sorts A to Z first }]. 12 rows at first, 25 more a click; click a heading to sort.
+const TB = {};
+function table(id, cols, rows, o = {}) {
+  let t = TB[id];
+  if (!t) {
+    t = TB[id] = { shown: o.page || 12, page: o.page || 12, sort: -1, dir: -1, q: '' };
+    $(id).innerHTML = `<div class="tbar">${o.search === false ? '' : '<input type="search" placeholder="' + esc(o.search || 'Search') + '" aria-label="Search">'}<span class="cnt"></span></div><div class="scroll"><table><thead></thead><tbody></tbody></table></div><div class="foot"></div>`;
+    const q = $(id).querySelector('input'); if (q) q.oninput = () => { t.q = q.value.trim().toLowerCase(); t.shown = t.page; drawTable(id); };
+    $(id).querySelector('thead').onclick = e => { const th = e.target.closest('th[data-c]'); if (!th) return; const c = +th.dataset.c; t.dir = t.sort === c ? -t.dir : (t.cols[c].text ? 1 : -1); t.sort = c; drawTable(id); };
+    $(id).querySelector('.foot').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'more') t.shown += 25; else if (b.dataset.k === 'all') t.shown = 1e9; else if (b.dataset.k === 'older') return void t.older(b); drawTable(id); };
+  }
+  Object.assign(t, { cols, rows, empty: o.empty || 'Nothing yet', older: o.older, olderLabel: o.olderLabel, noun: o.noun || 'rows' }); drawTable(id);
+}
+function drawTable(id) {
+  const t = TB[id], el = $(id); let rows = t.rows;
+  if (t.q) rows = rows.filter(r => t.cols.some(c => String(c.v(r) ?? '').toLowerCase().includes(t.q)));
+  if (t.sort >= 0) { const c = t.cols[t.sort]; rows = [...rows].sort((a, b) => { const x = c.v(a), y = c.v(b); return (typeof x === 'string' || typeof y === 'string' ? String(x ?? '').localeCompare(String(y ?? '')) : (x ?? -1) - (y ?? -1)) * t.dir; }); }
+  const part = rows.slice(0, t.shown);
+  el.querySelector('thead').innerHTML = '<tr>' + t.cols.map((c, i) => `<th class="${c.cls || ''}" data-c="${i}">${esc(c.h)}${t.sort === i ? `<span class="ar">${t.dir < 0 ? '↓' : '↑'}</span>` : ''}</th>`).join('') + '</tr>';
+  el.querySelector('tbody').innerHTML = part.length ? part.map(r => '<tr>' + t.cols.map(c => `<td class="${c.cls || ''}">${c.r(r)}</td>`).join('') + '</tr>').join('') : `<tr><td colspan="${t.cols.length}" class="none" style="padding:18px 14px">${t.q ? 'No match' : esc(t.empty)}</td></tr>`;
+  el.querySelector('.cnt').textContent = rows.length === t.rows.length ? n0(rows.length) + ' ' + t.noun : n0(rows.length) + ' of ' + n0(t.rows.length);
+  const left = rows.length - part.length;
+  el.querySelector('.foot').innerHTML = (left > 0 ? `<button class="btn" data-k="more">Show ${Math.min(25, left)} more</button>` + (left > 25 ? `<button class="btn ghost" data-k="all">Show all ${n0(rows.length)}</button>` : '') : '') + (t.older && !t.q ? `<button class="btn" data-k="older">${esc(t.olderLabel || 'Load older')}</button>` : '');
+}
+
+const when = ts => { const d = new Date(ts), today = new Date().toDateString() === d.toDateString(); return (today ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+const kind = r => r.open === true ? 'Public' : r.open === false ? 'Private' : '?';
+const roomCols = (d, live) => [
+  { h: 'Room', v: r => r.code, r: r => `<span class="mono" style="font-weight:600">${esc(r.code)}</span>`, text: 1 },
+  ...(live ? [{ h: 'State', v: r => r.state, r: r => `<span class="tag ${r.state}">${r.state === 'race' ? 'Racing' : 'In the lobby'}</span>`, text: 1 }, { h: 'Kind', v: kind, r: kind, text: 1 }] : []),
+  { h: 'Circuit', v: r => words(r.circuit), r: r => esc(words(r.circuit)), text: 1 },
+  { h: live ? 'Players' : 'Most players', v: r => live ? r.players : r.max_players, r: r => live ? r.players : r.max_players, cls: 'r' }, { h: 'AI cars', v: r => r.bots || 0, r: r => r.bots || 0, cls: 'r' }, { h: live ? 'Races so far' : 'Races', v: r => r.races, r: r => r.races, cls: 'r' },
+  live ? { h: 'Open for', v: r => d.now - r.created, r: r => dur((d.now - r.created) / 1000), cls: 'r' } : { h: 'Made', v: r => r.created_at, r: r => when(r.created_at) },
+  ...(live ? [] : [{ h: 'Lasted', v: r => r.closed_at ? r.closed_at - r.created_at : Infinity, r: r => r.closed_at ? dur((r.closed_at - r.created_at) / 1000) : '<span class="tag race">Open</span>' }]),
+  { h: 'Made in', v: r => land(r.country), r: r => esc(land(r.country)), text: 1 },
+];
+
+/* ---------- live ---------- */
+let histRooms = [], histMore = true, feedRows = [], feedType = '', feedMore = true, feedDirty = true, feedPaged = false;
+async function loadLive() {
+  try {
+    const d = await api('live'); $('dot').classList.remove('off'); $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    $('online').textContent = n0(d.online); $('navLive').textContent = n0(d.online); $('onlineSub').textContent = d.online ? `${n0(d.visitors)} ${d.visitors === 1 ? 'person' : 'people'}, ${n0(d.driving)} on track` : 'Nobody has the game open';
+    $('screens').innerHTML = fromCount(d.screens, k => SCREEN[k] || k).map(([k, v]) => `<span class="chip">${esc(k)} <b>${v}</b></span>`).join('');
+    bars('nowCircuits', fromCount(d.circuits, words), 'red'); bars('nowDevices', fromCount(d.devices, k => DEVICE[k] || k)); bars('nowCountries', fromCount(d.countries, land));
+    const head = 'Live rooms' + (d.rooms.length ? ' (' + d.rooms.length + ')' : ''); $('liveTitle').firstChild.textContent = head; $('liveTitle2').firstChild.textContent = head;
+    for (const [id, page] of [['liveRooms', 20], ['liveRooms2', 8]]) table(id, roomCols(d, true), d.rooms, { search: false, page, empty: 'No rooms are open', noun: 'rooms' });
+    if (!histRooms.length) histRooms = d.recentRooms; else { const seen = new Set(histRooms.map(r => r.id)); histRooms = [...d.recentRooms.filter(r => !seen.has(r.id)), ...histRooms.map(r => d.recentRooms.find(x => x.id === r.id) || r)]; }
+    drawRoomHistory();
+    if (page === 'activity' && (feedDirty || !feedPaged)) loadFeed(true);
+  } catch (e) { if (e.message !== 'key') { $('dot').classList.add('off'); $('updated').textContent = 'Could not reach the server'; } }
+}
+function drawRoomHistory() {
+  table('recentRooms', roomCols({}, false), histRooms, { search: 'Search rooms by code, circuit or country', page: 15, empty: 'No rooms yet', noun: 'rooms', olderLabel: 'Load 100 older rooms', older: histMore ? async b => {
+    b.disabled = true; b.textContent = 'Loading…';
+    try { const r = await api('rooms?limit=100&before=' + Math.min(...histRooms.map(x => x.created_at))); histMore = r.rows.length >= 100; const seen = new Set(histRooms.map(x => x.id)); histRooms = [...histRooms, ...r.rows.filter(x => !seen.has(x.id))]; TB.recentRooms.shown += 100; }
+    catch { b.textContent = 'Could not load: try again'; b.disabled = false; return; }
+    drawRoomHistory();
+  } : null });
+}
+
+/* ---------- activity ---------- */
+function line(e) {
+  const who = `<span class="who">${esc(e.who)}</span> ${e.country ? esc(land(e.country).split(' ')[0]) : ''}`, at = e.circuit ? ' at ' + esc(words(e.circuit)) : '', car = e.team ? ' in the ' + esc(words(e.team)) : '';
+  const T = {
+    visit: () => `opened the game on a ${(DEVICE[e.device] || 'device').toLowerCase()}${e.n ? ' for the first time' : ''}`,
+    loaded: () => `finished loading in ${dur(e.time)}`,
+    drive: () => `started ${e.mode === 'room' ? 'a room race' : e.mode === 'ai' ? 'a race against AI cars' : 'a session alone'}${at}${car}`,
+    lap: () => e.n ? `set a <span class="mono best">${lap(e.time)}</span>${at}` : `finished a lap${at} that did not count (${lap(e.time)})`,
+    finish: () => `finished a race${at} in place ${e.n}`,
+    room_create: () => `made room <span class="mono">${esc(e.room)}</span>`,
+    room_join: () => `joined room <span class="mono">${esc(e.room)}</span>${e.why === 'link' ? ' from an invite link' : ''}`,
+    handle: () => `chose a handle${e.why === 'google' ? ' with Google' : ''}`,
+    perf: () => `ran at ${e.fps} frames a second (quality level ${e.q})`,
+    donate: () => ({ seen: 'saw the Support button', open: 'opened Support', open_full: 'opened Support from the server-full notice', upi_app: 'pressed Open my UPI app', upi_copy: 'copied the UPI ID', kofi: 'pressed Buy me a coffee', strip: 'saw the after-race coffee strip', strip_go: 'pressed Buy me a coffee on the after-race strip', strip_x: 'closed the after-race coffee strip for good' })[e.why] || 'Support',
+    social: () => `pressed the ${({ discord: 'Discord', instagram: 'Instagram', x: 'X' })[e.why] || 'social'} icon on the main menu`,
+    leave: () => `left after ${dur(e.time)} from ${(SCREEN[e.why] || 'the game').toLowerCase()}`,
+  };
+  return who + ' ' + (T[e.type] ? T[e.type]() : esc(e.type));
+}
+const FEED_TYPES = [['', 'Everything'], ['lap', 'Laps'], ['finish', 'Races finished'], ['drive', 'Sessions'], ['visit', 'Visits'], ['room_create', 'Rooms made'], ['room_join', 'Room joins'], ['handle', 'Handles'], ['loaded', 'Loads'], ['perf', 'Frame rates'], ['leave', 'Leaves'], ['donate', 'Support'], ['social', 'Social clicks']];
+function drawFeed() {
+  $('feedFilters').innerHTML = FEED_TYPES.map(([k, l]) => `<button class="chip" data-t="${k}" aria-pressed="${k === feedType}">${l}</button>`).join('');
+  $('feed').innerHTML = feedRows.length ? feedRows.map(e => `<li><span class="when">${when(e.ts)}</span><span>${line(e)}</span></li>`).join('') : '<li style="display:block"><span class="none">Nothing yet</span></li>';
+  $('feedFoot').innerHTML = feedRows.length && feedMore ? '<button class="btn" id="feedOlder">Load 100 older</button>' : feedRows.length ? '<span class="none">That is everything the server holds</span>' : '';
+}
+$('feedFilters').onclick = e => { const b = e.target.closest('button'); if (!b) return; feedType = b.dataset.t; feedPaged = false; loadFeed(true); };
+$('feedFoot').onclick = async e => { const b = e.target.closest('#feedOlder'); if (!b) return; b.disabled = true; b.textContent = 'Loading…'; await loadFeed(false); };
+async function loadFeed(reset) {
+  try {
+    const before = !reset && feedRows.length ? '&before=' + feedRows[feedRows.length - 1].id : '', r = await api(`events?limit=${reset ? 60 : 100}&type=${feedType}${before}`);
+    feedRows = reset ? r.rows : [...feedRows, ...r.rows]; feedPaged = !reset; feedMore = r.rows.length >= (reset ? 60 : 100); feedDirty = false; drawFeed();
+  } catch { $('feedFoot').innerHTML = '<span class="none">Could not load: try again</span>'; }
+}
+
+/* ---------- the range's numbers ---------- */
+function pageSub() { return RANGED.includes(page) ? RANGES[range] + (range === 'all' && lastSum && lastSum.first ? ' · since ' + new Date(lastSum.first).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '') : PAGES[page][1]; }
+async function loadSummary() {
+  const now = Date.now(), tz = -new Date().getTimezoneOffset(), mid = new Date(); mid.setHours(0, 0, 0, 0);
+  const since = { all: 'all', today: mid.getTime(), '24h': Math.ceil((now - 86400000 + 60000) / 300000) * 300000, week: mid.getTime() - 6 * 86400000, month: mid.getTime() - 29 * 86400000 }[range];
+  const my = ++sumSeq, label = RANGES[range]; sumBusy = true; $('sumLoad').hidden = false; $('pageSub').textContent = 'Loading ' + label.toLowerCase() + '…';
+  let d; try { d = await api(`summary?since=${since}&tz=${tz}&top=${topN}`, 1); } catch (e) {
+    if (my !== sumSeq) return; sumBusy = false; $('sumLoad').hidden = true;
+    if (e.message !== 'key') $('pageSub').textContent = `${label}: the server could not count this range in time. Showing the last numbers it gave.`; return;
+  }
+  if (my !== sumSeq) return; // the range changed while this one was counting
+  sumBusy = false; $('sumLoad').hidden = true; lastSum = d;
+  $('pageSub').textContent = pageSub();
+  const V = d.visitors || 0;
+  // every hour or day of the range, also the empty ones
+  const hourly = d.step === 3600000, byB = new Map(d.series.map(r => [r.b, r])), b0 = range === 'all' ? (d.series[0] ? d.series[0].b : 0) : Math.floor((d.since + tz * 60000) / d.step), b1 = Math.floor((now + tz * 60000) / d.step), pts = [];
+  for (let b = Math.max(b0, b1 - 400); b <= b1 && d.series.length; b++) { const t = new Date(b * d.step - tz * 60000), r = byB.get(b) || {}, label = hourly ? t.getHours() + ':00' : t.toLocaleDateString([], { day: 'numeric', month: 'short' }); pts.push({ label, r }); }
+  const sv = pts.map(p => p.r.visitors || 0), sd = pts.map(p => p.r.drives || 0), sl = pts.map(p => p.r.laps || 0);
+  tiles('kpis', [
+    ['Visitors', n0(V), `${n0(d.fresh)} new, ${n0(Math.max(0, V - (d.fresh || 0)))} returning`, 'blue', sv],
+    ['Got the game loaded', n0(d.loaded), `${pct(d.loaded, V)} of visitors · ${d.avg_load ? dur(d.avg_load) + ' on average' : 'no load times yet'}`, 'yellow'],
+    ['Drove', n0(d.drivers), `${pct(d.drivers, V)} of visitors · ${n0(d.drives)} sessions`, 'red', sd],
+    ['Laps finished', n0(d.laps), `${n0(d.clean_laps)} clean (${pct(d.clean_laps, d.laps)})`, 'purple', sl],
+    ['Races finished', n0(d.finishes), `${n0(d.wins)} won by the player`, 'green'],
+    ['Rooms made', n0(d.rooms.rooms), `${n0(d.rooms.together)} had two or more players`, 'blue'],
+    ['Handles chosen', n0(d.handles), `${n0(d.google_handles)} with Google`],
+    ['Average visit', d.avg_stay ? dur(d.avg_stay) : '0 s', `${n0(d.visits)} visits from ${n0(d.country_count)} ${d.country_count === 1 ? 'country' : 'countries'}`],
+  ]);
+  const steps = [['Opened the page', V], ['Game loaded', d.loaded], ['Started driving', d.drivers], ['Finished a lap', d.lappers], ['Finished a race', d.finishers]];
+  $('funnel').innerHTML = steps.map(([k, v], i) => `<div class="row"><span>${k}</span><span class="t"><span class="f" style="width:${V ? 100 * (v || 0) / V : 0}%;opacity:${1 - i * 0.14}"></span></span><span class="v"><b class="num">${n0(v)}</b> · ${pct(v, V)}</span><span class="w">${i && steps[i - 1][1] ? `${pct(v, steps[i - 1][1])} of the step before` : ''}</span></div>`).join('');
+  $('visTitle').textContent = 'Visitors per ' + (hourly ? 'hour' : 'day'); $('playTitle').textContent = 'Sessions started and laps finished per ' + (hourly ? 'hour' : 'day');
+  columns('visChart', pts.map(p => ({ label: p.label, tip: `${p.label}: ${n0(p.r.visitors)} visitors`, v: [p.r.visitors || 0] })), ['blue']);
+  columns('playChart', pts.map(p => ({ label: p.label, tip: `${p.label}: ${n0(p.r.drives)} sessions, ${n0(p.r.laps)} laps`, v: [p.r.drives || 0, p.r.laps || 0] })), ['red', 'purple']);
+
+  const B = d.board || {}, onBoard = new Map((B.circuits || []).map(r => [r.k, r]));
+  table('circuits', [
+    { h: '#', v: r => r.i, r: r => r.i, cls: 'pos' },
+    { h: 'Circuit', v: r => words(r.k), r: r => `<b>${esc(words(r.k))}</b>`, text: 1 },
+    { h: 'Drivers', v: r => r.drivers, r: r => n0(r.drivers), cls: 'r' }, { h: 'Sessions', v: r => r.drives, r: r => n0(r.drives), cls: 'r' }, { h: 'Laps', v: r => r.laps, r: r => n0(r.laps), cls: 'r' },
+    { h: 'Clean laps', v: r => r.clean, r: r => n0(r.clean) + (r.laps ? `<span class="pc">${pct(r.clean, r.laps)}</span>` : ''), cls: 'r' },
+    { h: 'Best lap', v: r => r.best, r: r => `<span class="mono best">${lap(r.best)}</span>`, cls: 'r' }, { h: 'Average lap', v: r => r.avg, r: r => `<span class="mono">${lap(r.avg)}</span>`, cls: 'r' },
+    { h: 'Races finished', v: r => r.finishes, r: r => n0(r.finishes), cls: 'r' },
+    { h: 'On the leaderboard', v: r => r.lb ? r.lb.n : 0, r: r => r.lb ? n0(r.lb.n) : 0, cls: 'r' }, { h: 'Leaderboard record', v: r => r.lb ? r.lb.best : null, r: r => `<span class="mono">${r.lb ? lap(r.lb.best) : ''}</span>`, cls: 'r' },
+  ], d.circuits.map((c, i) => ({ ...c, i: i + 1, lb: onBoard.get(c.k) })), { search: 'Search circuits', page: 15, empty: 'Nobody has driven yet', noun: 'circuits' });
+
+  const kv = (rows, name) => rows.map(r => [name(r.k), r.n]);
+  bars('teams', kv(d.teams, words), 'red'); bars('modes', kv(d.modes, k => MODE[k] || k), 'red'); bars('devices', kv(d.devices, k => DEVICE[k] || k)); bars('countries', kv(d.countries, land));
+  bars('refs', kv(d.refs, k => k)); bars('ctls', kv(d.ctls, k => CTL[k] || k)); bars('cams', kv(d.cams, words));
+  bars('leaves', d.leaves.map(r => [SCREEN[r.k] || r.k, r.n, dur(r.avg_time)]), 'yellow');
+  const filled = (rows, names) => names.map((nm, k) => [nm, (rows.find(r => r.k === k) || {}).n || 0]);
+  bars('stays', d.leaves.length ? filled(d.stays, STAY) : [], 'yellow'); bars('loads', d.loads.length ? filled(d.loads, LOAD) : [], 'yellow'); bars('fps', d.fps.length ? filled(d.fps, FPS) : [], 'green');
+  bars('fpsRoom', (d.fpsRoom || []).map(r => [['1-2 cars', '3-5 cars', '6-9 cars', '10-14 cars', '15+ cars'][r.k], r.avg, r.n + (r.n === 1 ? ' race' : ' races') + ', ' + Math.round(100 * r.slow / r.n) + '% under 30', Math.round(r.avg)]), 'green');
+  bars('fpsBy', d.fpsBy.map(r => [DEVICE[r.k] || r.k, r.avg, r.n + (r.n === 1 ? ' reading' : ' readings'), Math.round(r.avg)]), 'green'); bars('quality', d.quality.map(r => ['Level ' + r.k, r.n]), 'green');
+  tiles('tiles', [
+    ['Handles in total', n0(B.handles), `${n0(B.google)} tied to a Google account · all time`, 'blue'],
+    ['Laps on the leaderboard', n0(B.laps), 'one best lap per handle and circuit · all time', 'purple'],
+    ['Drove in a room', n0(d.room_drivers), `${n0(d.joiners)} people joined someone else's room`, 'green'],
+    ['Joined from an invite link', n0(d.link_joins), 'the rest typed the room code'],
+    ['Chose all-wheel drive', (d.picked_awd || d.picked_rwd) ? Math.round(100 * d.picked_awd / (d.picked_awd + d.picked_rwd)) + '%' : '-', `${n0(d.picked_awd)} all-wheel, ${n0(d.picked_rwd)} rear-wheel, when first asked`],
+    ['Paddock visitors', n0(d.pd_users), `${n0(d.pd_articles)} article clicks · ${n0(d.pd_race)} circuit picks · ${n0(d.pd_watch)} watch links · ${n0(d.pd_calendar)} calendar opens · ${n0(d.pd_tables)} standings opens`],
+    ['Daily replay viewers', n0(d.daily_viewers), `${n0(d.daily_views)} plays · ${n0(d.daily_finishes)} reached the end · ${n0(d.daily_ghosts)} drivers raced a ghost · ${n0(d.daily_runs)} solo starts`],
+    ['Opened as an app', n0(d.app_opens), `${n0(d.app_android)} Android, ${n0(d.app_ios)} iPhone · ${n0(d.app_taps)} pressed Install, ${n0(d.app_yes)} said yes, ${n0(d.app_installed)} installed in Chrome, ${n0(d.app_steps)} saw the iPhone steps`],
+    ['Social clicks', n0((d.so_discord || 0) + (d.so_instagram || 0) + (d.so_x || 0)), `Discord ${n0(d.so_discord)} · Instagram ${n0(d.so_instagram)} · X ${n0(d.so_x)} · by ${n0(d.so_people)} people (the Follow icons on the main menu)`],
+    ['Opened Support', n0(d.don_open), `${n0(d.don_seen)} saw the button · ${n0(d.don_full)} from the server-full notice · ${n0(d.don_amt)} picked an amount · ${n0(d.don_upi)} pressed UPI, ${n0(d.don_kofi)} pressed Buy me a coffee (people, not payments)`, 'green'],
+    ['Sessions per driver', d.drivers ? (d.drives / d.drivers).toFixed(1) : '0', 'how often people go again'],
+    ['Laps per driver', d.drivers ? (d.laps / d.drivers).toFixed(1) : '0', 'finished laps, clean or not'],
+  ]);
+  tiles('roomTiles', [
+    ['Rooms made', n0(d.rooms.rooms), `${n0(d.rooms.together)} had two or more players`, 'blue'],
+    ['Room races started', n0(d.rooms.races), `${n0(d.rooms.with_ai)} rooms added AI cars`, 'green'],
+    ['Biggest room', n0(d.rooms.biggest), 'most players in one room', 'purple'],
+    ['Drove in a room', n0(d.room_drivers), `${n0(d.joiners)} people joined someone else's room · ${n0(d.link_joins)} from an invite link`, 'red'],
+  ]);
+}
+
+/* ---------- navigation, ranges, refresh ---------- */
+function go(p, push) {
+  page = PAGES[p] ? p : 'overview'; save('page', page); if (push !== false && location.hash.slice(1) !== page) history.replaceState(null, '', '#' + page);
+  for (const s of document.querySelectorAll('.page')) s.classList.toggle('on', s.dataset.page === page);
+  for (const b of $('nav').children) { if (b.dataset.go === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  $('pageTitle').textContent = PAGES[page][0]; $('pageSub').textContent = pageSub(); document.title = PAGES[page][0] + ' · Browser GP admin';
+  $('rangeSeg').style.display = RANGED.includes(page) ? '' : 'none'; $('topSeg').style.display = page === 'players' ? '' : 'none';
+  for (const id in CH) if ($(id).clientWidth) columns(id, ...CH[id]);
+  if (page === 'activity' && feedDirty) loadFeed(true); if (page === 'people') loadPeople(); if (page === 'feedback') loadPoll(); scrollTo(0, 0);
+}
+$('nav').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.go); };
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (PAGES[h] && h !== page) go(h, false); });
+const press = (seg, v) => { for (const b of $(seg).children) b.setAttribute('aria-pressed', String(b.dataset.r ?? b.dataset.f ?? b.dataset.n) === String(v)); };
+$('rangeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; range = b.dataset.r; save('range', range); press('rangeSeg', range); $('pageSub').textContent = pageSub(); loadSummary(); schedule(); };
+$('refreshSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; liveEvery = +b.dataset.f; save('every', liveEvery); press('refreshSeg', liveEvery); schedule(); if (liveEvery) loadLive(); };
+$('topSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; topN = +b.dataset.n; press('topSeg', topN); loadSummary(); };
+$('refreshBtn').onclick = () => { feedDirty = true; loadLive(); loadSummary(); };
+function schedule() {
+  clearInterval(liveT); clearInterval(sumT);
+  if (liveEvery) { liveT = setInterval(() => { if (!document.hidden) loadLive(); }, liveEvery * 1000); sumT = setInterval(() => { if (!document.hidden && !sumBusy) loadSummary(); }, (range === 'all' || range === 'month' ? 180 : 60) * 1000); }
+}
+const send = async (method, path, body) => { const r = await fetch('/admin/api/' + path, { method, headers: { Authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); const d = await r.json().catch(() => ({})); if (r.status === 401) { signOut('Your sign-in has ended. Sign in again.'); throw new Error('key'); } if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; };
+const said = (t, bad) => { $('peopleMsg').textContent = t || ''; $('peopleMsg').className = 'msg' + (bad ? ' bad' : ''); };
+function drawPeople(rows) {
+  $('peopleList').innerHTML = rows.length ? rows.map(p => `<li><div class="em">${esc(p.email)}<small>added ${new Date(p.added_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}${p.added_by && p.added_by !== 'key' ? ' by ' + esc(p.added_by) : ''}${p.sessions ? ' · signed in on ' + p.sessions + (p.sessions === 1 ? ' device' : ' devices') : ''}</small></div><span class="role ${p.role}">${p.role === 'owner' ? 'Owner' : 'Can look'}</span><button class="btn" data-rm="${esc(p.email)}">Remove</button></li>`).join('') : '<li class="em" style="color:var(--faint)">Nobody yet.</li>';
+}
+const POLL_LABEL = { circuits: 'More circuits', career: 'Career / championship', setups: 'Car setups & upgrades', weather: 'Rain and night races', phone: 'Better phone controls' };
+async function loadPoll() {
+  let d; try { d = await api('poll'); } catch (e) { if (e.message !== 'key') said(e.message, true); return; }
+  const names = [...d.options.map(k => POLL_LABEL[k] || k), 'Something else'], pct = v => d.total ? Math.round(100 * v / d.total) + '%' : '–';
+  const top = d.n.indexOf(Math.max(...d.n)), today = (d.days.at(-1) || {}).c || 0;
+  tiles('pollTiles', [['Votes', d.total.toLocaleString('en'), today + ' today'], ['Top pick', esc(d.total ? names[top] : '–'), d.total ? pct(d.n[top]) + ' of votes' : ''], ['Typed ideas', d.n.at(-1).toLocaleString('en'), 'from Something else'], ['Phones', ((d.dev.phone || []).reduce((a, b) => a + b, 0)).toLocaleString('en'), 'votes from phones']]);
+  bars('pollBars', names.map((t, i) => [t + ' · ' + pct(d.n[i]), d.n[i]]).sort((a, b) => b[1] - a[1]), 'var(--red)', 10);
+  bars('pollDev', Object.entries(d.dev).map(([dev, n]) => { const t = n.reduce((a, b) => a + b, 0), i = n.indexOf(Math.max(...n)); return [dev + ': ' + names[i] + ' (' + Math.round(100 * n[i] / Math.max(1, t)) + '%)', t]; }).sort((a, b) => b[1] - a[1]), 'var(--ink)', 6);
+  table('pollText', [{ h: 'When', v: r => r.ts, r: r => esc(when(r.ts)) }, { h: 'Idea', v: r => r.text, r: r => esc(r.text), text: 1 }, { h: 'Device', v: r => r.device || '', r: r => esc(r.device || ''), text: 1 }, { h: 'Country', v: r => r.country || '', r: r => esc(r.country || ''), text: 1 }],
+    d.text, { search: 'Search the ideas', page: 20, empty: 'No typed ideas yet', noun: 'ideas' });
+}
+async function loadPeople() { try { drawPeople((await send('GET', 'people')).rows); } catch (e) { if (e.message !== 'key') said(e.message, true); } }
+$('addForm').onsubmit = async e => { e.preventDefault(); const email = $('addEmail').value.trim(); if (!email) return; said('Adding…'); try { drawPeople((await send('POST', 'people', { email, role: $('addRole').value })).rows); $('addEmail').value = ''; said(email + ' can now sign in with Google.'); } catch (x) { if (x.message !== 'key') said(x.message, true); } };
+$('peopleList').onclick = async e => { const b = e.target.closest('button[data-rm]'); if (!b) return; const em = b.dataset.rm; if (!confirm('Take away access for ' + em + '? They are signed out at once.')) return; try { drawPeople((await send('DELETE', 'people?email=' + encodeURIComponent(em))).rows); said(em + ' no longer has access.'); } catch (x) { if (x.message !== 'key') said(x.message, true); } };
+async function who() { try { me = await api('me', 1); } catch { return; } $('who').textContent = me.who === 'key' ? 'Admin key' : me.who + (me.role === 'owner' ? ' · owner' : ''); $('navPeople').hidden = me.role !== 'owner'; if (me.role !== 'owner' && page === 'people') go('overview'); }
+function start() {
+  who(); $('login').hidden = true; $('app').hidden = false; press('rangeSeg', range); press('refreshSeg', liveEvery); press('topSeg', topN); skeleton('kpis', 8); skeleton('tiles', 8); skeleton('roomTiles', 4);
+  drawFeed(); go(page, false); loadLive(); loadSummary(); schedule();
+}
+if (key) start(); else { $('login').hidden = false; $('key').focus(); }
+</script>
+</body>
+</html>
